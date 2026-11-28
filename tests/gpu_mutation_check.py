@@ -305,6 +305,15 @@ HARDENING_MUTATIONS = [
      ["gpu_radiation_RG_0_chunk7", "gpu_radiation_RG_1800_chunk7"]),
     # a CUDA source without -rdc=true accepted
     (B, "#if defined(__CUDACC__) && !defined(__HIP__) && !defined(__CUDACC_RDC__)", "#if 0", ["cmake_cuda_requires_rdc"]),
+    # --- the convection_permitting kernels: the column work buffer ---
+    # every column of a column kernel on the same bytes of the work buffer (MYNN, Thompson, Grell-Freitas, New
+    # Tiedtke: the CPU build has no buffer)
+    ("src/core/column_work.hpp", "      p_ = w.base + std::size_t(i - w.first) * w.bpc;", "      p_ = w.base;",
+     ["gpu_dycore_RGCP_mpas_compare", "gpu_dycore_RGCP_vs_cpu"]),
+    # the chunked column launches leave out a last chunk smaller than the others (RGCP with CPPMPAS_COLUMN_CHUNK=1000:
+    # its columns 10001-10242)
+    ("src/core/column_work.hpp", "  for (long c0 = first; c0 <= long(last); c0 += long(cols)) {",
+     "  for (long c0 = first; c0 + long(cols) - 1 <= long(last); c0 += long(cols)) {", ["gpu_dycore_RGCP_chunk1000"]),
 ]
 
 

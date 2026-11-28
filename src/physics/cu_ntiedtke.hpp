@@ -23,9 +23,9 @@
 // -ftree-vectorize and calls the scalar exp there.
 //
 // The kernel is CPPWRF's, copied unchanged except
-//  * CPPWRF_HD spelled CPPMPAS_HD, the column-work macros CPPWRF_COLUMN_* / CPPWRF_NT_* spelled CPPMPAS_*, and the
-//    host definitions of CPPWRF 7fac5bf src/core/column_work.hpp (ColPtr / ColCPtr = T* / const T*, a column
-//    array = a local array, the cursor an unused parameter) copied below; libm:: resolves to cppmpas::libm;
+//  * CPPWRF_HD spelled CPPMPAS_HD, the column-work macros CPPWRF_COLUMN_* / CPPWRF_NT_* spelled CPPMPAS_*, which
+//    are core/column_work.hpp's (a column's arrays in the GPU's column work buffer, contiguous, so ColPtr / ColCPtr
+//    are T* / const T* on both sides; local arrays on the CPU); libm:: resolves to cppmpas::libm;
 //  * the MPAS parameter cuinin_mvec of NtConst (default false: CPPWRF's kernel): cuinin's cuadjtqn (kcall = 0)
 //    takes foeewm through libmvec's 2-lane exp (libm::mvec_exp, _ZGVbN2v_exp_sse4) for a column in a lane pair.
 //    The MPAS lines are marked "MPAS parameter".
@@ -36,19 +36,17 @@
 #include <cstddef>
 
 #include "core/backend.hpp"
+#include "core/column_work.hpp"
 #include "core/libm.hpp"
 
 namespace cppmpas::phys::cu_ntiedtke {
 
-// ---- CPPWRF 7fac5bf src/core/column_work.hpp, the host definitions (CPPMPAS physics runs on the CPU) ----
-struct ColumnSlots {};
+// ---- CPPWRF 7fac5bf src/core/column_work.hpp: the column arrays and their cursor are core/column_work.hpp's
+// (CPPMPAS parameter: a column's arrays are contiguous, so a column array parameter is a plain pointer on the GPU too)
 template <class T>
 using ColPtr = T*;
 template <class T>
 using ColCPtr = const T*;
-#define CPPMPAS_COLUMN_ARRAY(T, name, n) T name[n];
-#define CPPMPAS_COLUMN_BYTES(T, name, n) +sizeof(T) * std::size_t(n)
-#define CPPMPAS_COLUMN_CURSOR [[maybe_unused]] ::cppmpas::phys::cu_ntiedtke::ColumnSlots cppmpas_cw_
 
 // ---- copied from CPPWRF 7fac5bf src/phys/cu_ntiedtke/ntiedtke.hpp:14-1662 (MPAS parameter marked) ----
 

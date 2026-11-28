@@ -19,7 +19,8 @@ option CPPMPAS_GPU_REQUIRED) a test that would be skipped fails instead.
 What a "gpu" test proves: cppmpas_gpu runs the dycore, the physics drivers and schemes, the radiation and the
 diagnostics as kernels on the device, but some setup and bookkeeping code is host code in that build too, so those
 parts are proven on the CPU only: physics_core_init (init_dirs_forphys, the accumulators and the land-use and soil
-initialisation: landuse_init_forMPAS, init_lsm's soil-water loop), physics_update_surface / monthly_interp_to_date
+initialisation: landuse_init_forMPAS, init_lsm's soil-water loop; for convection_permitting thompson_init's tables,
+mynn_init_pbl's constants and sf_mynn's psi tables), physics_update_surface / monthly_interp_to_date
 (when the greenness alarm rings), radconst (the solar declination and constant, scalars), the isobaric level arrays
 t_iso_levels / z_iso_levels and the reset of refl10cm_1km_max in tools/cppmpas.cpp.
 """

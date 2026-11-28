@@ -12,6 +12,7 @@
 #include <string>
 
 #include "core/backend.hpp"
+#include "core/column_work.hpp"
 #include "core/gpu_probe.hpp"
 
 namespace cppmpas {
@@ -115,6 +116,65 @@ void* managed_alloc(std::size_t bytes) {
 }
 void managed_free(void* p) noexcept {
   if (p && cudaFree(p) != cudaSuccess) (void)cudaGetLastError();
+}
+
+// core/column_work.hpp: one buffer for the process (the launches run one after another and synchronise). It grows
+// to the request while that leaves half of the free device memory free, and otherwise to what does (at least
+// min_bytes: one column); a failed allocation halves the request down to min_bytes.
+char* column_work_buffer(std::size_t bytes, std::size_t min_bytes, std::size_t* have) {
+  static char* buf = nullptr;
+  static std::size_t size = 0;
+  ensure_ready();
+  if (bytes < min_bytes) bytes = min_bytes;
+  if (size < bytes) {
+    ck(cudaDeviceSynchronize(), "cudaDeviceSynchronize");
+    if (buf) {
+      (void)cudaFree(buf);
+      buf = nullptr;
+      size = 0;
+    }
+    std::size_t free_b = 0, total_b = 0;
+    if (cudaMemGetInfo(&free_b, &total_b) != cudaSuccess) {
+      (void)cudaGetLastError();
+      free_b = 0;
+    }
+    std::size_t want = bytes;
+    if (free_b > 0 && want > free_b / 2) want = free_b / 2 / min_bytes * min_bytes;
+    if (want < min_bytes) want = min_bytes;
+    for (;;) {
+      void* p = nullptr;
+      const cudaError_t e = cudaMalloc(&p, want);
+      if (e == cudaSuccess) {
+        buf = static_cast<char*>(p);
+        size = want;
+        break;
+      }
+      (void)cudaGetLastError();
+      if (want == min_bytes) {
+        char msg[256];
+        std::snprintf(msg, sizeof msg, "device memory too small: the column work buffer of %.1f MiB (one column) failed (%s)",
+                      double(min_bytes) / 1048576.0, cudaGetErrorString(e));
+        throw Error(msg);
+      }
+      want = want / 2 / min_bytes * min_bytes;
+      if (want < min_bytes) want = min_bytes;
+    }
+  }
+  *have = size;
+  return buf;
+}
+
+// CPPMPAS_COLUMN_CHUNK=n (a test of the chunked launches): at most n columns per launch; 0 or unset: no limit
+std::size_t column_chunk_limit() {
+  static const std::size_t n = [] {
+    const char* e = std::getenv("CPPMPAS_COLUMN_CHUNK");
+    if (!e || !*e) return std::size_t(0);
+    char* end = nullptr;
+    const long v = std::strtol(e, &end, 10);
+    if (*end != '\0' || v < 0) throw Error("CPPMPAS_COLUMN_CHUNK: not a column count");
+    return std::size_t(v);
+  }();
+  return n;
 }
 
 void after_launch(const char* what) {

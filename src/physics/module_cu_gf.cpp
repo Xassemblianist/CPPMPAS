@@ -3,6 +3,7 @@
 #include "physics/module_cu_gf.hpp"
 
 #include "core/backend.hpp"
+#include "core/column_work.hpp"
 #include "core/error.hpp"
 
 namespace cppmpas::phys {
@@ -24,9 +25,10 @@ void cu_grell_freitas(const GfArgs& a, int its, int ite) {
 
   // one thread per column i: its GfDriverIn / GfDriverOut and CUP_gf's work arrays are the thread's own
   const GfArgs A = a;
-  parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {
-    gf::GfDriverIn c;
-    gf::GfDriverOut o;
+  column_for(its, ite, gf::kWorkBytes, [=] CPPMPAS_LAMBDA(int i, const ColumnWork& work) {
+    CPPMPAS_COLUMN_SLOTS(work, i)
+    CPPMPAS_COLUMN_OBJECT(gf::GfDriverIn, c)
+    CPPMPAS_COLUMN_OBJECT(gf::GfDriverOut, o)
     c.kte = kte;
     c.itimestep = A.itimestep;
     c.dt = A.dt;
@@ -64,7 +66,7 @@ void cu_grell_freitas(const GfArgs& a, int its, int ite) {
     c.ishallow_g3 = A.ishallow_g3;
     if (c.kpbl > kte) kernel_fail("cu_grell_freitas: kpbl > kte");
 
-    gf::cu_grell_freitas_column(c, o);
+    gf::cu_grell_freitas_column(c, o, cppmpas_cw_);
 
     A.hbot(i) = o.hbot;
     A.htop(i) = o.htop;

@@ -39,6 +39,7 @@
 //  * CUP_gf_sh's loop k = kbcon..kbcon + tun_lim (GF:4538) runs past ktf when kbcon > ktf - 8 (writes past the end of
 //    cd): refused (kernel_fail).
 #include "core/backend.hpp"
+#include "core/column_work.hpp"
 #include "core/libm.hpp"
 #include "core/precision.hpp"
 
@@ -639,7 +640,8 @@ struct GfDeepOut {
 // GF:458-1986 for column c (name 'deep'). On entry o holds cu_grell_freitas' initial values of the intent(inout)
 // arrays (GF:235-312): ktop = kbcon = 0, xmb = 0, pre (pret) = 0 and outqc, outt, outq, subt, subq, sub_mas = 0.
 CPPMPAS_HD inline void cup_gf(const GfColumn& c, real dtime, real xl, real rv, real cp, real g, int ichoice,
-                              GfDeepOut& o) {
+                              GfDeepOut& o,
+    CPPMPAS_COLUMN_CURSOR) {
   constexpr int use_excess = 0;
   const int ktf = c.ktf;
   const real* zo = c.zo;
@@ -654,25 +656,85 @@ CPPMPAS_HD inline void cup_gf(const GfColumn& c, real dtime, real xl, real rv, r
   int& kbcon = o.kbcon;
   int& ktop = o.ktop;
 
-  real entr_rate_2d[KM] = {}, mentrd_rate_2d[KM] = {}, he[KM] = {}, hes[KM] = {}, qes[KM] = {}, z[KM] = {};
-  real heo[KM] = {}, heso[KM] = {}, qeso[KM] = {};
-  real xhe[KM] = {}, xhes[KM] = {}, xqes[KM] = {}, xz[KM] = {}, xt[KM] = {}, xq[KM] = {};
-  real qes_cup[KM] = {}, q_cup[KM] = {}, he_cup[KM] = {}, hes_cup[KM] = {}, z_cup[KM] = {}, p_cup[KM] = {},
-       gamma_cup[KM] = {}, t_cup[KM] = {};
-  real qeso_cup[KM] = {}, qo_cup[KM] = {}, heo_cup[KM] = {}, heso_cup[KM] = {}, zo_cup[KM] = {}, po_cup[KM] = {},
-       gammao_cup[KM] = {}, tn_cup[KM] = {};
-  real xqes_cup[KM] = {}, xq_cup[KM] = {}, xhe_cup[KM] = {}, xhes_cup[KM] = {}, xz_cup[KM] = {}, xt_cup[KM] = {};
-  real dby[KM] = {}, hc[KM] = {}, zu[KM] = {}, zd[KM] = {}, clw_all[KM] = {};
-  real dbyo[KM] = {}, qco[KM] = {}, qrcdo[KM] = {}, pwdo[KM] = {}, pwo[KM] = {}, hcdo[KM] = {}, qcdo[KM] = {},
-       dbydo[KM] = {}, hco[KM] = {}, qrco[KM] = {}, zuo[KM] = {}, zdo[KM] = {};
-  real xdby[KM] = {}, xhc[KM] = {}, xzu[KM] = {};
-  real cd[KM] = {}, cdd[KM] = {}, dellah[KM] = {}, dellaq[KM] = {}, dellat[KM] = {}, dellaqc[KM] = {},
-       dsubt[KM] = {}, dsubh[KM] = {}, dsubq[KM] = {};
-  real up_massentr[KM] = {}, up_massdetr[KM] = {}, up_massentro[KM] = {}, up_massdetro[KM] = {},
-       dd_massentro[KM] = {}, dd_massdetro[KM] = {};
-  real dellat_ens[KM] = {}, dellaqc_ens[KM] = {}, dellaq_ens[KM] = {}, pwo_ens[KM] = {}, subt_ens[KM] = {},
-       subq_ens[KM] = {};
-  real smth[KM] = {};
+  CPPMPAS_COLUMN_ARRAY0(real, entr_rate_2d, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, mentrd_rate_2d, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, he, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, hes, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, qes, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, z, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, heo, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, heso, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, qeso, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, xhe, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, xhes, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, xqes, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, xz, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, xt, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, xq, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, qes_cup, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, q_cup, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, he_cup, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, hes_cup, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, z_cup, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, p_cup, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, gamma_cup, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, t_cup, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, qeso_cup, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, qo_cup, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, heo_cup, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, heso_cup, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, zo_cup, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, po_cup, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, gammao_cup, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, tn_cup, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, xqes_cup, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, xq_cup, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, xhe_cup, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, xhes_cup, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, xz_cup, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, xt_cup, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, dby, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, hc, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, zu, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, zd, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, clw_all, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, dbyo, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, qco, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, qrcdo, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, pwdo, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, pwo, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, hcdo, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, qcdo, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, dbydo, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, hco, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, qrco, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, zuo, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, zdo, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, xdby, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, xhc, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, xzu, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, cd, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, cdd, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, dellah, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, dellaq, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, dellat, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, dellaqc, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, dsubt, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, dsubh, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, dsubq, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, up_massentr, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, up_massdetr, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, up_massentro, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, up_massdetro, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, dd_massentro, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, dd_massdetro, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, dellat_ens, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, dellaqc_ens, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, dellaq_ens, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, pwo_ens, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, subt_ens, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, subq_ens, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, smth, KM)
   real xf_ens[maxens3 + 1] = {}, pr_ens[maxens3 + 1] = {};
 
   const int levadj = 5;  // GF:733-737
@@ -1219,7 +1281,8 @@ struct GfShallowOut {
 // GF:4151-5085 for column c (tn = tshall, qo = qshall, po = p = p2d). On entry o holds cu_grell_freitas' initial
 // values (outqcs, outts, outqs, cupclws = 0; k22s, kbcons, ktops, ierrs = 0); pre (pret) is not written.
 CPPMPAS_HD inline void cup_gf_sh(const GfColumn& c, real dtime, real xl, real rv, real cp, real g, int ichoice,
-                                 GfShallowOut& o) {
+                                 GfShallowOut& o,
+    CPPMPAS_COLUMN_CURSOR) {
   constexpr int use_excess = 0;
   const int ktf = c.ktf;
   const real* zo = c.zo;
@@ -1236,20 +1299,65 @@ CPPMPAS_HD inline void cup_gf_sh(const GfColumn& c, real dtime, real xl, real rv
   int& k22 = o.k22;
   const int kpbl = c.kpbl;
 
-  real entr_rate_2d[KM] = {}, he[KM] = {}, hes[KM] = {}, qes[KM] = {}, z[KM] = {};
-  real heo[KM] = {}, heso[KM] = {}, qeso[KM] = {};
-  real xhe[KM] = {}, xhes[KM] = {}, xqes[KM] = {}, xz[KM] = {}, xt[KM] = {}, xq[KM] = {};
-  real qes_cup[KM] = {}, q_cup[KM] = {}, he_cup[KM] = {}, hes_cup[KM] = {}, z_cup[KM] = {}, p_cup[KM] = {},
-       gamma_cup[KM] = {}, t_cup[KM] = {};
-  real qeso_cup[KM] = {}, qo_cup[KM] = {}, heo_cup[KM] = {}, heso_cup[KM] = {}, zo_cup[KM] = {}, po_cup[KM] = {},
-       gammao_cup[KM] = {}, tn_cup[KM] = {};
-  real xqes_cup[KM] = {}, xq_cup[KM] = {}, xhe_cup[KM] = {}, xhes_cup[KM] = {}, xz_cup[KM] = {}, xt_cup[KM] = {};
-  real dby[KM] = {}, hc[KM] = {}, zu[KM] = {};
-  real dbyo[KM] = {}, qco[KM] = {}, hco[KM] = {}, qrco[KM] = {}, zuo[KM] = {};
-  real xdby[KM] = {}, xhc[KM] = {}, xzu[KM] = {};
-  real cd[KM] = {}, dellah[KM] = {}, dellaq[KM] = {}, dellat[KM] = {}, dellaqc[KM] = {}, dsubt[KM] = {},
-       dsubh[KM] = {}, dsubq[KM] = {};
-  real up_massentr[KM] = {}, up_massdetr[KM] = {}, up_massentro[KM] = {}, up_massdetro[KM] = {};
+  CPPMPAS_COLUMN_ARRAY0(real, entr_rate_2d, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, he, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, hes, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, qes, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, z, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, heo, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, heso, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, qeso, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, xhe, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, xhes, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, xqes, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, xz, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, xt, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, xq, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, qes_cup, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, q_cup, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, he_cup, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, hes_cup, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, z_cup, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, p_cup, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, gamma_cup, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, t_cup, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, qeso_cup, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, qo_cup, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, heo_cup, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, heso_cup, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, zo_cup, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, po_cup, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, gammao_cup, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, tn_cup, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, xqes_cup, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, xq_cup, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, xhe_cup, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, xhes_cup, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, xz_cup, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, xt_cup, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, dby, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, hc, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, zu, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, dbyo, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, qco, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, hco, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, qrco, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, zuo, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, xdby, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, xhc, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, xzu, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, cd, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, dellah, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, dellaq, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, dellat, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, dellaqc, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, dsubt, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, dsubh, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, dsubq, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, up_massentr, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, up_massdetr, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, up_massentro, KM)
+  CPPMPAS_COLUMN_ARRAY0(real, up_massdetro, KM)
 
   const real zustart = .1, zufinal = 1.;  // GF:4356-4360 (levadj, power_entr = 2., day: see the header)
   o.xmb_out = 0.;  // GF:4361-4367
@@ -1654,8 +1762,15 @@ struct GfDriverOut {
   int k22_shallow = 0, kbcon_shallow = 0, ktop_shallow = 0;
   real gdc[KM], gdc2[KM], rthcuten[KM], rqvcuten[KM], rqccuten[KM], rqicuten[KM];
 };
+// A column's bytes in the GPU's work buffer (core/column_work.hpp): the kernel's GfDriverIn and GfDriverOut
+// (module_cu_gf.cpp), cu_grell_freitas_column's GfColumn, GfDeepOut and GfShallowOut, and the level arrays of
+// cup_gf (79) and cup_gf_sh (59), a bound of the kernel's call path.
+inline constexpr std::size_t kWorkBytes =
+    column_bytes<GfDriverIn>(1) + column_bytes<GfDriverOut>(1) + column_bytes<GfColumn>(1) +
+    column_bytes<GfDeepOut>(1) + column_bytes<GfShallowOut>(1) + column_bytes<real>(KM) * (79 + 59);
 
-CPPMPAS_HD inline void cu_grell_freitas_column(const GfDriverIn& in, GfDriverOut& out) {
+CPPMPAS_HD inline void cu_grell_freitas_column(const GfDriverIn& in, GfDriverOut& out,
+    CPPMPAS_COLUMN_CURSOR) {
   const int kts = 1, kte = in.kte, ktf = kte;  // ktf = min(kte, kde - 1)
   // GF:165-199
   out.hbot = real(kte);
@@ -1672,7 +1787,7 @@ CPPMPAS_HD inline void cu_grell_freitas_column(const GfDriverIn& in, GfDriverOut
     out.gdc2[k] = 0.;
   }
   // GF:204-274 (apri_*, edti_out, gswi, pri_ens, xfi_ens: not read by MPAS's CUP_gf)
-  GfColumn c;
+  CPPMPAS_COLUMN_OBJECT(GfColumn, c)
   c.ktf = ktf;
   c.tscl_kf = in.dxCell / 25.;
   c.dx = in.dxCell;
@@ -1687,8 +1802,8 @@ CPPMPAS_HD inline void cu_grell_freitas_column(const GfDriverIn& in, GfDriverOut
   c.aaeq = 0.;
   c.zqexec = 0.;
   c.ztexec = 0.;
-  GfDeepOut d;
-  GfShallowOut s;
+  CPPMPAS_COLUMN_OBJECT(GfDeepOut, d)
+  CPPMPAS_COLUMN_OBJECT(GfShallowOut, s)
   d.kbcon = 0;
   d.ktop = 0;
   d.xmb = 0.;
@@ -1739,13 +1854,13 @@ CPPMPAS_HD inline void cu_grell_freitas_column(const GfDriverIn& in, GfDriverOut
 
   // GF:390-401
   d.pre = pret;
-  cup_gf(c, in.dt, in.xlv, in.r_v, in.cp, in.g, in.ichoice_deep, d);
+  cup_gf(c, in.dt, in.xlv, in.r_v, in.cp, in.g, in.ichoice_deep, d, cppmpas_cw_);
   pret = d.pre;
   neg_check(d.subt, d.subq, in.dt, c.q2d, d.outq, d.outt, d.outqc, pret, ktf);
 
   // GF:404-419
   if (in.ishallow_g3 == 1) {
-    cup_gf_sh(c, in.dt, in.xlv, in.r_v, in.cp, in.g, in.ichoice_shallow, s);
+    cup_gf_sh(c, in.dt, in.xlv, in.r_v, in.cp, in.g, in.ichoice_shallow, s, cppmpas_cw_);
     out.xmb_shallow = s.xmb_out;
     out.k22_shallow = s.k22;
     out.kbcon_shallow = s.kbcon;

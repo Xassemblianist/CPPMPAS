@@ -5,6 +5,7 @@
 
 #include <vector>
 
+#include "core/column_work.hpp"
 #include "core/error.hpp"
 #include "core/libm.hpp"
 #include "physics/bl_mynn.hpp"
@@ -268,7 +269,7 @@ void driver_pbl_mynn(int itimestep, PblPools& mp, const PhysicsVars& vp, int its
     K.qdiss = v3(qdiss_a);
     K.sh3d = v3(sh3d_a);
     K.sm3d = v3(sm3d_a);
-    parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) { K(i); });
+    column_for(its, ite, mynn::kWorkBytes, [=] CPPMPAS_LAMBDA(int i, const ColumnWork& w) { K(i, w); });
   }
 
   // pbl_to_MPAS (PB:532-724)
