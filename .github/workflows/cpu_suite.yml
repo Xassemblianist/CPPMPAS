@@ -4,7 +4,7 @@
 # - build: the Debian 13 image of the references (ci/Dockerfile: glibc 2.41, gcc / gfortran 14.2), the Release CPU
 #   build, the Intel libmvec preload, and the split of the selected tests into jobs (ci/plan.py).
 # - data: every input the jobs need (ci/data.tsv), checked against its SHA-256 and kept in the Actions cache (one
-#   entry per release tag and SHA-256).
+#   entry per release tag and SHA-256); a release above ci/plan.py's DIRECT_BYTES is fetched by its test job instead.
 # - test: one job per part of the split; ctest under LD_PRELOAD of the preload (ci/run_tests.sh).
 # - summary: every selected test must pass; the GPU tests must be skipped (this is a CPU build) and are counted
 #   as skipped, never as passed (ci/summary.py).
@@ -153,7 +153,7 @@ jobs:
     steps:
       - name: disk
         run: |
-          if [ "${{ matrix.ref1 }}" != "" ]; then
+          if [ "${{ matrix.ref1 }}" != "" ] || [ "${{ matrix.direct }}" != "" ]; then
             sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache \
               /usr/local/share/boost /usr/share/swift /usr/local/julia* /usr/local/share/powershell /usr/local/share/chromium
             sudo docker image prune -af > /dev/null
@@ -199,8 +199,14 @@ jobs:
       - uses: actions/cache/restore@v4
         if: matrix.ref6 != ''
         with: {path: "dl/${{ matrix.ref6 }}", key: "${{ matrix.key6 }}", fail-on-cache-miss: true}
+      # the releases too large for the Actions cache (ci/plan.py DIRECT_BYTES): from the release, checked as the data
+      # job checks the cached ones
+      - name: fetch the uncached releases
+        if: matrix.direct != ''
+        env: {DIRECT: "${{ matrix.direct }}"}
+        run: for r in $DIRECT; do bash tools/ci/data.sh fetch "$r" "dl/$r"; done
       - name: unpack (image, build tree, data)
-        env: {REFS: "${{ matrix.ref1 }} ${{ matrix.ref2 }} ${{ matrix.ref3 }} ${{ matrix.ref4 }} ${{ matrix.ref5 }} ${{ matrix.ref6 }}",
+        env: {REFS: "${{ matrix.ref1 }} ${{ matrix.ref2 }} ${{ matrix.ref3 }} ${{ matrix.ref4 }} ${{ matrix.ref5 }} ${{ matrix.ref6 }} ${{ matrix.direct }}",
               GPU: "${{ matrix.gpu }}"}
         run: |
           zstd -dc dl/image/image.tar.zst | docker load && rm -rf dl/image

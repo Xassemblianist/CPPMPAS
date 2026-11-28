@@ -20,6 +20,7 @@ Selection: "short" is every test without the label "long", "long" every test wit
   longest comparison, or the summed time / PARALLEL), from ci/costs.tsv (seconds per test on a GitHub runner;
   unknown tests DEFAULT_COST). A small group (< SMALL seconds) joins the job it adds the fewest bytes of downloads to.
 
+A release larger than DIRECT_BYTES is not cached: the job lists it in "direct" and downloads it itself.
 Writes <out>/matrix.json (the jobs: name, tests file, reference tags, timeout), <out>/data.json (the items to fetch),
 <out>/<job>.txt (test names, one per line, for ctest --tests-from-file), <out>/expected.tsv (name, labels, job of
 every selected test) and <out>/plan.txt (a readable summary).
@@ -35,7 +36,11 @@ LIGHT_FIXTURES = {"inputs", "work_dir"}
 DEFAULT_COST = 2.0
 PARALLEL = 4
 SMALL = 60.0
-MAX_REFS = 6  # the workflow's cache slots per job
+MAX_REFS = 6  # releases per job (the workflow's cache slots hold the cached ones)
+# A release archive larger than this is never put in the Actions cache (10 GB per repository, least recently used
+# evicted first: two such archives evict the image and the other releases while a run is still restoring them). The
+# test job that needs it downloads it from the release itself (matrix field "direct", ci/data.sh fetch).
+DIRECT_BYTES = 3_000_000_000
 TAG_RE = re.compile(r"mpas842-dbl-[a-z0-9]+-[0-9]{3}")
 SRC_IN_CONTAINER = "/w/src/"  # ci/in_container.sh mounts the CPPMPAS checkout there
 
@@ -185,7 +190,9 @@ def main():
         best = None
         for job in jobs:
             new = job["refs"] | refs
-            if len(new) > MAX_REFS or wall(job["tests"] + names) > args.target:
+            # a job that already holds the group's releases takes it even past the target (it adds seconds, while
+            # any other job would download them again)
+            if len(new) > MAX_REFS or (wall(job["tests"] + names) > args.target and new != job["refs"]):
                 continue
             key = (sum(item_bytes[t] for t in new - job["refs"]), wall(job["tests"]))
             if best is None or key < best[0]:
@@ -219,10 +226,11 @@ def main():
         job["tests"].sort(key=order.__getitem__)
         (out / f"{job['name']}.txt").write_text("".join(n + "\n" for n in job["tests"]))
         est = 30.0 if job.get("gpu") else wall(job["tests"])
-        refs = sorted(job["refs"])
+        refs = sorted(t for t in job["refs"] if item_bytes[t] <= DIRECT_BYTES)
+        direct = sorted(t for t in job["refs"] if item_bytes[t] > DIRECT_BYTES)
         entry = {"name": job["name"], "tests": f"{job['name']}.txt", "gpu": bool(job.get("gpu")),
                  "count": len(job["tests"]), "estimate_s": round(est),
-                 "timeout_min": int(min(330, max(60, 3 * est / 60 + 45)))}
+                 "timeout_min": int(min(330, max(60, 3 * est / 60 + 45))), "direct": " ".join(direct)}
         for i in range(MAX_REFS):
             entry[f"ref{i + 1}"] = refs[i] if i < len(refs) else ""
             entry[f"key{i + 1}"] = (f"cpu-suite-{refs[i]}-{item_sha(data_rows, refs[i])[:16]}"
@@ -237,7 +245,7 @@ def main():
     if missing:
         sys.exit(f"plan.py: tests in no job: {sorted(missing)[:10]}")
 
-    items = sorted({t for j in jobs for t in j["refs"]})
+    items = sorted({t for j in jobs for t in j["refs"] if item_bytes[t] <= DIRECT_BYTES})
     data = [{"item": "common", "key": f"cpu-suite-common-{common_key(data_rows)}"}]
     data += [{"item": t, "key": f"cpu-suite-{t}-{item_sha(data_rows, t)[:16]}"} for t in items]
     (out / "matrix.json").write_text(json.dumps({"include": matrix}))
@@ -248,7 +256,8 @@ def main():
     for m, job in zip(matrix, jobs):
         gb = sum(item_bytes[t] for t in job["refs"]) / 1e9
         lines.append(f"  {m['name']:<28} {m['count']:5d} tests  ~{m['estimate_s']:5d} s  {gb:5.2f} GB  "
-                     f"timeout {m['timeout_min']} min  {' '.join(sorted(job['refs']))}")
+                     f"timeout {m['timeout_min']} min  {' '.join(sorted(job['refs']))}"
+                     + (f"  (not cached: {m['direct']})" if m["direct"] else ""))
     (out / "plan.txt").write_text("\n".join(lines) + "\n")
     print("\n".join(lines))
 
