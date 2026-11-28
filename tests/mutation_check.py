@@ -1744,8 +1744,8 @@ MUTATIONS += [
 ]
 
 # --- the larger meshes (RG120 x1.40962, RGV48 / RGV48L x5.30210): the variable-resolution scaling enters only where
-# meshDensity != 1 (pow(1, x) = 1 on a uniform mesh), so the first two fail RGV48 and not RG120; the Smagorinsky
-# length scale fails every real-data case; the namelist copies must be the releases' files
+# meshDensity != 1 (pow(1, x) = 1 on a uniform mesh), so the first two fail RGV48 and not RG120; the 4th-order
+# filter's length scale fails every real-data case; the namelist copies must be the releases' files
 GW, DS = "src/physics/mpas_atmphys_gwdo.cpp", "src/core_atmosphere/atm_dissipation.cpp"
 MUTATIONS += [
     (A, "      m.meshScalingDel2(iEdge) = 1.0 / libm::pow((m.meshDensity(cell1) + m.meshDensity(cell2)) / 2.0, 0.25);",
@@ -1754,8 +1754,9 @@ MUTATIONS += [
     (GW, "    dx_p(i) = m.config_len_disp / libm::pow(m.meshDensity(i), 0.25);",
      "    dx_p(i) = m.config_len_disp / libm::pow(m.meshDensity(i), 0.26);",
      ["dycore_RGV48_steps", "dycore_RGV48_streams_all"]),
-    (DS, "  const real kmax = (0.01 * (config_len_disp * config_len_disp)) * invDt;",
-     "  const real kmax = (0.011 * (config_len_disp * config_len_disp)) * invDt;",
+    # (the Smagorinsky cap kmax never binds in RG120 / RGV48: a mutant of it survives, an equivalent mutant there)
+    (DS, "  h_mom_eddy_visc4 = config_visc4_2dsmag * (config_len_disp * config_len_disp * config_len_disp);",
+     "  h_mom_eddy_visc4 = config_visc4_2dsmag * (config_len_disp * config_len_disp);",
      ["dycore_RG120_steps", "dycore_RG120_streams_all", "dycore_RGV48_steps"]),
     ("tests/namelists/RG120/steps/namelist.atmosphere", "    config_dt = 720.0", "    config_dt = 720.5",
      ["namelist_copy_RG120", "namelist_table_current"]),
