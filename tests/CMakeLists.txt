@@ -162,9 +162,18 @@ add_test(NAME unit_libm COMMAND test_libm 2000000)
 # reference's restart file at 00:30:06, verified by the dycore_restart_MW_* tests) and of RGCP's
 # (mpas842-dbl-rgcp-001). RGCP24's namelists are RGCP's with RG24's run duration and stream intervals (no value of
 # theirs is missing from the table; dycore_run_long_RGCP24 reads them); they are left out here because one CI job
-# holds at most six reference releases (ci/plan.py MAX_REFS).
+# holds at most six reference releases (ci/plan.py MAX_REFS). The namelists of the larger-mesh cases are read from
+# their copies in tests/namelists/<case> (the releases are 5-11 GB each; namelist_copy_<case> checks each copy against
+# its release, in that case's job).
+set(CPPMPAS_MESH_NAMELIST_CASES RG120/steps RG120/forecast RGV48/steps RGV48/forecast RGV48L/forecast
+  RG120L/forecast)
+set(CPPMPAS_MESH_NAMELISTS)
+foreach(c IN LISTS CPPMPAS_MESH_NAMELIST_CASES)
+  list(APPEND CPPMPAS_MESH_NAMELISTS "'${CMAKE_SOURCE_DIR}/tests/namelists/${c}/namelist.atmosphere'")
+endforeach()
+string(REPLACE ";" " " CPPMPAS_MESH_NAMELISTS "${CPPMPAS_MESH_NAMELISTS}")
 add_test(NAME namelist_table_current COMMAND ${CMAKE_COMMAND} -E env sh -c
-  "${Python3_EXECUTABLE} -I '${CMAKE_SOURCE_DIR}/tools/gen_namelist_table.py' '${CPPMPAS_MPAS_REGISTRY}' ${CPPMPAS_REFS_DIR}/mpas842-dbl-mw-001/MW/steps/namelist.atmosphere ${CPPMPAS_REFS_DIR}/mpas842-dbl-mw-001/MW/forecast/namelist.atmosphere ${CPPMPAS_REFS_DIR}/mpas842-dbl-sc-001/SC/steps/namelist.atmosphere ${CPPMPAS_REFS_DIR}/mpas842-dbl-sc-001/SC/forecast/namelist.atmosphere ${CPPMPAS_REFS_DIR}/mpas842-dbl-jw-001/JW/steps/namelist.atmosphere ${CPPMPAS_REFS_DIR}/mpas842-dbl-jw-001/JW/forecast/namelist.atmosphere '${CMAKE_SOURCE_DIR}/tests/namelists/MW_restart/namelist.atmosphere' ${CPPMPAS_REFS_DIR}/mpas842-dbl-rg-004/RG/steps/namelist.atmosphere ${CPPMPAS_REFS_DIR}/mpas842-dbl-rg-004/RG/forecast/namelist.atmosphere ${CPPMPAS_REFS_DIR}/mpas842-dbl-rg24-001/RG24/steps/namelist.atmosphere ${CPPMPAS_REFS_DIR}/mpas842-dbl-rg24-001/RG24/forecast/namelist.atmosphere '${CMAKE_SOURCE_DIR}/tests/namelists/RGR_restart/namelist.atmosphere' ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgcp-001/RGCP/steps/namelist.atmosphere ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgcp-001/RGCP/forecast/namelist.atmosphere '${CMAKE_SOURCE_DIR}/tests/namelists/RGR24_restart/namelist.atmosphere' > '${W}/namelist_table.inc' && ${CMAKE_COMMAND} -E compare_files '${W}/namelist_table.inc' '${CMAKE_SOURCE_DIR}/src/core/namelist_table.inc'")
+  "${Python3_EXECUTABLE} -I '${CMAKE_SOURCE_DIR}/tools/gen_namelist_table.py' '${CPPMPAS_MPAS_REGISTRY}' ${CPPMPAS_REFS_DIR}/mpas842-dbl-mw-001/MW/steps/namelist.atmosphere ${CPPMPAS_REFS_DIR}/mpas842-dbl-mw-001/MW/forecast/namelist.atmosphere ${CPPMPAS_REFS_DIR}/mpas842-dbl-sc-001/SC/steps/namelist.atmosphere ${CPPMPAS_REFS_DIR}/mpas842-dbl-sc-001/SC/forecast/namelist.atmosphere ${CPPMPAS_REFS_DIR}/mpas842-dbl-jw-001/JW/steps/namelist.atmosphere ${CPPMPAS_REFS_DIR}/mpas842-dbl-jw-001/JW/forecast/namelist.atmosphere '${CMAKE_SOURCE_DIR}/tests/namelists/MW_restart/namelist.atmosphere' ${CPPMPAS_REFS_DIR}/mpas842-dbl-rg-004/RG/steps/namelist.atmosphere ${CPPMPAS_REFS_DIR}/mpas842-dbl-rg-004/RG/forecast/namelist.atmosphere ${CPPMPAS_REFS_DIR}/mpas842-dbl-rg24-001/RG24/steps/namelist.atmosphere ${CPPMPAS_REFS_DIR}/mpas842-dbl-rg24-001/RG24/forecast/namelist.atmosphere '${CMAKE_SOURCE_DIR}/tests/namelists/RGR_restart/namelist.atmosphere' ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgcp-001/RGCP/steps/namelist.atmosphere ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgcp-001/RGCP/forecast/namelist.atmosphere '${CMAKE_SOURCE_DIR}/tests/namelists/RGR24_restart/namelist.atmosphere' ${CPPMPAS_MESH_NAMELISTS} > '${W}/namelist_table.inc' && ${CMAKE_COMMAND} -E compare_files '${W}/namelist_table.inc' '${CMAKE_SOURCE_DIR}/src/core/namelist_table.inc'")
 set_tests_properties(namelist_table_current PROPERTIES FIXTURES_REQUIRED work_dir)
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -219,11 +228,12 @@ cppmpas_error_test(unverified "field exner is computed by a port not yet verifie
 add_test(NAME init_unverified_SC COMMAND ${CMAKE_COMMAND} -E env sh -c
   "rm -f '${W}/init_unverified_SC.nc' && '${EXE}' init '${W}/sc_init.nc' '${W}/init_unverified_SC.nc' --namelist '${REF_SC}/steps/namelist.atmosphere' --scalars qv,qc,qr --fields pv_edge,exner --unverified && test -s '${W}/init_unverified_SC.nc' && rm '${W}/init_unverified_SC.nc'")
 set_tests_properties(init_unverified_SC PROPERTIES FIXTURES_REQUIRED inputs)
-# meshDensity = 2 in one cell and config_h_ScaleWithMesh = true (the MW namelist with JW's value): the meshScaling*
-# arrays need --unverified (mesh_scaling_unverified in tools/cppmpas.cpp)
-add_test(NAME err_scaled_mesh COMMAND ${CMAKE_COMMAND} -E env sh -c
-  "sed 's/config_h_ScaleWithMesh = false/config_h_ScaleWithMesh = true/' '${REF_MW}/steps/namelist.atmosphere' > '${W}/namelist_scaled' && grep -q 'config_h_ScaleWithMesh = true' '${W}/namelist_scaled' && ${Python3_EXECUTABLE} -I '${T}/expect_error.py' 'field meshScalingDel2 is computed by a port not yet verified against MPAS output; --unverified writes it anyway' '${EXE}' init '${W}/mw_init_dense.nc' '${W}/x.nc' --namelist '${W}/namelist_scaled' --scalars qv --fields meshScalingDel2")
-set_tests_properties(err_scaled_mesh PROPERTIES FIXTURES_REQUIRED inputs)
+# meshDensity = 2 in one cell and config_h_ScaleWithMesh = true (the MW namelist with JW's value): an even nCells
+# (MW: 1600), so the meshScaling* arrays are verified (RGV48, initdump_RGV48_*) and written without --unverified; an
+# odd nCells with meshDensity(nCells) other than 1 is refused (mesh_scaling_unverified, unit_init_guards)
+add_test(NAME init_scaled_mesh COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "sed 's/config_h_ScaleWithMesh = false/config_h_ScaleWithMesh = true/' '${REF_MW}/steps/namelist.atmosphere' > '${W}/namelist_scaled' && grep -q 'config_h_ScaleWithMesh = true' '${W}/namelist_scaled' && rm -f '${W}/init_scaled_mesh.nc' && '${EXE}' init '${W}/mw_init_dense.nc' '${W}/init_scaled_mesh.nc' --namelist '${W}/namelist_scaled' --scalars qv --fields meshScalingDel2,meshScalingRegionalCell && test -s '${W}/init_scaled_mesh.nc' && rm '${W}/init_scaled_mesh.nc'")
+set_tests_properties(init_scaled_mesh PROPERTIES FIXTURES_REQUIRED inputs)
 # guards and atm_core_init steps on the MW reference init file
 add_executable(test_init_guards test_init_guards.cpp)
 target_link_libraries(test_init_guards PRIVATE cppmpas)
@@ -807,6 +817,88 @@ endforeach()
 add_test(NAME dycore_RGCP24_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
   ${REF_RGCP24}/forecast ${W}/dycore_long_RGCP24 ${W}/dycore_long_RGCP24.json 19 2227)
 set_tests_properties(dycore_RGCP24_all PROPERTIES FIXTURES_REQUIRED dycore_long_RGCP24 LABELS long)
+# The RG recipe on larger meshes (cppmpas-data ci/rg120, ci/rgv48: the same GFS start 2026-10-12 00 UTC and the same
+# mesoscale_reference suite, the namelist changes of each case's README):
+# - RG120 (mpas842-dbl-rg120-001): the 120-km quasi-uniform mesh x1.40962, config_dt = 720 s (it does not divide
+#   the 30-min radiation interval), config_len_disp = 120000 m;
+# - RGV48 (mpas842-dbl-rgv48-001): the 240-48 km variable-resolution mesh x5.30210 (meshDensity 0.0016 .. 1),
+#   config_dt = 240 s, config_len_disp = 48000 m, config_h_ScaleWithMesh = true: the meshScaling* arrays
+#   (mpas_atm_core.F:1124-1181) scale the del2 / del4 / Smagorinsky dissipation by dcEdge, and the physics' dx_p =
+#   len_disp / meshDensity**0.25 (scale-aware convection, PBL, surface layer, GWDO) varies by cell.
+# Per case: every field the init block computes against the reference's initdump stream (--unverified: the
+# exner / exner_base / pressure_p / pressure_base pow tail of an odd nVertLevels, 55 here, is gated for the CLI;
+# these tests are its comparison), steps 0-10 of the steps run (tests/dycore_compare.py, every variable of every
+# step file), and the forecast run as the reference made it (cppmpas run --streams): every file of its forecast
+# directory (diag 00:00, history 00:00 / 01:00 / 02:00, the restart one step after 1 h) and restart_timestamp.
+# The long cases (label "long") are the forecast runs of RG120L (48 h) and RGV48L (12 h).
+function(cppmpas_mesh_case case tag mesh restart)
+  set(ref ${CPPMPAS_REFS_DIR}/${tag}/${case})
+  add_test(NAME namelist_copy_${case} COMMAND ${CMAKE_COMMAND} -E env sh -c
+    "cmp '${CMAKE_SOURCE_DIR}/tests/namelists/${case}/steps/namelist.atmosphere' '${ref}/steps/namelist.atmosphere' && cmp '${CMAKE_SOURCE_DIR}/tests/namelists/${case}/forecast/namelist.atmosphere' '${ref}/forecast/namelist.atmosphere'")
+  add_test(NAME initdump_run_${case} COMMAND ${CMAKE_COMMAND} -E env sh -c
+    "mkdir -p '${W}' && rm -f '${W}/initdump_${case}.nc' && '${EXE}' init '${ref}/init/${mesh}.init.nc' '${W}/initdump_${case}.nc' --namelist '${ref}/steps/namelist.atmosphere' --scalars qv,qc,qr,qi,qs,qg --fields ${INITDUMP_LIST} --unverified")
+  set_tests_properties(initdump_run_${case} PROPERTIES FIXTURES_SETUP initdump_${case})
+  add_test(NAME initdump_vars_${case} COMMAND ${PY} ${T}/initdump_vars.py ${ref}/steps/initdump.nc ${INITDUMP_LIST})
+  foreach(f IN LISTS INITDUMP_FIELDS)
+    add_test(NAME initdump_${case}_${f} COMMAND ${PY} ${T}/compare_arrays.py ${ref}/steps/initdump.nc
+      ${W}/initdump_${case}.nc ${f})
+    set_tests_properties(initdump_${case}_${f} PROPERTIES FIXTURES_REQUIRED initdump_${case})
+  endforeach()
+  add_test(NAME dycore_run_${case} COMMAND ${CMAKE_COMMAND} -E env sh -c
+    "rm -rf '${W}/dycore_${case}' && mkdir -p '${W}/dycore_${case}' && '${EXE}' run '${ref}/init/${mesh}.init.nc' '${W}/dycore_${case}' --namelist '${ref}/steps/namelist.atmosphere' --scalars qv,qc,qr,qi,qs,qg --steps 10 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
+  set_tests_properties(dycore_run_${case} PROPERTIES FIXTURES_SETUP dycore_${case} TIMEOUT 3600)
+  add_test(NAME dycore_${case}_steps COMMAND ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE} ${ref}/steps
+    ${W}/dycore_${case} ${W}/dycore_${case}_compare.json 165)
+  set_tests_properties(dycore_${case}_steps PROPERTIES FIXTURES_REQUIRED dycore_${case})
+  set(files diag.2026-10-12_00.00.00 history.2026-10-12_00.00.00 history.2026-10-12_01.00.00
+    history.2026-10-12_02.00.00 restart.2026-10-12_${restart})
+  add_test(NAME dycore_run_${case}_streams COMMAND ${CMAKE_COMMAND} -E env sh -c
+    "rm -rf '${W}/dycore_${case}_streams' && mkdir -p '${W}/dycore_${case}_streams' && '${EXE}' run '${ref}/init/${mesh}.init.nc' '${W}/dycore_${case}_streams' --namelist '${ref}/forecast/namelist.atmosphere' --streams '${ref}/forecast/streams.atmosphere' --scalars qv,qc,qr,qi,qs,qg --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
+  set_tests_properties(dycore_run_${case}_streams PROPERTIES FIXTURES_SETUP dycore_${case}_streams TIMEOUT 3600)
+  foreach(file IN LISTS files)
+    add_test(NAME dycore_${case}_streams_${file} COMMAND ${PY} ${CPPMPAS_MPAS_COMPARE}
+      ${ref}/forecast/${file}.nc ${W}/dycore_${case}_streams/${file}.nc)
+    set_tests_properties(dycore_${case}_streams_${file} PROPERTIES FIXTURES_REQUIRED dycore_${case}_streams)
+  endforeach()
+  add_test(NAME dycore_${case}_streams_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+    ${ref}/forecast ${W}/dycore_${case}_streams ${W}/dycore_${case}_streams.json 5 702)
+  set_tests_properties(dycore_${case}_streams_all PROPERTIES FIXTURES_REQUIRED dycore_${case}_streams)
+endfunction()
+cppmpas_mesh_case(RG120 mpas842-dbl-rg120-001 x1.40962 01.12.00)
+cppmpas_mesh_case(RGV48 mpas842-dbl-rgv48-001 x5.30210 01.04.00)
+
+# cppmpas_mesh_long(case tag mesh restart files variables stamp...): the long forecast run (cppmpas run --streams)
+# and every file of the reference's forecast directory (history and diag at each stamp, the restart), label "long"
+function(cppmpas_mesh_long case tag mesh restart nfiles nvars)
+  set(ref ${CPPMPAS_REFS_DIR}/${tag}/${case})
+  add_test(NAME namelist_copy_${case} COMMAND cmp ${CMAKE_SOURCE_DIR}/tests/namelists/${case}/forecast/namelist.atmosphere
+    ${ref}/forecast/namelist.atmosphere)
+  set_tests_properties(namelist_copy_${case} PROPERTIES LABELS long)
+  set(files restart.${restart})
+  foreach(stamp IN LISTS ARGN)
+    list(APPEND files history.${stamp} diag.${stamp})
+  endforeach()
+  add_test(NAME dycore_run_long_${case} COMMAND ${CMAKE_COMMAND} -E env sh -c
+    "rm -rf '${W}/dycore_long_${case}' && mkdir -p '${W}/dycore_long_${case}' && '${EXE}' run '${ref}/init/${mesh}.init.nc' '${W}/dycore_long_${case}' --namelist '${ref}/forecast/namelist.atmosphere' --streams '${ref}/forecast/streams.atmosphere' --scalars qv,qc,qr,qi,qs,qg --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
+  set_tests_properties(dycore_run_long_${case} PROPERTIES FIXTURES_SETUP dycore_long_${case} LABELS long TIMEOUT 18000)
+  foreach(file IN LISTS files)
+    add_test(NAME dycore_${case}_${file} COMMAND ${PY} ${CPPMPAS_MPAS_COMPARE}
+      ${ref}/forecast/${file}.nc ${W}/dycore_long_${case}/${file}.nc)
+    set_tests_properties(dycore_${case}_${file} PROPERTIES FIXTURES_REQUIRED dycore_long_${case} LABELS long)
+  endforeach()
+  add_test(NAME dycore_${case}_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+    ${ref}/forecast ${W}/dycore_long_${case} ${W}/dycore_long_${case}.json ${nfiles} ${nvars})
+  set_tests_properties(dycore_${case}_all PROPERTIES FIXTURES_REQUIRED dycore_long_${case} LABELS long)
+endfunction()
+# RGV48L: 12 h (180 steps of 240 s), history and diag every 3 h, the restart at 06:04
+cppmpas_mesh_long(RGV48L mpas842-dbl-rgv48l-001 x5.30210 2026-10-12_06.04.00 11 1336
+  2026-10-12_00.00.00 2026-10-12_03.00.00 2026-10-12_06.00.00 2026-10-12_09.00.00 2026-10-12_12.00.00)
+# RG120L: 48 h (240 steps of 720 s), history and diag every 3 h, the restart at 2026-10-13_00:12 (one step after 24 h)
+cppmpas_mesh_long(RG120L mpas842-dbl-rg120l-001 x1.40962 2026-10-13_00.12.00 35 3832
+  2026-10-12_00.00.00 2026-10-12_03.00.00 2026-10-12_06.00.00 2026-10-12_09.00.00 2026-10-12_12.00.00
+  2026-10-12_15.00.00 2026-10-12_18.00.00 2026-10-12_21.00.00 2026-10-13_00.00.00 2026-10-13_03.00.00
+  2026-10-13_06.00.00 2026-10-13_09.00.00 2026-10-13_12.00.00 2026-10-13_15.00.00 2026-10-13_18.00.00
+  2026-10-13_21.00.00 2026-10-14_00.00.00)
 
 # ---------------------------------------------------------------------------------------------------------------
 # GPU proof: the CUDA build of the same sources (cppmpas_gpu, CMake option CPPMPAS_ENABLE_CUDA; every parallel_for a

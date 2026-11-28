@@ -54,10 +54,11 @@ CASES = [
      "namelist option config_do_DAcycling = true has no verified port"),
     ("xnutr", sub(r"config_xnutr = 0.1", "config_xnutr = 0.15"),
      "namelist option config_xnutr = 0.15 has no verified port"),
-    ("default_refused", sub(r"    config_dt = 6.0\n", ""),
-     "namelist option config_dt = 720.0 (Registry default) has no verified port"),
     ("physics_option", sub(r"config_physics_suite = 'none'", "config_physics_suite = 'none'\n    config_mynn_closure = 3.0"),
      "namelist option config_mynn_closure = 3.0 has no verified port"),
+    # (config_dt's Registry default, 720 s, is verified since RG120; config_len_disp's, 0.0, is not)
+    ("default_refused", sub(r"    config_len_disp = 577.35\n", ""),
+     "namelist option config_len_disp = 0.0 (Registry default) has no verified port"),
     # refused forms
     ("unknown_key", add("damping", "config_not_an_option = 1"),
      "config_not_an_option is not an option of the namelist record &damping"),

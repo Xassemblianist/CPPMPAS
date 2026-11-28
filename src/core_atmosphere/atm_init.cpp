@@ -776,9 +776,11 @@ bool mesh_scaling_unverified(const Mesh& m, const InitConfig& cfg) {
   if (!cfg.config_h_ScaleWithMesh) return false;
   if (!m.meshDensity.allocated() || m.meshDensity.extent(0) < m.nCells)
     throw Error("mesh_scaling_unverified: meshDensity was not read");
-  for (int iCell = 1; iCell <= m.nCells; ++iCell)
-    if (m.meshDensity(iCell) != 1.0) return true;
-  return false;
+  // RGV48 (mpas842-dbl-rgv48-001, x5.30210: 27095 distinct meshDensity values, nCells = 30210) verifies the scaling of
+  // a variable-resolution mesh: the pow@plt of the edge loops and the _ZGVbN2vv_pow lanes of meshScalingRegionalCell
+  // (initdump_RGV48_meshScaling*, dycore_RGV48_*). An odd nCells sends the last cell of that loop through scalar
+  // pow@plt (atm_compute_mesh_scaling), which no reference has: unverified unless its meshDensity is 1 (pow = 1).
+  return m.nCells % 2 != 0 && m.meshDensity(m.nCells) != 1.0;
 }
 
 std::vector<std::string> init_block_verified_fields(int nVertLevels, bool scaled_mesh) {

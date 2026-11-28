@@ -27,3 +27,17 @@ unit_libm	60
 unit_dycore	60
 unit_solve_diag	60
 dycore_RG24_all	200
+dycore_run_RG120	800
+dycore_run_RG120_streams	850
+initdump_run_RG120	40
+dycore_RG120_steps	60
+dycore_RG120_streams_all	120
+dycore_run_RGV48	400
+dycore_run_RGV48_streams	1000
+initdump_run_RGV48	30
+dycore_RGV48_steps	50
+dycore_RGV48_streams_all	100
+dycore_run_long_RGV48L	6000
+dycore_RGV48L_all	250
+dycore_run_long_RG120L	12000
+dycore_RG120L_all	700

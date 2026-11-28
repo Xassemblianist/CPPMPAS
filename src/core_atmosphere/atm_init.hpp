@@ -59,10 +59,11 @@ void atm_core_init(Mesh& mesh, State& state, Diag& diag, InitConfig& cfg, std::v
 // Arrays atm_core_init sets that are proven bit-identical against the MPAS references (tests init_restart_*,
 // init_step0_*, initdump_*_*): all of them for an even nVertLevels; for an odd nVertLevels exner, exner_base,
 // pressure_p and pressure_base go through the scalar pow of the last level, which no reference exercises. With
-// scaled_mesh (mesh_scaling_unverified) the four meshScaling* arrays are not verified either.
+// scaled_mesh (mesh_scaling_unverified: an odd nCells) the four meshScaling* arrays are not verified either.
 std::vector<std::string> init_block_verified_fields(int nVertLevels, bool scaled_mesh = false);
-// config_h_ScaleWithMesh with a meshDensity(1:nCells) other than 1: the mesh scaling (mpas_atm_core.F:1124-1181)
-// takes pow of values no reference has (JW, the only one with config_h_ScaleWithMesh = true, has meshDensity = 1).
+// config_h_ScaleWithMesh with an odd nCells and meshDensity(nCells) other than 1: the last cell of the vectorised
+// meshScalingRegionalCell loop (mpas_atm_core.F:1176-1178) goes through scalar pow@plt, which no reference has. The
+// scaling of a variable-resolution mesh with an even nCells is verified by RGV48 (x5.30210).
 bool mesh_scaling_unverified(const Mesh& mesh, const InitConfig& cfg);
 // Every array atm_core_init sets (or overwrites).
 const std::vector<std::string>& init_block_computed_fields();

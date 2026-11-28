@@ -119,7 +119,8 @@ def main():
     write_init(mw, out / "mw_init.nc", 4, 1)
     write_init(sc, out / "sc_init.nc", 3, 2)
 
-    # meshDensity other than 1 in one cell: with config_h_ScaleWithMesh the meshScaling* arrays are not verified
+    # meshDensity other than 1 in one cell (an even nCells): with config_h_ScaleWithMesh the meshScaling* arrays are
+    # verified (RGV48) and written without --unverified
     def dense(d):
         d["meshDensity"][0] = 2.0
     write_init(mw, out / "mw_init_dense.nc", 4, 1, modify=dense)

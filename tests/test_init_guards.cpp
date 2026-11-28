@@ -235,15 +235,23 @@ int main(int argc, char** argv) {
     expect(b.mesh.nominalMinDc(1) == 0.0 && !std::signbit(b.mesh.nominalMinDc(1)), "atm_core_init: nominalMinDc untouched when the start time is refused");
   }
 
-  // --- the mesh scaling is unverified for a meshDensity other than 1 with config_h_ScaleWithMesh
+  // --- the mesh scaling is unverified with config_h_ScaleWithMesh, an odd nCells and meshDensity(nCells) other than 1
+  // (the scalar pow@plt of the last cell); a variable-resolution mesh with an even nCells is verified (RGV48)
   {
     MpasInput in = read_mpas_init(path, {"qv"});
     InitConfig cfg;
     for (int i = 1; i <= in.mesh.nCells; ++i) in.mesh.meshDensity(i) = 1.0;
     cfg.config_h_ScaleWithMesh = true;
+    expect(in.mesh.nCells % 2 == 0, "MW: an even nCells");
     expect(!mesh_scaling_unverified(in.mesh, cfg), "meshDensity = 1: the mesh scaling is verified");
     in.mesh.meshDensity(in.mesh.nCells) = 2.0;
-    expect(mesh_scaling_unverified(in.mesh, cfg), "meshDensity(nCells) = 2: the mesh scaling is not verified");
+    in.mesh.meshDensity(1) = 0.5;
+    expect(!mesh_scaling_unverified(in.mesh, cfg), "an even nCells, meshDensity != 1: verified (RGV48)");
+    in.mesh.nCells -= 1;  // odd: the last cell of the lanes is meshDensity(nCells - 1) of the file, still 1
+    expect(!mesh_scaling_unverified(in.mesh, cfg), "an odd nCells with meshDensity(nCells) = 1: verified (pow = 1)");
+    in.mesh.meshDensity(in.mesh.nCells) = 2.0;
+    expect(mesh_scaling_unverified(in.mesh, cfg), "an odd nCells, meshDensity(nCells) = 2: the mesh scaling is not verified");
+    in.mesh.nCells += 1;
     cfg.config_h_ScaleWithMesh = false;
     expect(!mesh_scaling_unverified(in.mesh, cfg), "config_h_ScaleWithMesh = false: nothing is scaled");
     cfg.config_h_ScaleWithMesh = true;
