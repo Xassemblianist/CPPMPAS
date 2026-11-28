@@ -13,6 +13,7 @@
 #include "core/error.hpp"
 #include "core/field.hpp"
 #include "core/libm.hpp"
+#include "core/minmax.hpp"
 #include "physics/mpas_atmphys_constants.hpp"
 #include "physics/rrtmg/kissvec.hpp"
 #include "physics/rrtmg/rrtmg_lw_stages.hpp"
@@ -95,7 +96,7 @@ struct ChunkBuffers {
   int chunk = 0;
 };
 ChunkBuffers chunk_buffers(int ncol, std::size_t nd, std::size_t nw, std::size_t ni) {
-  int chunk = std::min(ncol, kChunk);
+  int chunk = sel_min(ncol, kChunk);
 #if defined(CPPMPAS_USE_CUDA)
   if (const char* e = std::getenv("CPPMPAS_RRTMG_CHUNK")) {
     char* end = nullptr;
@@ -160,10 +161,10 @@ CPPMPAS_HD inline void relcalc(int pver, SD t, real landfrac, real landm, real i
   for (int k = 1; k <= pver; ++k) {
     real r = rel[k - 1];
     const real tk = t[k - 1];
-    r = rliqland + (rliqocean - rliqland) * std::min(1.0, std::max(0.0, (tmelt - tk) * 0.05));  // LW 12491
-    r = r + (rliqocean - r) * std::min(1.0, std::max(0.0, snowh * 10.));                       // LW 12493
-    r = r + (rliqocean - r) * std::min(1.0, std::max(0.0, 1.0 - landm));                       // LW 12495
-    r = r + (rliqice - r) * std::min(1.0, std::max(0.0, icefrac));                             // LW 12497
+    r = rliqland + (rliqocean - rliqland) * sel_min(1.0, sel_max(0.0, (tmelt - tk) * 0.05));  // LW 12491
+    r = r + (rliqocean - r) * sel_min(1.0, sel_max(0.0, snowh * 10.));                       // LW 12493
+    r = r + (rliqocean - r) * sel_min(1.0, sel_max(0.0, 1.0 - landm));                       // LW 12495
+    r = r + (rliqice - r) * sel_min(1.0, sel_max(0.0, icefrac));                             // LW 12497
     rel[k - 1] = r;
   }
 }
@@ -173,7 +174,7 @@ CPPMPAS_HD inline void reicalc(int pver, SD t, SD re, const real* retab) {
   for (int k = 1; k <= pver; ++k) {
     const real tk = t[k - 1];
     int index = static_cast<int>(tk - 179.);       // LW 12519 (INT truncates)
-    index = std::min(std::max(index, 1), 94);      // LW 12520
+    index = sel_min(sel_max(index, 1), 94);      // LW 12520
     const real corr = tk - static_cast<int>(tk);   // LW 12521
     re[k - 1] = retab[index - 1] * (1. - corr) + retab[index] * corr;  // LW 12522-12523
   }
@@ -280,7 +281,7 @@ CPPMPAS_HD void rrtmg_lwrad_column(const RrtmgRadIn& in, PCView emiss, int i, in
     w.p1d[K(k)] = in.p3d(i, k) / 100.;
     w.dz1d[K(k)] = in.dz8w(i, k);
     w.t1d[K(k)] = in.t3d(i, k);
-    w.qv1d[K(k)] = std::max(in.qv3d(i, k), 1.e-12);
+    w.qv1d[K(k)] = sel_max(in.qv3d(i, k), 1.e-12);
     w.qc1d[K(k)] = 0.;
     w.qi1d[K(k)] = 0.;
     w.qs1d[K(k)] = 0.;
@@ -288,9 +289,9 @@ CPPMPAS_HD void rrtmg_lwrad_column(const RrtmgRadIn& in, PCView emiss, int i, in
   }
   if (in.icloud > 0) {  // LW 11803-11812 (qr3d is not passed: qr1d stays 0 and is not used)
     for (int k = kts; k <= kte; ++k) {
-      w.qc1d[K(k)] = std::max(in.qc3d(i, k), 0.);
-      w.qi1d[K(k)] = std::max(in.qi3d(i, k), 0.);
-      w.qs1d[K(k)] = std::max(in.qs3d(i, k), 0.);
+      w.qc1d[K(k)] = sel_max(in.qc3d(i, k), 0.);
+      w.qi1d[K(k)] = sel_max(in.qi3d(i, k), 0.);
+      w.qs1d[K(k)] = sel_max(in.qs3d(i, k), 0.);
       w.cldfra1d[K(k)] = in.cldfra3d(i, k);
     }
   }
@@ -335,7 +336,7 @@ CPPMPAS_HD void rrtmg_lwrad_column(const RrtmgRadIn& in, PCView emiss, int i, in
   }
   // buffer pressures (LW 11955-11964)
   for (int k = kte + 1; k <= nlayers; ++k) {
-    v.pz[K(k + 1)] = std::max(v.pz[K(k)] - deltap, 0.00);
+    v.pz[K(k + 1)] = sel_max(v.pz[K(k)] - deltap, 0.00);
     v.pavel[K(k)] = 0.5 * (v.pz[K(k)] + v.pz[K(k + 1)]);
   }
   v.pz[K(nlayers + 1)] = 0.00;
@@ -406,18 +407,18 @@ CPPMPAS_HD void rrtmg_lwrad_column(const RrtmgRadIn& in, PCView emiss, int i, in
   if (iceflglw == 3) {
     for (int k = kts; k <= kte; ++k) {
       w.reice[K(k)] = w.reice[K(k)] * 1.0315;
-      w.reice[K(k)] = std::min(140.0, w.reice[K(k)]);
+      w.reice[K(k)] = sel_min(140.0, w.reice[K(k)]);
     }
   }
   for (int k = kts; k <= kte; ++k) w.resnow[K(k)] = 10.;  // has_reqs = 0 (LW 12117-12121)
   for (int k = kts; k <= kte; ++k) {                       // LW 12124-12127
     const real gliqwp = w.qc1d[K(k)] * w.pdel[K(k)] * 100.0 / gravmks * 1000.0;
-    w.cliqwp[K(k)] = gliqwp / std::max(0.01, v.cldfrac[K(k)]);
+    w.cliqwp[K(k)] = gliqwp / sel_max(0.01, v.cldfrac[K(k)]);
   }
   if (iceflglw == 3) {  // LW 12130-12135
     for (int k = kts; k <= kte; ++k) {
       const real gicewp = (w.qi1d[K(k)] + w.qs1d[K(k)]) * w.pdel[K(k)] * 100.0 / gravmks * 1000.0;
-      w.cicewp[K(k)] = gicewp / std::max(0.01, v.cldfrac[K(k)]);
+      w.cicewp[K(k)] = gicewp / sel_max(0.01, v.cldfrac[K(k)]);
     }
   }
   for (int k = kts; k <= kte; ++k) {  // LW 12157-12164
@@ -554,7 +555,7 @@ CPPMPAS_HD void rrtmg_swrad_column(const RrtmgRadIn& in, PCView albedo, PCView x
     w.p1d[K(k)] = in.p3d(i, k) / 100.;
     w.dz1d[K(k)] = in.dz8w(i, k);
     w.t1d[K(k)] = in.t3d(i, k);
-    w.qv1d[K(k)] = std::max(in.qv3d(i, k), 1.e-12);
+    w.qv1d[K(k)] = sel_max(in.qv3d(i, k), 1.e-12);
     w.qc1d[K(k)] = 0.;
     w.qi1d[K(k)] = 0.;
     w.qs1d[K(k)] = 0.;
@@ -562,9 +563,9 @@ CPPMPAS_HD void rrtmg_swrad_column(const RrtmgRadIn& in, PCView albedo, PCView x
   }
   if (in.icloud > 0) {  // SW 10237-10246
     for (int k = kts; k <= kte; ++k) {
-      w.qc1d[K(k)] = std::max(in.qc3d(i, k), 0.);
-      w.qi1d[K(k)] = std::max(in.qi3d(i, k), 0.);
-      w.qs1d[K(k)] = std::max(in.qs3d(i, k), 0.);
+      w.qc1d[K(k)] = sel_max(in.qc3d(i, k), 0.);
+      w.qi1d[K(k)] = sel_max(in.qi3d(i, k), 0.);
+      w.qs1d[K(k)] = sel_max(in.qs3d(i, k), 0.);
       w.cldfra1d[K(k)] = in.cldfra3d(i, k);
     }
   }
@@ -639,18 +640,18 @@ CPPMPAS_HD void rrtmg_swrad_column(const RrtmgRadIn& in, PCView albedo, PCView x
   if (iceflgsw == 3) {
     for (int k = kts; k <= kte; ++k) {
       w.reice[K(k)] = w.reice[K(k)] * 1.0315;
-      w.reice[K(k)] = std::min(140.0, w.reice[K(k)]);
+      w.reice[K(k)] = sel_min(140.0, w.reice[K(k)]);
     }
   }
   for (int k = kts; k <= kte; ++k) w.resnow[K(k)] = 10.;  // has_reqs = 0 (SW 10481-10485)
   for (int k = kts; k <= kte; ++k) {                       // SW 10488-10491
     const real gliqwp = w.qc1d[K(k)] * w.pdel[K(k)] * 100.0 / gravmks * 1000.0;
-    w.cliqwp[K(k)] = gliqwp / std::max(0.01, v.cldfrac[K(k)]);
+    w.cliqwp[K(k)] = gliqwp / sel_max(0.01, v.cldfrac[K(k)]);
   }
   if (iceflgsw == 3) {  // SW 10494-10499
     for (int k = kts; k <= kte; ++k) {
       const real gicewp = (w.qi1d[K(k)] + w.qs1d[K(k)]) * w.pdel[K(k)] * 100.0 / gravmks * 1000.0;
-      w.cicewp[K(k)] = gicewp / std::max(0.01, v.cldfrac[K(k)]);
+      w.cicewp[K(k)] = gicewp / sel_max(0.01, v.cldfrac[K(k)]);
     }
   }
   for (int k = kts; k <= kte; ++k) {  // SW 10521-10528
@@ -768,7 +769,7 @@ void rrtmg_lwrad(const RrtmgRadIn& in, PCView emiss, const RrtmgLwradOut& out, c
     nlay[i - its] = nl;
   });
   int nlmax = 0;
-  for (int c = 0; c < ncol; ++c) nlmax = std::max(nlmax, nlay[c]);
+  for (int c = 0; c < ncol; ++c) nlmax = sel_max(nlmax, nlay[c]);
   const int noz = in.o3input == 2 ? in.noznlevels : 0;
   const std::size_t nd = rrtmg::LwLayout(nlmax, false).nd, ni = rrtmg::LwLayout(nlmax, false).ni;
   const std::size_t nw = RadWorkLayout(in.kte, nlmax, noz).nd;
@@ -778,9 +779,9 @@ void rrtmg_lwrad(const RrtmgRadIn& in, PCView emiss, const RrtmgLwradOut& out, c
   rb* const wd = buf.w.data();
   int* const ip = buf.i.data();
   for (int c0 = 0; c0 < ncol; c0 += chunk) {
-    const int n = std::min(chunk, ncol - c0);
+    const int n = sel_min(chunk, ncol - c0);
     int nlc = 0;  // the chunk's largest number of layers: its layer dimension
-    for (int c = c0; c < c0 + n; ++c) nlc = std::max(nlc, nlay[c]);
+    for (int c = c0; c < c0 + n; ++c) nlc = sel_max(nlc, nlay[c]);
     const rrtmg::LwLayout lay(nlc, false);
     const RadWorkLayout wl(in.kte, nlc, noz);
     const std::size_t sn = std::size_t(n);
@@ -856,7 +857,7 @@ void rrtmg_swrad(const RrtmgRadIn& in, PCView albedo, PCView xlong, real xtime, 
   rb* const wd = buf.w.data();
   int* const ip = buf.i.data();
   for (int c0 = 0; c0 < ncol; c0 += chunk) {
-    const int n = std::min(chunk, ncol - c0);
+    const int n = sel_min(chunk, ncol - c0);
     const std::size_t sn = std::size_t(n);
     // per column: the zenith angle, night columns, the wrapper (SW 10194-10549)
     parallel_for_n(sn, [=] CPPMPAS_LAMBDA(std::size_t x) {

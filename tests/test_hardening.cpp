@@ -236,7 +236,7 @@ void check_raw() {
         real zprecc = 0;
         nt::cu_ntiedtke_run<real>(c, km, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
                                   nullptr, nullptr, nullptr, nullptr, nullptr, 0., 0., zprecc, 1, 600., 1.e4,
-                                  nt::ColumnSlots{});
+                                  ::cppmpas::ColumnSlots{});
       });
     });
     expect_error(e, "cu_ntiedtke_run: km outside 1..100",

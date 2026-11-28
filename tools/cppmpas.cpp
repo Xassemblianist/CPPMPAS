@@ -16,7 +16,7 @@
 // physics runs on the host between the dycore's kernels. With 'convection_permitting', --thompson names the directory
 // with MP_THOMPSON_QRacrQG_DATA.DBL, MP_THOMPSON_QRacrQS_DATA.DBL, MP_THOMPSON_freezeH2O_DATA.DBL and
 // MP_THOMPSON_QIautQS_DATA.DBL (the tables build_tables wrote for the reference run, which thompson_init reads from
-// MPAS's run directory); the CPU build only (its GPU path is not verified).
+// MPAS's run directory).
 //   cppmpas device    (the backend: "cpu", or the CUDA device and a check that kernels run on it)
 //   cppmpas namelist  <namelist.atmosphere>  (every option's value as the run uses it, "run <option> = <value>",
 //                     and as the global attributes write it, "att <option> = <value>", in Registry order)
@@ -322,10 +322,6 @@ int run(int argc, char** argv) {
       } else if (!a.thompson.empty()) {
         throw Error("run: --thompson without mp_thompson");
       }
-#if defined(CPPMPAS_USE_CUDA)
-      if (pr.cfg.config_physics_suite == "convection_permitting")
-        throw Error("run: config_physics_suite = 'convection_permitting' has no verified port on the GPU");
-#endif
       const std::map<std::string, int> dims = {{"nLags", pr.cfg.input_soil_temperature_lag},
                                                {"nOznLevels", pr.cfg.noznlev},
                                                {"nAerLevels", pr.cfg.naerlev},

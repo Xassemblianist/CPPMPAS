@@ -19,6 +19,7 @@
 #include "core/backend.hpp"
 #include "core/libm.hpp"
 #include "core/precision.hpp"
+#include "core/minmax.hpp"
 #include "physics/sf_noah.hpp"
 
 namespace cppmpas::phys::noah_ice {
@@ -183,7 +184,7 @@ CPPMPAS_HD inline void snowpack(real sneqv, real dtsec, real& snowh, real& snden
   real tsnowc = tsnow - real(273.15);
   real tsoilc = tsoil - real(273.15);
   real tavgc = real(0.5) * (tsnowc + tsoilc);
-  real esdcx = esdc > real(1.e-2) ? esdc : real(1.e-2);
+  real esdcx = sel_gt(esdc, real(1.e-2));
   real bfac = dthr * c1 * libm::exp(real(0.08) * tavgc - c2 * sndens);
   real pexp = real(0.);
   for (int j = 4; j >= 1; --j) pexp = (real(1.) + pexp) * bfac * esdcx / real(j + 1);
@@ -217,7 +218,7 @@ CPPMPAS_HD inline void snopac(real& etp, real& eta, real prcp, real& prcpf, bool
   if (etp <= real(0.0)) {
     if ((ribb >= real(0.1)) && (fdown > real(150.0))) {
       real m = etp * (real(1.0) - ribb);
-      m = m < real(0.) ? m : real(0.);
+      m = sel_lt(m, real(0.));
       etp = (m / real(0.980) + etp * (real(0.980) - real(1.0))) / real(0.980);
     }
     real etp1 = etp * real(0.001);
@@ -512,7 +513,7 @@ CPPMPAS_HD inline void snowpack(real esd, real dtsec, real& snowh, real& sndens,
   real tsnowc = tsnow - real(273.15);
   real tsoilc = tsoil - real(273.15);
   real tavgc = real(0.5) * (tsnowc + tsoilc);
-  real esdcx = esdc > real(1.e-2) ? esdc : real(1.e-2);
+  real esdcx = sel_gt(esdc, real(1.e-2));
   real bfac = dthr * c1 * libm::exp(real(0.08) * tavgc - c2 * sndens);
   real pexp = real(0.);
   for (int j = 4; j >= 1; --j) pexp = (real(1.) + pexp) * bfac * esdcx / real(j + 1);
@@ -544,7 +545,7 @@ CPPMPAS_HD inline void snopac(real& etp, real prcp, bool snowng, int nsoil, real
   if (etp <= real(0.0)) {
     if ((ribb >= real(0.1)) && (fdown > real(150.0))) {
       real m = etp * (real(1.0) - ribb);
-      m = m < real(0.) ? m : real(0.);
+      m = sel_lt(m, real(0.));
       etp = (m * sncovr / real(0.980) + etp * (real(0.980) - sncovr)) / real(0.980);
     }
     real etp1 = etp * real(0.001);

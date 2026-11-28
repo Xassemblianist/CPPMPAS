@@ -23,9 +23,9 @@
 // -ftree-vectorize and calls the scalar exp there.
 //
 // The kernel is CPPWRF's, copied unchanged except
-//  * CPPWRF_HD spelled CPPMPAS_HD, the column-work macros CPPWRF_COLUMN_* / CPPWRF_NT_* spelled CPPMPAS_*, and the
-//    host definitions of CPPWRF 7fac5bf src/core/column_work.hpp (ColPtr / ColCPtr = T* / const T*, a column
-//    array = a local array, the cursor an unused parameter) copied below; libm:: resolves to cppmpas::libm;
+//  * CPPWRF_HD spelled CPPMPAS_HD, the column-work macros CPPWRF_COLUMN_* / CPPWRF_NT_* spelled CPPMPAS_*, which
+//    are core/column_work.hpp's (a column's arrays in the GPU's column work buffer, contiguous, so ColPtr / ColCPtr
+//    are T* / const T* on both sides; local arrays on the CPU); libm:: resolves to cppmpas::libm;
 //  * the MPAS parameter cuinin_mvec of NtConst (default false: CPPWRF's kernel): cuinin's cuadjtqn (kcall = 0)
 //    takes foeewm through libmvec's 2-lane exp (libm::mvec_exp, _ZGVbN2v_exp_sse4) for a column in a lane pair.
 //    The MPAS lines are marked "MPAS parameter".
@@ -36,19 +36,18 @@
 #include <cstddef>
 
 #include "core/backend.hpp"
+#include "core/column_work.hpp"
 #include "core/libm.hpp"
+#include "core/minmax.hpp"
 
 namespace cppmpas::phys::cu_ntiedtke {
 
-// ---- CPPWRF 7fac5bf src/core/column_work.hpp, the host definitions (CPPMPAS physics runs on the CPU) ----
-struct ColumnSlots {};
+// ---- CPPWRF 7fac5bf src/core/column_work.hpp: the column arrays and their cursor are core/column_work.hpp's
+// (CPPMPAS parameter: a column's arrays are contiguous, so a column array parameter is a plain pointer on the GPU too)
 template <class T>
 using ColPtr = T*;
 template <class T>
 using ColCPtr = const T*;
-#define CPPMPAS_COLUMN_ARRAY(T, name, n) T name[n];
-#define CPPMPAS_COLUMN_BYTES(T, name, n) +sizeof(T) * std::size_t(n)
-#define CPPMPAS_COLUMN_CURSOR [[maybe_unused]] ::cppmpas::phys::cu_ntiedtke::ColumnSlots cppmpas_cw_
 
 // ---- copied from CPPWRF 7fac5bf src/phys/cu_ntiedtke/ntiedtke.hpp:14-1662 (MPAS parameter marked) ----
 
@@ -74,38 +73,9 @@ inline constexpr int KM = kMaxLevels + 2;
 // C++ conditional into min.f64 / max.f64 (nvcc 12.4 -arch=sm_75 with this build's flags: `x < c ? x : c` is
 // `min.f64 %fd2, %fd1, 0d0000000000000000`), whose -0.0 is below +0.0 and which return the non-NaN operand: the
 // selection is written in PTX there (setp + selp), which nvcc leaves as it is.
-template <typename T>
-CPPMPAS_HD inline T sel_lt(T a, T b) {
-#if defined(__CUDA_ARCH__)
-  if constexpr (sizeof(T) == 8) {
-    double r;
-    asm("{\n\t.reg .pred p;\n\tsetp.lt.f64 p, %1, %2;\n\tselp.f64 %0, %1, %2, p;\n\t}" : "=d"(r) : "d"(double(a)), "d"(double(b)));
-    return T(r);
-  } else {
-    float r;
-    asm("{\n\t.reg .pred p;\n\tsetp.lt.f32 p, %1, %2;\n\tselp.f32 %0, %1, %2, p;\n\t}" : "=f"(r) : "f"(float(a)), "f"(float(b)));
-    return T(r);
-  }
-#else
-  return a < b ? a : b;
-#endif
-}
-template <typename T>
-CPPMPAS_HD inline T sel_gt(T a, T b) {
-#if defined(__CUDA_ARCH__)
-  if constexpr (sizeof(T) == 8) {
-    double r;
-    asm("{\n\t.reg .pred p;\n\tsetp.gt.f64 p, %1, %2;\n\tselp.f64 %0, %1, %2, p;\n\t}" : "=d"(r) : "d"(double(a)), "d"(double(b)));
-    return T(r);
-  } else {
-    float r;
-    asm("{\n\t.reg .pred p;\n\tsetp.gt.f32 p, %1, %2;\n\tselp.f32 %0, %1, %2, p;\n\t}" : "=f"(r) : "f"(float(a)), "f"(float(b)));
-    return T(r);
-  }
-#else
-  return a > b ? a : b;
-#endif
-}
+// (core/minmax.hpp)
+using ::cppmpas::sel_gt;
+using ::cppmpas::sel_lt;
 template <typename T>
 CPPMPAS_HD inline T cmin(T x, T c) { return sel_lt(x, c); }  // MIN(x, c) and MIN(c, x), c a constant
 template <typename T>

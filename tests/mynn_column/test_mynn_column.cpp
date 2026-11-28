@@ -130,7 +130,7 @@ int guards() {
     column(80.);
     const my::Const C = ph::mynn_init_pbl();
     my::mym_length(C, kte, 1., dz, 240000., zw, 100., 0.01, 0.01, 1e-5, zero, zero, zero, zero, qke, zero, el, 1000.,
-                   th, qkw, 1., zero, zero, zero);
+                   th, qkw, 1., zero, zero, zero, cppmpas::ColumnSlots());
   });
   expect_error("physics_get_tend with an inactive ni (index -1)", "needs the scalars qs and ni", [] {
     ph::GetTendPools g;

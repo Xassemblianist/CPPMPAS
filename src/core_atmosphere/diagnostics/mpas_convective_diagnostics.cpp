@@ -21,6 +21,7 @@
 #include "core/backend.hpp"
 #include "core/error.hpp"
 #include "core/libm.hpp"
+#include "core/minmax.hpp"
 #include "core_atmosphere/diagnostics/mpas_atm_diagnostics.hpp"
 #include "physics/mpas_atmphys_constants.hpp"
 
@@ -31,8 +32,8 @@ namespace {
 // the levels of the per-thread column arrays of the GPU build (the CPU build has no limit)
 constexpr int kMaxDiagLevels = 256;
 
-CPPMPAS_HD inline real maxsd(real a, real b) { return a > b ? a : b; }  // gfortran MAX as maxsd, a the destination
-CPPMPAS_HD inline real minsd(real a, real b) { return a < b ? a : b; }
+CPPMPAS_HD inline real maxsd(real a, real b) { return sel_gt(a, b); }  // gfortran MAX as maxsd, a the destination
+CPPMPAS_HD inline real minsd(real a, real b) { return sel_lt(a, b); }
 
 // CV:528-544 (z, column_values 1-based through the pointers' [-1])
 CPPMPAS_HD real column_height_value(const real* column_values, const real* z, real z_interp, int n) {

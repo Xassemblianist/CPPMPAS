@@ -21,6 +21,7 @@
 
 #include "core/backend.hpp"
 #include "core/libm.hpp"
+#include "core/minmax.hpp"
 
 namespace cppmpas::phys::radar {
 
@@ -31,8 +32,8 @@ inline constexpr double PIx = 3.1415926535897932384626434;
 
 namespace detail {
 // CPPWRF 7fac5bf src/core/backend.hpp:203-205
-CPPMPAS_HD inline double c_min(double a, double b) { return (a < b) ? a : b; }
-CPPMPAS_HD inline double c_max(double a, double b) { return (a > b) ? a : b; }
+CPPMPAS_HD inline double c_min(double a, double b) { return sel_lt(a, b); }
+CPPMPAS_HD inline double c_max(double a, double b) { return sel_gt(a, b); }
 }  // namespace detail
 
 struct Cplx {

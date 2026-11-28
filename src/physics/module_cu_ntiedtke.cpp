@@ -6,6 +6,7 @@
 #include <cmath>
 
 #include "core/backend.hpp"
+#include "core/column_work.hpp"
 
 #include "core/error.hpp"
 #include "physics/cu_ntiedtke.hpp"
@@ -34,13 +35,29 @@ void cu_ntiedtke_driver(const NtiedtkeArgs& a, int its, int ite) {
   const int im = ite - its + 1, kx = kte - kts + 1;
   const real delt = a.dt * real(a.stepcu);  // PR:105
   // one thread per column i (the columns of cu_ntiedtke_run are independent)
-  parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {
+  // the kernel's 16 level arrays and the scheme's (nt::kWorkBytes) in the column work buffer (core/column_work.hpp)
+  constexpr std::size_t kBytes = column_bytes<real>(KM) * 16 + nt::kWorkBytes<real>;
+  column_for(its, ite, kBytes, [=] CPPMPAS_LAMBDA(int i, const ColumnWork& work) {
+    CPPMPAS_COLUMN_SLOTS(work, i)
     nt::NtConst<real> c = c0;  // the column's copy: cuinin_mvec below is the column's lane
     // the _hv copies (NT:175-204) are the (i, k) values; cu_ntiedtke_pre_run (PR:63-183) for column i
     const int slimsk = int(std::fabs(a.xland(i) - 2.));  // PR:107-109 (integer = real: truncation)
-    real zi[KM], zl[KM], dot[KM];
-    real ghti[KM], prsi[KM], ghtl[KM], omg[KM], prsl[KM];
-    real tf[KM], qvf[KM], qcf[KM], qif[KM], uf[KM], vf[KM], qvftenz[KM], thftenz[KM];
+    CPPMPAS_COLUMN_ARRAY(real, zi, KM)
+    CPPMPAS_COLUMN_ARRAY(real, zl, KM)
+    CPPMPAS_COLUMN_ARRAY(real, dot, KM)
+    CPPMPAS_COLUMN_ARRAY(real, ghti, KM)
+    CPPMPAS_COLUMN_ARRAY(real, prsi, KM)
+    CPPMPAS_COLUMN_ARRAY(real, ghtl, KM)
+    CPPMPAS_COLUMN_ARRAY(real, omg, KM)
+    CPPMPAS_COLUMN_ARRAY(real, prsl, KM)
+    CPPMPAS_COLUMN_ARRAY(real, tf, KM)
+    CPPMPAS_COLUMN_ARRAY(real, qvf, KM)
+    CPPMPAS_COLUMN_ARRAY(real, qcf, KM)
+    CPPMPAS_COLUMN_ARRAY(real, qif, KM)
+    CPPMPAS_COLUMN_ARRAY(real, uf, KM)
+    CPPMPAS_COLUMN_ARRAY(real, vf, KM)
+    CPPMPAS_COLUMN_ARRAY(real, qvftenz, KM)
+    CPPMPAS_COLUMN_ARRAY(real, thftenz, KM)
     zi[kts] = 0.;  // PR:111-114
     for (int k = kts; k <= kte; ++k) zi[k + 1] = zi[k] + a.dz8w(i, k);  // PR:115-119
     for (int k = kts; k <= kte; ++k) {                                       // PR:120-125
@@ -95,7 +112,7 @@ void cu_ntiedtke_driver(const NtiedtkeArgs& a, int its, int ite) {
     c.cuinin_mvec = lane(i - its, im);
     real rn = 0.;
     nt::cu_ntiedtke_run<real>(c, kx, uf, vf, tf, qvf, qcf, qif, qvftenz, thftenz, ghtl, ghti, omg, prsl, prsi,
-                              a.qfx(i), a.hfx(i), rn, slimsk, delt, a.dx(i), nt::ColumnSlots{});
+                              a.qfx(i), a.hfx(i), rn, slimsk, delt, a.dx(i), cppmpas_cw_);
 
     // NT:229-238: cu_ntiedtke_post_run (PO:63-116) into the _hv arrays, then NT:240-272
     const real rdelt = 1. / delt;           // PO:91-92
