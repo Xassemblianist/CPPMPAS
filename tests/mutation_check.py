@@ -545,8 +545,12 @@ MUTATIONS = [
     (A, "    if (ne < 1 || ne > m.maxEdges)", "    if (ne > m.maxEdges)", ["unit_init_guards"]),
     (A, "  if (!m.meshDensity.allocated() || m.meshDensity.extent(0) < m.nCells)\n    throw", "  if (false)\n    throw",
      ["unit_init_guards"]),
+    # the CLI's scaled-mesh flag: the verified scaling of an even nCells is written without --unverified (no input
+    # has an odd nCells; the refusal is unit_init_guards')
     (X, "init_block_verified_fields(in.mesh.nVertLevels, mesh_scaling_unverified(in.mesh, cfg));",
-     "init_block_verified_fields(in.mesh.nVertLevels, false);", ["err_scaled_mesh"]),
+     "init_block_verified_fields(in.mesh.nVertLevels, true);", ["init_scaled_mesh"]),
+    (A, "  return m.nCells % 2 != 0 && m.meshDensity(m.nCells) != 1.0;",
+     "  return m.meshDensity(m.nCells) != 1.0;", ["unit_init_guards"]),
     (NL, "  return strtod_l(s.c_str(), nullptr, c);", "  return (void)c, std::strtod(s.c_str(), nullptr);", ["unit_namelist_locale"]),
     (NL, "    if (commas > 1) throw", "    if (false) throw", ["unit_namelist"]),
     (NL, "    if (v.quoted && i < s.size() && !std::isspace", "    if (false && i < s.size() && !std::isspace", ["unit_namelist"]),
@@ -1737,6 +1741,24 @@ MUTATIONS += [
      ["mynn_column"]),
     (PTD, '          tend_scalars(m.index_ni, k, i) = tend_scalars(m.index_ni, k, i) + m.rniblten(k, i) * mass(k, i);',
      '          tend_scalars(m.index_ni, k, i) = tend_scalars(m.index_ni, k, i);', ["mynn_column"]),
+]
+
+# --- the larger meshes (RG120 x1.40962, RGV48 / RGV48L x5.30210): the variable-resolution scaling enters only where
+# meshDensity != 1 (pow(1, x) = 1 on a uniform mesh), so the first two fail RGV48 and not RG120; the Smagorinsky
+# length scale fails every real-data case; the namelist copies must be the releases' files
+GW, DS = "src/physics/mpas_atmphys_gwdo.cpp", "src/core_atmosphere/atm_dissipation.cpp"
+MUTATIONS += [
+    (A, "      m.meshScalingDel2(iEdge) = 1.0 / libm::pow((m.meshDensity(cell1) + m.meshDensity(cell2)) / 2.0, 0.25);",
+     "      m.meshScalingDel2(iEdge) = 1.0 / libm::pow((m.meshDensity(cell1) + m.meshDensity(cell2)) / 2.0, 0.26);",
+     ["initdump_RGV48_meshScalingDel2", "dycore_RGV48_steps", "dycore_RGV48_streams_all"]),
+    (GW, "    dx_p(i) = m.config_len_disp / libm::pow(m.meshDensity(i), 0.25);",
+     "    dx_p(i) = m.config_len_disp / libm::pow(m.meshDensity(i), 0.26);",
+     ["dycore_RGV48_steps", "dycore_RGV48_streams_all"]),
+    (DS, "  const real kmax = (0.01 * (config_len_disp * config_len_disp)) * invDt;",
+     "  const real kmax = (0.011 * (config_len_disp * config_len_disp)) * invDt;",
+     ["dycore_RG120_steps", "dycore_RG120_streams_all", "dycore_RGV48_steps"]),
+    ("tests/namelists/RG120/steps/namelist.atmosphere", "    config_dt = 720.0", "    config_dt = 720.5",
+     ["namelist_copy_RG120", "namelist_table_current"]),
 ]
 
 MUTATIONS = [(p, o, n, [t for t in ts if t not in EQUIVALENT_ON_SC.get((p, n), [])]) for p, o, n, ts in MUTATIONS]

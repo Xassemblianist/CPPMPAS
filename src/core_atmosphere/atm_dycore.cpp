@@ -199,11 +199,12 @@ void check_dycore_supported(const DycoreConfig& c, const Mesh& m, const State& s
     for (int iEdge = 1; iEdge <= m.nEdges; ++iEdge)
       if (m.fEdge(iEdge) != 0.0) no("fEdge != 0 with u_init or v_init != 0 (the reference_u term of TI:6547-6548)");
   if (m.vertexDegree != 3) no("vertexDegree != 3");
-  // the mesh scaling of a variable-resolution mesh takes pow of values no reference has (atm_init.hpp
-  // mesh_scaling_unverified; mpas_atm_core.F:1124-1181); meshScalingDel2 / Del4 feed the dissipation
-  if (c.config_h_ScaleWithMesh)
-    for (int iCell = 1; iCell <= m.nCells; ++iCell)
-      if (m.meshDensity(iCell) != 1.0) no("config_h_ScaleWithMesh = true with a meshDensity other than 1");
+  // the mesh scaling of a variable-resolution mesh (config_h_ScaleWithMesh = true with meshDensity other than 1,
+  // mpas_atm_core.F:1124-1181) is verified by RGV48 / RGV48L (mpas842-dbl-rgv48-001, rgv48l-001: x5.30210, an even
+  // nCells); an odd nCells takes scalar pow@plt for the last cell of meshScalingRegionalCell (atm_init.hpp
+  // mesh_scaling_unverified), which no reference has
+  if (c.config_h_ScaleWithMesh && m.nCells % 2 != 0 && m.meshDensity(m.nCells) != 1.0)
+    no("config_h_ScaleWithMesh = true with an odd nCells and meshDensity(nCells) other than 1");
 }
 
 // ---------------------------------------------------------------------------------------------------------------

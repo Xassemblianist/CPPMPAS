@@ -260,8 +260,18 @@ int main(int argc, char** argv) {
       expect(false, std::string("meshDensity != 1 without mesh scaling refused: ") + e.what());
     }
     c.config_h_ScaleWithMesh = true;
-    expect(throws_with([&] { check_dycore_supported(c, m, in.state); }, "config_h_ScaleWithMesh = true with a meshDensity"),
-           "refuses config_h_ScaleWithMesh with meshDensity != 1");
+    try {
+      check_dycore_supported(c, m, in.state);  // an even nCells: the scaling of a variable-resolution mesh (RGV48)
+    } catch (const Error& e) {
+      expect(false, std::string("config_h_ScaleWithMesh with meshDensity != 1, even nCells refused: ") + e.what());
+    }
+    expect(m.nCells % 2 == 0, "MW: an even nCells");
+    m.nCells -= 1;  // odd: the last cell of meshScalingRegionalCell is scalar pow@plt
+    m.meshDensity(m.nCells) = 2.0;
+    expect(throws_with([&] { check_dycore_supported(c, m, in.state); },
+                       "config_h_ScaleWithMesh = true with an odd nCells and meshDensity(nCells) other than 1"),
+           "refuses config_h_ScaleWithMesh with an odd nCells and meshDensity(nCells) != 1");
+    m.nCells += 1;
     try {
       check_dycore_supported(c, in.mesh, in.state);  // meshDensity = 1: the scaling is 1 (JW)
     } catch (const Error& e) {
