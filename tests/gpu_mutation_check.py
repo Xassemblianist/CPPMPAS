@@ -305,7 +305,22 @@ HARDENING_MUTATIONS = [
      ["gpu_radiation_RG_0_chunk7", "gpu_radiation_RG_1800_chunk7"]),
     # a CUDA source without -rdc=true accepted
     (B, "#if defined(__CUDACC__) && !defined(__HIP__) && !defined(__CUDACC_RDC__)", "#if 0", ["cmake_cuda_requires_rdc"]),
-    # --- the convection_permitting kernels and the device selections ---
+]
+
+
+# the restart runs on the GPU (RGR, RGR24): tests/mutation_check.py mutants of the restart stream's physics fields
+# and physics_init's restart branches, which reach the device through managed memory (appended after the above)
+RGRG = ["gpu_dycore_RGR_restart_all", "gpu_dycore_RGR_restart_restart.2026-10-12_02.10.00"]
+RESTART_MUTANTS = [
+    # read_restart_pools skips tslb (the RG run reads it with the input stream)
+    ('    return std::find(done.begin(), done.end(), n) != done.end() ||', RGRG + ["gpu_dycore_RGR24_restart_all"]),
+    # lsminit's cold-start part on a restart
+    ("  if (!cfg.config_do_restart) {                                            // :124", RGRG),
+]
+
+
+# the convection_permitting kernels (the column work buffer) and the device selections (core/minmax.hpp)
+CP_GPU_MUTATIONS = [
     # sel_lt on the device as the C++ conditional: nvcc makes it min.f64 (-0.0 below +0.0) in every helper built on it
     ("src/core/minmax.hpp", "CPPMPAS_HD inline T sel_lt(T a, T b) {\n#if defined(__CUDA_ARCH__)",
      "CPPMPAS_HD inline T sel_lt(T a, T b) {\n#if 0", ["gpu_minmax", "gpu_no_fp_minmax"]),
@@ -322,7 +337,7 @@ HARDENING_MUTATIONS = [
 
 def mutants():
     return ([m for m in GPU_MUTATIONS] + [cpu_mutant(p) + (t,) for p, t in CPU_MUTANTS] + PHYSICS_MUTATIONS +
-            HARDENING_MUTATIONS)
+            HARDENING_MUTATIONS + [cpu_mutant(p) + (t,) for p, t in RESTART_MUTANTS] + CP_GPU_MUTATIONS)
 
 
 def build(b):
