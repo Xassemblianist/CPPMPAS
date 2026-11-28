@@ -27,3 +27,6 @@ unit_libm	60
 unit_dycore	60
 unit_solve_diag	60
 dycore_RG24_all	200
+dycore_run_RGDT	2400
+dycore_run_RG_explicit	150
+dycore_run_long_RGDEF	6000

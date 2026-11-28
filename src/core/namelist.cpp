@@ -6,6 +6,7 @@
 #include <climits>
 #include <cstdint>
 #include <cstdlib>
+#include <cmath>
 #include <cstring>
 #include <fstream>
 #include <locale.h>
@@ -15,6 +16,7 @@
 #include <vector>
 
 #include "core/error.hpp"
+#include "io/mpas_streams.hpp"
 
 namespace cppmpas {
 
@@ -112,6 +114,59 @@ bool same_value(const NmlOption& o, const std::string& a, const std::string& b) 
     return bx == by;
   }
   return a == b;
+}
+
+// The accepted value "*" of the table (tools/gen_namelist_table.py FREE): the option takes any value MPAS takes that
+// the port handles. Returns why v (normalised) is refused, or "" when it is accepted.
+std::string free_option_error(const NmlOption& o, const std::string& v) {
+  const std::string name = o.name;
+  if (name == "config_dt") {
+    // Registry.xml:74-77 "Positive real values"; the clock takes dt through a 9-decimal string
+    // (mpas_timekeeping.F:1449-1498), exact for whole seconds only: a fraction is not ported (atm_dycore.cpp
+    // check_dycore_supported refuses it as well)
+    const double x = c_strtod(v);
+    if (!(x > 0.0) || !std::isfinite(x)) return "not a positive time step";
+    if (x != std::floor(x) || x > 86400.0) return "not a whole number of seconds in 1..86400 (a fraction of a second "
+                                                  "needs the clock's 9-decimal time step, not ported)";
+    return "";
+  }
+  if (name == "config_len_disp") {
+    // any real: > 0 is the length scale, otherwise the input file's nominalMinDc (mpas_atm_core.F:170-199,
+    // atm_init.cpp atm_core_init_len_disp)
+    if (!std::isfinite(c_strtod(v))) return "not finite";
+    return "";
+  }
+  if (name == "config_start_time") {
+    // mpas_atm_core.F:329-338 mpas_set_time(dateTimeString=config_start_time): only YYYY-MM-DD_hh:mm:ss with every
+    // field in its range is handled (atm_init.cpp atm_start_time_stamp); 'file' (the restart_timestamp file,
+    // mpas_atm_core.F:317-327) and the other spellings ESMF_TimeSet takes need the clock port
+    if (v == "file") return "'file' (the start time from the restart_timestamp file) is not ported";
+    static const std::regex canonical(R"((\d{4})-(\d{2})-(\d{2})_(\d{2}):(\d{2}):(\d{2}))");
+    std::smatch f;
+    if (!std::regex_match(v, f, canonical)) return "not of the form YYYY-MM-DD_hh:mm:ss (other forms are not ported)";
+    const auto n = [&](int i) { return std::stoi(f[i].str()); };
+    static const int days[13] = {0, 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+    const int mo = n(2);
+    // February 29 is refused as atm_start_time_stamp refuses it
+    if (mo < 1 || mo > 12 || n(3) < 1 || n(3) > days[mo] || n(4) > 23 || n(5) > 59 || n(6) > 59)
+      return "a date or time field out of its range (ESMF_TimeSet's handling of it is not ported)";
+    return "";
+  }
+  if (name == "config_run_duration") {
+    // mpas_atm_core.F:342-357 mpas_set_timeInterval(timeString=config_run_duration): [D_]hh:mm:ss, mm:ss or ss
+    // (io/mpas_streams.cpp interval_seconds); a run of whole time steps is checked by cppmpas run
+    long long s = 0;
+    try {
+      s = interval_seconds(v);
+    } catch (const std::exception& e) {
+      return e.what();
+    }
+    if (s <= 0) return "not a positive duration";
+    if (s > 9999LL * 366 * 86400) return "longer than 9999 years";
+    return "";
+  }
+  if (name == "config_block_decomp_file_prefix") return "";  // read only with more than one block (one rank: unused)
+  return std::string("an option without a free-value check");
 }
 
 std::vector<std::string> accepted_values(const NmlOption& o) {
@@ -250,14 +305,97 @@ std::map<std::string, NmlValue> read_namelist_file(const std::string& path) {
   return kv;
 }
 
+namespace {
+
+// The nine scheme selectors (physics_namelist_check, mpas_atmphys_control.F:92-332) in the table's spelling.
+const char* const kSchemes[] = {"config_microp_scheme",   "config_convection_scheme", "config_pbl_scheme",
+                                "config_gwdo_scheme",     "config_radt_lw_scheme",    "config_radt_sw_scheme",
+                                "config_radt_cld_scheme", "config_sfclayer_scheme",   "config_lsm_scheme"};
+constexpr int kMp = 0, kCu = 1, kPbl = 2, kLw = 4, kSw = 5, kCld = 6, kSfc = 7;
+
+// What MPAS runs with a suite and nine selectors: the schemes after physics_namelist_check (mpas_atmphys_control.F:
+// 131-166 'suite' resolved, :279-289 cld_incidence for radiation without a cloud fraction, :292-310 sf_mynn with
+// bl_mynn) and the sfclayer package, which Registry.xml:485-490 activates from the namelist's own values.
+struct Resolved {
+  std::vector<std::string> schemes;
+  bool sfclayer = false;
+  bool operator==(const Resolved&) const = default;
+};
+Resolved resolve(const std::string& suite, std::vector<std::string> x) {
+  static const std::map<std::string, std::vector<std::string>> suites = {
+      {"mesoscale_reference",
+       {"mp_wsm6", "cu_ntiedtke", "bl_ysu", "bl_ysu_gwdo", "rrtmg_lw", "rrtmg_sw", "cld_fraction",
+        "sf_monin_obukhov_rev", "sf_noah"}},
+      {"convection_permitting",
+       {"mp_thompson", "cu_grell_freitas", "bl_mynn", "bl_ysu_gwdo", "rrtmg_lw", "rrtmg_sw", "cld_fraction", "sf_mynn",
+        "sf_noah"}},
+      {"none", std::vector<std::string>(9, "off")}};
+  Resolved r;
+  const std::string& sl = x[kSfc];
+  r.sfclayer = (suite != "none" && sl == "suite") || sl == "sf_monin_obukhov" || sl == "sf_monin_obukhov_rev" ||
+               sl == "sf_mynn";
+  const auto& s = suites.at(suite);
+  for (int i = 0; i < 9; ++i)
+    if (x[i] == "suite") x[i] = s[i];
+  if ((x[kLw] != "off" || x[kSw] != "off") && x[kCld] == "off") x[kCld] = "cld_incidence";
+  if (x[kPbl] == "bl_mynn") x[kSfc] = "sf_mynn";
+  r.schemes = x;
+  return r;
+}
+
+// Explicit scheme names (the table accepts the names the verified suites resolve to) are accepted only in a
+// combination MPAS runs exactly as a verified configuration: the same resolved schemes and the same sfclayer
+// package. The selectors and the suite are then given as that configuration's own spelling, which every later
+// check and the port read; MPAS has no other use of config_physics_suite (mpas_atmphys_control.F:131-170,
+// Registry.xml:490). The global attributes keep the namelist's values (namelist_attributes).
+void canonical_physics(std::map<std::string, std::string>& out, const std::string& src) {
+  std::vector<std::string> x;
+  for (const char* k : kSchemes) x.push_back(out.at(k));
+  const std::string suite = out.at("config_physics_suite");
+  const Resolved have = resolve(suite, x);
+  struct Verified {
+    const char* what;
+    std::string suite;
+    std::vector<std::string> schemes;
+  };
+  std::vector<std::string> kessler(9, "suite");
+  kessler[kMp] = "mp_kessler";
+  const Verified verified[] = {{"mesoscale_reference (RG)", "mesoscale_reference", std::vector<std::string>(9, "suite")},
+                               {"convection_permitting (RGCP)", "convection_permitting",
+                                std::vector<std::string>(9, "suite")},
+                               {"none (MW, JW)", "none", std::vector<std::string>(9, "suite")},
+                               {"none with mp_kessler (SC)", "none", kessler}};
+  for (const auto& v : verified) {
+    if (resolve(v.suite, v.schemes) != have) continue;
+    out["config_physics_suite"] = v.suite;
+    for (int i = 0; i < 9; ++i) out[kSchemes[i]] = v.schemes[i];
+    return;
+  }
+  std::string got, list;
+  for (int i = 0; i < 9; ++i) got += std::string(i ? ", " : "") + kSchemes[i] + " = " + have.schemes[i];
+  for (const auto& v : verified) list += std::string(list.empty() ? "" : ", ") + v.what;
+  throw Error(src + ": config_physics_suite = '" + suite + "' and the scheme selectors resolve to " + got +
+              (have.sfclayer ? " (sfclayer package on)" : " (sfclayer package off)") +
+              ", which has no verified port (verified: the schemes of " + list + ")");
+}
+
+std::map<std::string, std::string> effective_values(const std::string& path, bool canonical);
+
+}  // namespace
+
 std::vector<NamelistAttribute> namelist_attributes(const std::string& path) {
-  const auto eff = effective_namelist(path);
+  // add_stream_attributes (mpas_subdriver.F:532-557) writes the configs pool: the namelist's values, with the scheme
+  // selectors as physics_namelist_check resolved them (the caller replaces those)
+  const auto eff = effective_values(path, false);
   std::vector<NamelistAttribute> out;
   for (const auto& o : kOptions) out.push_back({o.name, o.type, eff.at(lower(o.name))});
   return out;
 }
 
-std::map<std::string, std::string> effective_namelist(const std::string& path) {
+std::map<std::string, std::string> effective_namelist(const std::string& path) { return effective_values(path, true); }
+
+namespace {
+std::map<std::string, std::string> effective_values(const std::string& path, bool canonical) {
   std::map<std::string, NmlValue> file;
   if (!path.empty()) file = read_namelist_file(path);
   std::map<std::string, std::string> out;
@@ -275,6 +413,13 @@ std::map<std::string, std::string> effective_namelist(const std::string& path) {
     bool ok = false;
     std::string match;
     const auto acc = accepted_values(o);
+    if (acc.size() == 1 && acc[0] == "*") {
+      const std::string why = free_option_error(o, v);
+      if (!why.empty())
+        throw Error(src + ": namelist option " + o.name + " = " + shown + " has no verified port: " + why);
+      out[key] = v;
+      continue;
+    }
     for (const auto& a : acc)
       if (!ok && same_value(o, v, a)) {
         ok = true;
@@ -288,8 +433,10 @@ std::map<std::string, std::string> effective_namelist(const std::string& path) {
     }
     out[key] = match;
   }
+  if (canonical) canonical_physics(out, src);
   return out;
 }
+}  // namespace
 
 InitConfig read_init_config(const std::string& path) {
   InitConfig c;

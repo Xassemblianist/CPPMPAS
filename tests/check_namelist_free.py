@@ -1,0 +1,150 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""The free namelist options and the explicit scheme names (src/core/namelist.cpp free_option_error,
+canonical_physics) on variants of MPAS's generated default namelist.atmosphere (tests/namelists/RGDEF, RGDEF's).
+
+`cppmpas namelist` prints every option as the run uses it ("run ...") and as the global attributes write it
+("att ..."). An accepted variant must give the listed run values; a variant that respells the physics must give the
+same run values as the namelist it respells; a refused variant must fail with the given message.
+
+usage: check_namelist_free.py <cppmpas> <RGDEF namelist.atmosphere> <scratch dir>
+       check_namelist_free.py explicit <namelist.atmosphere> <out>   (writes the namelist with the nine
+       mesoscale_reference schemes named explicitly, for dycore_run_RG_explicit)
+"""
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+
+def sub(pattern, repl):
+    def f(text):
+        out, n = re.subn(pattern, repl, text, flags=re.M)
+        if n != 1:
+            raise SystemExit(f"test setup: pattern {pattern!r} matched {n} times")
+        return out
+    return f
+
+
+def chain(*fs):
+    def f(text):
+        for g in fs:
+            text = g(text)
+        return text
+    return f
+
+
+def physics(suite, **schemes):
+    """&physics with config_physics_suite = suite and the given selectors written out."""
+    lines = "".join(f"\n    config_{k}_scheme = '{v}'" for k, v in schemes.items())
+    return sub(r"config_physics_suite = 'mesoscale_reference'", f"config_physics_suite = '{suite}'{lines}")
+
+
+MR = dict(microp="mp_wsm6", convection="cu_ntiedtke", pbl="bl_ysu", gwdo="bl_ysu_gwdo", radt_lw="rrtmg_lw",
+          radt_sw="rrtmg_sw", radt_cld="cld_fraction", sfclayer="sf_monin_obukhov_rev", lsm="sf_noah")
+CP = dict(microp="mp_thompson", convection="cu_grell_freitas", pbl="bl_mynn", gwdo="bl_ysu_gwdo", radt_lw="rrtmg_lw",
+          radt_sw="rrtmg_sw", radt_cld="cld_fraction", sfclayer="sf_mynn", lsm="sf_noah")
+OFF = {k: "off" for k in MR}
+SUITE = {f"config_{k}_scheme": "suite" for k in MR}
+NOT_PORTED = "has no verified port"
+same = lambda text: text
+
+# (name, variant, expected): expected is a dict of run values ("att <option>": the attribute value), ("same as",
+# variant) or ("refused", message)
+CASES = [
+    # MPAS's defaults: dt 720 s, config_len_disp 0.0 (from the mesh at init), the start time and a 24 h run
+    ("rgdef", same, {"config_dt": "720.0", "config_len_disp": "0.0", "config_start_time": "2026-10-12_00:00:00",
+                     "config_run_duration": "1_00:00:00", "config_physics_suite": "mesoscale_reference", **SUITE}),
+    ("dt_480", sub(r"config_dt = 720.0", "config_dt = 480.0"), {"config_dt": "480.0"}),
+    ("dt_exponent", sub(r"config_dt = 720.0", "config_dt = 7.2d2"), {"config_dt": "7.2e2"}),
+    ("start_0900", sub(r"2026-10-12_00:00:00", "2026-10-12_09:00:00"), {"config_start_time": "2026-10-12_09:00:00"}),
+    ("start_new_year", sub(r"2026-10-12_00:00:00", "2027-12-31_23:59:59"), {"config_start_time": "2027-12-31_23:59:59"}),
+    ("duration_5d", sub(r"'1_00:00:00'", "'5_00:00:00'"), {"config_run_duration": "5_00:00:00"}),
+    ("duration_hms", sub(r"'1_00:00:00'", "'06:00:00'"), {"config_run_duration": "06:00:00"}),
+    ("len_disp", sub(r"config_dt = 720.0", "config_dt = 720.0\n    config_len_disp = 60000."), {"config_len_disp": "60000."}),
+    ("decomp_prefix", sub(r"'x1.40962.graph.info.part.'", "'x1.163842.graph.info.part.'"),
+     {"config_block_decomp_file_prefix": "x1.163842.graph.info.part."}),
+    # explicit names that resolve to a verified suite run as that suite
+    ("mr_explicit", physics("mesoscale_reference", **MR), ("same as", same)),
+    ("none_explicit_mr", physics("none", **MR), ("same as", same)),
+    ("cp_explicit", physics("convection_permitting", **CP), ("same as", physics("convection_permitting"))),
+    ("cp_sfclayer_rev", physics("convection_permitting", sfclayer="sf_monin_obukhov_rev"),
+     ("same as", physics("convection_permitting"))),
+    # the global attributes write the namelist's suite (add_stream_attributes, mpas_subdriver.F:532-557)
+    ("none_explicit_att", physics("none", **MR),
+     {"config_physics_suite": "mesoscale_reference", "att config_physics_suite": "none"}),
+    ("mr_all_off", physics("mesoscale_reference", **OFF), ("same as", physics("none"))),
+    ("none_explicit_off", physics("none", **OFF), ("same as", physics("none"))),
+    # what MPAS refuses or the port cannot do
+    ("dt_zero", sub(r"config_dt = 720.0", "config_dt = 0.0"), ("refused", "config_dt = 0.0 has no verified port: not a positive")),
+    ("dt_fraction", sub(r"config_dt = 720.0", "config_dt = 720.5"), ("refused", "config_dt = 720.5 has no verified port: not a whole number")),
+    ("start_file", sub(r"'2026-10-12_00:00:00'", "'file'"), ("refused", "'file' (the start time from the restart_timestamp file) is not ported")),
+    ("start_form", sub(r"'2026-10-12_00:00:00'", "'2026-10-12 00:00:00'"), ("refused", "not of the form YYYY-MM-DD_hh:mm:ss")),
+    ("start_month", sub(r"'2026-10-12_00:00:00'", "'2026-13-12_00:00:00'"), ("refused", "a date or time field out of its range")),
+    ("start_hour", sub(r"'2026-10-12_00:00:00'", "'2026-10-12_24:00:00'"), ("refused", "a date or time field out of its range")),
+    ("duration_zero", sub(r"'1_00:00:00'", "'0_00:00:00'"), ("refused", "not a positive duration")),
+    ("duration_fraction", sub(r"'1_00:00:00'", "'0_06:00:00.5'"), ("refused", "fractions have no verified port")),
+    ("duration_form", sub(r"'1_00:00:00'", "'6h'"), ("refused", "is not of the form [D_]hh:mm:ss")),
+    ("len_disp_inf", sub(r"config_dt = 720.0", "config_dt = 720.0\n    config_len_disp = 1e999"), ("refused", "config_len_disp = 1e999 has no verified port: not finite")),
+    ("mr_thompson", physics("mesoscale_reference", microp="mp_thompson"), ("refused", "config_microp_scheme = mp_thompson, config_convection_scheme = cu_ntiedtke")),
+    ("none_wsm6_alone", physics("none", microp="mp_wsm6"), ("refused", "config_microp_scheme = mp_wsm6, config_convection_scheme = off")),
+    ("mr_gwdo_off", physics("mesoscale_reference", gwdo="off"), ("refused", "config_gwdo_scheme = off")),
+    ("mr_sfclayer_mynn", physics("mesoscale_reference", sfclayer="sf_mynn"), ("refused", "config_sfclayer_scheme = sf_mynn, config_lsm_scheme = sf_noah (sfclayer package on)")),
+    ("mr_cld_off", physics("mesoscale_reference", radt_cld="off"), ("refused", "config_radt_cld_scheme = cld_incidence")),
+    # with bl_mynn MPAS runs sf_mynn whatever the selector says, but 'off' leaves the sfclayer package off
+    ("cp_sfclayer_off", physics("convection_permitting", sfclayer="off"), ("refused", "(sfclayer package off)")),
+    ("unlisted_scheme", physics("mesoscale_reference", lsm="sf_noahmp"), ("refused", "config_lsm_scheme = 'sf_noahmp' has no verified port")),
+]
+
+
+def run(exe, nml):
+    r = subprocess.run([exe, "namelist", str(nml)], capture_output=True, text=True)
+    out = {}
+    for line in r.stdout.splitlines():
+        kind, rest = line.split(" ", 1)
+        name, _, value = rest.partition(" = ")
+        out[(kind, name)] = value
+    return r.returncode, out, r.stderr.strip()
+
+
+def main():
+    if sys.argv[1] == "explicit":  # explicit <namelist> <out>: the mesoscale_reference schemes named explicitly
+        Path(sys.argv[3]).write_text(physics("mesoscale_reference", **MR)(Path(sys.argv[2]).read_text()))
+        return 0
+    exe, ref, work = sys.argv[1], Path(sys.argv[2]), Path(sys.argv[3])
+    work.mkdir(parents=True, exist_ok=True)
+    text = ref.read_text()
+    bad = 0
+
+    def values(name, f):
+        nml = work / f"namelist.free.{name}"
+        nml.write_text(f(text))
+        try:
+            return run(exe, nml)
+        finally:
+            nml.unlink()
+
+    for name, f, want in CASES:
+        code, out, err = values(name, f)
+        if isinstance(want, dict):
+            got = {k: out.get(tuple(k.split(" ", 1)) if k.startswith("att ") else ("run", k)) for k in want}
+            ok = code == 0 and got == want
+            msg = err or f"run values {got}"
+        elif want[0] == "same as":
+            code2, out2, err2 = values(name + ".base", want[1])
+            runs = {k: v for k, v in out.items() if k[0] == "run"}
+            runs2 = {k: v for k, v in out2.items() if k[0] == "run"}
+            ok = code == 0 and code2 == 0 and runs == runs2 and len(runs) > 100
+            diff = sorted(k[1] for k in runs.keys() | runs2.keys() if runs.get(k) != runs2.get(k))
+            msg = err or err2 or (f"{len(runs)} run values equal" if ok else f"differ in {diff}")
+        else:
+            ok = code == 1 and "ERROR:" in err and want[1] in err
+            msg = err or f"exit {code}"
+        print(f"{'ok  ' if ok else 'FAIL'} {name}: {msg}")
+        bad += not ok
+    print(f"{len(CASES) - bad}/{len(CASES)} free-namelist cases as expected")
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

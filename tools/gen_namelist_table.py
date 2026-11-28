@@ -13,6 +13,15 @@ MPAS_USE_MUSICA undefined, core_atmosphere/Makefile:9-11), with tools/gen_regist
 Values are written normalised: reals as Python's shortest round-trip repr of the double gfortran reads
 (correctly rounded, d/D exponents as e), integers in decimal, logicals as true / false, characters unquoted.
 
+Two groups of options are not limited to the references' values:
+- FREE options take any value of their kind, written as the single accepted value "*": src/core/namelist.cpp
+  (free_option_error) checks each one as MPAS reads it and refuses what MPAS refuses or the port cannot do. These are
+  the options whose values the ported code uses only as numbers or times (config_dt, the start time, the run
+  duration, config_len_disp) or not at all on one rank (config_block_decomp_file_prefix).
+- The nine physics scheme selectors also accept the explicit names of the schemes the verified suites resolve to
+  (SCHEME_SPELLINGS). src/core/namelist.cpp (canonical_physics) then accepts a combination only when MPAS's
+  physics_namelist_check resolves it to the schemes of a verified configuration.
+
 usage: gen_namelist_table.py <Registry.xml> <namelist.atmosphere>... > src/core/namelist_table.inc
 """
 import importlib.util
@@ -82,6 +91,22 @@ def read_namelist(path):
     return out
 
 
+FREE = ("config_dt", "config_start_time", "config_run_duration", "config_len_disp", "config_block_decomp_file_prefix")
+# The explicit names of the schemes that mesoscale_reference, convection_permitting and none resolve 'suite' to
+# (mpas_atmphys_control.F:131-166), and 'off'.
+SCHEME_SPELLINGS = {
+    "config_microp_scheme": ("off", "mp_wsm6", "mp_thompson"),
+    "config_convection_scheme": ("off", "cu_ntiedtke", "cu_grell_freitas"),
+    "config_pbl_scheme": ("off", "bl_ysu", "bl_mynn"),
+    "config_gwdo_scheme": ("off", "bl_ysu_gwdo"),
+    "config_radt_lw_scheme": ("off", "rrtmg_lw"),
+    "config_radt_sw_scheme": ("off", "rrtmg_sw"),
+    "config_radt_cld_scheme": ("off", "cld_fraction"),
+    "config_sfclayer_scheme": ("off", "sf_monin_obukhov_rev", "sf_mynn"),
+    "config_lsm_scheme": ("off", "sf_noah"),
+}
+
+
 def cstr(s):
     return '"' + s.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n") + '"'
 
@@ -110,7 +135,8 @@ def main():
     for p in namelists:
         print("//   " + "/".join(Path(p).parts[-4:]))
     print("// Do not edit by hand. Columns: record, option, type, Registry default, accepted values (normalised, one")
-    print("// per line: reals as the shortest round-trip decimal, logicals true / false).")
+    print("// per line: reals as the shortest round-trip decimal, logicals true / false; \"*\": any value that")
+    print("// src/core/namelist.cpp free_option_error accepts).")
     for rec, name, typ, default in options:
         acc = []
         for p, ref in zip(namelists, refs):
@@ -122,6 +148,11 @@ def main():
             v = normalise(typ, text, f"{p}: {name}")
             if v not in acc:
                 acc.append(v)
+        if name in FREE:
+            acc = ["*"]
+        for spelling in SCHEME_SPELLINGS.get(name, ()):
+            if spelling not in acc:
+                acc.append(spelling)
         d = normalise(typ, default, f"Registry {name}")
         print(f"CPPMPAS_NML_OPTION({cstr(rec)}, {cstr(name)}, {cstr(typ)}, {cstr(d)}, {cstr(chr(10).join(acc))})")
 

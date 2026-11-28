@@ -6,8 +6,10 @@
 // (gen_inc.c:810-826; a real default is compiled as printf %lf of it). A name that is not an option of its record
 // is an error (MPAS's read(unit, nml=...) fails, gen_inc.c:857, 910-911). Every option's value, given or default,
 // must be one a verified MPAS reference runs with: any other value has no verified port and is a hard error naming
-// the option (CONSTITUTION.md 2.4). Without a namelist file every option takes its Registry default, which fails
-// for the options whose default no reference runs with (config_dt, ...).
+// the option (CONSTITUTION.md 2.4). The exceptions: the free options (config_dt, config_start_time,
+// config_run_duration, config_len_disp, config_block_decomp_file_prefix) take any value the port handles, and the
+// nine scheme selectors take explicit scheme names in a combination that resolves to a verified suite (given then
+// as that suite's own spelling). Every Registry default is accepted: MPAS's generated default namelist is RGDEF's.
 #include <map>
 #include <string>
 #include <vector>
@@ -49,13 +51,14 @@ struct NmlValue {
 // The assignments of a Fortran namelist file, by lower-case option name; unknown records / options are errors.
 std::map<std::string, NmlValue> read_namelist_file(const std::string& path);
 // Every Registry option with its effective value (the file's or the Registry default), normalised, each checked
-// against the values of the verified references (empty path: the Registry defaults).
+// against the values of the verified references (empty path: the Registry defaults); the physics suite and scheme
+// selectors in the spelling of the verified configuration they resolve to.
 std::map<std::string, std::string> effective_namelist(const std::string& path);
 // InitConfig from a namelist.atmosphere file (empty path: the Registry defaults), after effective_namelist's checks.
 InitConfig read_init_config(const std::string& path);
 // Every Registry namelist option in Registry order (the order of MPAS's configs pool, which add_stream_attributes
 // iterates, mpas_subdriver.F:532-557) with its type (real, integer, logical, character) and effective value as
-// effective_namelist gives it.
+// the namelist gives it (the physics selectors as written, not respelled).
 struct NamelistAttribute {
   std::string name, type, value;
 };

@@ -292,8 +292,11 @@ int main(int argc, char** argv) {
       const InitConfig c = read("config_zd = 10500.0", "config_zd = 10500.0");
       expect(bits(c.config_len_disp) == bits(577.35) && bits(c.config_xnutr) == bits(0.1),
              std::string("reference reals in LC_NUMERIC=") + loc);
-      refused("577.99 in a ',' locale", "config_len_disp = 577.35", "config_len_disp = 577.99",
-              "config_len_disp = 577.99 has no verified port");
+      // config_len_disp takes any real: 577.99, not 577 cut at the '.'
+      expect(bits(read("config_len_disp = 577.35", "config_len_disp = 577.99").config_len_disp) == bits(577.99),
+             std::string("577.99 in LC_NUMERIC=") + loc);
+      refused("10500.5 in a ',' locale", "config_zd = 10500.0", "config_zd = 10500.5",
+              "config_zd = 10500.5 has no verified port");
     }
     std::setlocale(LC_NUMERIC, "C");
   }
