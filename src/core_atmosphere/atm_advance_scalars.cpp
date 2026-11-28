@@ -25,6 +25,7 @@
 #include <vector>
 
 #include "core/error.hpp"
+#include "core/minmax.hpp"
 #include "core_atmosphere/atm_views.hpp"
 
 namespace cppmpas {
@@ -41,12 +42,12 @@ CPPMPAS_HD inline real flux3(real q_im2, real q_im1, real q_i, real q_ip1, real 
 CPPMPAS_HD inline real sign1(real x) { return std::copysign(1.0, x); }  // sign(1.0_RKIND, x)
 
 // maxsd / minsd with the variable as destination (see the header comment)
-CPPMPAS_HD inline real fmax0(real x) { return x > 0.0 ? x : 0.0; }  // max(0.0_RKIND, x)
-CPPMPAS_HD inline real fmin0(real x) { return x < 0.0 ? x : 0.0; }  // min(0.0_RKIND, x)
-CPPMPAS_HD inline real fmin1(real x) { return x < 1.0 ? x : 1.0; }  // min(1.0_RKIND, x)
+CPPMPAS_HD inline real fmax0(real x) { return sel_gt(x, 0.0); }  // max(0.0_RKIND, x)
+CPPMPAS_HD inline real fmin0(real x) { return sel_lt(x, 0.0); }  // min(0.0_RKIND, x)
+CPPMPAS_HD inline real fmin1(real x) { return sel_lt(x, 1.0); }  // min(1.0_RKIND, x)
 // Fortran MAX / MIN of variables, left to right
-CPPMPAS_HD inline real vmax(real a, real b) { return b > a ? b : a; }
-CPPMPAS_HD inline real vmin(real a, real b) { return b < a ? b : a; }
+CPPMPAS_HD inline real vmax(real a, real b) { return sel_gt(b, a); }
+CPPMPAS_HD inline real vmin(real a, real b) { return sel_lt(b, a); }
 
 constexpr real eps = 1.e-20;  // TI:5175
 constexpr int SCALE_IN = 1, SCALE_OUT = 2;  // TI:5174

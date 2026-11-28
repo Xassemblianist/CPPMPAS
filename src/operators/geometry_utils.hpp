@@ -3,6 +3,7 @@
 // src/operators/mpas_geometry_utils.F: the functions atm_initialize_deformation_weights calls.
 #include "core/backend.hpp"
 #include "core/precision.hpp"
+#include "core/minmax.hpp"
 
 namespace cppmpas {
 
@@ -20,7 +21,7 @@ CPPMPAS_HD real mpas_fix_periodicity(real pxi, real xci, real xiRef);
 
 // gfortran's MAX(a, b) / MIN(a, b) as the reference executable computes them here: maxsd / minsd with a in the
 // destination, i.e. b unless a > b (a < b); the result for NaN and for +-0 ties is b.
-CPPMPAS_HD inline real maxsd(real a, real b) { return a > b ? a : b; }
-CPPMPAS_HD inline real minsd(real a, real b) { return a < b ? a : b; }
+CPPMPAS_HD inline real maxsd(real a, real b) { return sel_gt(a, b); }
+CPPMPAS_HD inline real minsd(real a, real b) { return sel_lt(a, b); }
 
 }  // namespace cppmpas

@@ -40,6 +40,7 @@
 #include "core/backend.hpp"
 #include "core/libm.hpp"
 #include "core/precision.hpp"
+#include "core/minmax.hpp"
 
 namespace cppmpas::phys::ysu {
 
@@ -61,9 +62,9 @@ template <class T> struct View2 {
   CPPMPAS_HD T& operator()(int i, int j) const { return p[offset(i, j)]; }
 };
 template <class T>
-CPPMPAS_HD inline T c_min(T a, T b) { return (a < b) ? a : b; }
+CPPMPAS_HD inline T c_min(T a, T b) { return sel_lt(a, b); }
 template <class T>
-CPPMPAS_HD inline T c_max(T a, T b) { return (a > b) ? a : b; }
+CPPMPAS_HD inline T c_max(T a, T b) { return sel_gt(a, b); }
 template <typename T>
 CPPMPAS_HD inline T rpow2c(T a) { return a * a; }  // x**2.0: gfortran folds pow(x, 2.0) into x * x
 

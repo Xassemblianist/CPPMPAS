@@ -162,7 +162,7 @@ int guards() {
       c.q[k] = (k == nV) ? 1.e-6 : (k >= nV - 2 ? 0.015 : 0.002);
       c.dz8w[k] = dz;
     }
-    cu_grell_freitas_column(c, o);
+    cu_grell_freitas_column(c, o, cppmpas::ColumnSlots());
   });
   return fails ? 1 : 0;
 }

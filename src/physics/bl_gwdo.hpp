@@ -30,6 +30,7 @@
 
 #include "core/backend.hpp"
 #include "core/libm.hpp"
+#include "core/minmax.hpp"
 
 namespace cppmpas::phys::bl_gwdo {
 
@@ -38,9 +39,9 @@ inline constexpr int KM = kMaxLevels + 2;
 
 // CPPWRF 7fac5bf src/core/backend.hpp:147-149
 template <class T>
-CPPMPAS_HD inline T c_min(T a, T b) { return (a < b) ? a : b; }
+CPPMPAS_HD inline T c_min(T a, T b) { return sel_lt(a, b); }
 template <class T>
-CPPMPAS_HD inline T c_max(T a, T b) { return (a > b) ? a : b; }
+CPPMPAS_HD inline T c_max(T a, T b) { return sel_gt(a, b); }
 
 // One column of bl_gwdo_run's arguments (CPPWRF's GwdoColumn): level arrays 1..kte (prsi 1..kte + 1).
 // rublten, rvblten in: the PBL tendencies; out: + the drag

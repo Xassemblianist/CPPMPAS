@@ -21,6 +21,7 @@
 #include "core/libm.hpp"
 #include "core/namelist.hpp"
 #include "core/views.hpp"
+#include "core/minmax.hpp"
 #include "physics/mp_kessler.hpp"
 
 namespace cppmpas {
@@ -43,7 +44,7 @@ constexpr real rho_w = 1000.0;       // :54
 constexpr real svp1 = 0.6112, svp2 = 17.67, svp3 = 29.65, svpt0 = 273.15;  // :55-58
 constexpr real xlv = 2.50e6;         // :59
 
-CPPMPAS_HD inline real fmax0(real x) { return x > 0.0 ? x : 0.0; }  // max(0._RKIND, x): maxsd, x the destination
+CPPMPAS_HD inline real fmax0(real x) { return sel_gt(x, 0.0); }  // max(0._RKIND, x): maxsd, x the destination
 
 std::string option(const std::string& namelist_path, const char* key) {
   const auto kv = effective_namelist(namelist_path);

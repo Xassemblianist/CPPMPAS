@@ -18,8 +18,10 @@
 #include <string>
 
 #include "core/backend.hpp"
+#include "core/column_work.hpp"
 #include "core/error.hpp"
 #include "core/libm.hpp"
+#include "core/minmax.hpp"
 #include "physics/mp_thompson.hpp"
 #include "physics/mpas_atmphys_constants.hpp"
 #include "physics/mpas_atmphys_interface.hpp"
@@ -28,7 +30,7 @@
 namespace cppmpas::phys {
 
 namespace {
-CPPMPAS_HD inline real fmax0(real x) { return x > 0.0 ? x : 0.0; }  // max(0._RKIND, x)
+CPPMPAS_HD inline real fmax0(real x) { return sel_gt(x, 0.0); }  // max(0._RKIND, x)
 }  // namespace
 
 void microp_timestep(const std::string& microp_scheme, real dt_dyn, real& dt_microp, int& n_microp) {
@@ -163,10 +165,25 @@ void driver_microphysics_thompson(const thompson::ThompsonView& tv, Microphysics
   // DRV:378-398: n_microp calls of mp_gt_driver (MT:1001-1387) with dt_in = dt_microp
   const real dt_microp = m.dt_microp;
   for (int istep = 1; istep <= m.n_microp; ++istep) {
-    parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {
+    column_for(its, ite, thompson::kWorkBytes, [=] CPPMPAS_LAMBDA(int i, const ColumnWork& work) {
+      CPPMPAS_COLUMN_SLOTS(work, i)
       constexpr int NK = thompson::kMaxLevels + 2;
-      double qv1d[NK], qc1d[NK], qi1d[NK], qr1d[NK], qs1d[NK], qg1d[NK], ni1d[NK], nr1d[NK], nc1d[NK], t1d[NK],
-          p1d[NK], w1d[NK], dz1d[NK], rho[NK], rainprod1d[NK], evapprod1d[NK];
+      CPPMPAS_COLUMN_ARRAY(double, qv1d, NK)
+      CPPMPAS_COLUMN_ARRAY(double, qc1d, NK)
+      CPPMPAS_COLUMN_ARRAY(double, qi1d, NK)
+      CPPMPAS_COLUMN_ARRAY(double, qr1d, NK)
+      CPPMPAS_COLUMN_ARRAY(double, qs1d, NK)
+      CPPMPAS_COLUMN_ARRAY(double, qg1d, NK)
+      CPPMPAS_COLUMN_ARRAY(double, ni1d, NK)
+      CPPMPAS_COLUMN_ARRAY(double, nr1d, NK)
+      CPPMPAS_COLUMN_ARRAY(double, nc1d, NK)
+      CPPMPAS_COLUMN_ARRAY(double, t1d, NK)
+      CPPMPAS_COLUMN_ARRAY(double, p1d, NK)
+      CPPMPAS_COLUMN_ARRAY(double, w1d, NK)
+      CPPMPAS_COLUMN_ARRAY(double, dz1d, NK)
+      CPPMPAS_COLUMN_ARRAY(double, rho, NK)
+      CPPMPAS_COLUMN_ARRAY(double, rainprod1d, NK)
+      CPPMPAS_COLUMN_ARRAY(double, evapprod1d, NK)
       double pptrain = 0., pptsnow = 0., pptgraul = 0., pptice = 0.;  // MT:1133-1143
       rainncv_p[i - 1] = 0.;
       snowncv_p[i - 1] = 0.;
@@ -195,7 +212,7 @@ void driver_microphysics_thompson(const thompson::ThompsonView& tv, Microphysics
       for (int k = kts; k <= kte; ++k) nc1d[k] = Nt_c / rho[k];  // MT:1175-1179 (nwfa1d / nifa1d unused)
 
       thompson::mp_thompson(*T, Nt_c, qv1d, qc1d, qi1d, qr1d, qs1d, qg1d, ni1d, nr1d, nc1d, t1d, p1d, w1d, dz1d,
-                            pptrain, pptsnow, pptgraul, pptice, rainprod1d, evapprod1d, kts, kte, dt_microp);
+                            pptrain, pptsnow, pptgraul, pptice, rainprod1d, evapprod1d, kts, kte, dt_microp, cppmpas_cw_);
 
       rainncv_p[i - 1] = pptrain + pptsnow + pptgraul + pptice;  // MT:1192-1206
       rainnc_p[i - 1] = rainnc_p[i - 1] + pptrain + pptsnow + pptgraul + pptice;
@@ -231,9 +248,19 @@ void driver_microphysics_thompson(const thompson::ThompsonView& tv, Microphysics
 
   if (m.l_diags) {  // DRV:467-482
     // compute_radar_reflectivity, mp_thompson (DRV:738-791)
-    parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {
+    column_for(its, ite, thompson::kWorkBytes, [=] CPPMPAS_LAMBDA(int i, const ColumnWork& work) {
+      CPPMPAS_COLUMN_SLOTS(work, i)
       constexpr int NK = thompson::kMaxLevels + 2;
-      double p1d[NK], t1d[NK], qv1d[NK], qc1d[NK], qr1d[NK], qs1d[NK], qg1d[NK], nr1d[NK], dBZ1d[NK], zp[NK];
+      CPPMPAS_COLUMN_ARRAY(double, p1d, NK)
+      CPPMPAS_COLUMN_ARRAY(double, t1d, NK)
+      CPPMPAS_COLUMN_ARRAY(double, qv1d, NK)
+      CPPMPAS_COLUMN_ARRAY(double, qc1d, NK)
+      CPPMPAS_COLUMN_ARRAY(double, qr1d, NK)
+      CPPMPAS_COLUMN_ARRAY(double, qs1d, NK)
+      CPPMPAS_COLUMN_ARRAY(double, qg1d, NK)
+      CPPMPAS_COLUMN_ARRAY(double, nr1d, NK)
+      CPPMPAS_COLUMN_ARRAY(double, dBZ1d, NK)
+      CPPMPAS_COLUMN_ARRAY(double, zp, NK)
       for (int k = kts; k <= kte; ++k) {
         p1d[k] = P(pres_p, i, k);
         t1d[k] = P(th_p, i, k) * P(pi_p, i, k);
@@ -246,7 +273,7 @@ void driver_microphysics_thompson(const thompson::ThompsonView& tv, Microphysics
         dBZ1d[k] = -35.;
         zp[k] = P(z_p, i, k) - P(z_p, i, 1) + 0.5 * P(dz_p, i, k);  // height AGL
       }
-      thompson::calc_refl10cm(*T, qv1d, qc1d, qr1d, nr1d, qs1d, qg1d, t1d, p1d, dBZ1d, kts, kte);
+      thompson::calc_refl10cm(*T, qv1d, qc1d, qr1d, nr1d, qs1d, qg1d, t1d, p1d, dBZ1d, kts, kte, cppmpas_cw_);
       int kp = 1;
       for (int k = kts; k <= kte; ++k) {
         dBZ1d[k] = -35. > dBZ1d[k] ? -35. : dBZ1d[k];  // max(-35._RKIND, dBZ1d(k))
