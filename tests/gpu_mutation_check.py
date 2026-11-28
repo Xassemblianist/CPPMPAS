@@ -325,9 +325,10 @@ CP_GPU_MUTATIONS = [
     ("src/core/minmax.hpp", "CPPMPAS_HD inline T sel_lt(T a, T b) {\n#if defined(__CUDA_ARCH__)",
      "CPPMPAS_HD inline T sel_lt(T a, T b) {\n#if 0", ["gpu_minmax", "gpu_no_fp_minmax"]),
     # every column of a column kernel on the same bytes of the work buffer (MYNN, Thompson, Grell-Freitas, New
-    # Tiedtke: the CPU build has no buffer)
+    # Tiedtke: the CPU build has no buffer). The mutated run stops, so the tests of its output are "Not Run", which
+    # is no kill: the run test itself is the kill
     ("src/core/column_work.hpp", "      p_ = w.base + std::size_t(i - w.first) * w.bpc;", "      p_ = w.base;",
-     ["gpu_dycore_RGCP_mpas_compare", "gpu_dycore_RGCP_vs_cpu"]),
+     ["gpu_dycore_run_RGCP"]),
     # the chunked column launches leave out a last chunk smaller than the others (RGCP with CPPMPAS_COLUMN_CHUNK=1000:
     # its columns 10001-10242)
     ("src/core/column_work.hpp", "  for (long c0 = first; c0 <= long(last); c0 += long(cols)) {",
