@@ -4,6 +4,7 @@
 #pragma once
 
 #include "core/backend.hpp"
+#include "core/minmax.hpp"
 #include "physics/rrtmg/parkind.hpp"
 #include "physics/rrtmg/rrtmg_sw_tables.hpp"
 #include <algorithm>
@@ -61,7 +62,7 @@ CPPMPAS_FORCEINLINE void reftra_sw_elem(
     rb za1 = za - zgamma3;
     rb zgt = zgamma1 * zto1;
 
-    rb ze1 = std::min(zto1 / prmuz, rb(500.0));
+    rb ze1 = sel_min(zto1 / prmuz, rb(500.0));
     rb ze2;
     if (ze1 <= od_lo) {
       ze2 = rb(1.0) - ze1 + rb(0.5) * ze1 * ze1;
@@ -107,8 +108,8 @@ CPPMPAS_FORCEINLINE void reftra_sw_elem(
 
     rb zbeta = (zgamma1 - zrk) / zrkg;
 
-    rb ze1 = std::min(zrk * zto1, rb(500.0));
-    rb ze2 = std::min(zto1 / prmuz, rb(500.0));
+    rb ze1 = sel_min(zrk * zto1, rb(500.0));
+    rb ze2 = sel_min(zto1 / prmuz, rb(500.0));
 
     rb zem1, zep1, zem2, zep2;
     if (ze1 <= od_lo) {

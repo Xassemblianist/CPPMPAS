@@ -32,6 +32,7 @@
 #include "core/backend.hpp"
 #include "core/column_work.hpp"
 #include "core/libm.hpp"
+#include "core/minmax.hpp"
 #include "physics/mp_radar.hpp"
 
 namespace cppmpas::phys {
@@ -129,8 +130,8 @@ struct ThompsonView {
 };
 
 namespace detail {
-CPPMPAS_HD inline double c_min(double a, double b) { return (a < b) ? a : b; }
-CPPMPAS_HD inline double c_max(double a, double b) { return (a > b) ? a : b; }
+CPPMPAS_HD inline double c_min(double a, double b) { return sel_lt(a, b); }
+CPPMPAS_HD inline double c_max(double a, double b) { return sel_gt(a, b); }
 CPPMPAS_HD inline int i_min(int a, int b) { return (a < b) ? a : b; }
 CPPMPAS_HD inline int i_max(int a, int b) { return (a > b) ? a : b; }
 // NINT: lround@plt

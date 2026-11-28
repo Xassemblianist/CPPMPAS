@@ -31,6 +31,7 @@
 #include "core/backend.hpp"
 #include "core/libm.hpp"
 #include "core/precision.hpp"
+#include "core/minmax.hpp"
 
 namespace cppmpas::phys::kessler {
 
@@ -94,8 +95,9 @@ struct KesslerKernel {
   bool es_cap = false;
 
   CPPMPAS_HD void operator()(int i, int j) const {
-    using std::max;
-    using std::min;
+    // MIN / MAX as std::min / std::max, with the CPU's selection on the GPU (core/minmax.hpp)
+    const auto max = [](auto a, auto b) { return sel_max(a, b); };
+    const auto min = [](auto a, auto b) { return sel_min(a, b); };
     using std::sqrt;
     using std::round;
     // the column arrays hold kMaxLevels levels, and the sedimentation reads level nz - 2 (module_mp_kessler.F:

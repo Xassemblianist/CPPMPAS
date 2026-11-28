@@ -21,6 +21,7 @@
 #include "core/column_work.hpp"
 #include "core/error.hpp"
 #include "core/libm.hpp"
+#include "core/minmax.hpp"
 #include "physics/mp_thompson.hpp"
 #include "physics/mpas_atmphys_constants.hpp"
 #include "physics/mpas_atmphys_interface.hpp"
@@ -29,7 +30,7 @@
 namespace cppmpas::phys {
 
 namespace {
-CPPMPAS_HD inline real fmax0(real x) { return x > 0.0 ? x : 0.0; }  // max(0._RKIND, x)
+CPPMPAS_HD inline real fmax0(real x) { return sel_gt(x, 0.0); }  // max(0._RKIND, x)
 }  // namespace
 
 void microp_timestep(const std::string& microp_scheme, real dt_dyn, real& dt_microp, int& n_microp) {

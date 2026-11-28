@@ -918,6 +918,16 @@ if(CPPMPAS_ENABLE_CUDA)
   target_link_libraries(test_gpu_mvec_log PRIVATE cppmpas_cuda)
   set_target_properties(test_gpu_mvec_log PROPERTIES CUDA_SEPARABLE_COMPILATION ON CUDA_RESOLVE_DEVICE_SYMBOLS ON)
   add_test(NAME gpu_mvec_log COMMAND test_gpu_mvec_log 200000)
+  # core/minmax.hpp and the schemes' MIN / MAX helpers on the device against the host on +-0, NaN, Inf and finite
+  # pairs, bit for bit; and no floating-point min / max instruction in the device code of the library and of
+  # cppmpas_gpu (nvcc's min.f64 / max.f64 order -0.0 and NaN unlike the CPU's minsd / maxsd)
+  add_executable(test_gpu_minmax test_gpu_minmax.cu)
+  target_link_libraries(test_gpu_minmax PRIVATE cppmpas_cuda)
+  set_target_properties(test_gpu_minmax PROPERTIES CUDA_SEPARABLE_COMPILATION ON CUDA_RESOLVE_DEVICE_SYMBOLS ON)
+  add_test(NAME gpu_minmax COMMAND test_gpu_minmax)
+  find_program(CPPMPAS_CUOBJDUMP cuobjdump HINTS ${CUDAToolkit_BIN_DIR} REQUIRED)
+  add_test(NAME gpu_no_fp_minmax COMMAND ${PY} ${T}/check_no_fp_minmax.py ${CPPMPAS_CUOBJDUMP}
+    $<TARGET_FILE:cppmpas_cuda> $<TARGET_FILE:cppmpas_gpu>)
   # core/backend.hpp refuses a CUDA source compiled without relocatable device code (its kernel_fail would record
   # nothing): the preprocessor stops without -rdc=true and passes with it
   file(WRITE ${CMAKE_BINARY_DIR}/cuda_src/tests/rdc_probe.cu "#include \"core/backend.hpp\"\nint main() { return 0; }\n")
@@ -929,11 +939,18 @@ else()
     add_test(NAME gpu_hardening_${c} COMMAND ${GPU} device)
   endforeach()
   add_test(NAME gpu_mvec_log COMMAND ${GPU} device)
+  add_test(NAME gpu_minmax COMMAND ${GPU} device)
+  add_test(NAME gpu_no_fp_minmax COMMAND ${GPU} device)
 endif()
 foreach(c IN LISTS HARDENING_CHECKS GPU_HARDENING_COLUMNS)
   cppmpas_gpu_props(gpu_hardening_${c})
 endforeach()
-cppmpas_gpu_props(gpu_mvec_log)
+cppmpas_gpu_props(gpu_mvec_log gpu_minmax)
+if(CPPMPAS_ENABLE_CUDA)
+  set_tests_properties(gpu_no_fp_minmax PROPERTIES LABELS gpu)  # cuobjdump only: no device needed
+else()
+  cppmpas_gpu_props(gpu_no_fp_minmax)
+endif()
 # RG's radiation calls at 00:00 and 00:30 on the device (tests/radiation_replay, the CUDA build of the same test):
 # every loop of the cloudiness, ozone and radiation drivers and every RRTMG stage a kernel, against the CPU run's
 # outputs at tolerance 0

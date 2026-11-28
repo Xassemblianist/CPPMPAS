@@ -42,6 +42,7 @@
 #include "core/column_work.hpp"
 #include "core/libm.hpp"
 #include "core/precision.hpp"
+#include "core/minmax.hpp"
 
 namespace cppmpas::phys::cu_gf {
 
@@ -49,8 +50,8 @@ inline constexpr int kMaxLevels = 100;
 inline constexpr int KM = kMaxLevels + 2;  // 1-based levels 1..ktf, ktf <= kMaxLevels
 
 // gfortran MAX / MIN as maxsd / minsd (header)
-CPPMPAS_HD inline real maxr(real a, real b) { return a > b ? a : b; }
-CPPMPAS_HD inline real minr(real a, real b) { return a < b ? a : b; }
+CPPMPAS_HD inline real maxr(real a, real b) { return sel_gt(a, b); }
+CPPMPAS_HD inline real minr(real a, real b) { return sel_lt(a, b); }
 CPPMPAS_HD inline int maxi(int a, int b) { return a > b ? a : b; }
 CPPMPAS_HD inline int mini(int a, int b) { return a < b ? a : b; }
 

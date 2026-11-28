@@ -46,6 +46,7 @@
 #include "core/column_work.hpp"
 #include "core/libm.hpp"
 #include "core/precision.hpp"
+#include "core/minmax.hpp"
 #include "physics/bl_mynn_common.hpp"
 
 namespace cppmpas::phys::mynn {
@@ -59,8 +60,8 @@ inline constexpr int NUP = 8;               // BS:4718
 inline constexpr std::size_t kWorkBytes =
     column_bytes<real>(KM) * (116 + 1 + 13 + 6 + 2 + 14 + 6 + 16 + 9) + column_bytes<real>(KM * (NUP + 1)) * 15;
 
-CPPMPAS_HD inline real fmx(real a, real b) { return a > b ? a : b; }  // MAX(a, b): maxsd, a the destination
-CPPMPAS_HD inline real fmn(real a, real b) { return a < b ? a : b; }  // MIN(a, b): minsd
+CPPMPAS_HD inline real fmx(real a, real b) { return sel_gt(a, b); }  // MAX(a, b): maxsd, a the destination
+CPPMPAS_HD inline real fmn(real a, real b) { return sel_lt(a, b); }  // MIN(a, b): minsd
 CPPMPAS_HD inline real fabs_(real a) { return __builtin_fabs(a); }  // ABS: andpd (sign cleared)
 // the libmvec rule (CPPWRF 7fac5bf src/core/backend.hpp:197): lanes for the pairs from the loop start, the scalar
 // libm for an odd last iteration and a 1-trip loop; i is the 0-based iteration, n the trip count

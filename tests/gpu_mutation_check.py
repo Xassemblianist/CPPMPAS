@@ -305,7 +305,10 @@ HARDENING_MUTATIONS = [
      ["gpu_radiation_RG_0_chunk7", "gpu_radiation_RG_1800_chunk7"]),
     # a CUDA source without -rdc=true accepted
     (B, "#if defined(__CUDACC__) && !defined(__HIP__) && !defined(__CUDACC_RDC__)", "#if 0", ["cmake_cuda_requires_rdc"]),
-    # --- the convection_permitting kernels: the column work buffer ---
+    # --- the convection_permitting kernels and the device selections ---
+    # sel_lt on the device as the C++ conditional: nvcc makes it min.f64 (-0.0 below +0.0) in every helper built on it
+    ("src/core/minmax.hpp", "CPPMPAS_HD inline T sel_lt(T a, T b) {\n#if defined(__CUDA_ARCH__)",
+     "CPPMPAS_HD inline T sel_lt(T a, T b) {\n#if 0", ["gpu_minmax", "gpu_no_fp_minmax"]),
     # every column of a column kernel on the same bytes of the work buffer (MYNN, Thompson, Grell-Freitas, New
     # Tiedtke: the CPU build has no buffer)
     ("src/core/column_work.hpp", "      p_ = w.base + std::size_t(i - w.first) * w.bpc;", "      p_ = w.base;",

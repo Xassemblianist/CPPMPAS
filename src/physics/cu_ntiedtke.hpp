@@ -38,6 +38,7 @@
 #include "core/backend.hpp"
 #include "core/column_work.hpp"
 #include "core/libm.hpp"
+#include "core/minmax.hpp"
 
 namespace cppmpas::phys::cu_ntiedtke {
 
@@ -72,38 +73,9 @@ inline constexpr int KM = kMaxLevels + 2;
 // C++ conditional into min.f64 / max.f64 (nvcc 12.4 -arch=sm_75 with this build's flags: `x < c ? x : c` is
 // `min.f64 %fd2, %fd1, 0d0000000000000000`), whose -0.0 is below +0.0 and which return the non-NaN operand: the
 // selection is written in PTX there (setp + selp), which nvcc leaves as it is.
-template <typename T>
-CPPMPAS_HD inline T sel_lt(T a, T b) {
-#if defined(__CUDA_ARCH__)
-  if constexpr (sizeof(T) == 8) {
-    double r;
-    asm("{\n\t.reg .pred p;\n\tsetp.lt.f64 p, %1, %2;\n\tselp.f64 %0, %1, %2, p;\n\t}" : "=d"(r) : "d"(double(a)), "d"(double(b)));
-    return T(r);
-  } else {
-    float r;
-    asm("{\n\t.reg .pred p;\n\tsetp.lt.f32 p, %1, %2;\n\tselp.f32 %0, %1, %2, p;\n\t}" : "=f"(r) : "f"(float(a)), "f"(float(b)));
-    return T(r);
-  }
-#else
-  return a < b ? a : b;
-#endif
-}
-template <typename T>
-CPPMPAS_HD inline T sel_gt(T a, T b) {
-#if defined(__CUDA_ARCH__)
-  if constexpr (sizeof(T) == 8) {
-    double r;
-    asm("{\n\t.reg .pred p;\n\tsetp.gt.f64 p, %1, %2;\n\tselp.f64 %0, %1, %2, p;\n\t}" : "=d"(r) : "d"(double(a)), "d"(double(b)));
-    return T(r);
-  } else {
-    float r;
-    asm("{\n\t.reg .pred p;\n\tsetp.gt.f32 p, %1, %2;\n\tselp.f32 %0, %1, %2, p;\n\t}" : "=f"(r) : "f"(float(a)), "f"(float(b)));
-    return T(r);
-  }
-#else
-  return a > b ? a : b;
-#endif
-}
+// (core/minmax.hpp)
+using ::cppmpas::sel_gt;
+using ::cppmpas::sel_lt;
 template <typename T>
 CPPMPAS_HD inline T cmin(T x, T c) { return sel_lt(x, c); }  // MIN(x, c) and MIN(c, x), c a constant
 template <typename T>

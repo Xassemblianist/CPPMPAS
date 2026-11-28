@@ -4,6 +4,7 @@
 #pragma once
 
 #include "core/backend.hpp"
+#include "core/minmax.hpp"
 #include "physics/rrtmg/parkind.hpp"
 #include "physics/rrtmg/strided.hpp"
 #include "physics/rrtmg/rrtmg_sw_tables.hpp"
@@ -39,7 +40,7 @@ CPPMPAS_FORCEINLINE void taumol_sw_solfr(int nlayers, int laytrop, JP jp, SD sfl
     int laysolfr = laytrop - 1, w = -1;
     for (int lay = 0; lay < laytrop; ++lay) {
       if (lay + 1 < nlayers && jp[lay] < layreffr && jp[lay + 1] >= layreffr)
-        laysolfr = std::min(lay + 1, laytrop - 1);
+        laysolfr = sel_min(lay + 1, laytrop - 1);
       if (lay == laysolfr) w = lay;
     }
     return w;
