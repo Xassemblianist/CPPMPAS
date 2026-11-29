@@ -8,6 +8,7 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <exception>
 #include <map>
 #include <mutex>
 #include <string>
@@ -265,9 +266,39 @@ std::size_t column_chunk_limit() {
   return n;
 }
 
+namespace {
+int g_async_depth = 0;  // open AsyncRegions
+}  // namespace
+
+AsyncRegion::AsyncRegion(const char* what) : what_(what), uncaught_(std::uncaught_exceptions()), open_(true) {
+  ++g_async_depth;
+  nvtxRangePushA("async");
+}
+void AsyncRegion::end() {
+  if (!open_) return;
+  open_ = false;
+  nvtxRangePop();
+  if (--g_async_depth == 0) synchronize(what_);
+}
+AsyncRegion::~AsyncRegion() noexcept(false) {
+  if (!open_) return;
+  if (std::uncaught_exceptions() > uncaught_) {  // unwinding: wait for the device, the first Error is on its way
+    open_ = false;
+    nvtxRangePop();
+    if (--g_async_depth == 0) {
+      (void)cudaDeviceSynchronize();
+      (void)cudaGetLastError();
+      if (g_err) *g_err = KernelError{};
+    }
+    return;
+  }
+  end();
+}
+
 void after_launch(const char* what) {
   cudaError_t e = cudaGetLastError();
   if (e != cudaSuccess) fail(what, e);
+  if (g_async_depth > 0) return;  // an AsyncRegion waits at its end
   e = cudaDeviceSynchronize();
   if (e != cudaSuccess) fail(what, e);
   if (g_err && g_err->set) {

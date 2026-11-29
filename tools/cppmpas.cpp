@@ -623,7 +623,11 @@ int run(int argc, char** argv) {
         const long long now_s = (n - 1) * dt_s;
         const std::string now = add_seconds(start, now_s);
         phys::physics_timetracker(pr, in.mesh, in.pools, now, now_s, dcfg.config_dt, log);
-        phys::physics_driver(pr, in.mesh, in.state, in.diag, in.pools, itimestep, static_cast<real>(now_s), pa);
+        {
+          gpu::AsyncRegion async("physics_driver");  // launches only (core/backend.hpp)
+          phys::physics_driver(pr, in.mesh, in.state, in.diag, in.pools, itimestep, static_cast<real>(now_s), pa);
+          async.end();
+        }
         for (const auto& l : log) std::cerr << "MPAS log: " << l << "\n";
         log.clear();
       }

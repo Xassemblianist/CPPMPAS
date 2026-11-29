@@ -24,6 +24,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <initializer_list>
+#include <optional>
 
 #include "core/error.hpp"
 #include "core/libm.hpp"
@@ -1561,7 +1562,14 @@ void clamp_negative_scalars(FArray<real>& scalars) {
 void atm_timestep(const DycoreConfig& cfg, const Mesh& m, State& s, Diag& d, DycoreFields& f, real dt,
                   const std::string& xtime_new) {
   if (xtime_new.size() > 64) throw Error("atm_timestep: xtime longer than StrLen = 64");
-  atm_srk3(cfg, m, s, d, f, dt);  // TI:1829
+  {
+    // atm_srk3 runs only launches (core/backend.hpp AsyncRegion); a limited-area run reads its boundary files on the
+    // host in it (mpas_atm_get_bdy_state) and waits for every launch as before
+    std::optional<gpu::AsyncRegion> async;
+    if (!cfg.config_apply_lbcs) async.emplace("atm_srk3");
+    atm_srk3(cfg, m, s, d, f, dt);  // TI:1829
+    if (async) async->end();
+  }
   // TI:1836-1842; xtime is character(len=StrLen = 64), blank-padded as the input stream holds it
   f.xtime2 = xtime_new;
   f.xtime2.resize(64, ' ');

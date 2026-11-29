@@ -162,6 +162,26 @@ void managed_copy(void* dst, const void* src, std::size_t bytes);
 void after_launch(const char* what);
 // Wait for the device and throw Error for a failed launch or a kernel_fail (after_launch without the launch check).
 void synchronize(const char* what);
+// A stretch of the host code in which nothing on the host reads or writes an array a launch may use: only launches,
+// allocations from the managed cache (core/field.hpp, set on the device) and host scalars. Inside it after_launch
+// checks the launch but does not wait for the device, so the launches queue on the one CUDA stream and run in the
+// order the host issued them, as they did one at a time. The region waits for the device when it ends (end(), or the
+// destructor) and throws there the Error of a failed launch or of a kernel_fail in it: the first such Error, as
+// before, now raised at the end of the region instead of after its launch; no host code reads an array before. The
+// regions nest; only the outermost waits.
+class AsyncRegion {
+ public:
+  explicit AsyncRegion(const char* what);
+  ~AsyncRegion() noexcept(false);
+  void end();
+  AsyncRegion(const AsyncRegion&) = delete;
+  AsyncRegion& operator=(const AsyncRegion&) = delete;
+
+ private:
+  const char* what_;
+  int uncaught_;
+  bool open_;
+};
 // NVTX ranges for a profiler (nsys): no effect on the device or the arrays; core/timers.hpp marks its regions.
 void range_push(const char* name) noexcept;
 void range_pop() noexcept;
@@ -169,6 +189,15 @@ void range_pop() noexcept;
 // never lowering it (CPPWRF 7fac5bf backend.cpp:384-428 reserve_local_memory), so a kernel with column work arrays
 // does not fail at launch; Error when the device cannot reserve it.
 void reserve_local_memory(const void* kernel, const char* kernel_type);
+}  // namespace gpu
+#else
+namespace gpu {
+// the CPU build runs every loop when it is called: nothing to wait for
+class AsyncRegion {
+ public:
+  explicit AsyncRegion(const char*) {}
+  void end() {}
+};
 }  // namespace gpu
 #endif
 
