@@ -9,7 +9,8 @@
 #   RG60_2h     mpas842-dbl-rg60-001: x1.163842, mesoscale_reference, dt 360 s, its whole 2 h forecast (diag 00,
 #               history 00/01/02, restart 01:06)
 # A shorter run is the reference's forecast namelist with only config_run_duration changed: the files it writes are
-# the reference's files of the same name.
+# the reference's files of the same name, and they are compared by compare_run.py (config_run_duration's global
+# attribute holds the shorter duration; every variable and every other attribute is compared at tolerance 0).
 #
 # usage: tools/timing/case_timing.sh <case> <set>...   sets: gpu, cpu (CPPMPAS), mpas1, mpasN (MPAS on N MPI ranks)
 # environment:
@@ -94,8 +95,9 @@ for set in "$@"; do
     cp "$R/run.log" "$WORK/timing/$name.run.log" 2>/dev/null
     rm -f "$R/$mesh.init.nc"
     rc=0
+    cmp_py=$SRC/tools/mpas_compare.py; [ -n "$dur" ] && cmp_py=$SRC/tools/timing/compare_run.py
     for f in $files; do
-      "$PY" -I "$SRC/tools/mpas_compare.py" "$ref/forecast/$f.nc" "$R/$f.nc" >> "$WORK/compare/$name.log" 2>&1 || rc=1
+      "$PY" -I "$cmp_py" "$ref/forecast/$f.nc" "$R/$f.nc" >> "$WORK/compare/$name.log" 2>&1 || rc=1
     done
     echo "$name compare rc=$rc" | tee -a "$WORK/compare/$name.log"
     rm -f "$R"/*.nc
