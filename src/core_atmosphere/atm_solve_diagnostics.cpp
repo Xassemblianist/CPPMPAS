@@ -103,13 +103,21 @@ void atm_compute_solve_diagnostics(real dt, real config_apvm_upwinding, const Me
   // kiteForCell(i, iCell) indexes kiteAreasOnVertex(j, iVertex) (TI:7291, 7390); atm_compute_signs leaves it 0 when
   // it logs "Unexpected error while identifying kiteForCell" (mpas_atm_core.F:1262-1264), and MPAS would then read
   // kiteAreasOnVertex(0, iVertex), outside the array
-  for (int iCell = 1; iCell <= m.nCells; ++iCell)
-    for (int i = 1; i <= m.nEdgesOnCell(iCell); ++i)
-      if (m.kiteForCell(i, iCell) < 1 || m.kiteForCell(i, iCell) > vertexDegree)
-        fail("kiteForCell(" + std::to_string(i) + ", " + std::to_string(iCell) + ") = " +
-             std::to_string(m.kiteForCell(i, iCell)) + " outside 1..vertexDegree (mpas_atm_core.F:1262-1264)");
-  // kernel views of the arrays (core/views.hpp); each loop over elements is one kernel, one thread per element, with
-  // the k loop and the neighbour loops in the thread in MPAS's order (core/backend.hpp)
+  // The mesh does not change during a run: the check reads kiteForCell once per array (a host read of a managed array
+  // the kernels read moves its pages to the host, and the next kernel moves them back)
+  static const int* kite_checked = nullptr;
+  if (kite_checked != m.kiteForCell.data()) {
+    for (int iCell = 1; iCell <= m.nCells; ++iCell)
+      for (int i = 1; i <= m.nEdgesOnCell(iCell); ++i)
+        if (m.kiteForCell(i, iCell) < 1 || m.kiteForCell(i, iCell) > vertexDegree)
+          fail("kiteForCell(" + std::to_string(i) + ", " + std::to_string(iCell) + ") = " +
+               std::to_string(m.kiteForCell(i, iCell)) + " outside 1..vertexDegree (mpas_atm_core.F:1262-1264)");
+    kite_checked = m.kiteForCell.data();
+  }
+  // kernel views of the arrays (core/views.hpp); each loop over elements is one kernel. Every loop here has
+  // independent levels (a level reads only the same level of other arrays): one thread per element and level
+  // (parallel_for_levels), and in each the level's statements in MPAS's order, its neighbour sums in MPAS's neighbour
+  // order (the sum kept in a register is the same sequence of additions as MPAS's array element)
   auto h_edge = d.rho_edge.view();
   auto vorticity = d.vorticity.view();
   auto divergence = d.divergence.view();
@@ -124,66 +132,64 @@ void atm_compute_solve_diagnostics(real dt, real config_apvm_upwinding, const Me
   auto ke_vertex = w.ke_vertex.view();
 
   // TI:7136-7154 height (rho_zz) and kinetic energy times area at edges
-  parallel_for(edgeStart, edgeEnd, [=, m = view(m), h = view(h), u = view(u)] CPPMPAS_LAMBDA(int iEdge) {
+  parallel_for_levels(edgeStart, edgeEnd, nVertLevels, [=, m = view(m), h = view(h), u = view(u)] CPPMPAS_LAMBDA(int iEdge, int k) {
     const int cell1 = m.cellsOnEdge(1, iEdge);
     const int cell2 = m.cellsOnEdge(2, iEdge);
-    for (int k = 1; k <= nVertLevels; ++k) h_edge(k, iEdge) = 0.5 * (h(k, cell1) + h(k, cell2));
+    h_edge(k, iEdge) = 0.5 * (h(k, cell1) + h(k, cell2));
     const real efac = m.dcEdge(iEdge) * m.dvEdge(iEdge);
-    for (int k = 1; k <= nVertLevels; ++k) ke_edge(k, iEdge) = efac * (u(k, iEdge) * u(k, iEdge));  // u**2 = u*u
+    ke_edge(k, iEdge) = efac * (u(k, iEdge) * u(k, iEdge));  // u**2 = u*u
   });
 
   // TI:7160-7180 circulation and relative vorticity at vertices
-  parallel_for(vertexStart, vertexEnd, [=, m = view(m), u = view(u)] CPPMPAS_LAMBDA(int iVertex) {
-    for (int k = 1; k <= nVertLevels; ++k) vorticity(k, iVertex) = 0.0;
+  parallel_for_levels(vertexStart, vertexEnd, nVertLevels, [=, m = view(m), u = view(u)] CPPMPAS_LAMBDA(int iVertex, int k) {
+    real vort = 0.0;
     for (int i = 1; i <= vertexDegree; ++i) {
       const int iEdge = m.edgesOnVertex(i, iVertex);
       const real s = m.edgesOnVertex_sign(i, iVertex) * m.dcEdge(iEdge);
-      for (int k = 1; k <= nVertLevels; ++k) vorticity(k, iVertex) = vorticity(k, iVertex) + s * u(k, iEdge);
+      vort = vort + s * u(k, iEdge);
     }
-    for (int k = 1; k <= nVertLevels; ++k) vorticity(k, iVertex) = vorticity(k, iVertex) * m.invAreaTriangle(iVertex);
+    vorticity(k, iVertex) = vort * m.invAreaTriangle(iVertex);
   });
 
   // TI:7187-7207 divergence at cell centres
-  parallel_for(cellStart, cellEnd, [=, m = view(m), u = view(u)] CPPMPAS_LAMBDA(int iCell) {
-    for (int k = 1; k <= nVertLevels; ++k) divergence(k, iCell) = 0.0;
+  parallel_for_levels(cellStart, cellEnd, nVertLevels, [=, m = view(m), u = view(u)] CPPMPAS_LAMBDA(int iCell, int k) {
+    real div = 0.0;
     for (int i = 1; i <= m.nEdgesOnCell(iCell); ++i) {
       const int iEdge = m.edgesOnCell(i, iCell);
       const real s = m.edgesOnCell_sign(i, iCell) * m.dvEdge(iEdge);
-      for (int k = 1; k <= nVertLevels; ++k) divergence(k, iCell) = divergence(k, iCell) + s * u(k, iEdge);
+      div = div + s * u(k, iEdge);
     }
     const real r = m.invAreaCell(iCell);
-    for (int k = 1; k <= nVertLevels; ++k) divergence(k, iCell) = divergence(k, iCell) * r;
+    divergence(k, iCell) = div * r;
   });
 
   // TI:7220-7239 kinetic energy at cell centres
-  parallel_for(cellStart, cellEnd, [=, m = view(m)] CPPMPAS_LAMBDA(int iCell) {
-    for (int k = 1; k <= nVertLevels; ++k) ke(k, iCell) = 0.0;
+  parallel_for_levels(cellStart, cellEnd, nVertLevels, [=, m = view(m)] CPPMPAS_LAMBDA(int iCell, int k) {
+    real kec = 0.0;
     for (int i = 1; i <= m.nEdgesOnCell(iCell); ++i) {
       const int iEdge = m.edgesOnCell(i, iCell);
-      for (int k = 1; k <= nVertLevels; ++k) ke(k, iCell) = ke(k, iCell) + 0.25 * ke_edge(k, iEdge);
+      kec = kec + 0.25 * ke_edge(k, iEdge);
     }
-    for (int k = 1; k <= nVertLevels; ++k) ke(k, iCell) = ke(k, iCell) * m.invAreaCell(iCell);
+    ke(k, iCell) = kec * m.invAreaCell(iCell);
   });
 
   // TI:7243-7301 hollingsworth = .true. (a parameter, TI:7125): AG's KE construction
-  parallel_for(vertexStart, vertexEnd, [=, m = view(m)] CPPMPAS_LAMBDA(int iVertex) {  // TI:7253-7266
+  parallel_for_levels(vertexStart, vertexEnd, nVertLevels, [=, m = view(m)] CPPMPAS_LAMBDA(int iVertex, int k) {  // TI:7253-7266
     const real r = 0.25 * m.invAreaTriangle(iVertex);
     const int e1 = m.edgesOnVertex(1, iVertex), e2 = m.edgesOnVertex(2, iVertex), e3 = m.edgesOnVertex(3, iVertex);
-    for (int k = 1; k <= nVertLevels; ++k)
-      ke_vertex(k, iVertex) = (ke_edge(k, e1) + ke_edge(k, e2) + ke_edge(k, e3)) * r;
+    ke_vertex(k, iVertex) = (ke_edge(k, e1) + ke_edge(k, e2) + ke_edge(k, e3)) * r;
   });
   const real ke_fact = 1.0 - .375;  // TI:7274
-  parallel_for(cellStart, cellEnd, [=] CPPMPAS_LAMBDA(int iCell) {  // TI:7278-7282
-    for (int k = 1; k <= nVertLevels; ++k) ke(k, iCell) = ke_fact * ke(k, iCell);
-  });
-  parallel_for(cellStart, cellEnd, [=, m = view(m)] CPPMPAS_LAMBDA(int iCell) {  // TI:7286-7298
+  // TI:7278-7282 then TI:7286-7298, both by level (ke(k) = ke_fact * ke(k), then its kite sum)
+  parallel_for_levels(cellStart, cellEnd, nVertLevels, [=, m = view(m)] CPPMPAS_LAMBDA(int iCell, int k) {
+    real kec = ke_fact * ke(k, iCell);
     const real r = m.invAreaCell(iCell);
     for (int i = 1; i <= m.nEdgesOnCell(iCell); ++i) {
       const int iVertex = m.verticesOnCell(i, iCell);
       const int j = m.kiteForCell(i, iCell);
-      for (int k = 1; k <= nVertLevels; ++k)
-        ke(k, iCell) = ke(k, iCell) + (1. - ke_fact) * m.kiteAreasOnVertex(j, iVertex) * ke_vertex(k, iVertex) * r;
+      kec = kec + (1. - ke_fact) * m.kiteAreasOnVertex(j, iVertex) * ke_vertex(k, iVertex) * r;
     }
+    ke(k, iCell) = kec;
   });
 
   // TI:7307-7331 tangential velocity (Thuburn et al. 2009): rk_step absent (init) or 3; at rk_steps 1 and 2 v keeps
@@ -193,48 +199,46 @@ void atm_compute_solve_diagnostics(real dt, real config_apvm_upwinding, const Me
     if (*rk_step != 3) reconstruct_v = false;
   }
   if (reconstruct_v) {
-    parallel_for(edgeStart, edgeEnd, [=, m = view(m), u = view(u)] CPPMPAS_LAMBDA(int iEdge) {
-      for (int k = 1; k <= nVertLevels; ++k) v(k, iEdge) = 0.0;
+    parallel_for_levels(edgeStart, edgeEnd, nVertLevels, [=, m = view(m), u = view(u)] CPPMPAS_LAMBDA(int iEdge, int k) {
+      real ve = 0.0;
       for (int i = 1; i <= m.nEdgesOnEdge(iEdge); ++i) {
         const int eoe = m.edgesOnEdge(i, iEdge);
-        for (int k = 1; k <= nVertLevels; ++k) v(k, iEdge) = v(k, iEdge) + m.weightsOnEdge(i, iEdge) * u(k, eoe);
+        ve = ve + m.weightsOnEdge(i, iEdge) * u(k, eoe);
       }
+      v(k, iEdge) = ve;
     });
   }
 
   // TI:7341-7353 absolute vorticity at vertices
-  parallel_for(vertexStart, vertexEnd, [=, m = view(m)] CPPMPAS_LAMBDA(int iVertex) {
-    for (int k = 1; k <= nVertLevels; ++k) pv_vertex(k, iVertex) = (m.fVertex(iVertex) + vorticity(k, iVertex));
+  parallel_for_levels(vertexStart, vertexEnd, nVertLevels, [=, m = view(m)] CPPMPAS_LAMBDA(int iVertex, int k) {
+    pv_vertex(k, iVertex) = (m.fVertex(iVertex) + vorticity(k, iVertex));
   });
 
   // TI:7364-7369 pv at edges
-  parallel_for(edgeStart, edgeEnd, [=, m = view(m)] CPPMPAS_LAMBDA(int iEdge) {
-    for (int k = 1; k <= nVertLevels; ++k)
-      pv_edge(k, iEdge) = 0.5 * (pv_vertex(k, m.verticesOnEdge(1, iEdge)) + pv_vertex(k, m.verticesOnEdge(2, iEdge)));
+  parallel_for_levels(edgeStart, edgeEnd, nVertLevels, [=, m = view(m)] CPPMPAS_LAMBDA(int iEdge, int k) {
+    pv_edge(k, iEdge) = 0.5 * (pv_vertex(k, m.verticesOnEdge(1, iEdge)) + pv_vertex(k, m.verticesOnEdge(2, iEdge)));
   });
 
   // TI:7372-7434 APVM upwinding (config_apvm_upwinding > 0, checked above)
-  parallel_for(cellStart, cellEnd, [=, m = view(m)] CPPMPAS_LAMBDA(int iCell) {  // TI:7381-7397
-    for (int k = 1; k <= nVertLevels; ++k) pv_cell(k, iCell) = 0.0;
+  parallel_for_levels(cellStart, cellEnd, nVertLevels, [=, m = view(m)] CPPMPAS_LAMBDA(int iCell, int k) {  // TI:7381-7397
+    real pvc = 0.0;
     const real r = m.invAreaCell(iCell);
     for (int i = 1; i <= m.nEdgesOnCell(iCell); ++i) {
       const int iVertex = m.verticesOnCell(i, iCell);
       const int j = m.kiteForCell(i, iCell);
-      for (int k = 1; k <= nVertLevels; ++k)
-        pv_cell(k, iCell) = pv_cell(k, iCell) + m.kiteAreasOnVertex(j, iVertex) * pv_vertex(k, iVertex) * r;
+      pvc = pvc + m.kiteAreasOnVertex(j, iVertex) * pv_vertex(k, iVertex) * r;
     }
+    pv_cell(k, iCell) = pvc;
   });
   const real r = config_apvm_upwinding * dt;  // TI:7417
-  parallel_for(edgeStart, edgeEnd, [=, m = view(m), u = view(u)] CPPMPAS_LAMBDA(int iEdge) {  // TI:7420-7430
+  parallel_for_levels(edgeStart, edgeEnd, nVertLevels, [=, m = view(m), u = view(u)] CPPMPAS_LAMBDA(int iEdge, int k) {  // TI:7420-7430
     const real r1 = 1.0 * m.invDvEdge(iEdge);
     const real r2 = 1.0 * m.invDcEdge(iEdge);
     const int v1 = m.verticesOnEdge(1, iEdge), v2 = m.verticesOnEdge(2, iEdge);
     const int c1 = m.cellsOnEdge(1, iEdge), c2 = m.cellsOnEdge(2, iEdge);
-    for (int k = 1; k <= nVertLevels; ++k) {
-      gradPVt(k, iEdge) = (pv_vertex(k, v2) - pv_vertex(k, v1)) * r1;
-      gradPVn(k, iEdge) = (pv_cell(k, c2) - pv_cell(k, c1)) * r2;
-      pv_edge(k, iEdge) = pv_edge(k, iEdge) - r * (v(k, iEdge) * gradPVt(k, iEdge) + u(k, iEdge) * gradPVn(k, iEdge));
-    }
+    gradPVt(k, iEdge) = (pv_vertex(k, v2) - pv_vertex(k, v1)) * r1;
+    gradPVn(k, iEdge) = (pv_cell(k, c2) - pv_cell(k, c1)) * r2;
+    pv_edge(k, iEdge) = pv_edge(k, iEdge) - r * (v(k, iEdge) * gradPVt(k, iEdge) + u(k, iEdge) * gradPVn(k, iEdge));
   });
 }
 

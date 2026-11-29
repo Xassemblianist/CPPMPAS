@@ -581,9 +581,7 @@ void atm_compute_dyn_tend(const DycoreConfig& cfg, const Mesh& m, const State& s
   real h_mom_eddy_visc4 = cfg.config_h_mom_eddy_visc4, h_theta_eddy_visc4 = cfg.config_h_theta_eddy_visc4;
 
   if (rk_step == 1) {  // :6329-6410
-    parallel_for(1, m.nEdges, [=] CPPMPAS_LAMBDA(int iEdge) {
-      for (int k = 1; k <= nVertLevels; ++k) tend_u_euler(k, iEdge) = 0.0;
-    });
+    parallel_for_levels(1, m.nEdges, nVertLevels, [=] CPPMPAS_LAMBDA(int iEdge, int k) { tend_u_euler(k, iEdge) = 0.0; });
     if (cfg.config_les_model != "none") throw Error("atm_compute_dyn_tend: LES models (TI:6371-6388) are not ported");
     if (cfg.config_horiz_mixing == "2d_smagorinsky") {  // :6346-6352 (v: the diagnostics of the last rk_step 3)
       smagorinsky_2d(m, f.eddy_visc_horz, f.u2, d.v, cfg.config_smagorinsky_coef, cfg.config_len_disp, invDt,
@@ -600,26 +598,23 @@ void atm_compute_dyn_tend(const DycoreConfig& cfg, const Mesh& m, const State& s
     if (cfg.config_mpas_cam_coef > 0.0) throw Error("atm_compute_dyn_tend: the CAM top filter (TI:6390) is not ported");
   }
 
-  parallel_for(1, m.nCells, [=, m = view(m)] CPPMPAS_LAMBDA(int iCell) {  // :6417-6434
-    for (int k = 1; k <= nVertLevels; ++k) h_divergence(k, iCell) = 0.0;
+  // :6417-6434 then :6441-6447, by level (the levels are independent): the sum in MPAS's edge order, then the scaling
+  parallel_for_levels(1, m.nCells, nVertLevels, [=, m = view(m)] CPPMPAS_LAMBDA(int iCell, int k) {
+    real hd = 0.0;
     for (int i = 1; i <= m.nEdgesOnCell(iCell); ++i) {
       const int iEdge = m.edgesOnCell(i, iCell);
       const real edge_sign = m.edgesOnCell_sign(i, iCell) * m.dvEdge(iEdge);
-      for (int k = 1; k <= nVertLevels; ++k) h_divergence(k, iCell) = h_divergence(k, iCell) + edge_sign * ru(k, iEdge);
+      hd = hd + edge_sign * ru(k, iEdge);
     }
-  });
-  parallel_for(1, m.nCells, [=, m = view(m)] CPPMPAS_LAMBDA(int iCell) {  // :6441-6447
     const real r = m.invAreaCell(iCell);
-    for (int k = 1; k <= nVertLevels; ++k) h_divergence(k, iCell) = h_divergence(k, iCell) * r;
+    h_divergence(k, iCell) = hd * r;
   });
 
   if (rk_step == 1) {  // :6455-6472
-    parallel_for(1, m.nCells, [=, f = view(f)] CPPMPAS_LAMBDA(int iCell) {
-      for (int k = 1; k <= nVertLevels; ++k) {
-        tend_rho(k, iCell) = -h_divergence(k, iCell) - rdzw(k) * (rw(k + 1, iCell) - rw(k, iCell)) +
-                             f.tend_rho_physics(k, iCell);
-        dpdz(k, iCell) = -(gravity * (rb(k, iCell) * (f.qtot(k, iCell)) + rr_save(k, iCell) * (1. + f.qtot(k, iCell))));
-      }
+    parallel_for_levels(1, m.nCells, nVertLevels, [=, f = view(f)] CPPMPAS_LAMBDA(int iCell, int k) {
+      tend_rho(k, iCell) = -h_divergence(k, iCell) - rdzw(k) * (rw(k + 1, iCell) - rw(k, iCell)) +
+                           f.tend_rho_physics(k, iCell);
+      dpdz(k, iCell) = -(gravity * (rb(k, iCell) * (f.qtot(k, iCell)) + rr_save(k, iCell) * (1. + f.qtot(k, iCell))));
     });
   }
 
@@ -693,9 +688,8 @@ void atm_compute_dyn_tend(const DycoreConfig& cfg, const Mesh& m, const State& s
                      d.vorticity, d.rho_edge, f.tend_u_euler);
 
   if (cfg.config_rayleigh_damp_u) throw Error("atm_compute_dyn_tend: Rayleigh damping of u (TI:6608) is not ported");
-  parallel_for(1, m.nEdgesSolve(), [=, f = view(f)] CPPMPAS_LAMBDA(int iEdge) {  // :6635-6642
-    for (int k = 1; k <= nVertLevels; ++k)
-      tend_u(k, iEdge) = tend_u(k, iEdge) + tend_u_euler(k, iEdge) + f.tend_ru_physics(k, iEdge);
+  parallel_for_levels(1, m.nEdgesSolve(), nVertLevels, [=, f = view(f)] CPPMPAS_LAMBDA(int iEdge, int k) {  // :6635-6642
+    tend_u(k, iEdge) = tend_u(k, iEdge) + tend_u_euler(k, iEdge) + f.tend_ru_physics(k, iEdge);
   });
 
   // ----------- rhs for w
