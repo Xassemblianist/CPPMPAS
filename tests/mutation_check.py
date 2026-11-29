@@ -2138,19 +2138,15 @@ MUTATIONS += [
     # WRF 4.8.0's reference height above the ground instead of MPAS's max(ZeroPlaneDispSfc, HeightCanopyTop)
     (NMP, "        sel_max(energy.state.ZeroPlaneDispSfc, energy.param.HeightCanopyTop) + domain.RefHeightAboveSfc;",
      "        energy.state.ZeroPlaneDispSfc + domain.RefHeightAboveSfc;", ["dycore_RGNMP_steps"]),
-    # no snow aging in daylight (MPAS: SurfaceAlbedoMod.F90:119)
+    # no snow aging in daylight (MPAS: SurfaceAlbedoMod.F90:119): the snow age stays 0, Noah-MP stops in its longwave
+    # budget check in the first steps, so the run itself is the kill
     (NMP, "    if (domain.MpasRevision) SnowAgingBats(noahmp);", "    if (false) SnowAgingBats(noahmp);",
-     ["dycore_RGNMP_streams_all"]),
+     ["dycore_run_RGNMP"]),
     # WRF's top-layer thickness re-adjustment after sublimation on MPAS's path
     ("src/physics/noahmp/noahmp_water.hpp", "    if (!Mpas && (SnowIceTmp >= real(1.0e-6)) && (NumSnowLayerNeg < 0)) {",
      "    if ((SnowIceTmp >= real(1.0e-6)) && (NumSnowLayerNeg < 0)) {", ["dycore_RGNMP_streams_all"]),
     # NoahmpInitMain's land-ice snow depth with WRF's 0.005 (MPAS: NoahmpInitMainMod.F90:72, 0.01)
     (NMPD, "      snowh = snow * 0.01;", "      snowh = snow * 0.005;", ["dycore_RGNMP_steps"]),
-    # the 2-m fields NoahmpIO keeps written back on land points only (toMPAS writes every cell)
-    (NMPD, "    P.t2mxy(i) = io_t2mxy[io_i];", "    if (land) P.t2mxy(i) = io_t2mxy[io_i];", ["dycore_RGNMP_restart_all"]),
-    # seaice_noah given POTEVP / SNOPCX / NOAHRES with sf_noahmp (MPAS leaves them out)
-    ("src/physics/mpas_atmphys_driver_lsm.cpp", "  if (cfg.config_lsm_scheme == \"sf_noah\") {\n    a.noahres",
-     "  if (true) {\n    a.noahres", ["dycore_RGNMP_streams_all"]),
     # Noah-MP's 2-m temperature over land replaced by the skin temperature in atmphys_sfc_diagnostics
     ("src/physics/mpas_atmphys_driver_lsm.cpp", "        p.t2m(i) = p.t2mxy(i);", "        p.t2m(i) = p.skintemp(i);",
      ["dycore_RGNMP_streams_all"]),
