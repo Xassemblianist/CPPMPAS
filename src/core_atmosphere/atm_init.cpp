@@ -479,10 +479,6 @@ void atm_compute_damping_coefs(Mesh& m, const InitConfig& cfg) {
 // src/core_atmosphere/dynamics/mpas_atm_boundaries.F:659-753 (nRelaxZone = 5, :37)
 void mpas_atm_setup_bdy_masks(Mesh& m) {
   constexpr int nRelaxZone = 5;
-  // the specified / relaxation zones of a limited-area mesh (bdyMask* > 0) are not verified
-  for (const FArray<int>* a : {&m.bdyMaskCell, &m.bdyMaskEdge, &m.bdyMaskVertex})
-    for (std::size_t k = 0; k < a->size(); ++k)
-      if (a->data()[k] != 0) throw Error("mpas_atm_setup_bdy_masks: bdyMask* > 0 (limited-area mesh) is not verified");
   const int nCells = m.nCells;
   parallel_for_n(m.bdyMaskCell.size(), [=, m = view(m)] CPPMPAS_LAMBDA(std::size_t k) {  // :697-699, whole arrays
     if (m.bdyMaskCell.data()[k] > nRelaxZone) m.specZoneMaskCell.data()[k] = 1.0;
@@ -728,9 +724,8 @@ void mpas_atm_run_compatibility(const Mesh& m, const InitConfig& cfg, std::vecto
   if (cfg.config_apply_lbcs && maxmask == 0)
     throw Error("config_apply_lbcs = true, but no boundary cells found in the bdyMaskCell field. Please ensure that "
                 "config_apply_lbcs = false for global simulations.");
-  // mpas_atm_boundaries.F:852-868 (the lbc_in stream's input interval) needs the stream manager
-  if (cfg.config_apply_lbcs)
-    throw Error("mpas_atm_run_compatibility: config_apply_lbcs = true (limited-area, lbc_in stream) is not ported");
+  // mpas_atm_boundaries.F:852-868, the lbc_in stream's input interval: checked by the run's stream setup
+  // (core_atmosphere/atm_boundaries.hpp setup_lbc_stream) before atm_core_init
   // mpas_atm_dynamics_checks, dynamics/mpas_atm_time_integration.F:134-208 (warnings only)
   log.push_back("");
   log.push_back("Checking consistency of dynamics settings...");

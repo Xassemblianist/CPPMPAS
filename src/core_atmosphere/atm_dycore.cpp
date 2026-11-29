@@ -27,6 +27,7 @@
 
 #include "core/error.hpp"
 #include "core/libm.hpp"
+#include "core/minmax.hpp"
 #include "core_atmosphere/atm_advance_scalars.hpp"
 #include "core_atmosphere/atm_dissipation.hpp"
 #include "core_atmosphere/atm_views.hpp"
@@ -99,6 +100,7 @@ DycoreConfig read_dycore_config(const std::string& namelist_path, const InitConf
   c.config_mpas_cam_coef = r("config_mpas_cam_coef");
   c.config_rayleigh_damp_u = l("config_rayleigh_damp_u");
   c.config_apply_lbcs = l("config_apply_lbcs");
+  c.config_relax_zone_divdamp_coef = r("config_relax_zone_divdamp_coef");
   c.config_IAU_option = get("config_iau_option");
   c.config_physics_suite = get("config_physics_suite");
   c.config_microp_scheme = get("config_microp_scheme");
@@ -141,7 +143,12 @@ void check_dycore_supported(const DycoreConfig& c, const Mesh& m, const State& s
   // vertical mixing: > 0 (MW, DM:816, 1102, 1414) or 0 (JW, not taken); no reference has a negative value
   if (!(c.config_v_mom_eddy_visc2 >= 0.0)) no("config_v_mom_eddy_visc2 < 0");
   if (!(c.config_v_theta_eddy_visc2 >= 0.0)) no("config_v_theta_eddy_visc2 < 0");
-  if (c.config_apply_lbcs) no("config_apply_lbcs = true");
+  // limited area (TI:2300-2351, 2442-2485, 2592-2609, 2688-2717, 2828-2878; atm_boundaries.hpp): verified with the
+  // split transport (RGL); the LBC branches of the coupled transport (TI:2509-2537) are ported but not verified
+  if (c.config_apply_lbcs && !c.config_split_dynamics_transport)
+    no("config_apply_lbcs = true with config_split_dynamics_transport = false (TI:2509-2537)");
+  if (c.config_apply_lbcs && !c.config_scalar_advection)
+    no("config_apply_lbcs = true with config_scalar_advection = false");
   if (c.config_IAU_option != "off") no("config_IAU_option = '" + c.config_IAU_option + "' (TI:2168)");
   // the physics suite: 'none' (the schemes the dycore runs itself: Kessler), 'mesoscale_reference' or
   // 'convection_permitting' with every scheme 'suite' (physics/mpas_atmphys_control.hpp check_physics_supported;
@@ -324,12 +331,11 @@ void check_arrays(const Mesh& m, const State* s, const Diag* d, const DycoreFiel
   for (const auto* a : {&m.rdzw, &m.rdzu, &m.fzm, &m.fzp, &m.etp, &m.etm}) need(has(*a, {nL}, false), "vertical mesh field");
   need(has(m.ewp, {nL + 1}, false) && has(m.ewm, {nL + 1}, false), "ewp / ewm");
   need(has(m.cf1, {1}, false) && has(m.cf2, {1}, false) && has(m.cf3, {1}, false), "cf1 / cf2 / cf3");
-  // the LBC branches (bdyMaskCell > nRelaxZone, specZoneMask* != 0: TI:3620, 3909, 4093-4103, 4183, 4492) are not
-  // ported
-  for (int iCell = 1; iCell <= nCs; ++iCell)
-    if (m.bdyMaskCell(iCell) != 0 || m.specZoneMaskCell(iCell) != 0.0) bad("boundary / specified-zone cells (LBCs)");
-  for (int iEdge = 1; iEdge <= nEs; ++iEdge)
-    if (m.bdyMaskEdge(iEdge) != 0 || m.specZoneMaskEdge(iEdge) != 0.0) bad("boundary / specified-zone edges (LBCs)");
+  // the masks index nothing; the regional branches read them with the garbage element (bdyMaskCell(nCells+1))
+  need(has(m.bdyMaskCell, {nC}, true) && has(m.bdyMaskEdge, {nE}, true) && has(m.specZoneMaskCell, {nC}, true) &&
+           has(m.specZoneMaskEdge, {nE}, true) && has(m.nearestRelaxationCell, {nC}, true) &&
+           has(m.meshScalingRegionalCell, {nC}, true) && has(m.meshScalingRegionalEdge, {nE}, true),
+       "bdyMask* / specZoneMask* / nearestRelaxationCell / meshScalingRegional*");
   // state time level 1 and the diag pool
   if (s) {
     const int ns = static_cast<int>(s->scalar_names.size());
@@ -796,13 +802,14 @@ void atm_compute_dyn_tend(const DycoreConfig& cfg, const Mesh& m, const State& s
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// TI:3510-3642 (bdyMaskCell = 0 <= nRelaxZone for every cell)
+// TI:3510-3642
 void atm_set_smlstep_pert_variables(const Mesh& m, DycoreFields& f) {
   check_arrays(m, nullptr, nullptr, f);
   const int nVertLevels = m.nVertLevels;
   const auto u_tend = f.tend_u.cview();
   auto w_tend = f.tend_w.view();
   parallel_for(1, m.nCellsSolve(), [=, m = view(m)] CPPMPAS_LAMBDA(int iCell) {
+    if (!(m.bdyMaskCell(iCell) <= nRelaxZone)) return;  // :3620 no conversion in the specified zone
     for (int i = 1; i <= m.nEdgesOnCell(iCell); ++i) {  // :3622-3631
       const int iEdge = m.edgesOnCell(i, iCell);
       for (int k = 2; k <= nVertLevels; ++k) {
@@ -816,7 +823,7 @@ void atm_set_smlstep_pert_variables(const Mesh& m, DycoreFields& f) {
   });
 }
 
-// TI:3645-4109: rho_zz and w of time level 2, theta_m of time level 1 (TI:3713-3718); specZoneMask* = 0
+// TI:3645-4109: rho_zz and w of time level 2, theta_m of time level 1 (TI:3713-3718)
 void atm_advance_acoustic_step(const Mesh& m, const State& s, const Diag& d, DycoreFields& f, real dts,
                                int small_step) {
   check_arrays(m, &s, &d, f);
@@ -882,8 +889,15 @@ void atm_advance_acoustic_step(const Mesh& m, const State& s, const Diag& d, Dyc
       wwAvg(nVertLevels + 1, iCell) = 0.0;
       rw_p(nVertLevels + 1, iCell) = 0.0;
     }
-    if (m.specZoneMaskCell(iCell) != 0.0)
-      return kernel_fail("atm_advance_acoustic_step: specified-zone cells (TI:4093-4103) are not ported");
+    if (!(m.specZoneMaskCell(iCell) == 0.0)) {  // :3992, :4093-4103 the specified zone
+      for (int k = 1; k <= nVertLevels; ++k) {
+        rho_pp(k, iCell) = rho_pp(k, iCell) + dts * tend_rho(k, iCell);
+        rtheta_pp(k, iCell) = rtheta_pp(k, iCell) + dts * tend_rt(k, iCell);
+        rw_p(k, iCell) = rw_p(k, iCell) + dts * tend_rw(k, iCell);
+        wwAvg(k, iCell) = wwAvg(k, iCell) + ewp(k) * rw_p(k, iCell);
+      }
+      return;
+    }
     for (int k = 1; k <= nVertLevels; ++k) {
       ts[k] = 0.0;
       rs[k] = 0.0;
@@ -956,7 +970,7 @@ void atm_divergence_damping_3d(const DycoreConfig& cfg, const Mesh& m, const Sta
   });
 }
 
-// TI:4196-4527 (state of time level 2; bdyMaskCell = 0 <= nRelaxZone for every cell)
+// TI:4196-4527 (state of time level 2)
 void atm_recover_large_step_variables(const Mesh& m, State& s, Diag& d, DycoreFields& f, real dt, int ns,
                                       int rk_step) {
   check_arrays(m, &s, &d, f);
@@ -1033,6 +1047,7 @@ void atm_recover_large_step_variables(const Mesh& m, State& s, Diag& d, DycoreFi
   });
 
   parallel_for(1, m.nCells, [=, m = view(m)] CPPMPAS_LAMBDA(int iCell) {  // :4486-4523
+    if (!(m.bdyMaskCell(iCell) <= nRelaxZone)) return;  // :4492 no specified-zone update
     for (int i = 1; i <= m.nEdgesOnCell(iCell); ++i) {
       const int iEdge = m.edgesOnCell(i, iCell);
       real flux = (cf1 * ru(1, iEdge) + cf2 * ru(2, iEdge) + cf3 * ru(3, iEdge));
@@ -1111,12 +1126,239 @@ void atm_rk_dynamics_substep_finish(const Mesh& m, State& s, Diag& d, DycoreFiel
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// The limited-area routines of atm_srk3 (TI:7836-8504); cellSolveStart..cellSolveEnd = cellStart..cellEnd = 1..nCells,
+// edgeSolveStart..edgeSolveEnd = edgeStart..edgeEnd = 1..nEdges on one rank.
+
+// TI:7836-7898 atm_zero_gradient_w_bdy (w of time level 2)
+void atm_zero_gradient_w_bdy(const Mesh& m, DycoreFields& f) {
+  const int nVertLevels = m.nVertLevels;
+  auto w = f.w2.view();
+  parallel_for(1, m.nCellsSolve(), [=, m = view(m)] CPPMPAS_LAMBDA(int iCell) {
+    if (m.bdyMaskCell(iCell) > nRelaxZone)
+      for (int k = 2; k <= nVertLevels; ++k) w(k, iCell) = 0.0;  // :7892-7893 (the WCS fix of 20240806)
+  });
+}
+
+// TI:7902-7966 atm_bdy_adjust_dynamics_speczone_tend
+void atm_bdy_adjust_dynamics_speczone_tend(const Mesh& m, DycoreFields& f) {
+  const int nVertLevels = m.nVertLevels;
+  const auto ru_driving_tend = f.ru_driving_tend.cview(), rt_driving_tend = f.rt_driving_tend.cview(),
+             rho_driving_tend = f.rho_driving_tend.cview();
+  auto tend_ru = f.tend_u.view(), tend_rho = f.tend_rho.view(), tend_rt = f.tend_theta.view(),
+       tend_rw = f.tend_w.view(), rt_diabatic_tend = f.rt_diabatic_tend.view();
+  parallel_for(1, m.nCellsSolve(), [=, m = view(m)] CPPMPAS_LAMBDA(int iCell) {  // :7941-7953
+    if (m.bdyMaskCell(iCell) > nRelaxZone)
+      for (int k = 1; k <= nVertLevels; ++k) {
+        tend_rho(k, iCell) = rho_driving_tend(k, iCell);
+        tend_rt(k, iCell) = rt_driving_tend(k, iCell);
+        tend_rw(k, iCell) = 0.;
+        rt_diabatic_tend(k, iCell) = 0.;
+      }
+  });
+  parallel_for(1, m.nEdgesSolve(), [=, m = view(m)] CPPMPAS_LAMBDA(int iEdge) {  // :7956-7964
+    if (m.bdyMaskEdge(iEdge) > nRelaxZone)
+      for (int k = 1; k <= nVertLevels; ++k) tend_ru(k, iEdge) = ru_driving_tend(k, iEdge);
+  });
+}
+
+// TI:7970-8207 atm_bdy_adjust_dynamics_relaxzone_tend (ru of the diag pool, theta_m and rho_zz of time level 2; dt
+// the time step). (real(mask) - 1.)/real(nRelaxZone)/(50.*dt*scale) is ((mask - 1)/5)/((50*dt)*scale);
+// dcEdge**2 is dcEdge*dcEdge.
+void atm_bdy_adjust_dynamics_relaxzone_tend(const DycoreConfig& cfg, const Mesh& m, const Diag& d, DycoreFields& f,
+                                            real dt) {
+  const int nVertLevels = m.nVertLevels;
+  fits_column(nVertLevels, "atm_bdy_adjust_dynamics_relaxzone_tend");
+  const real divdamp_coef = cfg.config_relax_zone_divdamp_coef;  // :8044-8049
+  const int vertexDegree = m.vertexDegree;
+  const auto ru = d.ru.cview(), theta_m = f.theta_m2.cview(), rho_zz = f.rho_zz2.cview();
+  const auto ru_driving_values = f.ru_driving_values.cview(), rt_driving_values = f.rt_driving_values.cview(),
+             rho_driving_values = f.rho_driving_values.cview();
+  auto tend_ru = f.tend_u.view(), tend_rho = f.tend_rho.view(), tend_rt = f.tend_theta.view();
+  // First, Rayleigh damping terms for ru, rtheta_m and rho_zz (:8055-8078)
+  parallel_for(1, m.nCellsSolve(), [=, m = view(m)] CPPMPAS_LAMBDA(int iCell) {
+    if ((m.bdyMaskCell(iCell) > 1) && (m.bdyMaskCell(iCell) <= nRelaxZone)) {
+      const real rayleigh_damping_coef = (static_cast<real>(m.bdyMaskCell(iCell)) - 1.) / static_cast<real>(nRelaxZone) /
+                                         (50. * dt * m.meshScalingRegionalCell(iCell));
+      for (int k = 1; k <= nVertLevels; ++k) {
+        tend_rho(k, iCell) = tend_rho(k, iCell) - rayleigh_damping_coef * (rho_zz(k, iCell) - rho_driving_values(k, iCell));
+        tend_rt(k, iCell) = tend_rt(k, iCell) - rayleigh_damping_coef * (rho_zz(k, iCell) * theta_m(k, iCell) -
+                                                                         rt_driving_values(k, iCell));
+      }
+    }
+  });
+  parallel_for(1, m.nEdges, [=, m = view(m)] CPPMPAS_LAMBDA(int iEdge) {
+    if ((m.bdyMaskEdge(iEdge) > 1) && (m.bdyMaskEdge(iEdge) <= nRelaxZone)) {
+      const real rayleigh_damping_coef = (static_cast<real>(m.bdyMaskEdge(iEdge)) - 1.) / static_cast<real>(nRelaxZone) /
+                                         (50. * dt * m.meshScalingRegionalEdge(iEdge));
+      for (int k = 1; k <= nVertLevels; ++k)
+        tend_ru(k, iEdge) = tend_ru(k, iEdge) - rayleigh_damping_coef * (ru(k, iEdge) - ru_driving_values(k, iEdge));
+    }
+  });
+  // Second, the horizontal filter for rtheta_m and rho_zz (:8080-8110)
+  parallel_for(1, m.nCellsSolve(), [=, m = view(m)] CPPMPAS_LAMBDA(int iCell) {
+    if ((m.bdyMaskCell(iCell) > 1) && (m.bdyMaskCell(iCell) <= nRelaxZone)) {
+      const real laplacian_filter_coef = (static_cast<real>(m.bdyMaskCell(iCell)) - 1.) / static_cast<real>(nRelaxZone) /
+                                         (10. * dt * m.meshScalingRegionalCell(iCell));
+      for (int i = 1; i <= m.nEdgesOnCell(iCell); ++i) {
+        const int iEdge = m.edgesOnCell(i, iCell);
+        const real edge_sign = m.edgesOnCell_sign(i, iCell) * m.dvEdge(iEdge) * m.invDcEdge(iEdge) * laplacian_filter_coef;
+        const int cell1 = m.cellsOnEdge(1, iEdge);
+        const int cell2 = m.cellsOnEdge(2, iEdge);
+        for (int k = 1; k <= nVertLevels; ++k) {
+          tend_rt(k, iCell) = tend_rt(k, iCell) +
+                              edge_sign * ((rho_zz(k, cell2) * theta_m(k, cell2) - rt_driving_values(k, cell2)) -
+                                           (rho_zz(k, cell1) * theta_m(k, cell1) - rt_driving_values(k, cell1)));
+          tend_rho(k, iCell) = tend_rho(k, iCell) + edge_sign * ((rho_zz(k, cell2) - rho_driving_values(k, cell2)) -
+                                                                 (rho_zz(k, cell1) - rho_driving_values(k, cell1)));
+        }
+      }
+    }
+  });
+  // Third (and last), the horizontal filter for ru (:8112-8201)
+  parallel_for(1, m.nEdges, [=, m = view(m)] CPPMPAS_LAMBDA(int iEdge) {
+    if (!((m.bdyMaskEdge(iEdge) > 1) && (m.bdyMaskEdge(iEdge) <= nRelaxZone))) return;
+    Column<real> divergence1(nVertLevels + 1), divergence2(nVertLevels + 1), vorticity1(nVertLevels + 1),
+        vorticity2(nVertLevels + 1);
+    const real laplacian_filter_coef = m.dcEdge(iEdge) * m.dcEdge(iEdge) *
+                                       (static_cast<real>(m.bdyMaskEdge(iEdge)) - 1.) / static_cast<real>(nRelaxZone) /
+                                       (10. * dt * m.meshScalingRegionalEdge(iEdge));
+    const int cell1 = m.cellsOnEdge(1, iEdge);
+    const int cell2 = m.cellsOnEdge(2, iEdge);
+    const int vertex1 = m.verticesOnEdge(1, iEdge);
+    const int vertex2 = m.verticesOnEdge(2, iEdge);
+    const real r_dc = m.invDcEdge(iEdge);
+    const real r_dv = sel_min(m.invDvEdge(iEdge), 4 * m.invDcEdge(iEdge));  // min(invDvEdge, 4*invDcEdge)
+    int iCell = cell1;
+    real invArea = m.invAreaCell(iCell);
+    for (int k = 1; k <= nVertLevels; ++k) {
+      divergence1[k] = 0.;
+      divergence2[k] = 0.;
+      vorticity1[k] = 0.;
+      vorticity2[k] = 0.;
+    }
+    for (int i = 1; i <= m.nEdgesOnCell(iCell); ++i) {
+      const int iEdge_div = m.edgesOnCell(i, iCell);
+      const real edge_sign = invArea * m.dvEdge(iEdge_div) * m.edgesOnCell_sign(i, iCell);
+      for (int k = 1; k <= nVertLevels; ++k)
+        divergence1[k] = divergence1[k] + edge_sign * (ru(k, iEdge_div) - ru_driving_values(k, iEdge_div));
+    }
+    iCell = cell2;
+    invArea = m.invAreaCell(iCell);
+    for (int i = 1; i <= m.nEdgesOnCell(iCell); ++i) {
+      const int iEdge_div = m.edgesOnCell(i, iCell);
+      const real edge_sign = invArea * m.dvEdge(iEdge_div) * m.edgesOnCell_sign(i, iCell);
+      for (int k = 1; k <= nVertLevels; ++k)
+        divergence2[k] = divergence2[k] + edge_sign * (ru(k, iEdge_div) - ru_driving_values(k, iEdge_div));
+    }
+    int iVertex = vertex1;
+    for (int i = 1; i <= vertexDegree; ++i) {
+      const int iEdge_vort = m.edgesOnVertex(i, iVertex);
+      const real edge_sign = m.invAreaTriangle(iVertex) * m.dcEdge(iEdge_vort) * m.edgesOnVertex_sign(i, iVertex);
+      for (int k = 1; k <= nVertLevels; ++k)
+        vorticity1[k] = vorticity1[k] + edge_sign * (ru(k, iEdge_vort) - ru_driving_values(k, iEdge_vort));
+    }
+    iVertex = vertex2;
+    for (int i = 1; i <= vertexDegree; ++i) {
+      const int iEdge_vort = m.edgesOnVertex(i, iVertex);
+      const real edge_sign = m.invAreaTriangle(iVertex) * m.dcEdge(iEdge_vort) * m.edgesOnVertex_sign(i, iVertex);
+      for (int k = 1; k <= nVertLevels; ++k)
+        vorticity2[k] = vorticity2[k] + edge_sign * (ru(k, iEdge_vort) - ru_driving_values(k, iEdge_vort));
+    }
+    for (int k = 1; k <= nVertLevels; ++k)  // :8193-8197
+      tend_ru(k, iEdge) = tend_ru(k, iEdge) + laplacian_filter_coef * (divdamp_coef * (divergence2[k] - divergence1[k]) * r_dc -
+                                                                       (vorticity2[k] - vorticity1[k]) * r_dv);
+  });
+}
+
+// TI:8210-8247 atm_bdy_reset_speczone_values (theta_m of time level 2, rtheta_p and rtheta_base of the diag pool)
+void atm_bdy_reset_speczone_values(const Mesh& m, Diag& d, DycoreFields& f) {
+  const int nVertLevels = m.nVertLevels;
+  const auto rt_driving_values = f.rt_driving_values.cview(), rho_driving_values = f.rho_driving_values.cview();
+  const auto rtheta_base = d.rtheta_base.cview();
+  auto theta_m = f.theta_m2.view(), rtheta_p = d.rtheta_p.view();
+  parallel_for(1, m.nCellsSolve(), [=, m = view(m)] CPPMPAS_LAMBDA(int iCell) {
+    if (m.bdyMaskCell(iCell) > nRelaxZone)
+      for (int k = 1; k <= nVertLevels; ++k) {
+        theta_m(k, iCell) = rt_driving_values(k, iCell) / rho_driving_values(k, iCell);
+        rtheta_p(k, iCell) = rt_driving_values(k, iCell) - rtheta_base(k, iCell);
+      }
+  });
+}
+
+// TI:8250-8425 atm_bdy_adjust_scalars (scalars of time level 2; dt the time step, dt_rk the transport substep).
+// scalars_tmp(num_scalars, nVertLevels, cellSolveStart:cellSolveEnd) is a scratch array of the whole block here: the
+// first loop writes the element of its own cell only, the second (after the barrier) reads it.
+void atm_bdy_adjust_scalars(const Mesh& m, DycoreFields& f, real dt, real dt_rk) {
+  const int nVertLevels = m.nVertLevels;
+  const int num_scalars = f.scalars2.extent(0);
+  if (!f.scalars_tmp.allocated() || f.scalars_tmp.extents() != f.scalars2.extents())
+    f.scalars_tmp.allocate(f.scalars2.extents(), 0.0);
+  const auto scalars_driving = f.scalars_driving.cview();
+  auto scalars_new = f.scalars2.view(), scalars_tmp = f.scalars_tmp.view();
+  parallel_for(1, m.nCellsSolve(), [=, m = view(m)] CPPMPAS_LAMBDA(int iCell) {  // :8336-8398
+    if ((m.bdyMaskCell(iCell) > 1) && (m.bdyMaskCell(iCell) <= nRelaxZone)) {  // relaxation zone
+      const real laplacian_filter_coef = dt_rk * (static_cast<real>(m.bdyMaskCell(iCell)) - 1.) /
+                                         static_cast<real>(nRelaxZone) / (10. * dt * m.meshScalingRegionalCell(iCell));
+      const real rayleigh_damping_coef = laplacian_filter_coef / 5.0;
+      for (int k = 1; k <= nVertLevels; ++k)
+        for (int iScalar = 1; iScalar <= num_scalars; ++iScalar)
+          scalars_tmp(iScalar, k, iCell) = scalars_new(iScalar, k, iCell);
+      for (int i = 1; i <= m.nEdgesOnCell(iCell); ++i) {  // the 2nd-order laplacian filter
+        const int iEdge = m.edgesOnCell(i, iCell);
+        const real edge_sign = m.edgesOnCell_sign(i, iCell) * m.dvEdge(iEdge) * m.invDcEdge(iEdge) * laplacian_filter_coef;
+        const int cell1 = m.cellsOnEdge(1, iEdge);
+        const int cell2 = m.cellsOnEdge(2, iEdge);
+        for (int k = 1; k <= nVertLevels; ++k)
+          for (int iScalar = 1; iScalar <= num_scalars; ++iScalar) {
+            const real filter_flux = edge_sign * ((scalars_new(iScalar, k, cell2) - scalars_driving(iScalar, k, cell2)) -
+                                                  (scalars_new(iScalar, k, cell1) - scalars_driving(iScalar, k, cell1)));
+            scalars_tmp(iScalar, k, iCell) = scalars_tmp(iScalar, k, iCell) + filter_flux;
+          }
+      }
+      for (int k = 1; k <= nVertLevels; ++k)  // the Rayleigh damping component
+        for (int iScalar = 1; iScalar <= num_scalars; ++iScalar)
+          scalars_tmp(iScalar, k, iCell) =
+              scalars_tmp(iScalar, k, iCell) -
+              rayleigh_damping_coef * (scalars_new(iScalar, k, iCell) - scalars_driving(iScalar, k, iCell));
+    } else if (m.bdyMaskCell(iCell) > nRelaxZone) {  // specified zone
+      for (int k = 1; k <= nVertLevels; ++k)
+        for (int iScalar = 1; iScalar <= num_scalars; ++iScalar)
+          scalars_tmp(iScalar, k, iCell) = scalars_driving(iScalar, k, iCell);
+    }
+  });
+  parallel_for(1, m.nCellsSolve(), [=, m = view(m)] CPPMPAS_LAMBDA(int iCell) {  // :8402-8413
+    if (m.bdyMaskCell(iCell) > 1)
+      for (int k = 1; k <= nVertLevels; ++k)
+        for (int iScalar = 1; iScalar <= num_scalars; ++iScalar)
+          scalars_new(iScalar, k, iCell) = scalars_tmp(iScalar, k, iCell);
+  });
+}
+
+// TI:8429-8504 atm_bdy_set_scalars (scalars of time level 2)
+void atm_bdy_set_scalars(const Mesh& m, DycoreFields& f) {
+  const int nVertLevels = m.nVertLevels;
+  const int num_scalars = f.scalars2.extent(0);
+  const auto scalars_driving = f.scalars_driving.cview();
+  auto scalars_new = f.scalars2.view();
+  parallel_for(1, m.nCellsSolve(), [=, m = view(m)] CPPMPAS_LAMBDA(int iCell) {
+    if (m.bdyMaskCell(iCell) > nRelaxZone)
+      for (int k = 1; k <= nVertLevels; ++k)
+        for (int iScalar = 1; iScalar <= num_scalars; ++iScalar)
+          scalars_new(iScalar, k, iCell) = scalars_driving(iScalar, k, iCell);
+  });
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 // TI:1855-2882
 void atm_srk3(const DycoreConfig& cfg, const Mesh& m, State& s, Diag& d, DycoreFields& f, real dt) {
   check_dycore_supported(cfg, m, s);
   check_arrays(m, &s, &d, f);
   if (cfg.config_physics_suite != "none" && (!f.phys.get_tend || !f.phys.microphysics))
     throw Error("atm_srk3: config_physics_suite = '" + cfg.config_physics_suite + "' without the physics coupling");
+  if (cfg.config_apply_lbcs && (!f.lbc || !f.lbc->read_once))
+    throw Error("atm_srk3: config_apply_lbcs = true without the lateral boundary conditions (mpas_atm_update_bdy_tend)");
+  const LbcFields* lbc = f.lbc;
+  const long long now_s = f.now_s;
   const int nVertLevels = m.nVertLevels;
   parallel_for(1, nVertLevels, [=, m = view(m), f = view(f)] CPPMPAS_LAMBDA(int k) {
     f.qtot(k, m.nCells + 1) = 0.0;  // :2023-2028
@@ -1173,11 +1415,44 @@ void atm_srk3(const DycoreConfig& cfg, const Mesh& m, State& s, Diag& d, DycoreF
       });
       atm_compute_dyn_tend(cfg, m, s, d, f, rk_step, dt);  // :2250 (dt: the full time step)
       atm_set_smlstep_pert_variables(m, f);                // :2291
+      if (cfg.config_apply_lbcs) {  // :2300-2351 the boundary tendencies of the dry dynamics in the specified zone
+        mpas_atm_get_bdy_tend(*lbc, LbcField::ru, f.ru_driving_tend);
+        mpas_atm_get_bdy_tend(*lbc, LbcField::rtheta_m, f.rt_driving_tend);
+        mpas_atm_get_bdy_tend(*lbc, LbcField::rho_zz, f.rho_driving_tend);
+        atm_bdy_adjust_dynamics_speczone_tend(m, f);
+        // the horizontal filters and Rayleigh damping of the relaxation zone
+        const real time_dyn_step = dt_dynamics * static_cast<real>(dynamics_substep - 1) + rk_timestep[rk_step];
+        mpas_atm_get_bdy_state(*lbc, now_s, LbcField::ru, time_dyn_step, f.ru_driving_values);
+        mpas_atm_get_bdy_state(*lbc, now_s, LbcField::rtheta_m, time_dyn_step, f.rt_driving_values);
+        mpas_atm_get_bdy_state(*lbc, now_s, LbcField::rho_zz, time_dyn_step, f.rho_driving_values);
+        atm_bdy_adjust_dynamics_relaxzone_tend(cfg, m, d, f, dt);
+      }
       for (int small_step = 1; small_step <= number_sub_steps[rk_step]; ++small_step) {  // :2359-2408
         atm_advance_acoustic_step(m, s, d, f, rk_sub_timestep[rk_step], small_step);    // :2372
         atm_divergence_damping_3d(cfg, m, s, f, rk_sub_timestep[rk_step]);              // :2401
       }
       atm_recover_large_step_variables(m, s, d, f, rk_timestep[rk_step], number_sub_steps[rk_step], rk_step);  // :2427
+      if (cfg.config_apply_lbcs) {  // :2442-2485 u (time level 2) and ru in the specified zone
+        const real time_dyn_step = dt_dynamics * static_cast<real>(dynamics_substep - 1) + rk_timestep[rk_step];
+        mpas_atm_get_bdy_state(*lbc, now_s, LbcField::u, time_dyn_step, f.ru_driving_values);
+        {
+          const auto drv = f.ru_driving_values.cview();
+          auto u = f.u2.view();
+          parallel_for(1, m.nEdgesSolve(), [=, m = view(m)] CPPMPAS_LAMBDA(int iEdge) {  // :2457-2465
+            if (m.bdyMaskEdge(iEdge) > nRelaxZone)
+              for (int k = 1; k <= nVertLevels; ++k) u(k, iEdge) = drv(k, iEdge);
+          });
+        }
+        mpas_atm_get_bdy_state(*lbc, now_s, LbcField::ru, time_dyn_step, f.ru_driving_values);
+        {
+          const auto drv = f.ru_driving_values.cview();
+          auto ru = d.ru.view();
+          parallel_for(1, m.nEdges, [=, m = view(m)] CPPMPAS_LAMBDA(int iEdge) {  // :2472-2480
+            if (m.bdyMaskEdge(iEdge) > nRelaxZone)
+              for (int k = 1; k <= nVertLevels; ++k) ru(k, iEdge) = drv(k, iEdge);
+          });
+        }
+      }
       if (cfg.config_scalar_advection && !cfg.config_split_dynamics_transport)  // :2504-2507
         advance_scalars(cfg, m, s, f, rk_step, rk_timestep);
       // :2543-2551 ke_vertex / ke_edge re-allocated, garbage column zeroed
@@ -1187,6 +1462,7 @@ void atm_srk3(const DycoreConfig& cfg, const Mesh& m, State& s, Diag& d, DycoreF
       });
       atm_compute_solve_diagnostics(dt, cfg.config_apvm_upwinding, m, f.rho_zz2, f.u2, d, f.sdw, 1, m.nCells, 1,
                                     m.nVertices, 1, m.nEdges, rk_step);  // :2556
+      if (cfg.config_apply_lbcs) atm_zero_gradient_w_bdy(m, f);  // :2592-2609 (the w halo exchange: one rank)
     }
     atm_rk_dynamics_substep_finish(m, s, d, f, dynamics_substep, dynamics_split);  // :2645
   }
@@ -1195,7 +1471,13 @@ void atm_srk3(const DycoreConfig& cfg, const Mesh& m, State& s, Diag& d, DycoreF
     rk_timestep[2] = dt / 2.;
     rk_timestep[3] = dt;
     if (cfg.config_time_integration_order == 2) rk_timestep[1] = dt / 2.;
-    for (int rk_step = 1; rk_step <= 3; ++rk_step) advance_scalars(cfg, m, s, f, rk_step, rk_timestep);
+    for (int rk_step = 1; rk_step <= 3; ++rk_step) {
+      advance_scalars(cfg, m, s, f, rk_step, rk_timestep);
+      if (cfg.config_apply_lbcs) {  // :2688-2717 the scalars driving the boundary, at rk_timestep(rk_step)
+        mpas_atm_get_bdy_state(*lbc, now_s, LbcField::scalars, rk_timestep[rk_step], f.scalars_driving);
+        atm_bdy_adjust_scalars(m, f, dt, rk_timestep[rk_step]);
+      }
+    }
   }
   // :2744 mpas_reconstruct of u at time level 2
   mpas_reconstruct_2d(m, f.u2, d.uReconstructX, d.uReconstructY, d.uReconstructZ, d.uReconstructZonal,
@@ -1209,6 +1491,16 @@ void atm_srk3(const DycoreConfig& cfg, const Mesh& m, State& s, Diag& d, DycoreF
   } else if (cfg.config_microp_scheme != "off" && cfg.config_microp_scheme != "suite") {
     if (!f.mp.active) throw Error("atm_srk3: config_microp_scheme = '" + cfg.config_microp_scheme + "' without microphysics_init");
     driver_microphysics(m, s, f.theta_m2, f.rho_zz2, f.scalars2, d, f.rt_diabatic_tend, f.mp);
+  }
+  if (cfg.config_apply_lbcs) {
+    // :2828-2849 theta_m and rtheta_p of the specified zone after the microphysics, at the end of the time step
+    const real time_dyn_step = dt;
+    mpas_atm_get_bdy_state(*lbc, now_s, LbcField::rtheta_m, time_dyn_step, f.rt_driving_values);
+    mpas_atm_get_bdy_state(*lbc, now_s, LbcField::rho_zz, time_dyn_step, f.rho_driving_values);
+    atm_bdy_reset_speczone_values(m, d, f);
+    // :2852-2878 the scalars of the specified zone
+    mpas_atm_get_bdy_state(*lbc, now_s, LbcField::scalars, dt, f.scalars_driving);
+    atm_bdy_set_scalars(m, f);
   }
   // :2880 summarize_timestep writes only to the log
 }

@@ -15,13 +15,17 @@
 // an even nVertLevels >= 4. Supercell (SC, mpas842-dbl-sc-001 steps 1-10, 600, 601) adds: coupled monotonic scalar
 // transport of qv, qc, qr (atm_advance_scalars.hpp), vertical mixing of the perturbation from the initial state
 // (config_mix_full = .false., atm_dissipation_perturbation.cpp) and Kessler microphysics at the end of the step
-// (atm_microphysics.hpp). Every other configuration is refused by check_dycore_supported.
+// (atm_microphysics.hpp). A limited-area run (config_apply_lbcs, RGL: mpas842-dbl-rgl-001) adds the regional
+// branches of atm_srk3 and its routines (bdyMask*, specZoneMask*, TI:2300-2351, 2442-2485, 2592-2609, 2688-2717,
+// 2828-2878, 3620, 3992-4103, 4492, 4764-4930, 5541, 5654, 5771, 7836-8504) and the boundary module
+// (atm_boundaries.hpp). Every other configuration is refused by check_dycore_supported.
 #include <functional>
 #include <string>
 #include <vector>
 
 #include "core/mesh.hpp"
 #include "core/namelist.hpp"
+#include "core_atmosphere/atm_boundaries.hpp"
 #include "core_atmosphere/atm_microphysics.hpp"
 #include "core_atmosphere/atm_solve_diagnostics.hpp"
 
@@ -56,6 +60,7 @@ struct DycoreConfig {
   real config_apvm_upwinding = 0.5;         // :269
   real config_mpas_cam_coef = 0;            // :301
   bool config_rayleigh_damp_u = false;      // :311
+  real config_relax_zone_divdamp_coef = 6.0;  // :284
   bool config_apply_lbcs = false;           // :349
   std::string config_IAU_option;            // :424
   std::string config_physics_suite, config_microp_scheme, config_convection_scheme, config_pbl_scheme;
@@ -89,6 +94,13 @@ struct DycoreFields {
   SolveDiagWork sdw;
   int moist_start = 1, moist_end = 1, index_qv = 1;
   MicrophysicsFields mp;  // the Kessler path (atm_microphysics.hpp); inactive unless microphysics_init set it
+  // config_apply_lbcs: the 'lbc' pool (core_atmosphere/atm_boundaries.hpp), set by the caller, and the clock time of
+  // the step (MPAS_NOW in atm_srk3: the start of the step), seconds after the clock start; the driving values of
+  // mpas_atm_get_bdy_tend / mpas_atm_get_bdy_state (TI:78-88, allocated per use in MPAS: kept here)
+  LbcFields* lbc = nullptr;
+  long long now_s = 0;
+  FArray<real> ru_driving_tend, rt_driving_tend, rho_driving_tend, ru_driving_values, rt_driving_values,
+      rho_driving_values, scalars_driving, scalars_tmp;
   // The physics suite's coupling (physics/mpas_atmphys_driver.hpp), set by the caller with a physics suite:
   // TI:2141-2151 physics_get_tend, TI:2758-2788 the dynamics tendencies of the convection, TI:2806-2817
   // driver_microphysics. Unset: the suite 'none' (zero physics tendencies, the Kessler path of mp above).
@@ -103,8 +115,7 @@ void allocate_dycore_fields(const Mesh& mesh, const State& state, DycoreFields& 
 // Refuses (Error naming the option or the property) every configuration whose code path is not ported and verified.
 void check_dycore_supported(const DycoreConfig& cfg, const Mesh& mesh, const State& state);
 // Refuses mesh, state, diag and dycore arrays without the extents the routines below index (every exported routine
-// calls it: no routine reads or writes outside an array), an nVertLevels the dycore is not verified for, and a mesh
-// with boundary or specified-zone cells (bdyMask* / specZoneMask* != 0: the LBC branches are not ported).
+// calls it: no routine reads or writes outside an array) and an nVertLevels the dycore is not verified for.
 void check_dycore_arrays(const Mesh& m, const State& s, const Diag& d, const DycoreFields& f);
 
 // The routines of atm_srk3 in its order (TI line ranges in atm_dycore.cpp). time level 1 = state, 2 = f.*2.

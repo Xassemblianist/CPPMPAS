@@ -22,6 +22,8 @@
 //   namelists/RGV48/forecast/namelist.atmosphere
 //   namelists/RGV48L/forecast/namelist.atmosphere
 //   namelists/RG120L/forecast/namelist.atmosphere
+//   namelists/RGL/steps/namelist.atmosphere
+//   namelists/RGL/forecast/namelist.atmosphere
 // Do not edit by hand. Columns: record, option, type, Registry default, accepted values (normalised, one
 // per line: reals as the shortest round-trip decimal, logicals true / false).
 CPPMPAS_NML_OPTION("nhyd_model", "config_time_integration", "character", "SRK3", "SRK3")
@@ -46,7 +48,7 @@ CPPMPAS_NML_OPTION("nhyd_model", "config_les_surface", "character", "none", "non
 CPPMPAS_NML_OPTION("nhyd_model", "config_surface_heat_flux", "real", "0.0", "0.0")
 CPPMPAS_NML_OPTION("nhyd_model", "config_surface_moisture_flux", "real", "0.0", "0.0")
 CPPMPAS_NML_OPTION("nhyd_model", "config_surface_drag_coefficient", "real", "0.0", "0.0")
-CPPMPAS_NML_OPTION("nhyd_model", "config_len_disp", "real", "0.0", "577.35\n538.86\n120000.0\n240000.0\n48000.0")
+CPPMPAS_NML_OPTION("nhyd_model", "config_len_disp", "real", "0.0", "577.35\n538.86\n120000.0\n240000.0\n48000.0\n0.0")
 CPPMPAS_NML_OPTION("nhyd_model", "config_visc4_2dsmag", "real", "0.05", "0.05")
 CPPMPAS_NML_OPTION("nhyd_model", "config_mix_scalars", "logical", "false", "false")
 CPPMPAS_NML_OPTION("nhyd_model", "config_del4u_div_factor", "real", "10.0", "10.0")
@@ -80,11 +82,11 @@ CPPMPAS_NML_OPTION("damping", "config_epssm_minimum", "real", "0.1", "0.1")
 CPPMPAS_NML_OPTION("damping", "config_epssm_maximum", "real", "0.5", "0.5")
 CPPMPAS_NML_OPTION("damping", "config_epssm_transition_bottom_z", "real", "30000.0", "30000.0")
 CPPMPAS_NML_OPTION("damping", "config_epssm_transition_top_z", "real", "50000.0", "50000.0")
-CPPMPAS_NML_OPTION("limited_area", "config_apply_lbcs", "logical", "false", "false")
+CPPMPAS_NML_OPTION("limited_area", "config_apply_lbcs", "logical", "false", "false\ntrue")
 CPPMPAS_NML_OPTION("io", "config_restart_timestamp_name", "character", "restart_timestamp", "restart_timestamp")
 CPPMPAS_NML_OPTION("io", "config_pio_num_iotasks", "integer", "0", "0")
 CPPMPAS_NML_OPTION("io", "config_pio_stride", "integer", "1", "1")
-CPPMPAS_NML_OPTION("decomposition", "config_block_decomp_file_prefix", "character", "x1.40962.graph.info.part.", "mtn_wave.graph.info.part.\nsupercell.graph.info.part.\nx1.40962.graph.info.part.\nx1.10242.graph.info.part.\nx5.30210.graph.info.part.")
+CPPMPAS_NML_OPTION("decomposition", "config_block_decomp_file_prefix", "character", "x1.40962.graph.info.part.", "mtn_wave.graph.info.part.\nsupercell.graph.info.part.\nx1.40962.graph.info.part.\nx1.10242.graph.info.part.\nx5.30210.graph.info.part.\nrgl.graph.info.part.")
 CPPMPAS_NML_OPTION("decomposition", "config_number_of_blocks", "integer", "0", "0")
 CPPMPAS_NML_OPTION("decomposition", "config_explicit_proc_decomp", "logical", "false", "false")
 CPPMPAS_NML_OPTION("decomposition", "config_proc_decomp_file_prefix", "character", "graph.info.part.", "graph.info.part.")

@@ -106,7 +106,10 @@ cppmpas_error_test(float_var "variable dvEdge has NetCDF type 5" info ${W}/err_f
 cppmpas_error_test(netcdf4 "NetCDF format netCDF-4/HDF5 is not handled" info ${W}/err_netcdf4.nc)
 cppmpas_error_test(index_ids "indexToEdgeID(1) = 2" info ${W}/err_index_ids.nc)
 cppmpas_error_test(boundary "lies on the mesh boundary (cellsOnCell = 0)" info ${W}/err_boundary.nc)
-cppmpas_error_test(bdymask "limited-area meshes are not handled" info --init ${W}/err_bdymask.nc)
+# a limited-area mask is read (the reader accepts it); without config_apply_lbcs mpas_atm_bdy_checks refuses it
+# (mpas_atm_boundaries.F:830-837)
+cppmpas_error_test(bdymask "Boundary cells found in the bdyMaskCell field, but config_apply_lbcs = false" init
+  ${W}/err_bdymask.nc ${W}/err_bdymask_out.nc --fields u --namelist ${CPPMPAS_REFS_DIR}/mpas842-dbl-mw-001/MW/forecast/namelist.atmosphere)
 cppmpas_error_test(two_records "has 2 time records" info --init ${W}/err_two_records.nc)
 cppmpas_error_test(missing_init_var "required variable zz of the input stream is missing" info --init ${W}/err_missing_zz.nc)
 # a constituent the input file lacks keeps its default 0 with MPAS's warning (the RG input has no qi, qs, qg)
@@ -166,7 +169,7 @@ add_test(NAME unit_libm COMMAND test_libm 2000000)
 # their copies in tests/namelists/<case> (the releases are 5-11 GB each; namelist_copy_<case> checks each copy against
 # its release, in that case's job).
 set(CPPMPAS_MESH_NAMELIST_CASES RG120/steps RG120/forecast RGV48/steps RGV48/forecast RGV48L/forecast
-  RG120L/forecast)
+  RG120L/forecast RGL/steps RGL/forecast)
 set(CPPMPAS_MESH_NAMELISTS)
 foreach(c IN LISTS CPPMPAS_MESH_NAMELIST_CASES)
   list(APPEND CPPMPAS_MESH_NAMELISTS "'${CMAKE_SOURCE_DIR}/tests/namelists/${c}/namelist.atmosphere'")
@@ -867,6 +870,51 @@ endfunction()
 cppmpas_mesh_case(RG120 mpas842-dbl-rg120-001 x1.40962 01.12.00)
 cppmpas_mesh_case(RGV48 mpas842-dbl-rgv48-001 x5.30210 01.04.00)
 
+# RGL (mpas842-dbl-rgl-001, cppmpas-data ci/rgl): a limited-area forecast. The 3621-cell circle around 40 N, 20 E
+# cut from x1.40962 by MPAS-Limited-Area, init_atmosphere case 7 and case 9 (the lbc phase: lbc.*.nc every 6 h from
+# the GFS 2026-10-12 00 UTC cycle), MPAS's generated default namelist with config_apply_lbcs = true and the lbc_in
+# stream (core_atmosphere/atm_boundaries.hpp). The tests: every field of the initdump stream (the specified-zone
+# masks and nearestRelaxationCell among them), steps 0-10 of the steps run (it reads the 00 and 06 UTC boundary
+# files), and the 24 h forecast with the generated streams (diag every 3 h, history every 6 h, the restart at the end
+# of the day) and restart_timestamp; both runs read the reference's lbc files (--lbc-dir).
+set(REF_RGL ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgl-001/RGL)
+add_test(NAME namelist_copy_RGL COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "cmp '${CMAKE_SOURCE_DIR}/tests/namelists/RGL/steps/namelist.atmosphere' '${REF_RGL}/steps/namelist.atmosphere' && cmp '${CMAKE_SOURCE_DIR}/tests/namelists/RGL/forecast/namelist.atmosphere' '${REF_RGL}/forecast/namelist.atmosphere'")
+add_test(NAME initdump_run_RGL COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "mkdir -p '${W}' && rm -f '${W}/initdump_RGL.nc' && '${EXE}' init '${REF_RGL}/init/rgl.init.nc' '${W}/initdump_RGL.nc' --namelist '${REF_RGL}/steps/namelist.atmosphere' --scalars qv,qc,qr,qi,qs,qg --fields ${INITDUMP_LIST} --unverified")
+set_tests_properties(initdump_run_RGL PROPERTIES FIXTURES_SETUP initdump_RGL)
+add_test(NAME initdump_vars_RGL COMMAND ${PY} ${T}/initdump_vars.py ${REF_RGL}/steps/initdump.nc ${INITDUMP_LIST})
+foreach(f IN LISTS INITDUMP_FIELDS)
+  add_test(NAME initdump_RGL_${f} COMMAND ${PY} ${T}/compare_arrays.py ${REF_RGL}/steps/initdump.nc
+    ${W}/initdump_RGL.nc ${f})
+  set_tests_properties(initdump_RGL_${f} PROPERTIES FIXTURES_REQUIRED initdump_RGL)
+endforeach()
+add_test(NAME dycore_run_RGL COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/dycore_RGL' && mkdir -p '${W}/dycore_RGL' && '${EXE}' run '${REF_RGL}/init/rgl.init.nc' '${W}/dycore_RGL' --namelist '${REF_RGL}/steps/namelist.atmosphere' --lbc-streams '${REF_RGL}/steps/streams.atmosphere' --lbc-dir '${REF_RGL}/lbc' --scalars qv,qc,qr,qi,qs,qg --steps 10 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
+set_tests_properties(dycore_run_RGL PROPERTIES FIXTURES_SETUP dycore_RGL TIMEOUT 3600)
+add_test(NAME dycore_RGL_steps COMMAND ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE} ${REF_RGL}/steps
+  ${W}/dycore_RGL ${W}/dycore_RGL_compare.json 165)
+set_tests_properties(dycore_RGL_steps PROPERTIES FIXTURES_REQUIRED dycore_RGL)
+set(RGL_FILES restart.2026-10-13_00.00.00)
+foreach(h 2026-10-12_00 2026-10-12_06 2026-10-12_12 2026-10-12_18 2026-10-13_00)
+  list(APPEND RGL_FILES history.${h}.00.00)
+endforeach()
+foreach(h 2026-10-12_00 2026-10-12_03 2026-10-12_06 2026-10-12_09 2026-10-12_12 2026-10-12_15 2026-10-12_18
+          2026-10-12_21 2026-10-13_00)
+  list(APPEND RGL_FILES diag.${h}.00.00)
+endforeach()
+add_test(NAME dycore_run_RGL_streams COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/dycore_RGL_streams' && mkdir -p '${W}/dycore_RGL_streams' && '${EXE}' run '${REF_RGL}/init/rgl.init.nc' '${W}/dycore_RGL_streams' --namelist '${REF_RGL}/forecast/namelist.atmosphere' --streams '${REF_RGL}/forecast/streams.atmosphere' --lbc-dir '${REF_RGL}/lbc' --scalars qv,qc,qr,qi,qs,qg --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
+set_tests_properties(dycore_run_RGL_streams PROPERTIES FIXTURES_SETUP dycore_RGL_streams TIMEOUT 3600)
+foreach(file IN LISTS RGL_FILES)
+  add_test(NAME dycore_RGL_streams_${file} COMMAND ${PY} ${CPPMPAS_MPAS_COMPARE}
+    ${REF_RGL}/forecast/${file}.nc ${W}/dycore_RGL_streams/${file}.nc)
+  set_tests_properties(dycore_RGL_streams_${file} PROPERTIES FIXTURES_REQUIRED dycore_RGL_streams)
+endforeach()
+add_test(NAME dycore_RGL_streams_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+  ${REF_RGL}/forecast ${W}/dycore_RGL_streams ${W}/dycore_RGL_streams.json 15 1772)
+set_tests_properties(dycore_RGL_streams_all PROPERTIES FIXTURES_REQUIRED dycore_RGL_streams)
+
 # cppmpas_mesh_long(case tag mesh restart files variables stamp...): the long forecast run (cppmpas run --streams)
 # and every file of the reference's forecast directory (history and diag at each stamp, the restart), label "long"
 function(cppmpas_mesh_long case tag mesh restart nfiles nvars)
@@ -1304,6 +1352,23 @@ endforeach()
 add_test(NAME gpu_dycore_RG_streams_all COMMAND ${GPU} -- ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
   ${REF_RG}/forecast ${W}/gpu_dycore_RG_streams ${W}/gpu_dycore_RG_streams.json 5 702)
 cppmpas_gpu_props(gpu_dycore_RG_streams_all FIXTURES_REQUIRED gpu_dycore_RG_streams)
+# RGL on the GPU (the boundary module's kernels, the regional branches): the steps run and the 24 h forecast against
+# mpas842-dbl-rgl-001, and the steps against the CPU build's
+add_test(NAME gpu_dycore_run_RGL COMMAND ${GPU} --clean ${W}/gpu_dycore_RGL -- ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/gpu_dycore_RGL' && mkdir -p '${W}/gpu_dycore_RGL' && '${GEXE}' run '${REF_RGL}/init/rgl.init.nc' '${W}/gpu_dycore_RGL' --namelist '${REF_RGL}/steps/namelist.atmosphere' --lbc-streams '${REF_RGL}/steps/streams.atmosphere' --lbc-dir '${REF_RGL}/lbc' --scalars qv,qc,qr,qi,qs,qg --steps 10 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
+cppmpas_gpu_props(gpu_dycore_run_RGL FIXTURES_SETUP gpu_dycore_RGL)
+add_test(NAME gpu_dycore_RGL_steps COMMAND ${GPU} -- ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE} ${REF_RGL}/steps
+  ${W}/gpu_dycore_RGL ${W}/gpu_dycore_RGL_compare.json 165)
+cppmpas_gpu_props(gpu_dycore_RGL_steps FIXTURES_REQUIRED gpu_dycore_RGL)
+add_test(NAME gpu_dycore_RGL_vs_cpu COMMAND ${GPU} -- ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE}
+  ${W}/dycore_RGL ${W}/gpu_dycore_RGL ${W}/gpu_dycore_RGL_vs_cpu.json 165)
+cppmpas_gpu_props(gpu_dycore_RGL_vs_cpu FIXTURES_REQUIRED "gpu_dycore_RGL;dycore_RGL")
+add_test(NAME gpu_dycore_run_RGL_streams COMMAND ${GPU} --clean ${W}/gpu_dycore_RGL_streams -- ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/gpu_dycore_RGL_streams' && mkdir -p '${W}/gpu_dycore_RGL_streams' && '${GEXE}' run '${REF_RGL}/init/rgl.init.nc' '${W}/gpu_dycore_RGL_streams' --namelist '${REF_RGL}/forecast/namelist.atmosphere' --streams '${REF_RGL}/forecast/streams.atmosphere' --lbc-dir '${REF_RGL}/lbc' --scalars qv,qc,qr,qi,qs,qg --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
+cppmpas_gpu_props(gpu_dycore_run_RGL_streams FIXTURES_SETUP gpu_dycore_RGL_streams)
+add_test(NAME gpu_dycore_RGL_streams_all COMMAND ${GPU} -- ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+  ${REF_RGL}/forecast ${W}/gpu_dycore_RGL_streams ${W}/gpu_dycore_RGL_streams.json 15 1772)
+cppmpas_gpu_props(gpu_dycore_RGL_streams_all FIXTURES_REQUIRED gpu_dycore_RGL_streams)
 add_test(NAME gpu_dycore_run_long_RG24 COMMAND ${GPU} --clean ${W}/gpu_dycore_long_RG24 -- ${CMAKE_COMMAND} -E env sh -c
   "rm -rf '${W}/gpu_dycore_long_RG24' && mkdir -p '${W}/gpu_dycore_long_RG24' && '${GEXE}' run '${REF_RG24}/init/x1.10242.init.nc' '${W}/gpu_dycore_long_RG24' --namelist '${REF_RG24}/forecast/namelist.atmosphere' --streams '${REF_RG24}/forecast/streams.atmosphere' --scalars qv,qc,qr,qi,qs,qg --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
 cppmpas_gpu_props(gpu_dycore_run_long_RG24 FIXTURES_SETUP gpu_dycore_long_RG24 LABELS long)

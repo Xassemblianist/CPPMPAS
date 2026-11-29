@@ -30,8 +30,9 @@ struct StreamSpec {
   std::vector<std::string> fields;  // as listed (var_array names unexpanded); immutable streams: the Registry's
 };
 
-// Reads streams.atmosphere (and the <file> lists it names, relative to its directory).
-std::vector<StreamSpec> read_streams_file(const std::string& path);
+// Reads streams.atmosphere (and the <file> lists it names, relative to its directory). only: read that stream alone
+// (the others are skipped unchecked, e.g. a reference run's added streams when only the lbc_in stream is needed).
+std::vector<StreamSpec> read_streams_file(const std::string& path, const std::string& only = "");
 
 // An MPAS time interval string ("D_hh:mm:ss", "hh:mm:ss", "mm:ss", "ss", optional ".fraction" refused) in seconds.
 long long interval_seconds(const std::string& s);

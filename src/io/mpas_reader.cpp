@@ -294,15 +294,19 @@ void check_identity_ids(const NcFile& f, const Mesh& m) {
 }
 
 // Every used slot of the connectivity must hold a global ID 1..n. postread_reindex maps anything else to the garbage
-// element n+1 (mpas_stream_manager.F:5627-5636), which only the boundary branches (cell == nCells+1) of MPAS handle,
-// and those are not ported. MPAS marks a missing neighbour across a mesh boundary with 0. Unused slots
-// (j > nEdgesOnCell(i), j > nEdgesOnEdge(i)) may hold anything: they are reindexed and written back as 0.
+// element n+1 (mpas_stream_manager.F:5627-5636). MPAS marks a missing neighbour across a mesh boundary with 0 (the
+// regional meshes of MPAS-Limited-Area: cellsOnCell, cellsOnEdge, cellsOnVertex, edgesOnEdge, edgesOnVertex): such a
+// slot is accepted on a limited-area mesh (bdyMaskCell > 0 somewhere, run with config_apply_lbcs = true, whose
+// regional branches handle the garbage element), and is an error on any other mesh (a non-periodic planar mesh's
+// boundary is not verified). Unused slots (j > nEdgesOnCell(i), j > nEdgesOnEdge(i)) may hold anything: they are
+// reindexed and written back as 0.
 void check_slots(const NcFile& f, const char* name, const std::vector<int>& a, int inner, int outer,
-                 const std::vector<int>* used, int n, const char* boundary_element) {
+                 const std::vector<int>* used, int n, const char* boundary_element, bool limited_area) {
   for (int i = 1; i <= outer; ++i) {
     const int nu = used ? (*used)[i - 1] : inner;
     for (int j = 1; j <= nu; ++j) {
       const int v = a[static_cast<std::size_t>(j - 1) + static_cast<std::size_t>(inner) * (i - 1)];
+      if (v == 0 && limited_area) continue;
       if (v == 0 && boundary_element)
         throw Error(f.path() + ": " + boundary_element + " " + std::to_string(i) + " lies on the mesh boundary (" +
                     name + " = 0): meshes with boundaries (limited-area or non-periodic planar) are not handled; "
@@ -374,20 +378,24 @@ void read_mesh(const NcFile& f, MpasInput& in, bool init) {
   const std::vector<int> verticesOnCell = raw_int(f, m, "verticesOnCell");
   const std::vector<int> cellsOnEdge = raw_int(f, m, "cellsOnEdge");
   const std::vector<int> cellsOnVertex = raw_int(f, m, "cellsOnVertex");
+  // a limited-area mesh: bdyMaskCell (Registry.xml:1643, input stream) has a nonzero entry
+  bool limited_area = false;
+  if (f.has_var("bdyMaskCell"))
+    for (const int v : raw_int(f, m, "bdyMaskCell")) limited_area |= v != 0;
   {
     const std::vector<int> nEdgesOnEdge = raw_int(f, m, "nEdgesOnEdge");
     check_count(f, "nEdgesOnCell", nEdgesOnCell, 1, m.maxEdges, "maxEdges");
     check_count(f, "nEdgesOnEdge", nEdgesOnEdge, 0, m.maxEdges2, "maxEdges2");
-    check_slots(f, "cellsOnCell", cellsOnCell, m.maxEdges, m.nCells, &nEdgesOnCell, m.nCells, "cell");
-    check_slots(f, "cellsOnEdge", cellsOnEdge, 2, m.nEdges, nullptr, m.nCells, "edge");
-    check_slots(f, "cellsOnVertex", cellsOnVertex, m.vertexDegree, m.nVertices, nullptr, m.nCells, "vertex");
-    check_slots(f, "edgesOnCell", edgesOnCell, m.maxEdges, m.nCells, &nEdgesOnCell, m.nEdges, nullptr);
-    check_slots(f, "verticesOnCell", verticesOnCell, m.maxEdges, m.nCells, &nEdgesOnCell, m.nVertices, nullptr);
-    check_slots(f, "verticesOnEdge", raw_int(f, m, "verticesOnEdge"), 2, m.nEdges, nullptr, m.nVertices, nullptr);
+    check_slots(f, "cellsOnCell", cellsOnCell, m.maxEdges, m.nCells, &nEdgesOnCell, m.nCells, "cell", limited_area);
+    check_slots(f, "cellsOnEdge", cellsOnEdge, 2, m.nEdges, nullptr, m.nCells, "edge", limited_area);
+    check_slots(f, "cellsOnVertex", cellsOnVertex, m.vertexDegree, m.nVertices, nullptr, m.nCells, "vertex", limited_area);
+    check_slots(f, "edgesOnCell", edgesOnCell, m.maxEdges, m.nCells, &nEdgesOnCell, m.nEdges, nullptr, limited_area);
+    check_slots(f, "verticesOnCell", verticesOnCell, m.maxEdges, m.nCells, &nEdgesOnCell, m.nVertices, nullptr, limited_area);
+    check_slots(f, "verticesOnEdge", raw_int(f, m, "verticesOnEdge"), 2, m.nEdges, nullptr, m.nVertices, nullptr, limited_area);
     check_slots(f, "edgesOnEdge", raw_int(f, m, "edgesOnEdge"), m.maxEdges2, m.nEdges, &nEdgesOnEdge, m.nEdges,
-                nullptr);
+                nullptr, limited_area);
     check_slots(f, "edgesOnVertex", raw_int(f, m, "edgesOnVertex"), m.vertexDegree, m.nVertices, nullptr, m.nEdges,
-                nullptr);
+                nullptr, limited_area);
   }
   build_one_rank_order(m, nEdgesOnCell, edgesOnCell, verticesOnCell, cellsOnEdge, cellsOnVertex);
 
@@ -418,14 +426,8 @@ void read_mesh(const NcFile& f, MpasInput& in, bool init) {
       if (ref.i) ref.i->allocate(ext, default_of<int>(rv));
     }
   }
-  // limited-area meshes (bdyMask* /= 0) are not handled: config_apply_lbcs = false and the boundary code
-  // (mpas_atm_boundaries.F) is not ported
-  for (auto* a : {&m.bdyMaskCell, &m.bdyMaskEdge, &m.bdyMaskVertex}) {
-    if (!a->allocated()) continue;
-    for (std::size_t k = 0; k < a->size(); ++k)
-      if (a->data()[k] != 0)
-        throw Error(f.path() + ": bdyMask* has nonzero entries: limited-area meshes are not handled");
-  }
+  // a limited-area mesh (bdyMask* /= 0) runs with config_apply_lbcs = true (mpas_atm_bdy_checks, atm_init.hpp
+  // mpas_atm_run_compatibility, and core_atmosphere/atm_boundaries.hpp)
 }
 
 void record_dims(const NcFile& f, SourceInfo& s) {

@@ -2031,6 +2031,38 @@ MUTATIONS += [
      ["namelist_copy_RG120", "namelist_table_current"]),
 ]
 
+# --- the limited-area run (RGL, mpas842-dbl-rgl-001): the boundary module (atm_boundaries.cpp), the regional branches
+# of atm_srk3 and the scalar transport, the reader's missing neighbours and the driver's lbc_in alarm
+BD, DY, AS = "src/core_atmosphere/atm_boundaries.cpp", "src/core_atmosphere/atm_dycore.cpp", \
+    "src/core_atmosphere/atm_advance_scalars.cpp"
+RGLS = ["dycore_RGL_steps", "dycore_RGL_streams_all"]
+MUTATIONS += [
+    (R, "      if (v == 0 && limited_area) continue;", "      if (v == 0 && false) continue;", ["dycore_run_RGL"]),
+    (BD, "  dt = dt - delta_t;", "  dt = dt + delta_t;", RGLS),
+    (BD, " tw(k, iCell) = (w(k, iCell) - tw(k, iCell)) * dt;", " tw(k, iCell) = (w(k, iCell) - tw(k, iCell)) * dt * 0.5;",
+     ["dycore_RGL_streams_all"]),
+    (BD, "    read_s = (now_s / l.interval + 1) * l.interval;", "    read_s = (now_s / l.interval + 2) * l.interval;",
+     ["dycore_run_RGL"]),
+    (X, "        if (now_s % lbc.interval == 0) mpas_atm_update_bdy_tend(",
+     "        if (now_s % (2 * lbc.interval) == 0) mpas_atm_update_bdy_tend(", ["dycore_RGL_streams_all"]),
+    (DY, "        rw_p(k, iCell) = rw_p(k, iCell) + dts * tend_rw(k, iCell);\n        wwAvg(k, iCell)",
+     "        rw_p(k, iCell) = rw_p(k, iCell) + 0.5 * dts * tend_rw(k, iCell);\n        wwAvg(k, iCell)", RGLS),
+    (DY, "                                                                       (vorticity2[k] - vorticity1[k]) * r_dv);",
+     "                                                                       (vorticity2[k] + vorticity1[k]) * r_dv);",
+     RGLS),
+    (DY, "      const real rayleigh_damping_coef = laplacian_filter_coef / 5.0;",
+     "      const real rayleigh_damping_coef = laplacian_filter_coef / 4.0;", RGLS),
+    (DY, "      for (int k = 2; k <= nVertLevels; ++k) w(k, iCell) = 0.0;  // :7892-7893",
+     "      for (int k = 3; k <= nVertLevels; ++k) w(k, iCell) = 0.0;  // :7892-7893", RGLS),
+    (AS, "      if (!(m.bdyMaskCell(iCell) <= nSpecZone)) return;", "      if (!(m.bdyMaskCell(iCell) <= nRelaxZone)) return;",
+     RGLS),
+    (AS, "            const real u_positive = m.dvEdge(iEdge) * std::fabs(u_direction + 0.5);",
+     "            const real u_positive = m.dvEdge(iEdge) * std::fabs(u_direction + 0.25);", RGLS),
+    (AS, "      if ((config_apply_lbcs && (m.bdyMaskEdge(iEdge) == nRelaxZone)) || (m.bdyMaskEdge(iEdge) == nRelaxZone - 1))\n        for (int k = 1; k <= nVertLevels; ++k) {",
+     "      if ((config_apply_lbcs && (m.bdyMaskEdge(iEdge) == nRelaxZone)))\n        for (int k = 1; k <= nVertLevels; ++k) {",
+     RGLS),
+]
+
 
 def ctest(build, regex):
     """CTest on the tests the regex selects, one at a time (-j 1 overrides CTEST_PARALLEL_LEVEL)"""

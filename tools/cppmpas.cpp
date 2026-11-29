@@ -8,7 +8,8 @@
 //                     [--unverified]
 //   cppmpas run       <init> <outdir> --namelist namelist.atmosphere --steps N [--scalars ...] [--file-id ID]
 //                     [--every K] [--write-at N1,N2,... --write-fields a,b,...] [--tables DIR --rrtmg DIR]
-//                     [--thompson DIR] [--streams streams.atmosphere]
+//                     [--thompson DIR] [--streams streams.atmosphere] [--lbc-streams streams.atmosphere]
+//                     [--lbc-dir DIR]
 // With config_physics_suite = 'mesoscale_reference', run reads the input stream's physics fields and runs MPAS's
 // physics (physics/mpas_atmphys_driver.hpp): --tables names the directory with LANDUSE.TBL, VEGPARM.TBL, SOILPARM.TBL,
 // GENPARM.TBL and OZONE_*.TBL (the reference build's tables), --rrtmg the one with rrtmg_lw_tables.bin and
@@ -41,6 +42,10 @@
 // as global attributes; the physics diagnostics alarm from the output / diagnostics intervals, MG:615-645; the
 // diagnostics manager; atm_reset_diagnostics; restart_timestamp). The run lasts config_run_duration (--steps may be
 // left out). Without --streams a --write-at file stands for a ringing output stream of the diagnostics manager.
+// With config_apply_lbcs = true (a limited-area mesh), run reads the lateral boundary conditions of the 'lbc_in' stream
+// (core_atmosphere/atm_boundaries.hpp) as atm_core_run does (mpas_atm_core.F:735-781): its definition comes from
+// --streams, or from --lbc-streams when no other stream is written, and its files from that streams file's directory
+// (MPAS's run directory) or from --lbc-dir.
 // dump writes every array as MPAS holds it in memory on one rank: local order, local 1-based indices, the garbage
 // element included (dimensions <dim>_mem); compare with MPAS memory dumps after nothing more than a type change.
 // The var_array scalars is written whole, as "scalars" (num_scalars, nVertLevels, nCells+1) with the attribute
@@ -56,6 +61,7 @@
 #include "core/backend.hpp"
 #include "core/namelist.hpp"
 #include "core/views.hpp"
+#include "core_atmosphere/atm_boundaries.hpp"
 #include "core_atmosphere/atm_dycore.hpp"
 #include "core_atmosphere/atm_init.hpp"
 #include "io/mpas_reader.hpp"
@@ -98,7 +104,7 @@ struct Args {
   std::vector<std::string> pos;
   bool init = false, unverified = false;
   std::vector<std::string> scalars{"qv"}, fields;
-  std::string file_id, namelist, tables, rrtmg, streams, thompson;
+  std::string file_id, namelist, tables, rrtmg, streams, thompson, lbc_streams, lbc_dir;
   long steps = -1, every = 1;
   std::vector<long> write_at;
   std::vector<std::string> write_fields;
@@ -122,6 +128,8 @@ Args parse(int argc, char** argv) {
     else if (s == "--rrtmg") a.rrtmg = next();
     else if (s == "--streams") a.streams = next();
     else if (s == "--thompson") a.thompson = next();
+    else if (s == "--lbc-streams") a.lbc_streams = next();
+    else if (s == "--lbc-dir") a.lbc_dir = next();
     else if (s == "--steps") {
       a.steps = whole(s, next());
     } else if (s == "--every") {
@@ -339,7 +347,26 @@ int run(int argc, char** argv) {
       pr.rrtmg_lw_tables = a.rrtmg + "/rrtmg_lw_tables.bin";
       pr.rrtmg_sw_tables = a.rrtmg + "/rrtmg_sw_tables.bin";
     }
+    // the lbc_in stream (mpas_atm_bdy_checks, mpas_atm_boundaries.F:852-868, runs in atm_core_init: the stream's
+    // interval is checked here, before it)
+    LbcFields lbc;
+    if (cfg.config_apply_lbcs) {
+      if (cfg.config_do_restart) throw Error("run: config_apply_lbcs = true with config_do_restart = true has no verified port");
+      const std::string& ls = !a.streams.empty() ? a.streams : a.lbc_streams;
+      if (!a.streams.empty() && !a.lbc_streams.empty()) throw Error("run: --lbc-streams goes without --streams");
+      if (ls.empty()) throw Error("run: config_apply_lbcs = true needs the lbc_in stream (--streams or --lbc-streams)");
+      const real dt0 = cfg.config_dt;
+      if (!(dt0 > 0.0) || dt0 != static_cast<real>(static_cast<long long>(dt0)))
+        throw Error("run: config_apply_lbcs = true needs a whole-second config_dt");
+      setup_lbc_stream(lbc, ls, in.state.xtime.substr(0, 19), static_cast<long long>(dt0));
+      if (!a.lbc_dir.empty()) lbc.dir = a.lbc_dir;
+      in.pools.packages.on.insert("limited_area");  // mpas_atm_core_interface.F:160-168
+    } else if (!a.lbc_streams.empty() || !a.lbc_dir.empty()) {
+      throw Error("run: --lbc-streams / --lbc-dir without config_apply_lbcs = true");
+    }
     atm_core_init(in.mesh, in.state, in.diag, cfg, log);
+    if (cfg.config_apply_lbcs)
+      log.push_back(" - Input interval for 'lbc_in' stream = '" + std::to_string(lbc.interval) + " s'");
     pr.cfg.config_len_disp = cfg.config_len_disp;  // as atm_core_init left it (mpas_atm_core.F:155-201)
     const DycoreConfig dcfg = read_dycore_config(a.namelist, cfg);
     check_dycore_supported(dcfg, in.mesh, in.state);  // before any file is written
@@ -347,6 +374,10 @@ int run(int argc, char** argv) {
     if (!cfg.config_do_restart) check_stream_time(a.pos[0], xtime_read, atm_start_time_stamp(cfg));
     DycoreFields f;
     allocate_dycore_fields(in.mesh, in.state, f);
+    if (cfg.config_apply_lbcs) {
+      allocate_lbc_fields(in.mesh, in.state.scalar_names, lbc);
+      f.lbc = &lbc;
+    }
     if (cfg.config_do_restart) restart_dycore_fields(rst, f);
     const std::string start = in.state.xtime.substr(0, 19);
     int itimestep = 1;
@@ -518,8 +549,23 @@ int run(int argc, char** argv) {
           if (o.ringing(clock_s)) o.reset(clock_s);
     };
     write_step(0);
+    // mpas_atm_core.F:735-748: the initial boundary state (the lbc_in alarm rings at the start time)
+    if (cfg.config_apply_lbcs) {
+      mpas_atm_update_bdy_tend(in.mesh, lbc, 0, true, log);
+      for (const auto& l : log) std::cerr << "MPAS log: " << l << "\n";
+      log.clear();
+    }
     for (long n = 1; n <= a.steps; ++n) {
       itimestep = static_cast<int>(n);  // atm_core_run's itimestep (mpas_atm_core.F:722, 832)
+      if (cfg.config_apply_lbcs) {
+        // mpas_atm_core.F:765-781: the next boundary state and the tendencies when the lbc_in alarm rings (at the
+        // start, not reset by the first read, and every input interval after it); the alarm is then reset
+        const long long now_s = (n - 1) * dt_s;
+        if (now_s % lbc.interval == 0) mpas_atm_update_bdy_tend(in.mesh, lbc, now_s, false, log);
+        f.now_s = now_s;  // MPAS_NOW in atm_srk3
+        for (const auto& l : log) std::cerr << "MPAS log: " << l << "\n";
+        log.clear();
+      }
       if (physics) {  // mpas_atm_core.F:1031-1037 (xtime_s = s + s_n / s_d of now - start)
         const long long now_s = (n - 1) * dt_s;
         const std::string now = add_seconds(start, now_s);

@@ -3,11 +3,14 @@
 // src/operators/vector_operations.cpp on a reference init file:
 //  * atm_initialize_deformation_weights refuses nEdgesOnCell outside 1..maxEdges, and > 24 (MPAS's cell_list is
 //    dimension(25)) before it copies, and the periodic plane;
-//  * mpas_initialize_vectors refuses a boundary edge (cellsOnEdge = nCells+1);
-//  * mpas_atm_setup_bdy_masks refuses a limited-area mask;
+//  * mpas_initialize_vectors: a boundary edge (cellsOnEdge = nCells+1) points from the cell to the edge or from
+//    the edge to the cell (mpas_vector_operations.F:722-736);
+//  * mpas_atm_setup_bdy_masks (mpas_atm_boundaries.F:659-753): specZoneMask* = 1 where bdyMask* > nRelaxZone, the
+//    nearest relaxation cell of the two specified rows, nCells+1 elsewhere;
 //  * atm_core_init_len_disp (mpas_atm_core.F:155-201): both branches and the error;
 //  * atm_start_time_stamp: YYYY-MM-DD_hh:mm:ss only;
-//  * mpas_atm_run_compatibility (mpas_atm_core.F:1578-1617): the two limited-area errors and the warnings;
+//  * mpas_atm_run_compatibility (mpas_atm_core.F:1578-1617): the two limited-area errors, a limited-area mesh with
+//    config_apply_lbcs accepted, and the warnings;
 //  * atm_compute_solve_diagnostics refuses config_apvm_upwinding <= 0 (no APVM, mpas_atm_time_integration.F:7372);
 //  * init_block_verified_fields: everything for an even nVertLevels >= 4, not the pow-dependent fields of an odd
 //    one or of nVertLevels <= 2;
@@ -106,24 +109,55 @@ int main(int argc, char** argv) {
                        "periodic-plane path"),
            "periodic mesh refused by atm_initialize_deformation_weights");
   }
-  // --- mpas_initialize_vectors
+  // --- mpas_initialize_vectors: the boundary branches (:722-736), the normal from cell1 to the edge (cell2 missing)
+  // and from the edge to cell2 (cell1 missing), unit length
   {
     MpasInput in = fresh();
-    in.mesh.cellsOnEdge(2, 7) = in.mesh.nCells + 1;
-    expect(throws_with([&] { mpas_initialize_vectors(in.mesh); }, "edge 7 is a boundary edge"),
-           "boundary edge refused by mpas_initialize_vectors");
-    MpasInput in1 = fresh();
-    in1.mesh.cellsOnEdge(1, 9) = in1.mesh.nCells + 1;
-    expect(throws_with([&] { mpas_initialize_vectors(in1.mesh); }, "edge 9 is a boundary edge"),
-           "boundary edge (first cell) refused by mpas_initialize_vectors");
+    Mesh& m = in.mesh;
+    const int c1 = m.cellsOnEdge(1, 7), c2 = m.cellsOnEdge(2, 9);
+    m.cellsOnEdge(2, 7) = m.nCells + 1;
+    m.cellsOnEdge(1, 9) = m.nCells + 1;
+    mpas_initialize_vectors(m);
+    auto unit = [](double x, double y, double z, double v[3]) {
+      const double n = std::sqrt(x * x + y * y + z * z);
+      v[0] = x / n;
+      v[1] = y / n;
+      v[2] = z / n;
+    };
+    double a[3], b[3];
+    unit(m.xEdge(7) - m.xCell(c1), m.yEdge(7) - m.yCell(c1), m.zEdge(7) - m.zCell(c1), a);
+    unit(m.xCell(c2) - m.xEdge(9), m.yCell(c2) - m.yEdge(9), m.zCell(c2) - m.zEdge(9), b);
+    bool near = true;
+    for (int d = 0; d < 3; ++d)
+      near &= std::fabs(m.edgeNormalVectors(d + 1, 7) - a[d]) < 1e-12 && std::fabs(m.edgeNormalVectors(d + 1, 9) - b[d]) < 1e-12;
+    expect(near, "boundary edges: the normal points from cell 1 to the edge, or from the edge to cell 2");
   }
-  // --- mpas_atm_setup_bdy_masks
-  for (int which = 0; which < 3; ++which) {
+  // --- mpas_atm_setup_bdy_masks: a cell of mask 6 next to one of mask 5, and a cell of mask 7 next to that one
+  {
     MpasInput in = fresh();
     Mesh& m = in.mesh;
-    (which == 0 ? m.bdyMaskCell(5) : which == 1 ? m.bdyMaskEdge(5) : m.bdyMaskVertex(5)) = 7;
-    expect(throws_with([&] { mpas_atm_setup_bdy_masks(m); }, "limited-area mesh"),
-           which == 0 ? "bdyMaskCell > 0 refused" : which == 1 ? "bdyMaskEdge > 0 refused" : "bdyMaskVertex > 0 refused");
+    m.specZoneMaskCell.allocate({m.nCells + 1}, 0.0);
+    m.specZoneMaskEdge.allocate({m.nEdges + 1}, 0.0);
+    m.specZoneMaskVertex.allocate({m.nVertices + 1}, 0.0);
+    m.nearestRelaxationCell.allocate({m.nCells + 1}, 0);
+    const int c6 = 5, c5 = m.cellsOnCell(1, c6), c7 = m.cellsOnCell(2, c6);
+    m.bdyMaskCell(c5) = 5;
+    m.bdyMaskCell(c6) = 6;
+    m.bdyMaskCell(c7) = 7;
+    m.bdyMaskEdge(5) = 6;
+    m.bdyMaskVertex(5) = 5;
+    mpas_atm_setup_bdy_masks(m);
+    expect(m.specZoneMaskCell(c6) == 1.0 && m.specZoneMaskCell(c7) == 1.0 && m.specZoneMaskCell(c5) == 0.0,
+           "specZoneMaskCell = 1 for bdyMaskCell > nRelaxZone only");
+    expect(m.specZoneMaskEdge(5) == 1.0 && m.specZoneMaskVertex(5) == 0.0, "specZoneMaskEdge / Vertex");
+    expect(m.nearestRelaxationCell(c6) == c5, "the nearest relaxation cell of the inner specified row");
+    const bool c7_next_c5 = [&] {
+      for (int j = 1; j <= m.nEdgesOnCell(c7); ++j)
+        if (m.cellsOnCell(j, c7) == c6) return true;
+      return false;
+    }();
+    expect(!c7_next_c5 || m.nearestRelaxationCell(c7) == c5, "the outer specified row searches through the inner one");
+    expect(m.nearestRelaxationCell(c5) == m.nCells + 1, "nCells+1 outside the specified zone");
   }
   // --- atm_core_init_len_disp
   {
@@ -183,8 +217,9 @@ int main(int argc, char** argv) {
     expect(throws_with([&] { mpas_atm_run_compatibility(in.mesh, cfg, log); }, "config_apply_lbcs = true, but no"),
            "config_apply_lbcs on a global mesh is an error");
     in.mesh.bdyMaskCell(in.mesh.nCells) = 1;
-    expect(throws_with([&] { mpas_atm_run_compatibility(in.mesh, cfg, log); }, "lbc_in stream) is not ported"),
-           "config_apply_lbcs with boundary cells: the lbc_in check is not ported");
+    log.clear();
+    mpas_atm_run_compatibility(in.mesh, cfg, log);
+    expect(has(log, " - Maximum value in bdyMaskCell = 1"), "config_apply_lbcs with boundary cells is accepted");
     in.mesh.bdyMaskCell(in.mesh.nCells) = 0;
     cfg.config_apply_lbcs = false;
     in.mesh.bdyMaskCell(in.mesh.nCells) = 1;

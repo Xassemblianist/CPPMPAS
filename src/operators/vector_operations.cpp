@@ -36,11 +36,7 @@ void mpas_initialize_vectors(Mesh& m) {
   if (m.is_periodic)
     throw Error("mpas_initialize_vectors: the is_periodic branches (mpas_vector_operations.F:717, 729, 742) are not ported");
   const int nCells = m.nCells, nEdges = m.nEdges;
-  // the boundary-edge branches (cell1 or cell2 == nCells+1, :722-724, :734-736) are not verified
-  for (int iEdge = 1; iEdge <= nEdges; ++iEdge)
-    if (m.cellsOnEdge(1, iEdge) == nCells + 1 || m.cellsOnEdge(2, iEdge) == nCells + 1)
-      throw Error("mpas_initialize_vectors: edge " + std::to_string(iEdge) +
-                  " is a boundary edge (cellsOnEdge = nCells+1): that branch is not verified");
+  // the boundary-edge branches (cell1 or cell2 == nCells+1, :722-724, :734-736): a limited-area mesh (RGL)
   auto& lvu = m.localVerticalUnitVectors;
   auto& env = m.edgeNormalVectors;
   auto& ctp = m.cellTangentPlane;

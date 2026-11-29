@@ -26,6 +26,7 @@
 
 #include "core/error.hpp"
 #include "core/minmax.hpp"
+#include "core_atmosphere/atm_boundaries.hpp"
 #include "core_atmosphere/atm_views.hpp"
 
 namespace cppmpas {
@@ -69,6 +70,7 @@ void atm_advance_scalars_work(const DycoreConfig& cfg, const Mesh& m, const Stat
   const auto fnm = m.fzm.cview(), fnp = m.fzp.cview(), rdnw = m.rdzw.cview();
   const auto horiz_flux_arr = horiz_flux_arr_a.view();
   const real coef_3rd_order = cfg.config_coef_3rd_order;
+  const bool config_apply_lbcs = cfg.config_apply_lbcs;
 
   real weight_time_new = 1.;  // :4749-4756
   if (!advance_density) {
@@ -81,7 +83,24 @@ void atm_advance_scalars_work(const DycoreConfig& cfg, const Mesh& m, const Stat
   }
   const real weight_time_old = 1. - weight_time_new;  // :4757
 
-  parallel_for(1, m.nEdges, [=, m = view(m)] CPPMPAS_LAMBDA(int iEdge) {  // :4762-4844 (no LBCs: the full flux of :4764-4823)
+  parallel_for(1, m.nEdges, [=, m = view(m)] CPPMPAS_LAMBDA(int iEdge) {  // :4762-4844
+    if (!((!config_apply_lbcs) || (m.bdyMaskEdge(iEdge) < nRelaxZone - 1))) {  // :4764
+      // :4824-4842 the upwind flux of the outermost two relaxation-zone edges (bdyMaskEdge 4, 5); the specified zone's
+      // edges (6, 7) get no flux: horiz_flux_arr keeps what it held (no cell of the relaxation zone reads them)
+      if (config_apply_lbcs && (m.bdyMaskEdge(iEdge) >= nRelaxZone - 1) && (m.bdyMaskEdge(iEdge) <= nRelaxZone)) {
+        const int cell1 = m.cellsOnEdge(1, iEdge);
+        const int cell2 = m.cellsOnEdge(2, iEdge);
+        for (int k = 1; k <= nVertLevels; ++k)
+          for (int iScalar = 1; iScalar <= num_scalars; ++iScalar) {
+            const real u_direction = std::copysign(0.5, uhAvg(k, iEdge));  // sign(0.5_RKIND, uhAvg)
+            const real u_positive = m.dvEdge(iEdge) * std::fabs(u_direction + 0.5);
+            const real u_negative = m.dvEdge(iEdge) * std::fabs(u_direction - 0.5);
+            horiz_flux_arr(iScalar, k, iEdge) =
+                u_positive * scalar_new(iScalar, k, cell1) + u_negative * scalar_new(iScalar, k, cell2);
+          }
+      }
+      return;
+    }
     LocalArray<real, kMaxColumn * 10> scalar_weight2(nVertLevels * 10 + 1);
     auto sw2 = [&](int k, int j) -> real& { return scalar_weight2[(j - 1) * nVertLevels + k]; };
     int ica[11];
@@ -113,7 +132,8 @@ void atm_advance_scalars_work(const DycoreConfig& cfg, const Mesh& m, const Stat
             sw2(k, 9) * scalar_new(iScalar, k, ica[9]) + sw2(k, 10) * scalar_new(iScalar, k, ica[10]);
   });
 
-  parallel_for(1, m.nCellsSolve(), [=, m = view(m)] CPPMPAS_LAMBDA(int iCell) {  // :4859-4932 (bdyMaskCell = 0 <= nRelaxZone)
+  parallel_for(1, m.nCellsSolve(), [=, m = view(m)] CPPMPAS_LAMBDA(int iCell) {  // :4859-4932
+    if (!(m.bdyMaskCell(iCell) <= nRelaxZone)) return;  // :4861 the specified zone is not updated here
     LocalArray<real, (kMaxScalars + 1) * (kMaxColumn - 1)> stc((num_scalars + 1) * (nVertLevels + 1));
     LocalArray<real, (kMaxScalars + 1) * kMaxColumn> wdtn((num_scalars + 1) * (nVertLevels + 2));
     auto STC = [&](int q, int k) -> real& { return stc[k * (num_scalars + 1) + q]; };
@@ -163,6 +183,7 @@ struct MonoWork {
 void atm_advance_scalars_mono_work(const DycoreConfig& cfg, const Mesh& m, State& s, DycoreFields& f, real dt,
                                    MonoWork& w, bool advance_density) {
   const int nVertLevels = m.nVertLevels, nCells = m.nCells, nCellsSolve = m.nCellsSolve();
+  const bool config_apply_lbcs = cfg.config_apply_lbcs;
   const int num_scalars = s.scalars.extent(0);
   const auto scalars_old = s.scalars.view(), scalars_new = f.scalars2.view(), scalar_tend = f.tend_scalars.view();
   const auto rho_zz_old = s.rho_zz.cview(), uhAvg = f.ruAvg.cview(),
@@ -323,7 +344,12 @@ void atm_advance_scalars_mono_work(const DycoreConfig& cfg, const Mesh& m, State
                                      fmin0(uhAvg(k, iEdge)) * scalar_old(k, cell2));
         flux_tmp(k, iEdge) = dt * flux_arr(k, iEdge) - flux_upwind_tmp(k, iEdge);
       }
-      // :5541 (config_apply_lbcs .and. mask == nRelaxZone) .or. (mask == nRelaxZone-1): bdyMaskEdge = 0, nRelaxZone = 5
+      // :5541 (config_apply_lbcs .and. mask == nRelaxZone) .or. (mask == nRelaxZone-1), as Fortran groups it
+      if ((config_apply_lbcs && (m.bdyMaskEdge(iEdge) == nRelaxZone)) || (m.bdyMaskEdge(iEdge) == nRelaxZone - 1))
+        for (int k = 1; k <= nVertLevels; ++k) {
+          flux_tmp(k, iEdge) = 0.0;
+          flux_arr(k, iEdge) = flux_upwind_tmp(k, iEdge);
+        }
     });
 
     parallel_for(1, nCellsSolve, [=, m = view(m)] CPPMPAS_LAMBDA(int iCell) {  // :5561-5574
@@ -355,14 +381,17 @@ void atm_advance_scalars_mono_work(const DycoreConfig& cfg, const Mesh& m, State
     parallel_for(1, m.nEdges, [=, m = view(m)] CPPMPAS_LAMBDA(int iEdge) {  // :5640-5664
       const int cell1 = m.cellsOnEdge(1, iEdge);
       const int cell2 = m.cellsOnEdge(2, iEdge);
-      if (cell1 <= nCellsSolve || cell2 <= nCellsSolve)
+      if (cell1 <= nCellsSolve || cell2 <= nCellsSolve) {
         for (int k = 1; k <= nVertLevels; ++k) {
           const real flux_upwind = m.dvEdge(iEdge) * dt *
                                    (fmax0(uhAvg(k, iEdge)) * scalar_old(k, cell1) +
                                     fmin0(uhAvg(k, iEdge)) * scalar_old(k, cell2));
           flux_arr(k, iEdge) = dt * flux_arr(k, iEdge) - flux_upwind;
         }
-      // :5654 the LBC test, false (as :5541)
+        // :5654 the LBC test (grouped as :5541)
+        if ((config_apply_lbcs && (m.bdyMaskEdge(iEdge) == nRelaxZone)) || (m.bdyMaskEdge(iEdge) == nRelaxZone - 1))
+          for (int k = 1; k <= nVertLevels; ++k) flux_arr(k, iEdge) = 0.0;
+      }
     });
 
     parallel_for(1, m.nEdges, [=, m = view(m)] CPPMPAS_LAMBDA(int iEdge) {  // :5672-5686
@@ -397,7 +426,10 @@ void atm_advance_scalars_mono_work(const DycoreConfig& cfg, const Mesh& m, State
             (scalar_new(k, iCell) + (-(rdnw(k) * (wdtn(k + 1, iCell) - wdtn(k, iCell))))) / rho_lim(k, iCell);
     });
 
-    parallel_for(1, nCells, [=] CPPMPAS_LAMBDA(int iCell) {  // :5770-5777 (bdyMaskCell = 0 <= nSpecZone)
+    parallel_for(1, nCells, [=, m = view(m)] CPPMPAS_LAMBDA(int iCell) {  // :5770-5777
+      // :5771 bdyMaskCell <= nSpecZone (2): MPAS writes back only the interior and the two inner relaxation rows;
+      // cells 3..7 keep the scalars of rk_step 2 here (atm_bdy_adjust_scalars then updates every cell with mask > 1)
+      if (!(m.bdyMaskCell(iCell) <= nSpecZone)) return;
       for (int k = 1; k <= nVertLevels; ++k) scalars_new(iScalar, k, iCell) = fmax0(scalar_new(k, iCell));
     });
   }
@@ -415,7 +447,6 @@ void check_advance_scalars_supported(const DycoreConfig& cfg, const Mesh& m) {
   auto no = [](const std::string& what) { throw Error("advance_scalars: " + what + " has no verified port"); };
   if (!cfg.config_monotonic) no("config_monotonic = false (the non-monotonic rk_step 3, TI:3044)");
   if (cfg.config_positive_definite) no("config_positive_definite = true");
-  if (cfg.config_apply_lbcs) no("config_apply_lbcs = true");
   if (m.nVertLevels < 4) no("nVertLevels < 4");
 }
 

@@ -112,12 +112,12 @@ bool any_active(const std::string& packages, const ActivePackages& ap) {
 
 }  // namespace
 
-std::vector<StreamSpec> read_streams_file(const std::string& path) {
+std::vector<StreamSpec> read_streams_file(const std::string& path, const std::string& only) {
   const std::string dir = path.find('/') == std::string::npos ? "." : path.substr(0, path.rfind('/'));
   const auto tags = tags_of(slurp(path), path);
   std::vector<StreamSpec> out;
   StreamSpec* cur = nullptr;
-  bool in_streams = false;
+  bool in_streams = false, skipping = false;
   static const std::set<std::string> kKnown = {"name", "type", "filename_template", "filename_interval",
                                                "input_interval", "output_interval", "packages"};
   for (const auto& t : tags) {
@@ -129,6 +129,11 @@ std::vector<StreamSpec> read_streams_file(const std::string& path) {
     if (t.name == "immutable_stream" || t.name == "stream") {
       if (t.closing) {
         cur = nullptr;
+        skipping = false;
+        continue;
+      }
+      if (!only.empty() && (!t.attrs.count("name") || t.attrs.at("name") != only)) {  // another stream: not read
+        skipping = !t.self_closing;
         continue;
       }
       StreamSpec s;
@@ -160,7 +165,7 @@ std::vector<StreamSpec> read_streams_file(const std::string& path) {
       cur = t.self_closing ? nullptr : &out.back();
       continue;
     }
-    if (t.closing) continue;
+    if (t.closing || skipping) continue;
     if (!cur) throw Error("streams: <" + t.name + "> outside a stream in " + path);
     if (cur->immutable) throw Error("streams: immutable stream '" + cur->name + "' lists fields");
     if (t.name == "var" || t.name == "var_array") {
@@ -272,7 +277,11 @@ StreamManager make_stream_manager(const std::vector<StreamSpec>& specs, const Ac
   for (const auto& s : specs) {
     if (!names.insert(s.name).second) throw Error("streams: stream '" + s.name + "' defined twice");
     const bool active = any_active(s.packages, packages);
-    if (s.input && active) {
+    // the limited-area 'lbc_in' stream (packages="limited_area") is read by mpas_atm_update_bdy_tend
+    // (core_atmosphere/atm_boundaries.hpp setup_lbc_stream checks it), not by the stream loop of atm_core_run
+    // (mpas_atm_core.F:779-781 resets its alarm first)
+    const bool lbc_in = s.name == "lbc_in" && s.immutable && !s.output && s.packages == "limited_area";
+    if (s.input && active && !lbc_in) {
       // atm_core_init reads 'input' (a cold start) and atm_core_run reads every input stream whose input alarm
       // rings (mpas_atm_core.F:779-812): only initial_only / none intervals of 'input' and 'restart' are handled
       const bool initial = s.input_interval == "initial_only" || s.input_interval == "none";

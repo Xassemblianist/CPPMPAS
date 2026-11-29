@@ -41,3 +41,6 @@ dycore_run_long_RGV48L	6000
 dycore_RGV48L_all	250
 dycore_run_long_RG120L	12000
 dycore_RG120L_all	700
+dycore_run_RGL	60
+dycore_run_RGL_streams	500
+initdump_run_RGL	10
