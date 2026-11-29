@@ -10,7 +10,12 @@
 //     ends there; a marker written after it stays untouched), also from a function the kernel calls;
 //  6. a work array larger than its capacity is a kernel_fail before the array is used (no write past it);
 //  7. after a failed launch the next launch runs normally;
-//  8. the device's stack limit is never lowered by a launch (CPPWRF reserve_local_memory).
+//  8. the device's stack limit is never lowered by a launch (CPPWRF reserve_local_memory);
+//  9. parallel_for_levels(first, last, nk) runs k(i, lev) exactly once for each i in first..last and lev in 1..nk;
+// 10. an AsyncRegion: its launches run in the order issued and the host reads their results after end(); a
+//     kernel_fail in it is the Error end() throws, and after it the next launch runs normally;
+// 11. the managed cache (core/field.hpp FStorage): a fill value and value-initialisation reach every element, also
+//     of a block the cache hands out again after it held other values, and two live vectors never share a block.
 //
 // usage: test_gpu_backend    exit 0 ok, 1 failure, 77 no CUDA device
 #include <cuda_runtime.h>
@@ -137,6 +142,69 @@ int main() {
   check(cudaDeviceGetLimit(&stack1, cudaLimitStackSize) == cudaSuccess && stack1 >= stack0,
         "the device's stack limit is never lowered by a launch");
   std::printf("stack limit: %zu bytes before, %zu after\n", stack0, stack1);
+
+  // 9. one thread per element and level: every (i, lev) of the range once, nothing outside it
+  {
+    const int nk = 5, ne = 9;
+    FArray<int> lv({nk + 1, ne + 2}, 0);
+    const FView<int> l = lv.view();
+    parallel_for_levels(2, ne, nk, [=] CPPMPAS_LAMBDA(int i, int lev) { l(lev, i) = l(lev, i) + 100 * i + lev; });
+    bool lok = true;
+    for (int i = 1; i <= ne + 2; ++i)
+      for (int lev = 1; lev <= nk + 1; ++lev)
+        lok = lok && lv(lev, i) == (i >= 2 && i <= ne && lev <= nk ? 100 * i + lev : 0);
+    check(lok, "parallel_for_levels runs each (element, level) of the range once, and no other");
+  }
+
+  // 10. an AsyncRegion: the launches in issue order, the results on the host after end(), a kernel_fail at end()
+  {
+    FArray<double> q({64}, 0.0);
+    const FView<double> qv = q.view();
+    {
+      gpu::AsyncRegion region("test_gpu_backend");
+      for (int r = 1; r <= 20; ++r) parallel_for(1, 64, [=] CPPMPAS_LAMBDA(int i) { qv(i) = qv(i) * 2.0 + double(r); });
+      region.end();
+    }
+    double want = 0.0;
+    for (int r = 1; r <= 20; ++r) want = want * 2.0 + double(r);
+    bool qok = true;
+    for (int i = 1; i <= 64; ++i) qok = qok && q(i) == want;
+    check(qok, "an AsyncRegion runs its launches in the order issued; the host reads them after end()");
+    const std::string amsg = error_of([=] {
+      gpu::AsyncRegion region("test_gpu_backend");
+      parallel_for(1, 8, [=] CPPMPAS_LAMBDA(int i) {
+        if (i == 5) kernel_fail("test_gpu_backend: async element ", i, " failed");
+      });
+      parallel_for(1, 8, [=] CPPMPAS_LAMBDA(int i) { qv(i) = -1.0; });
+      region.end();
+    });
+    check(amsg == "test_gpu_backend: async element 5 failed", "a kernel_fail in an AsyncRegion is the Error of end()");
+    parallel_for(1, 4, [=] CPPMPAS_LAMBDA(int i) { qv(i) = double(i); });
+    check(q(1) == 1.0 && q(4) == 4.0, "a launch after a failed AsyncRegion runs normally");
+  }
+
+  // 11. the managed cache: fill values and zeros on the device, also in a reused block; no block shared
+  {
+    const std::size_t nm = 100000;
+    const double* first = nullptr;
+    {
+      FStorage<double> v(nm, 2.5);
+      first = v.data();
+      bool vok = true;
+      for (std::size_t i = 0; i < nm; ++i) vok = vok && v[i] == 2.5;
+      check(vok, "FStorage(n, v) holds v in every element");
+    }
+    FStorage<double> z(nm);  // the cache's block of the vector above, which held 2.5
+    bool zok = true;
+    for (std::size_t i = 0; i < nm; ++i) zok = zok && z[i] == 0.0;
+    check(zok, "FStorage(n) is zero in every element, also in a block the cache hands out again");
+    FStorage<double> z2(nm, -1.0);
+    check(z.data() == first, "the cache hands out the block a vector of the same size gave back");
+    check(z.data() != z2.data(), "two live vectors of one size class have blocks of their own");
+    bool z2ok = true;
+    for (std::size_t i = 0; i < nm; ++i) z2ok = z2ok && z2[i] == -1.0 && z[i] == 0.0;
+    check(z2ok, "filling one live vector leaves the other unchanged");
+  }
 
   std::printf("%s\n", failures ? "FAILED" : "all checks passed");
   return failures ? 1 : 0;
