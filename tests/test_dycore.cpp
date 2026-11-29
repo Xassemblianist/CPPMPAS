@@ -299,12 +299,7 @@ int main(int argc, char** argv) {
       change(t2, f2);
       expect(throws_with([&] { check_dycore_arrays(t2.mesh, t2.state, t2.diag, f2); }, text), "refuses " + what);
     };
-    refuses([](MpasInput& x, DycoreFields&) { x.mesh.bdyMaskCell(3) = 1; }, "specified-zone cells", "bdyMaskCell != 0");
-    refuses([](MpasInput& x, DycoreFields&) { x.mesh.specZoneMaskCell(3) = 1.0; }, "specified-zone cells",
-            "specZoneMaskCell != 0");
-    refuses([](MpasInput& x, DycoreFields&) { x.mesh.bdyMaskEdge(4) = 2; }, "specified-zone edges", "bdyMaskEdge != 0");
-    refuses([](MpasInput& x, DycoreFields&) { x.mesh.specZoneMaskEdge(4) = 1.0; }, "specified-zone edges",
-            "specZoneMaskEdge != 0");
+    // (nonzero bdyMask* / specZoneMask* are a limited-area mesh, run since RGL: no longer refused)
     refuses([](MpasInput&, DycoreFields& f) { f.cqu.allocate({3, 3}, 0.0); }, "dycore edge field", "a short cqu");
     refuses([](MpasInput&, DycoreFields& f) { f.coftz = FArray<real>(); }, "dycore w-level field", "no coftz");
     refuses([](MpasInput& x, DycoreFields&) { x.diag.ru = FArray<real>(); }, "diag ru / rw", "no ru");
