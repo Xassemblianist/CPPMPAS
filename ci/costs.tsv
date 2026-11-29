@@ -47,3 +47,8 @@ initdump_run_RGL	10
 dycore_run_RGDT	2400
 dycore_run_RG_explicit	150
 dycore_run_long_RGDEF	6000
+dycore_run_RGSST	80
+dycore_run_RGSST_streams	2400
+dycore_run_RGSST_restart	1300
+dycore_RGSST_streams_all	200
+dycore_RGSST_restart_all	120

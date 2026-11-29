@@ -5,7 +5,8 @@
 //    physics_init) and :1031-1037 (atm_do_timestep: physics_timetracker, physics_driver);
 //  * physics/mpas_atmphys_control.F:335-390 (physics_registry_init);
 //  * physics/mpas_atmphys_manager.F (MG): physics_run_init (MG:378-766) with the clock alarms of the radiation, the
-//    greenness update and the physics diagnostics, and physics_timetracker (MG:137-375);
+//    greenness update, the SST update and the physics diagnostics, and physics_timetracker (MG:137-375) with the
+//    SST, skin-SST and deep-soil updates (physics/mpas_atmphys_update_surface.hpp);
 //  * physics/mpas_atmphys_init.F (IN): physics_init (IN:83-481), init_dirs_forphys (IN:556-580), r3_normalize
 //    (IN:583-596), init_physics_flags (IN:484-545);
 //  * physics/mpas_atmphys_driver.F (DR): physics_driver (DR:91-399);
@@ -75,6 +76,10 @@ struct PhysicsRun {
   int index_ni = 0, index_nr = 0, index_nc = 0, index_nifa = 0, index_nwfa = 0;
   RadiationVars rad;
   ClockAlarm radtlw_alarm, radtsw_alarm, green_alarm, diag_alarm;
+  ClockAlarm sfcbdy_alarm;  // MG:556-565 (config_sst_update)
+  // the 'surface' input stream's input_interval (MPAS_STREAM_PROPERTY_RECORD_INTV, MG:558-559), set by the caller from
+  // the streams file before physics_core_init when config_sst_update = true
+  std::string surface_input_interval;
   std::string start_time;  // YYYY-MM-DD_hh:mm:ss of the clock's start
 };
 

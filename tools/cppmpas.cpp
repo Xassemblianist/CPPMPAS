@@ -9,7 +9,7 @@
 //   cppmpas run       <init> <outdir> --namelist namelist.atmosphere --steps N [--scalars ...] [--file-id ID]
 //                     [--every K] [--write-at N1,N2,... --write-fields a,b,...] [--tables DIR --rrtmg DIR]
 //                     [--thompson DIR] [--streams streams.atmosphere] [--lbc-streams streams.atmosphere]
-//                     [--lbc-dir DIR]
+//                     [--lbc-dir DIR] [--sfc-streams streams.atmosphere] [--sfc-dir DIR]
 // With config_physics_suite = 'mesoscale_reference', run reads the input stream's physics fields and runs MPAS's
 // physics (physics/mpas_atmphys_driver.hpp): --tables names the directory with LANDUSE.TBL, VEGPARM.TBL, SOILPARM.TBL,
 // GENPARM.TBL and OZONE_*.TBL (the reference build's tables), --rrtmg the one with rrtmg_lw_tables.bin and
@@ -48,6 +48,10 @@
 // (core_atmosphere/atm_boundaries.hpp) as atm_core_run does (mpas_atm_core.F:735-781): its definition comes from
 // --streams, or from --lbc-streams when no other stream is written, and its files from that streams file's directory
 // (MPAS's run directory) or from --lbc-dir.
+// With config_sst_update = true, run reads the periodic 'surface' stream (sst, xice; io/mpas_streams.hpp SurfaceStream)
+// as atm_core_run does (mpas_atm_core.F:785-812) and the physics updates the SST and sea ice when MPAS's sfcbdy alarm
+// rings (physics/mpas_atmphys_update_surface.hpp): the stream's definition comes from --streams, or from --sfc-streams
+// when no other stream is written, and its file from that streams file's directory or from --sfc-dir.
 // dump writes every array as MPAS holds it in memory on one rank: local order, local 1-based indices, the garbage
 // element included (dimensions <dim>_mem); compare with MPAS memory dumps after nothing more than a type change.
 // The var_array scalars is written whole, as "scalars" (num_scalars, nVertLevels, nCells+1) with the attribute
@@ -107,7 +111,7 @@ struct Args {
   std::vector<std::string> pos;
   bool init = false, unverified = false;
   std::vector<std::string> scalars{"qv"}, fields;
-  std::string file_id, namelist, tables, rrtmg, streams, thompson, lbc_streams, lbc_dir;
+  std::string file_id, namelist, tables, rrtmg, streams, thompson, lbc_streams, lbc_dir, sfc_streams, sfc_dir;
   long steps = -1, every = 1;
   std::vector<long> write_at;
   std::vector<std::string> write_fields;
@@ -133,6 +137,8 @@ Args parse(int argc, char** argv) {
     else if (s == "--thompson") a.thompson = next();
     else if (s == "--lbc-streams") a.lbc_streams = next();
     else if (s == "--lbc-dir") a.lbc_dir = next();
+    else if (s == "--sfc-streams") a.sfc_streams = next();
+    else if (s == "--sfc-dir") a.sfc_dir = next();
     else if (s == "--steps") {
       a.steps = whole(s, next());
     } else if (s == "--every") {
@@ -367,6 +373,24 @@ int run(int argc, char** argv) {
     } else if (!a.lbc_streams.empty() || !a.lbc_dir.empty()) {
       throw Error("run: --lbc-streams / --lbc-dir without config_apply_lbcs = true");
     }
+    // the periodic 'surface' stream of config_sst_update (its input_interval defines the physics' sfcbdy alarm,
+    // MG:556-565, in physics_run_init)
+    SurfaceStream surf;
+    const bool sst_update = physics && pr.cfg.config_sst_update;
+    if (pr.cfg.config_sst_update && !physics)
+      throw Error("run: config_sst_update = true without the physics suite has no verified port");
+    if (sst_update) {
+      if (!a.streams.empty() && !a.sfc_streams.empty()) throw Error("run: --sfc-streams goes without --streams");
+      const std::string& ss = !a.streams.empty() ? a.streams : a.sfc_streams;
+      if (ss.empty()) throw Error("run: config_sst_update = true needs the 'surface' stream (--streams or --sfc-streams)");
+      const real dt0 = cfg.config_dt;
+      if (!(dt0 > 0.0) || dt0 != static_cast<real>(static_cast<long long>(dt0)))
+        throw Error("run: config_sst_update = true needs a whole-second config_dt");
+      surf = make_surface_stream(ss, a.sfc_dir, in.pools.packages, static_cast<long long>(dt0));
+      pr.surface_input_interval = surf.spec.input_interval;
+    } else if (!a.sfc_streams.empty() || !a.sfc_dir.empty()) {
+      throw Error("run: --sfc-streams / --sfc-dir without config_sst_update = true");
+    }
     atm_core_init(in.mesh, in.state, in.diag, cfg, log);
     if (cfg.config_apply_lbcs)
       log.push_back(" - Input interval for 'lbc_in' stream = '" + std::to_string(lbc.interval) + " s'");
@@ -451,7 +475,7 @@ int run(int argc, char** argv) {
     if (streams_mode) {
       if (!physics) throw Error("run --streams: only the physics suite's runs have a verified port of the streams");
       sm = make_stream_manager(read_streams_file(a.streams), in.pools.packages, in.state.scalar_names,
-                               cfg.config_do_restart);
+                               cfg.config_do_restart, sst_update);
       // MG:615-645: the physics diagnostics alarm from the 'output' and 'diagnostics' streams' output intervals
       const OutputStream* out = sm.find("output");
       const OutputStream* dia = sm.find("diagnostics");
@@ -576,6 +600,13 @@ int run(int argc, char** argv) {
         f.now_s = now_s;  // MPAS_NOW in atm_srk3
         for (const auto& l : log) std::cerr << "MPAS log: " << l << "\n";
         log.clear();
+      }
+      if (sst_update) {  // mpas_atm_core.F:785-812: the 'surface' stream when its input alarm rings, then its reset
+        const long long now_s = (n - 1) * dt_s;
+        if (surf.ringing(now_s)) {
+          read_surface_stream(surf, in.mesh, in.pools, add_seconds(start, now_s), log);
+          surf.reset(now_s);
+        }
       }
       if (physics) {  // mpas_atm_core.F:1031-1037 (xtime_s = s + s_n / s_d of now - start)
         const long long now_s = (n - 1) * dt_s;

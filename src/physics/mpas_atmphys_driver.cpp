@@ -16,6 +16,7 @@
 #include "physics/mpas_atmphys_driver_lsm.hpp"
 #include "physics/mpas_atmphys_gwdo.hpp"
 #include "physics/mpas_atmphys_landuse.hpp"
+#include "physics/mpas_atmphys_update_surface.hpp"
 #include "physics/mpas_atmphys_microphysics.hpp"
 #include "physics/mpas_atmphys_pbl.hpp"
 #include "physics/mpas_atmphys_todynamics.hpp"
@@ -285,6 +286,16 @@ void physics_core_init(PhysicsRun& r, const Mesh& m, State& s, Diag& d, Registry
   r.green_alarm.defined = true;  // MG:549-555
   r.green_alarm.ring = 0;
   r.green_alarm.interval = interval_seconds(c.config_greeness_update);
+  if (c.config_sst_update) {  // MG:556-565: the sfcbdy alarm, every input interval of the 'surface' stream
+    const std::string& si = r.surface_input_interval;
+    if (si.empty() || si == "none" || si == "initial_only")
+      throw Error("physics_run_init: config_sst_update = true needs the 'surface' stream with an input_interval "
+                  "(it is '" + si + "'); MPAS's alarm sfcbdy has no other verified definition");
+    r.sfcbdy_alarm.defined = true;
+    r.sfcbdy_alarm.ring = 0;  // alarmStartTime = startTime
+    r.sfcbdy_alarm.interval = interval_seconds(si);
+    if (r.sfcbdy_alarm.interval <= 0) throw Error("physics_run_init: the 'surface' stream's input_interval is not positive");
+  }
   // MG:620-645 the diagnostics alarm: defined by the caller from the output streams (r.diag_alarm)
   log.push_back("DT_RADTLW = " + std::to_string(r.rad.dt_radtlw));
   log.push_back("DT_RADTSW = " + std::to_string(r.rad.dt_radtsw));
@@ -451,7 +462,16 @@ void physics_timetracker(PhysicsRun& r, const Mesh& m, RegistryPools& p, const s
     log.push_back("--- time to update background surface albedo, greeness fraction.");
     physics_update_surface(now_stamp, c.config_sfc_albedo, m.nCellsSolve(), p);
   }
-  // MG:222-235: config_sst_update, config_sstdiurn_update, config_deepsoiltemp_update are false
+  if (r.sfcbdy_alarm.ringing(now_s)) {  // MG:239-245
+    r.sfcbdy_alarm.reset(now_s);
+    if (c.config_sst_update) physics_update_sst(c.config_frac_seaice, r.xice_threshold, m.nCellsSolve(), p);
+  }
+  if (c.config_sstdiurn_update) physics_update_sstskin(r.dt_dyn, m.nCellsSolve(), p);  // MG:247-249
+  if (c.config_deepsoiltemp_update) {  // MG:251-254 (LeapYear = isLeapYear(year), MG:207)
+    const int y = r.rad.year;
+    const bool leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;  // mpas_timekeeping.F isLeapYear
+    physics_update_deepsoiltemp(leap, r.dt_dyn, r.rad.curr_julday, m.nCellsSolve(), p);
+  }
   auto radt = [&](const std::string& scheme, const std::string& interval, ClockAlarm& al, bool& l, const char* what) {
     if (scheme == "off") return;  // MG:241-270
     l = false;

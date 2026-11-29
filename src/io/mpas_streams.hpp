@@ -19,6 +19,7 @@
 #include <string>
 #include <vector>
 
+#include "core/mesh.hpp"
 #include "io/registry_pools.hpp"
 
 namespace cppmpas {
@@ -65,10 +66,38 @@ struct StreamManager {
 };
 
 // The output streams of a run: every stream of the file is checked (an input stream other than 'input' and 'restart'
-// that is active with an input interval, or an unsupported attribute, is an error); scalar_names: the var_array
-// scalars' constituents of the run. The restart stream's output alarm is reset at the start (mpas_atm_core.F:667),
-// and with do_restart the 'output' and 'diagnostics' alarms too (:669-673).
+// that is active with an input interval, or an unsupported attribute, is an error; with surface_input the periodic
+// 'surface' stream is allowed, read by SurfaceStream below); scalar_names: the var_array scalars' constituents of the
+// run. The restart stream's output alarm is reset at the start (mpas_atm_core.F:667), and with do_restart the
+// 'output' and 'diagnostics' alarms too (:669-673).
 StreamManager make_stream_manager(const std::vector<StreamSpec>& specs, const ActivePackages& packages,
-                                  const std::vector<std::string>& scalar_names, bool do_restart);
+                                  const std::vector<std::string>& scalar_names, bool do_restart,
+                                  bool surface_input = false);
+
+// The 'surface' input stream (Registry.xml:1160-1171: sst and xice, filename_interval 'none') with an input_interval,
+// as atm_core_run reads it: when its input alarm rings at the start of a step (it rings at the clock's start time,
+// reference_time = the start, and every interval after it; on a restart run the start is the restart time), the
+// record of its one file at or before the clock time is read (MPAS_stream_mgr_read, whence=MPAS_STREAM_LATEST_BEFORE,
+// mpas_atm_core.F:785-812), then the alarm is reset. Only that definition is handled: a template with $-tokens,
+// packages, a filename_interval other than 'none' or an interval that is not a whole multiple of config_dt is an
+// error.
+struct SurfaceStream {
+  StreamSpec spec;
+  std::string dir;  // the directory of its file (MPAS's run directory)
+  long long interval = 0, ring = 0;
+  std::vector<std::string> fields;  // the stream's active fields (sst, xice)
+  bool ringing(long long now) const { return interval > 0 && now >= ring; }
+  void reset(long long now) {
+    while (ring <= now) ring += interval;
+  }
+};
+// The surface stream of streams_path (its <file> list read from that directory); dir: where its file is (default:
+// the directory of streams_path).
+SurfaceStream make_surface_stream(const std::string& streams_path, const std::string& dir, const ActivePackages& packages,
+                                  long long dt_s);
+// Reads the stream's fields from the record at or before now_stamp ("YYYY-MM-DD_hh:mm:ss") into the pools: cells
+// 1..nCells, the garbage element unchanged (MPAS reads into the block's arrays). log: MPAS's message.
+void read_surface_stream(const SurfaceStream& s, const Mesh& m, RegistryPools& p, const std::string& now_stamp,
+                         std::vector<std::string>& log);
 
 }  // namespace cppmpas
