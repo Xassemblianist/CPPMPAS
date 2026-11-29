@@ -159,6 +159,9 @@ void managed_zero(void* p, std::size_t bytes);
 void managed_copy(void* dst, const void* src, std::size_t bytes);
 // the device's free memory (cudaMemGetInfo) plus the managed cache's unused blocks; 0 when it cannot be read
 std::size_t device_free_bytes();
+// cudaMemAdviseSetReadMostly on a managed range: a host read no longer moves its pages away from the device (each
+// side keeps a copy until one writes). A hint only: every read and write sees the same bytes as without it.
+void advise_read_mostly(const void* p, std::size_t bytes) noexcept;
 // After every launch: wait for the device (managed memory is then the host's again: the GPUs this build targets
 // may have no concurrent managed access), and throw Error for a launch failure or a kernel_fail.
 void after_launch(const char* what);

@@ -103,17 +103,11 @@ void atm_compute_solve_diagnostics(real dt, real config_apvm_upwinding, const Me
   // kiteForCell(i, iCell) indexes kiteAreasOnVertex(j, iVertex) (TI:7291, 7390); atm_compute_signs leaves it 0 when
   // it logs "Unexpected error while identifying kiteForCell" (mpas_atm_core.F:1262-1264), and MPAS would then read
   // kiteAreasOnVertex(0, iVertex), outside the array
-  // The mesh does not change during a run: the check reads kiteForCell once per array (a host read of a managed array
-  // the kernels read moves its pages to the host, and the next kernel moves them back)
-  static const int* kite_checked = nullptr;
-  if (kite_checked != m.kiteForCell.data()) {
-    for (int iCell = 1; iCell <= m.nCells; ++iCell)
-      for (int i = 1; i <= m.nEdgesOnCell(iCell); ++i)
-        if (m.kiteForCell(i, iCell) < 1 || m.kiteForCell(i, iCell) > vertexDegree)
-          fail("kiteForCell(" + std::to_string(i) + ", " + std::to_string(iCell) + ") = " +
-               std::to_string(m.kiteForCell(i, iCell)) + " outside 1..vertexDegree (mpas_atm_core.F:1262-1264)");
-    kite_checked = m.kiteForCell.data();
-  }
+  for (int iCell = 1; iCell <= m.nCells; ++iCell)
+    for (int i = 1; i <= m.nEdgesOnCell(iCell); ++i)
+      if (m.kiteForCell(i, iCell) < 1 || m.kiteForCell(i, iCell) > vertexDegree)
+        fail("kiteForCell(" + std::to_string(i) + ", " + std::to_string(iCell) + ") = " +
+             std::to_string(m.kiteForCell(i, iCell)) + " outside 1..vertexDegree (mpas_atm_core.F:1262-1264)");
   // kernel views of the arrays (core/views.hpp); each loop over elements is one kernel. Every loop here has
   // independent levels (a level reads only the same level of other arrays): one thread per element and level
   // (parallel_for_levels), and in each the level's statements in MPAS's order, its neighbour sums in MPAS's neighbour

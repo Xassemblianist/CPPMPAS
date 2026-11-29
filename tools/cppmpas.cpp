@@ -592,6 +592,7 @@ int run(int argc, char** argv) {
         for (auto& o : sm.outputs)
           if (o.ringing(clock_s)) o.reset(clock_s);
     };
+    advise_mesh_read_mostly(in.mesh);
     t_init.reset();
     write_step(0);
     // mpas_atm_core.F:735-748: the initial boundary state (the lbc_in alarm rings at the start time)

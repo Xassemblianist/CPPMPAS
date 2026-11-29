@@ -209,6 +209,18 @@ std::size_t device_free_bytes() {
   return free_b + P.cached;
 }
 
+void advise_read_mostly(const void* p, std::size_t bytes) noexcept {
+  if (!p || bytes == 0) return;
+#if CUDART_VERSION >= 13000
+  cudaMemLocation loc{};
+  loc.type = cudaMemLocationTypeDevice;
+  loc.id = 0;
+  if (cudaMemAdvise(p, bytes, cudaMemAdviseSetReadMostly, loc) != cudaSuccess) (void)cudaGetLastError();
+#else
+  if (cudaMemAdvise(p, bytes, cudaMemAdviseSetReadMostly, 0) != cudaSuccess) (void)cudaGetLastError();
+#endif
+}
+
 void managed_zero(void* p, std::size_t bytes) {
   ck(cudaMemset(p, 0, bytes), "cudaMemset");
   after_launch("cudaMemset");
