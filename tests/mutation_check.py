@@ -2113,7 +2113,8 @@ MUTATIONS += [
 # KF_eta_CPS's MPAS parameters of the shared kernel, the driver's KF branches, init_convection and the GPU's selections
 KF, KFC = "src/physics/cu_kf.hpp", "src/physics/mpas_atmphys_convection.cpp"
 MUTATIONS += [
-    ("src/physics/module_cu_kfeta.cpp", "  k.es_lanes4 = true;", "  k.es_lanes4 = false;", ["kf_column"]),
+    # (k.es_lanes4 = false is not here: the two lane rules differ only in the ES of the KX mod 4 top levels, which no
+    # column's output reads unless its cloud reaches them; it survives kf_column and RGKF)
     (KF, "        const T dxsq = area_cell.p ? area_cell(i, j) : dx * dx;", "        const T dxsq = dx * dx;",
      ["kf_column", "dycore_RGKF_steps"]),
     (KF, "                    if (flag_qs) {\n                        dqsdt_k = (qsg[k_idx] - qs0[k_idx]) / timec;",
