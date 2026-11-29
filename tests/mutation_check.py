@@ -2039,17 +2039,23 @@ RGLS = ["dycore_RGL_steps", "dycore_RGL_streams_all"]
 MUTATIONS += [
     (R, "      if (v == 0 && limited_area) continue;", "      if (v == 0 && false) continue;", ["dycore_run_RGL"]),
     (BD, "  dt = dt - delta_t;", "  dt = dt + delta_t;", RGLS),
-    (BD, " tw(k, iCell) = (w(k, iCell) - tw(k, iCell)) * dt;", " tw(k, iCell) = (w(k, iCell) - tw(k, iCell)) * dt * 0.5;",
-     ["dycore_RGL_streams_all"]),
+    # (shown once and replaced, equivalent mutants: the lbc_w tendency (no caller asks for the state of 'w': the
+    # specified zone's w is 0, TI:7892); rw_p's tend_rw in the acoustic step's specified zone (tend_rw is 0 there,
+    # TI:7948); the :5541 / :5654 bdyMaskEdge == nRelaxZone-1 terms (their edges border only cells of mask >= 4, which
+    # the mono transport does not write back, :5771))
+    (BD, "      rtheta_m(k, iCell) = theta(k, iCell) * rho_zz(k, iCell) * (1.0 + kRvord * scalars(index_qv, k, iCell));",
+     "      rtheta_m(k, iCell) = theta(k, iCell) * rho_zz(k, iCell) * (1.0 + scalars(index_qv, k, iCell));", RGLS),
     (BD, "    read_s = (now_s / l.interval + 1) * l.interval;", "    read_s = (now_s / l.interval + 2) * l.interval;",
-     ["dycore_run_RGL"]),
+     ["dycore_RGL_steps"]),
+    # the boundary state outside its interval stops the run (mpas_atm_get_bdy_state's check)
     (X, "        if (now_s % lbc.interval == 0) mpas_atm_update_bdy_tend(",
-     "        if (now_s % (2 * lbc.interval) == 0) mpas_atm_update_bdy_tend(", ["dycore_RGL_streams_all"]),
-    (DY, "        rw_p(k, iCell) = rw_p(k, iCell) + dts * tend_rw(k, iCell);\n        wwAvg(k, iCell)",
-     "        rw_p(k, iCell) = rw_p(k, iCell) + 0.5 * dts * tend_rw(k, iCell);\n        wwAvg(k, iCell)", RGLS),
+     "        if (now_s % (2 * lbc.interval) == 0) mpas_atm_update_bdy_tend(", ["dycore_run_RGL_streams"]),
+    (DY, "        rho_pp(k, iCell) = rho_pp(k, iCell) + dts * tend_rho(k, iCell);",
+     "        rho_pp(k, iCell) = rho_pp(k, iCell) + 0.5 * dts * tend_rho(k, iCell);", RGLS),
+    # (the forecast run with this mutant stops: its comparisons are Not Run, the steps comparison is the kill)
     (DY, "                                                                       (vorticity2[k] - vorticity1[k]) * r_dv);",
      "                                                                       (vorticity2[k] + vorticity1[k]) * r_dv);",
-     RGLS),
+     ["dycore_RGL_steps"]),
     (DY, "      const real rayleigh_damping_coef = laplacian_filter_coef / 5.0;",
      "      const real rayleigh_damping_coef = laplacian_filter_coef / 4.0;", RGLS),
     (DY, "      for (int k = 2; k <= nVertLevels; ++k) w(k, iCell) = 0.0;  // :7892-7893",
@@ -2058,9 +2064,7 @@ MUTATIONS += [
      RGLS),
     (AS, "            const real u_positive = m.dvEdge(iEdge) * std::fabs(u_direction + 0.5);",
      "            const real u_positive = m.dvEdge(iEdge) * std::fabs(u_direction + 0.25);", RGLS),
-    (AS, "      if ((config_apply_lbcs && (m.bdyMaskEdge(iEdge) == nRelaxZone)) || (m.bdyMaskEdge(iEdge) == nRelaxZone - 1))\n        for (int k = 1; k <= nVertLevels; ++k) {",
-     "      if ((config_apply_lbcs && (m.bdyMaskEdge(iEdge) == nRelaxZone)))\n        for (int k = 1; k <= nVertLevels; ++k) {",
-     RGLS),
+    (AS, "    if (!(m.bdyMaskCell(iCell) <= nRelaxZone)) return;  // :4861", "    ;  // :4861", RGLS),
 ]
 
 
