@@ -309,6 +309,51 @@ int main(int argc, char** argv) {
       q.config_sfc_albedo = false;
       expect(refuses_cp(q, "config_sfc_albedo = false with config_convection_scheme = 'cu_kain_fritsch'"),
              "check_physics_supported refuses config_sfc_albedo = false with cu_kain_fritsch");
+      // RGSST, RGOV and RGOFF: each set of overrides is accepted whole and alone
+      phys::PhysicsConfig r = m;
+      r.config_lsm_scheme = "sf_noah";
+      auto accepts = [&](const phys::PhysicsConfig& x) {
+        try {
+          phys::check_physics_supported(x);
+        } catch (const Error& e) {
+          std::printf("  unexpected: %s\n", e.what());
+          return false;
+        }
+        return true;
+      };
+      phys::PhysicsConfig sst = r, ov = r, off = r;
+      sst.config_sst_update = sst.config_sstdiurn_update = sst.config_deepsoiltemp_update = true;
+      ov.config_radtlw_interval = "01:00:00";
+      ov.config_radtsw_interval = "00:20:00";
+      ov.config_bucket_update = "00:50:00";
+      ov.config_conv_interval = "00:30:00";
+      ov.config_pbl_interval = "00:24:00";
+      off.config_convection_scheme = off.config_gwdo_scheme = "off";
+      off.config_radt_cld_scheme = "cld_incidence";
+      off.config_sfc_albedo = off.config_sfc_snowalbedo = false;
+      off.config_ysu_pblmix = true;
+      expect(accepts(r) && accepts(sst) && accepts(ov) && accepts(off),
+             "check_physics_supported accepts mesoscale_reference and RGSST's, RGOV's and RGOFF's overrides each");
+      q = sst;
+      q.config_deepsoiltemp_update = false;
+      expect(refuses_cp(q, "a part of RGSST's surface updates"), "check_physics_supported refuses a part of RGSST");
+      q = ov;
+      q.config_pbl_interval = "none";
+      expect(refuses_cp(q, "a part of RGOV's cadences"), "check_physics_supported refuses a part of RGOV");
+      q = r;
+      q.config_convection_scheme = "off";
+      expect(refuses_cp(q, "a part of RGOFF's switches"), "check_physics_supported refuses only the convection off");
+      q = off;
+      q.config_ysu_pblmix = false;
+      expect(refuses_cp(q, "a part of RGOFF's switches"), "check_physics_supported refuses a part of RGOFF");
+      q = off;
+      q.config_sst_update = q.config_sstdiurn_update = q.config_deepsoiltemp_update = true;
+      expect(refuses_cp(q, "the overrides of RGSST, RGOV and RGOFF together"),
+             "check_physics_supported refuses RGOFF with RGSST");
+      q = ov;
+      q.config_sst_update = q.config_sstdiurn_update = q.config_deepsoiltemp_update = true;
+      expect(refuses_cp(q, "the overrides of RGSST, RGOV and RGOFF together"),
+             "check_physics_supported refuses RGOV with RGSST");
     }
     // each of the other physics choices is an error
     auto refuses = [&](InitConfig x, const std::string& text) {

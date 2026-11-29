@@ -314,6 +314,30 @@ void check_physics_supported(const PhysicsConfig& c) {
     if (c.config_gwdo_scheme == "off" || c.config_radt_cld_scheme == "cld_incidence") no("a scheme switched off" + w);
     if (nmp && c.config_convection_scheme == "off") no("config_convection_scheme = 'off'" + w);
   }
+  // RGSST, RGOV and RGOFF each prove one set of overrides of mesoscale_reference, all of it at once: a part of a set
+  // (e.g. only the convection off) or two sets together have no run that verifies them
+  if (!cp) {
+    const bool s1 = c.config_sst_update, s2 = c.config_sstdiurn_update, s3 = c.config_deepsoiltemp_update;
+    const bool sst = s1 || s2 || s3;
+    if (sst && !(s1 && s2 && s3))
+      no("a part of RGSST's surface updates (config_sst_update, config_sstdiurn_update and config_deepsoiltemp_update "
+         "are proven together)");
+    const bool o1 = c.config_radtlw_interval != "00:30:00", o2 = c.config_radtsw_interval != "00:30:00",
+               o3 = c.config_bucket_update != "none", o4 = c.config_conv_interval != "none",
+               o5 = c.config_pbl_interval != "none";
+    const bool ov = o1 || o2 || o3 || o4 || o5;
+    if (ov && !(o1 && o2 && o3 && o4 && o5))
+      no("a part of RGOV's cadences (the radiation intervals, config_bucket_update, config_conv_interval and "
+         "config_pbl_interval are proven together)");
+    const bool f1 = c.config_convection_scheme == "off", f2 = c.config_gwdo_scheme == "off",
+               f3 = c.config_radt_cld_scheme == "cld_incidence", f4 = !c.config_sfc_albedo,
+               f5 = !c.config_sfc_snowalbedo, f6 = c.config_ysu_pblmix;
+    const bool off = f1 || f2 || f3 || f4 || f5 || f6;
+    if (off && !(f1 && f2 && f3 && f4 && f5 && f6))
+      no("a part of RGOFF's switches (the convection, the GWDO and the cloud fraction off, config_sfc_albedo and "
+         "config_sfc_snowalbedo false, config_ysu_pblmix true are proven together)");
+    if (int(sst) + int(ov) + int(off) > 1) no("the overrides of RGSST, RGOV and RGOFF together");
+  }
   if (c.config_sounding_interval != "none") no("config_sounding_interval = '" + c.config_sounding_interval + "'");
 }
 

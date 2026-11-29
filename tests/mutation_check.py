@@ -2195,6 +2195,11 @@ MUTATIONS += [
     ("ci/plan.py", "            if not any(re.search(b, n) and not prop(by_name[n], \"FIXTURES_SETUP\") for n in chosen):",
      "            if not any(re.search(b, n) for n in chosen):", ["ci_plan_cases"]),
     ("ci/plan.py", "        elif ch == \"|\" and depth == 0:", "        elif ch == \"|\":", ["ci_plan_cases"]),
+    # RGSST, RGOV and RGOFF: each set of overrides whole and alone (check_physics_supported)
+    (CTL, "    if (sst && !(s1 && s2 && s3))", "    if (false)", ["unit_namelist"]),
+    (CTL, "    if (ov && !(o1 && o2 && o3 && o4 && o5))", "    if (false)", ["unit_namelist"]),
+    (CTL, "    if (off && !(f1 && f2 && f3 && f4 && f5 && f6))", "    if (false)", ["unit_namelist"]),
+    (CTL, "    if (int(sst) + int(ov) + int(off) > 1)", "    if (int(sst) + int(off) > 1)", ["unit_namelist"]),
 ]
 
 
