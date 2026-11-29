@@ -32,16 +32,34 @@
 // or in blocks that run once per call.
 #include <cstddef>
 #include <new>
+#include <type_traits>
 
 #include "core/backend.hpp"
 
 namespace cppmpas {
 
 // One launch's buffer: column i at base + (i - first) * bpc (bpc bytes, a multiple of 8). Empty on the CPU.
+// ncols > 0: the launch's columns interleaved (column_for_levels): the buffer is bpc / 8 rows of ncols 8-byte slots,
+// column i owns slot (i - first) of every row.
 struct ColumnWork {
   char* base = nullptr;
   std::size_t bpc = 0;
   int first = 0;
+  int ncols = 0;
+};
+
+// A level array of a column kernel with interleaved columns (CPPMPAS_COLUMN_LEVELS): element k at b + k * s. In the
+// interleaved buffer s is a row (ncols slots of 8 bytes), so the threads of a warp, consecutive columns, read and
+// write consecutive slots of one row; elsewhere (the CPU build, the host pass, a plain T* argument) s = sizeof(T)
+// and the array is contiguous. Only the storage differs: element k holds the same value either way.
+template <class T> struct ColRef {
+  char* b;
+  std::ptrdiff_t s;
+  CPPMPAS_HD ColRef(char* b_, std::ptrdiff_t s_) : b(b_), s(s_) {}
+  CPPMPAS_HD ColRef(T* p) : b(reinterpret_cast<char*>(const_cast<std::remove_const_t<T>*>(p))), s(std::ptrdiff_t(sizeof(T))) {}
+  template <class U, class = std::enable_if_t<std::is_same_v<const U, T> && !std::is_same_v<U, T>>>
+  CPPMPAS_HD ColRef(const ColRef<U>& o) : b(o.b), s(o.s) {}
+  CPPMPAS_HD T& operator[](long k) const { return *reinterpret_cast<T*>(b + std::ptrdiff_t(k) * s); }
 };
 
 // the bytes of n elements of T in the buffer: rounded up to 8, so every array starts aligned
@@ -56,7 +74,11 @@ class ColumnSlots {
  public:
   CPPMPAS_HD ColumnSlots() : p_(nullptr), end_(nullptr) {}  // a host caller's (local arrays only)
   CPPMPAS_HD ColumnSlots(const ColumnWork& w, int i) : p_(nullptr), end_(nullptr) {
-    if (w.base) {
+    if (w.base && w.ncols > 0) {
+      p_ = w.base + std::size_t(i - w.first) * 8;
+      rstride_ = std::ptrdiff_t(w.ncols) * 8;
+      rows_ = w.bpc / 8;
+    } else if (w.base) {
       p_ = w.base + std::size_t(i - w.first) * w.bpc;
       end_ = p_ + w.bpc;
     }
@@ -64,16 +86,29 @@ class ColumnSlots {
   template <class T>
   CPPMPAS_HD T* take(std::size_t n) {
     const std::size_t b = column_bytes<T>(n);
-    if (p_ == nullptr || b > std::size_t(end_ - p_))
+    if (p_ == nullptr || rstride_ != 0 || b > std::size_t(end_ - p_))
       kernel_fail("a column kernel's work arrays do not fit its bytes in the column work buffer");
     T* r = reinterpret_cast<T*>(p_);
     p_ += b;
+    return r;
+  }
+  // n elements of a level array, one row each (interleaved columns); in a contiguous buffer the bytes of take<T>
+  template <class T>
+  CPPMPAS_HD ColRef<T> take_levels(std::size_t n) {
+    static_assert(sizeof(T) <= 8, "a level array's element fits a row slot");
+    if (rstride_ == 0) return ColRef<T>(take<T>(n));
+    if (p_ == nullptr || n > rows_ - row_)
+      kernel_fail("a column kernel's work arrays do not fit its bytes in the column work buffer");
+    const ColRef<T> r(p_ + std::ptrdiff_t(row_) * rstride_, rstride_);
+    row_ += n;
     return r;
   }
 
  private:
   char* p_;
   char* end_;
+  std::ptrdiff_t rstride_ = 0;  // interleaved: the bytes of a row
+  std::size_t rows_ = 0, row_ = 0;
 };
 
 #if defined(CPPMPAS_DEVICE_CODE)
@@ -84,11 +119,15 @@ class ColumnSlots {
 #define CPPMPAS_COLUMN_ARRAY2(T, name, n1, n2) \
   T(*const name)[n2] = reinterpret_cast<T(*)[n2]>(cppmpas_cw_.take<T>(std::size_t(n1) * std::size_t(n2)));
 #define CPPMPAS_COLUMN_OBJECT(T, name) T& name = *::new (cppmpas_cw_.take<T>(1)) T;
+#define CPPMPAS_COLUMN_LEVELS(T, name, n) const ::cppmpas::ColRef<T> name = cppmpas_cw_.take_levels<T>(std::size_t(n));
 #else
 #define CPPMPAS_COLUMN_ARRAY(T, name, n) T name[n];
 #define CPPMPAS_COLUMN_ARRAY0(T, name, n) T name[n] = {};
 #define CPPMPAS_COLUMN_ARRAY2(T, name, n1, n2) T name[n1][n2];
 #define CPPMPAS_COLUMN_OBJECT(T, name) T name;
+#define CPPMPAS_COLUMN_LEVELS(T, name, n) \
+  T name##_cw_[n];                        \
+  const ::cppmpas::ColRef<T> name(reinterpret_cast<char*>(name##_cw_), std::ptrdiff_t(sizeof(T)));
 #endif
 // the bytes of an X(T, name, n) list's arrays in the buffer: 0 LIST(CPPMPAS_COLUMN_BYTES)
 #define CPPMPAS_COLUMN_BYTES(T, name, n) +::cppmpas::column_bytes<T>(std::size_t(n))
@@ -134,10 +173,32 @@ void column_for(int first, int last, std::size_t bytes_per_col, const K& k) {
     parallel_for(int(c0), int(c1), detail::ColumnLaunch<K>{k, ColumnWork{buf, bpc, int(c0)}});
   }
 }
+// column_for with the columns of each launch interleaved (ColumnWork::ncols), for kernels whose arrays are all
+// CPPMPAS_COLUMN_LEVELS: rows_per_col rows of 8 bytes per column
+template <class K>
+void column_for_levels(int first, int last, std::size_t rows_per_col, const K& k) {
+  if (last < first) return;
+  const std::size_t bpc = (rows_per_col > 0 ? rows_per_col : 1) * 8;
+  const std::size_t n = std::size_t(long(last) - long(first) + 1);
+  std::size_t have = 0;
+  char* buf = gpu::column_work_buffer(n * bpc, bpc, &have);
+  std::size_t cols = have / bpc < n ? have / bpc : n;
+  const std::size_t lim = gpu::column_chunk_limit();
+  if (lim > 0 && cols > lim) cols = lim;
+  for (long c0 = first; c0 <= long(last); c0 += long(cols)) {
+    const long c1 = c0 + long(cols) - 1 < long(last) ? c0 + long(cols) - 1 : long(last);
+    parallel_for(int(c0), int(c1), detail::ColumnLaunch<K>{k, ColumnWork{buf, bpc, int(c0), int(c1 - c0 + 1)}});
+  }
+}
 #else
 template <class K>
 void column_for(int first, int last, std::size_t bytes_per_col, const K& k) {
   (void)bytes_per_col;
+  parallel_for(first, last, [&](int i) { k(i, ColumnWork{}); });
+}
+template <class K>
+void column_for_levels(int first, int last, std::size_t rows_per_col, const K& k) {
+  (void)rows_per_col;
   parallel_for(first, last, [&](int i) { k(i, ColumnWork{}); });
 }
 #endif
