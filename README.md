@@ -51,6 +51,13 @@ glibc's vector `log` uses `rcpps`, whose result differs between the two vendors.
     reads that restart matches the checked output fields at 01:00:00.
   - JW matches the checked output fields at 24 h and the restart fields at 24:07:30.
   - SC matches the checked output fields at 30 min and the restart fields at 00:30:03.
+- **MPAS's own default configuration (RGDEF, RGDT; CPU build).** `cppmpas run` takes the namelist.atmosphere and
+  streams that MPAS's `namelist_gen` and `streams_gen` generate (dt 720 s, `config_len_disp` from the mesh, 6 h
+  history, 3 h diagnostics, the daily restart) on the x1.40962 mesh, changed only in the start time and a 24 h run,
+  and matches `mpas842-dbl-rgdef-001` in every file and variable; RGDT (dt 480 s, a 09 UTC start) matches
+  `mpas842-dbl-rgdt-001`. `config_dt`, the start time, the run duration, `config_len_disp` and the output intervals
+  take any value the port handles, and the physics schemes may be named explicitly when they resolve to a verified
+  suite (src/core/namelist.cpp); every other namelist value still needs a verified port.
 - **CPU suites.** With the Intel `libmvec` preload, `ctest -LE long` reports 2425/2425 and
   `ctest -L long` reports 306/306. The CPU build skips the GPU tests.
 

@@ -224,6 +224,12 @@ endforeach()
 add_test(NAME history_JW COMMAND ${PY} ${T}/check_history.py ${EXE} ${INIT_JW} ${CPPMPAS_MPAS_REGISTRY} ${W}/ref_JW "${HIST_FIELDS},qv" qv)
 # the namelist reader on variants of the MW reference namelist
 add_test(NAME namelist_MW COMMAND ${PY} ${T}/check_namelist.py ${EXE} ${REF_MW}/steps/namelist.atmosphere ${W}/namelist)
+# the free options (config_dt, config_start_time, config_run_duration, config_len_disp,
+# config_block_decomp_file_prefix) and the explicit scheme names on MPAS's generated default namelist (RGDEF's,
+# tests/namelists/RGDEF; namelist_RGDEF_recipe checks it is the reference's): accepted values, the refusals, and
+# respelled physics that must run as the suite it resolves to (`cppmpas namelist`)
+add_test(NAME namelist_free COMMAND ${PY} ${T}/check_namelist_free.py ${EXE}
+  ${CMAKE_SOURCE_DIR}/tests/namelists/RGDEF/namelist.atmosphere ${W}/namelist_free)
 # --unverified: every array of the init block is proven for an even nVertLevels (initdump tests), and every reference
 # has one; the synthetic sc_init.nc has nVertLevels = 3, so exner (the pow tail) needs --unverified there
 cppmpas_error_test(unverified "field exner is computed by a port not yet verified against MPAS output; --unverified writes it anyway"
@@ -696,6 +702,44 @@ endforeach()
 add_test(NAME dycore_RGR24_restart_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
   ${REF_RGR24}/restart ${W}/dycore_long_RGR24 ${W}/dycore_long_RGR24.json 7 ${RGR24_VARIABLES})
 set_tests_properties(dycore_RGR24_restart_all PROPERTIES FIXTURES_REQUIRED dycore_long_RGR24 LABELS long)
+
+# RG with its nine physics schemes named explicitly (mesoscale_reference plus mp_wsm6, cu_ntiedtke, ...: the names the
+# suite resolves 'suite' to; tests/check_namelist_free.py explicit): MPAS runs it as RG, so every file, variable and
+# attribute of rg-004's forecast must come out the same (the global attributes hold the resolved names either way)
+add_test(NAME dycore_run_RG_explicit COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/dycore_RG_explicit' && mkdir -p '${W}/dycore_RG_explicit' && ${Python3_EXECUTABLE} -I '${T}/check_namelist_free.py' explicit '${REF_RG}/forecast/namelist.atmosphere' '${W}/dycore_RG_explicit/namelist.atmosphere' && '${EXE}' run '${REF_RG}/init/x1.10242.init.nc' '${W}/dycore_RG_explicit' --namelist '${W}/dycore_RG_explicit/namelist.atmosphere' --streams '${REF_RG}/forecast/streams.atmosphere' --scalars qv,qc,qr,qi,qs,qg --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' && rm '${W}/dycore_RG_explicit/namelist.atmosphere'")
+set_tests_properties(dycore_run_RG_explicit PROPERTIES FIXTURES_SETUP dycore_RG_explicit TIMEOUT 1800)
+add_test(NAME dycore_RG_explicit_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+  ${REF_RG}/forecast ${W}/dycore_RG_explicit ${W}/dycore_RG_explicit.json 5 702)
+set_tests_properties(dycore_RG_explicit_all PROPERTIES FIXTURES_REQUIRED dycore_RG_explicit)
+
+# RGDEF (label long): MPAS's own default configuration, as mpas842-dbl-rgdef-001's forecast/ run writes it: the
+# namelist.atmosphere and streams namelist_gen / streams_gen generate (the x1.40962 mesh, config_dt = 720 s,
+# config_len_disp left at 0.0 and so the init file's nominalMinDc, history every 6 h, diagnostics every 3 h, the daily
+# restart), changed only in the start time (the GFS analysis) and a 24 h run; every file of the reference's forecast
+# directory (history 00-24 h, diagnostics 00-24 h, the 24:00 checkpoint), every variable and attribute, and
+# restart_timestamp. namelist_RGDEF_recipe: tests/namelists/RGDEF (namelist_free's input) is that run's namelist.
+set(REF_RGDEF ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgdef-001/RGDEF)
+add_test(NAME namelist_RGDEF_recipe COMMAND ${CMAKE_COMMAND} -E compare_files
+  ${REF_RGDEF}/forecast/namelist.atmosphere ${CMAKE_SOURCE_DIR}/tests/namelists/RGDEF/namelist.atmosphere)
+set_tests_properties(namelist_RGDEF_recipe PROPERTIES LABELS long)
+add_test(NAME dycore_run_long_RGDEF COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/dycore_long_RGDEF' && mkdir -p '${W}/dycore_long_RGDEF' && '${EXE}' run '${REF_RGDEF}/init/x1.40962.init.nc' '${W}/dycore_long_RGDEF' --namelist '${REF_RGDEF}/forecast/namelist.atmosphere' --streams '${REF_RGDEF}/forecast/streams.atmosphere' --scalars qv,qc,qr,qi,qs,qg --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
+set_tests_properties(dycore_run_long_RGDEF PROPERTIES FIXTURES_SETUP dycore_long_RGDEF TIMEOUT 14400 LABELS long)
+add_test(NAME dycore_RGDEF_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+  ${REF_RGDEF}/forecast ${W}/dycore_long_RGDEF ${W}/dycore_long_RGDEF.json 15 1772)
+set_tests_properties(dycore_RGDEF_all PROPERTIES FIXTURES_REQUIRED dycore_long_RGDEF LABELS long)
+# RGDT: the default configuration with config_dt = 480 s and a 09 UTC start (mpas842-dbl-rgdt-001, 6 h): neither the
+# 3 h diagnostics nor the 30 min radiation interval is a whole number of steps, so those alarms ring at the first step
+# past each time (diagnostics at 12:04, mpas_timekeeping.F mpas_in_ringing_envelope / mpas_reset_clock_alarm); history
+# at 09:00 and 15:00, the checkpoint one step after the midpoint (12:04). Every file of its forecast directory.
+set(REF_RGDT ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgdt-001/RGDT)
+add_test(NAME dycore_run_RGDT COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/dycore_RGDT' && mkdir -p '${W}/dycore_RGDT' && '${EXE}' run '${REF_RGDT}/init/x1.40962.init.nc' '${W}/dycore_RGDT' --namelist '${REF_RGDT}/forecast/namelist.atmosphere' --streams '${REF_RGDT}/forecast/streams.atmosphere' --scalars qv,qc,qr,qi,qs,qg --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
+set_tests_properties(dycore_run_RGDT PROPERTIES FIXTURES_SETUP dycore_RGDT TIMEOUT 7200)
+add_test(NAME dycore_RGDT_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+  ${REF_RGDT}/forecast ${W}/dycore_RGDT ${W}/dycore_RGDT.json 6 821)
+set_tests_properties(dycore_RGDT_all PROPERTIES FIXTURES_REQUIRED dycore_RGDT)
 
 # RG's radiation calls replayed (tests/radiation_replay): cppmpas run of RG's steps configuration for 4 steps with
 # CPPMPAS_RADIATION_DUMP set writes the radiation calls of steps 1 and 4 (00:00 and 00:30: the inputs and the outputs

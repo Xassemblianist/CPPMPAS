@@ -2067,6 +2067,29 @@ MUTATIONS += [
     (AS, "    if (!(m.bdyMaskCell(iCell) <= nRelaxZone)) return;  // :4861", "    ;  // :4861", RGLS),
 ]
 
+# Ordinary namelists: the free options and the explicit scheme names (namelist_free, dycore_run_RG_explicit), and
+# MPAS's default configuration RGDEF (label long) and RGDT (dt 480 s, 09 UTC): config_len_disp = 0.0 takes the init
+# file's nominalMinDc, and the diagnostics alarm, which rings at 12:04, next rings at 15:00
+MUTATIONS += [
+    (NL, "    if (resolve(v.suite, v.schemes) != have) continue;", "    if (false) continue;", ["namelist_free"]),
+    (NL, "  r.sfclayer = (suite != \"none\" && sl == \"suite\")", "  r.sfclayer = true || (suite != \"none\" && sl == \"suite\")",
+     ["namelist_free"]),
+    (NL, "  if (x[kPbl] == \"bl_mynn\") x[kSfc] = \"sf_mynn\";", "", ["namelist_free"]),
+    (NL, "    for (int i = 0; i < 9; ++i) out[kSchemes[i]] = v.schemes[i];", "",
+     ["namelist_free", "dycore_run_RG_explicit"]),
+    (NL, "    if (x != std::floor(x) || x > 86400.0)", "    if (x > 86400.0)", ["namelist_free"]),
+    (NL, "    if (v == \"file\") return", "    if (false) return", ["namelist_free"]),
+    (NL, "    if (s <= 0) return", "    if (s < 0) return", ["namelist_free"]),
+    (NL, "      out[key] = v;", "      out[key] = o.deflt;", ["namelist_free", "dycore_run_RGDT"]),
+    (NL, "  const auto eff = effective_values(path, false);", "  const auto eff = effective_values(path, true);",
+     ["namelist_free"]),
+    (A, "    cfg.config_len_disp = nominalMinDc;", "", ["dycore_run_RGDT", "dycore_run_long_RGDEF"]),
+    ("src/io/mpas_streams.hpp", "      while (ring <= now) ring += interval;", "      ring = now + interval;",
+     ["dycore_RGDT_all"]),
+    # the file name is the start of the filename interval (RGDT's 12:04 diagnostics in diag.2026-10-12_12.00.00.nc)
+    (X, "add_seconds(start, clock_s / o.interval * o.interval)", "add_seconds(start, clock_s)", ["dycore_RGDT_all"]),
+]
+
 
 def ctest(build, regex):
     """CTest on the tests the regex selects, one at a time (-j 1 overrides CTEST_PARALLEL_LEVEL)"""

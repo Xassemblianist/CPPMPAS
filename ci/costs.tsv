@@ -44,3 +44,6 @@ dycore_RG120L_all	700
 dycore_run_RGL	60
 dycore_run_RGL_streams	500
 initdump_run_RGL	10
+dycore_run_RGDT	2400
+dycore_run_RG_explicit	150
+dycore_run_long_RGDEF	6000

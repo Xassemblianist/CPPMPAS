@@ -19,6 +19,8 @@
 // MP_THOMPSON_QIautQS_DATA.DBL (the tables build_tables wrote for the reference run, which thompson_init reads from
 // MPAS's run directory).
 //   cppmpas device    (the backend: "cpu", or the CUDA device and a check that kernels run on it)
+//   cppmpas namelist  <namelist.atmosphere>  (every option's value as the run uses it, "run <option> = <value>",
+//                     and as the global attributes write it, "att <option> = <value>", in Registry order)
 // The CUDA build of this file is cppmpas_gpu: the same commands with every kernel on the GPU (core/backend.hpp); it
 // exits with status 77 (CTest's skip code) and a SKIP message only when the machine has no CUDA device; any other
 // CUDA error (a driver older than the runtime, an initialisation error, no memory) is an ERROR with exit status 1.
@@ -51,6 +53,7 @@
 // The var_array scalars is written whole, as "scalars" (num_scalars, nVertLevels, nCells+1) with the attribute
 // constituents; character fields as their StrLen characters.
 #include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <initializer_list>
 #include <iostream>
@@ -522,9 +525,17 @@ int run(int argc, char** argv) {
       if (state_file) write_history(in, a.pos[1] + "/state." + ts + ".nc", a.write_fields, opt);
       if (ringing) {
         // mpas_stream_mgr_write (mpas_atm_core.F:701, 862): every active output stream whose alarm rings
+        // the file name is the start of the filename interval that holds the write time (mpas_stream_manager.F:
+        // 3185-3187, mpas_build_stream_filename :4136-4199): reference_time (the clock's start time,
+        // xml_stream_parser.c:1291-1296) plus whole filename intervals, and an output stream's filename_interval is
+        // its output_interval (xml_stream_parser.c:1146-1166). A write that is not at a multiple of the interval
+        // (RGDT: dt 480 s, diagnostics every 3 h, written at 12:04) goes to the file named after the interval's start
+        // (diag.2026-10-12_12.00.00.nc) and holds xtime 12:04.
         for (const auto& o : sm.outputs)
           if (o.ringing(clock_s))
-            write_history(in, a.pos[1] + "/" + expand_filename(o.spec.filename_template, stamp), o.fields, stream_opt);
+            write_history(in, a.pos[1] + "/" + expand_filename(o.spec.filename_template,
+                                                               add_seconds(start, clock_s / o.interval * o.interval)),
+                          o.fields, stream_opt);
         if (n > 0) {
           // mpas_atm_core.F:884-895 atm_reset_diagnostics (DO_PHYSICS): refl10cm_1km_max(:) = 0 when allocated
           const OutputStream* dia = sm.find("diagnostics");
@@ -578,6 +589,15 @@ int run(int argc, char** argv) {
       shift_time_levels(in.state, f);  // mpas_atm_core.F:823
       write_step(n);
     }
+  } else if (cmd == "namelist") {
+    if (a.pos.size() != 1) throw Error("usage: cppmpas namelist <namelist.atmosphere>");
+    const auto run_values = effective_namelist(a.pos[0]);
+    for (const auto& na : namelist_attributes(a.pos[0])) {
+      std::string key = na.name;
+      for (auto& c : key) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+      std::cout << "run " << na.name << " = " << run_values.at(key) << "\n";
+    }
+    for (const auto& na : namelist_attributes(a.pos[0])) std::cout << "att " << na.name << " = " << na.value << "\n";
   } else if (cmd == "device") {
     if (!a.pos.empty()) throw Error("usage: cppmpas device");
 #if defined(CPPMPAS_USE_CUDA)
