@@ -2072,7 +2072,9 @@ MUTATIONS += [
 US = "src/physics/mpas_atmphys_update_surface.cpp"
 RGSSTS = ["dycore_RGSST_streams_all"]
 MUTATIONS += [
-    (US, "  constexpr real tconst = 0.6;", "  constexpr real tconst = 0.5;", ["dycore_RGSST_steps"]),
+    # (tmn enters the 10-step run's state only through the deepest soil layer: the steps comparison does not see it;
+    # tmn is a field of the history and restart files)
+    (US, "  constexpr real tconst = 0.6;", "  constexpr real tconst = 0.5;", RGSSTS),
     (US, "libm::pow(1. + libm::pow(con5 * q2, 0.75), 0.333);", "libm::pow(1. + libm::pow(con5 * q2, 0.75), 0.334);",
      ["dycore_RGSST_steps"]),
     (US, "    if (xice(iCell) > 0.) seaice(iCell) = 1.;", "    if (xice(iCell) >= 0.) seaice(iCell) = 1.;", RGSSTS),
