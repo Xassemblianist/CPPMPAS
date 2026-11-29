@@ -1078,8 +1078,8 @@ function(cppmpas_rg_override case tag fvars rvars)
     set_tests_properties(dycore_${case}_${phase}_all PROPERTIES FIXTURES_REQUIRED dycore_${case}_${phase} LABELS long)
   endforeach()
 endfunction()
-cppmpas_rg_override(RGOV mpas842-dbl-rgov-001 0 0)
-cppmpas_rg_override(RGOFF mpas842-dbl-rgoff-001 0 0)
+cppmpas_rg_override(RGOV mpas842-dbl-rgov-001 2068 1128)
+cppmpas_rg_override(RGOFF mpas842-dbl-rgoff-001 2022 1101)
 
 # cppmpas_mesh_long(case tag mesh restart files variables stamp...): the long forecast run (cppmpas run --streams)
 # and every file of the reference's forecast directory (history and diag at each stamp, the restart), label "long"
