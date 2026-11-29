@@ -48,6 +48,30 @@ TAG_RE = re.compile(r"mpas842-dbl-[a-z0-9]+-[0-9]{3}")
 SRC_IN_CONTAINER = "/w/src/"  # ci/in_container.sh mounts the CPPMPAS checkout there
 
 
+def top_level_alternatives(rx):
+    """the alternatives of a regular expression's top-level '|' (outside groups, classes and escapes)"""
+    out, cur, depth, cls, esc = [], "", 0, False, False
+    for ch in rx:
+        if esc:
+            esc = False
+        elif ch == "\\":
+            esc = True
+        elif cls:
+            cls = ch != "]"
+        elif ch == "[":
+            cls = True
+        elif ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+        elif ch == "|" and depth == 0:
+            out.append(cur)
+            cur = ""
+            continue
+        cur += ch
+    return out + [cur]
+
+
 def prop(test, name):
     for p in test.get("properties", []):
         if p["name"] == name:
@@ -103,6 +127,12 @@ def main():
                 and re.search(args.cases, name) is not None)
 
     chosen = [t["name"] for t in tests if selected(t["name"])]
+    # each top-level alternative of --cases must select a test that checks something (not only a fixture setup): a
+    # misspelt or label-excluded alternative would otherwise drop its tests while the run still passes
+    if args.cases:
+        for b in top_level_alternatives(args.cases):
+            if not any(re.search(b, n) and not prop(by_name[n], "FIXTURES_SETUP") for n in chosen):
+                sys.exit(f"plan.py: labels={args.labels} --cases alternative {b!r} selects no test beyond fixture setups")
     gpu = [n for n in chosen if "gpu" in labels(n)]
     cpu = [n for n in chosen if "gpu" not in labels(n)]
     if not cpu:

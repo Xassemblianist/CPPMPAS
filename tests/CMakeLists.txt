@@ -314,6 +314,8 @@ add_test(NAME unit_solve_diag COMMAND test_solve_diag
 
 # tests/mutation_check.py's reading of CTest's output: a test that was not run does not kill a mutant
 add_test(NAME mutation_check_unit COMMAND ${PY} ${T}/test_mutation_check.py)
+# ci/plan.py --cases: an alternative that selects no test, or only a fixture setup, stops the plan
+add_test(NAME ci_plan_cases COMMAND ${PY} ${T}/test_ci_plan.py)
 
 # ---------------------------------------------------------------------------------------------------------------
 # The dycore (src/core_atmosphere/atm_dycore.cpp, atm_dissipation.cpp): ten 6-s steps of the mountain wave from the
@@ -1218,7 +1220,8 @@ else()
 endif()
 set(GPU ${PY} ${T}/gpu_test.py ${GEXE})
 # ON: a GPU test that cannot run (no CUDA build, no device) fails instead of being skipped (for a machine that must
-# prove the GPU)
+# prove the GPU). Every GPU test that needs a device goes through tests/gpu_test.py, which checks the device first and
+# honours CPPMPAS_GPU_REQUIRED; a device test's own exit 77 after that check is a failure
 option(CPPMPAS_GPU_REQUIRED "GPU tests fail instead of skipping when they cannot run" OFF)
 function(cppmpas_gpu_props)  # cppmpas_gpu_props(test... [FIXTURES_REQUIRED f] [FIXTURES_SETUP f] [LABELS l])
   cmake_parse_arguments(G "" "" "FIXTURES_REQUIRED;FIXTURES_SETUP;LABELS" ${ARGN})
@@ -1248,7 +1251,7 @@ if(CPPMPAS_ENABLE_CUDA)
   add_executable(test_gpu_libm test_gpu_libm.cu)
   target_link_libraries(test_gpu_libm PRIVATE cppmpas_cuda)
   set_target_properties(test_gpu_libm PROPERTIES CUDA_SEPARABLE_COMPILATION ON CUDA_RESOLVE_DEVICE_SYMBOLS ON)
-  add_test(NAME gpu_libm COMMAND test_gpu_libm 200000)
+  add_test(NAME gpu_libm COMMAND ${GPU} -- $<TARGET_FILE:test_gpu_libm> 200000)
 else()
   add_test(NAME gpu_libm COMMAND ${GPU} device)
 endif()
@@ -1259,7 +1262,7 @@ if(CPPMPAS_ENABLE_CUDA)
   add_executable(test_gpu_backend test_gpu_backend.cu)
   target_link_libraries(test_gpu_backend PRIVATE cppmpas_cuda)
   set_target_properties(test_gpu_backend PROPERTIES CUDA_SEPARABLE_COMPILATION ON CUDA_RESOLVE_DEVICE_SYMBOLS ON)
-  add_test(NAME gpu_backend COMMAND test_gpu_backend)
+  add_test(NAME gpu_backend COMMAND ${GPU} -- $<TARGET_FILE:test_gpu_backend>)
   # the CUDA flags that change results are refused at configure time, in CMAKE_CUDA_FLAGS and
   # CMAKE_CUDA_FLAGS_RELEASE, in nvcc's spellings and as host-compiler flags in any form (CMake may wrap the message
   # after "floating-point")
@@ -1316,20 +1319,20 @@ if(CPPMPAS_ENABLE_CUDA)
   endfunction()
   cppmpas_cuda_test(test_gpu_hardening test_hardening.cpp)
   foreach(c IN LISTS HARDENING_CHECKS)
-    add_test(NAME gpu_hardening_${c} COMMAND test_gpu_hardening ${c})
+    add_test(NAME gpu_hardening_${c} COMMAND ${GPU} -- $<TARGET_FILE:test_gpu_hardening> ${c})
   endforeach()
   cppmpas_cuda_test(test_gpu_wsm6_column wsm6_column/test_wsm6_column.cpp)
   cppmpas_cuda_test(test_gpu_radiation_column radiation_column/test_radiation_column.cpp)
   cppmpas_cuda_test(test_gpu_noah_column noah_column/test_noah_column.cpp)
-  add_test(NAME gpu_hardening_wsm6_1km COMMAND ${_hc} wsm6_1km $<TARGET_FILE:test_gpu_wsm6_column>
+  add_test(NAME gpu_hardening_wsm6_1km COMMAND ${GPU} -- ${_hc} wsm6_1km $<TARGET_FILE:test_gpu_wsm6_column>
     ${W}/gpu_hardening_wsm6 --vs $<TARGET_FILE:test_wsm6_column>)
-  add_test(NAME gpu_hardening_mcica COMMAND ${_hc} mcica $<TARGET_FILE:test_gpu_radiation_column>
+  add_test(NAME gpu_hardening_mcica COMMAND ${GPU} -- ${_hc} mcica $<TARGET_FILE:test_gpu_radiation_column>
     ${W}/gpu_hardening_mcica ${CPPMPAS_MPAS_TABLES} ${CPPMPAS_CPPWRF_RRTMG}/rrtmg_lw_tables.bin
     ${CPPMPAS_CPPWRF_RRTMG}/rrtmg_sw_tables.bin --vs $<TARGET_FILE:test_radiation_column>)
-  add_test(NAME gpu_hardening_lw_layers COMMAND ${_hc} lw_layers $<TARGET_FILE:test_gpu_radiation_column>
+  add_test(NAME gpu_hardening_lw_layers COMMAND ${GPU} -- ${_hc} lw_layers $<TARGET_FILE:test_gpu_radiation_column>
     ${W}/gpu_hardening_lw ${CPPMPAS_MPAS_TABLES} ${CPPMPAS_CPPWRF_RRTMG}/rrtmg_lw_tables.bin
     ${CPPMPAS_CPPWRF_RRTMG}/rrtmg_sw_tables.bin --vs $<TARGET_FILE:test_radiation_column>)
-  add_test(NAME gpu_hardening_noah COMMAND ${_hc} noah $<TARGET_FILE:test_gpu_noah_column> ${W}/gpu_hardening_noah
+  add_test(NAME gpu_hardening_noah COMMAND ${GPU} -- ${_hc} noah $<TARGET_FILE:test_gpu_noah_column> ${W}/gpu_hardening_noah
     ${CPPMPAS_NOAH_TABLES} --vs $<TARGET_FILE:test_noah_column>)
   set_tests_properties(gpu_hardening_wsm6_1km gpu_hardening_mcica gpu_hardening_lw_layers gpu_hardening_noah
     PROPERTIES FIXTURES_REQUIRED work_dir)
@@ -1337,14 +1340,14 @@ if(CPPMPAS_ENABLE_CUDA)
   add_executable(test_gpu_mvec_log test_gpu_mvec_log.cu)
   target_link_libraries(test_gpu_mvec_log PRIVATE cppmpas_cuda)
   set_target_properties(test_gpu_mvec_log PROPERTIES CUDA_SEPARABLE_COMPILATION ON CUDA_RESOLVE_DEVICE_SYMBOLS ON)
-  add_test(NAME gpu_mvec_log COMMAND test_gpu_mvec_log 200000)
+  add_test(NAME gpu_mvec_log COMMAND ${GPU} -- $<TARGET_FILE:test_gpu_mvec_log> 200000)
   # core/minmax.hpp and the schemes' MIN / MAX helpers on the device against the host on +-0, NaN, Inf and finite
   # pairs, bit for bit; and no floating-point min / max instruction in the device code of the library and of
   # cppmpas_gpu (nvcc's min.f64 / max.f64 order -0.0 and NaN unlike the CPU's minsd / maxsd)
   add_executable(test_gpu_minmax test_gpu_minmax.cu)
   target_link_libraries(test_gpu_minmax PRIVATE cppmpas_cuda)
   set_target_properties(test_gpu_minmax PROPERTIES CUDA_SEPARABLE_COMPILATION ON CUDA_RESOLVE_DEVICE_SYMBOLS ON)
-  add_test(NAME gpu_minmax COMMAND test_gpu_minmax)
+  add_test(NAME gpu_minmax COMMAND ${GPU} -- $<TARGET_FILE:test_gpu_minmax>)
   find_program(CPPMPAS_CUOBJDUMP cuobjdump HINTS ${CUDAToolkit_BIN_DIR} REQUIRED)
   add_test(NAME gpu_no_fp_minmax COMMAND ${PY} ${T}/check_no_fp_minmax.py ${CPPMPAS_CUOBJDUMP}
     $<TARGET_FILE:cppmpas_cuda> $<TARGET_FILE:cppmpas_gpu>)
@@ -1381,12 +1384,12 @@ if(CPPMPAS_ENABLE_CUDA)
   target_link_libraries(test_gpu_radiation_replay PRIVATE cppmpas_cuda)
   set_target_properties(test_gpu_radiation_replay PROPERTIES CUDA_SEPARABLE_COMPILATION ON CUDA_RESOLVE_DEVICE_SYMBOLS ON)
   foreach(t IN LISTS RADIATION_RG_CALLS)
-    add_test(NAME gpu_radiation_RG_${t} COMMAND test_gpu_radiation_replay ${RADIATION_DUMP_RG}/radiation.${t}.bin
+    add_test(NAME gpu_radiation_RG_${t} COMMAND ${GPU} -- $<TARGET_FILE:test_gpu_radiation_replay> ${RADIATION_DUMP_RG}/radiation.${t}.bin
       ${CPPMPAS_CPPWRF_RRTMG}/rrtmg_lw_tables.bin ${CPPMPAS_CPPWRF_RRTMG}/rrtmg_sw_tables.bin)
     cppmpas_gpu_props(gpu_radiation_RG_${t} FIXTURES_REQUIRED radiation_dump_RG)
     # the same calls in chunks of 7 columns (module_ra_rrtmg.cpp chunk_buffers: the chunk a smaller device, or an
     # allocation failure, leaves): the chunk groups columns into launches only, the outputs are the same bits
-    add_test(NAME gpu_radiation_RG_${t}_chunk7 COMMAND ${CMAKE_COMMAND} -E env CPPMPAS_RRTMG_CHUNK=7
+    add_test(NAME gpu_radiation_RG_${t}_chunk7 COMMAND ${GPU} -- ${CMAKE_COMMAND} -E env CPPMPAS_RRTMG_CHUNK=7
       $<TARGET_FILE:test_gpu_radiation_replay> ${RADIATION_DUMP_RG}/radiation.${t}.bin
       ${CPPMPAS_CPPWRF_RRTMG}/rrtmg_lw_tables.bin ${CPPMPAS_CPPWRF_RRTMG}/rrtmg_sw_tables.bin)
     cppmpas_gpu_props(gpu_radiation_RG_${t}_chunk7 FIXTURES_REQUIRED radiation_dump_RG)

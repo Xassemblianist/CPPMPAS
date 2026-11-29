@@ -2192,6 +2192,9 @@ MUTATIONS += [
      ["namelist_gen_errors"]),
     ("tests/mutation_check.py", "        if not tests:\n", "        if False:\n", ["mutation_check_unit"]),
     ("tests/mutation_check.py", "            if path.endswith(\".py\"):", "            if False:", ["mutation_check_unit"]),
+    ("ci/plan.py", "            if not any(re.search(b, n) and not prop(by_name[n], \"FIXTURES_SETUP\") for n in chosen):",
+     "            if not any(re.search(b, n) for n in chosen):", ["ci_plan_cases"]),
+    ("ci/plan.py", "        elif ch == \"|\" and depth == 0:", "        elif ch == \"|\":", ["ci_plan_cases"]),
 ]
 
 
