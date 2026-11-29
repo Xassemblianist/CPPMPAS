@@ -169,7 +169,8 @@ add_test(NAME unit_libm COMMAND test_libm 2000000)
 # their copies in tests/namelists/<case> (the releases are 5-11 GB each; namelist_copy_<case> checks each copy against
 # its release, in that case's job).
 set(CPPMPAS_MESH_NAMELIST_CASES RG120/steps RG120/forecast RGV48/steps RGV48/forecast RGV48L/forecast
-  RG120L/forecast RGL/steps RGL/forecast RGSST/steps RGSST/forecast RGSST/restart)
+  RG120L/forecast RGL/steps RGL/forecast RGSST/steps RGSST/forecast RGSST/restart RGOV/steps RGOV/forecast
+  RGOV/restart RGOFF/steps RGOFF/forecast RGOFF/restart)
 set(CPPMPAS_MESH_NAMELISTS)
 foreach(c IN LISTS CPPMPAS_MESH_NAMELIST_CASES)
   list(APPEND CPPMPAS_MESH_NAMELISTS "'${CMAKE_SOURCE_DIR}/tests/namelists/${c}/namelist.atmosphere'")
@@ -1013,6 +1014,72 @@ endforeach()
 add_test(NAME dycore_RGSST_restart_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
   ${REF_RGSST}/restart ${W}/dycore_RGSST_restart ${W}/dycore_RGSST_restart.json 17 1960)
 set_tests_properties(dycore_RGSST_restart_all PROPERTIES FIXTURES_REQUIRED dycore_RGSST_restart LABELS long)
+
+# RGOV (mpas842-dbl-rgov-001, cppmpas-data ci/rgov) and RGOFF (mpas842-dbl-rgoff-001, ci/rgoff): mesoscale_reference
+# overrides on x1.10242 with RGSST's package (MPAS's generated default namelist and streams, 24 h, the restart every
+# 12 h). RGOV: config_radtlw_interval 01:00:00, config_radtsw_interval 00:20:00, config_conv_interval 00:30:00 (n_cu =
+# 3), config_pbl_interval 00:24:00 (dt_pbl 1440 s), config_bucket_update 00:50:00 with config_bucket_rainc /
+# rainnc 2 mm and config_bucket_radt 5e6 J m-2 (physics/mpas_atmphys_driver.hpp). RGOFF: config_convection_scheme,
+# config_gwdo_scheme and config_radt_cld_scheme 'off' (cld_incidence), config_sfc_albedo and config_sfc_snowalbedo
+# false, config_ysu_pblmix true. The tests of each: steps 0-10, the 24 h forecast (history every 6 h, diag every 3 h,
+# restarts at 12:00 and 24:00) and the restart run from 12:00 to 24:00 (history and diag every 3 h, the checkpoint at
+# 24:00), every file of the reference's forecast/ and restart/ directories with restart_timestamp; the long runs have
+# the label long.
+function(cppmpas_rg_override case tag fvars rvars)
+  set(ref ${CPPMPAS_REFS_DIR}/${tag}/${case})
+  set(nml ${CMAKE_SOURCE_DIR}/tests/namelists/${case})
+  add_test(NAME namelist_copy_${case} COMMAND ${CMAKE_COMMAND} -E env sh -c
+    "cmp '${nml}/steps/namelist.atmosphere' '${ref}/steps/namelist.atmosphere' && cmp '${nml}/forecast/namelist.atmosphere' '${ref}/forecast/namelist.atmosphere' && cmp '${nml}/restart/namelist.atmosphere' '${ref}/restart/namelist.atmosphere'")
+  set(run "'${EXE}' run")
+  set(opts "--scalars qv,qc,qr,qi,qs,qg --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
+  add_test(NAME dycore_run_${case} COMMAND ${CMAKE_COMMAND} -E env sh -c
+    "rm -rf '${W}/dycore_${case}' && mkdir -p '${W}/dycore_${case}' && ${run} '${ref}/init/x1.10242.init.nc' '${W}/dycore_${case}' --namelist '${ref}/steps/namelist.atmosphere' --steps 10 ${opts}")
+  set_tests_properties(dycore_run_${case} PROPERTIES FIXTURES_SETUP dycore_${case} TIMEOUT 3600)
+  add_test(NAME dycore_${case}_steps COMMAND ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE} ${ref}/steps
+    ${W}/dycore_${case} ${W}/dycore_${case}_compare.json 165)
+  set_tests_properties(dycore_${case}_steps PROPERTIES FIXTURES_REQUIRED dycore_${case})
+  set(ffiles restart.2026-10-12_12.00.00 restart.2026-10-13_00.00.00)
+  foreach(h 00 06 12 18)
+    list(APPEND ffiles history.2026-10-12_${h}.00.00)
+  endforeach()
+  foreach(h 00 03 06 09 12 15 18 21)
+    list(APPEND ffiles diag.2026-10-12_${h}.00.00)
+  endforeach()
+  list(APPEND ffiles history.2026-10-13_00.00.00 diag.2026-10-13_00.00.00)
+  set(rfiles restart.2026-10-13_00.00.00)
+  foreach(h 2026-10-12_15 2026-10-12_18 2026-10-12_21 2026-10-13_00)
+    list(APPEND rfiles history.${h}.00.00 diag.${h}.00.00)
+  endforeach()
+  foreach(phase streams restart)
+    if(phase STREQUAL "streams")
+      set(input ${ref}/init/x1.10242.init.nc)
+      set(dir forecast)
+      set(files ${ffiles})
+      set(nvars ${fvars})
+    else()
+      set(input ${ref}/forecast/restart.2026-10-12_12.00.00.nc)
+      set(dir restart)
+      set(files ${rfiles})
+      set(nvars ${rvars})
+    endif()
+    add_test(NAME dycore_run_${case}_${phase} COMMAND ${CMAKE_COMMAND} -E env sh -c
+      "rm -rf '${W}/dycore_${case}_${phase}' && mkdir -p '${W}/dycore_${case}_${phase}' && ${run} '${input}' '${W}/dycore_${case}_${phase}' --namelist '${ref}/${dir}/namelist.atmosphere' --streams '${ref}/${dir}/streams.atmosphere' --every 0 ${opts}")
+    set_tests_properties(dycore_run_${case}_${phase} PROPERTIES FIXTURES_SETUP dycore_${case}_${phase} TIMEOUT 7200
+      LABELS long)
+    foreach(file IN LISTS files)
+      add_test(NAME dycore_${case}_${phase}_${file} COMMAND ${PY} ${CPPMPAS_MPAS_COMPARE}
+        ${ref}/${dir}/${file}.nc ${W}/dycore_${case}_${phase}/${file}.nc)
+      set_tests_properties(dycore_${case}_${phase}_${file} PROPERTIES FIXTURES_REQUIRED dycore_${case}_${phase}
+        LABELS long)
+    endforeach()
+    list(LENGTH files nfiles)
+    add_test(NAME dycore_${case}_${phase}_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+      ${ref}/${dir} ${W}/dycore_${case}_${phase} ${W}/dycore_${case}_${phase}.json ${nfiles} ${nvars})
+    set_tests_properties(dycore_${case}_${phase}_all PROPERTIES FIXTURES_REQUIRED dycore_${case}_${phase} LABELS long)
+  endforeach()
+endfunction()
+cppmpas_rg_override(RGOV mpas842-dbl-rgov-001 2068 1128)
+cppmpas_rg_override(RGOFF mpas842-dbl-rgoff-001 2022 1101)
 
 # cppmpas_mesh_long(case tag mesh restart files variables stamp...): the long forecast run (cppmpas run --streams)
 # and every file of the reference's forecast directory (history and diag at each stamp, the restart), label "long"

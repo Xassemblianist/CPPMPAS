@@ -27,6 +27,12 @@
 //   namelists/RGSST/steps/namelist.atmosphere
 //   namelists/RGSST/forecast/namelist.atmosphere
 //   namelists/RGSST/restart/namelist.atmosphere
+//   namelists/RGOV/steps/namelist.atmosphere
+//   namelists/RGOV/forecast/namelist.atmosphere
+//   namelists/RGOV/restart/namelist.atmosphere
+//   namelists/RGOFF/steps/namelist.atmosphere
+//   namelists/RGOFF/forecast/namelist.atmosphere
+//   namelists/RGOFF/restart/namelist.atmosphere
 // Do not edit by hand. Columns: record, option, type, Registry default, accepted values (normalised, one
 // per line: reals as the shortest round-trip decimal, logicals true / false; "*": any value that
 // src/core/namelist.cpp free_option_error accepts).
@@ -112,24 +118,24 @@ CPPMPAS_NML_OPTION("physics", "noznlev", "integer", "59", "59")
 CPPMPAS_NML_OPTION("physics", "naerlev", "integer", "29", "29")
 CPPMPAS_NML_OPTION("physics", "camdim1", "integer", "4", "4")
 CPPMPAS_NML_OPTION("physics", "config_frac_seaice", "logical", "true", "true")
-CPPMPAS_NML_OPTION("physics", "config_sfc_albedo", "logical", "true", "true")
-CPPMPAS_NML_OPTION("physics", "config_sfc_snowalbedo", "logical", "true", "true")
+CPPMPAS_NML_OPTION("physics", "config_sfc_albedo", "logical", "true", "true\nfalse")
+CPPMPAS_NML_OPTION("physics", "config_sfc_snowalbedo", "logical", "true", "true\nfalse")
 CPPMPAS_NML_OPTION("physics", "config_sst_update", "logical", "false", "false\ntrue")
 CPPMPAS_NML_OPTION("physics", "config_sstdiurn_update", "logical", "false", "false\ntrue")
 CPPMPAS_NML_OPTION("physics", "config_deepsoiltemp_update", "logical", "false", "false\ntrue")
 CPPMPAS_NML_OPTION("physics", "config_o3climatology", "logical", "true", "false\ntrue")
 CPPMPAS_NML_OPTION("physics", "config_microp_re", "logical", "false", "false")
-CPPMPAS_NML_OPTION("physics", "config_ysu_pblmix", "logical", "false", "false")
+CPPMPAS_NML_OPTION("physics", "config_ysu_pblmix", "logical", "false", "false\ntrue")
 CPPMPAS_NML_OPTION("physics", "config_urban_physics", "logical", "false", "false")
 CPPMPAS_NML_OPTION("physics", "config_n_microp", "integer", "1", "1")
 CPPMPAS_NML_OPTION("physics", "config_microphysics_top", "real", "45000.0", "45000.0")
-CPPMPAS_NML_OPTION("physics", "config_radtlw_interval", "character", "00:30:00", "00:30:00")
-CPPMPAS_NML_OPTION("physics", "config_radtsw_interval", "character", "00:30:00", "00:30:00")
-CPPMPAS_NML_OPTION("physics", "config_conv_interval", "character", "none", "none")
-CPPMPAS_NML_OPTION("physics", "config_pbl_interval", "character", "none", "none")
+CPPMPAS_NML_OPTION("physics", "config_radtlw_interval", "character", "00:30:00", "00:30:00\n01:00:00")
+CPPMPAS_NML_OPTION("physics", "config_radtsw_interval", "character", "00:30:00", "00:30:00\n00:20:00")
+CPPMPAS_NML_OPTION("physics", "config_conv_interval", "character", "none", "none\n00:30:00")
+CPPMPAS_NML_OPTION("physics", "config_pbl_interval", "character", "none", "none\n00:24:00")
 CPPMPAS_NML_OPTION("physics", "config_camrad_abs_update", "character", "06:00:00", "06:00:00")
 CPPMPAS_NML_OPTION("physics", "config_greeness_update", "character", "24:00:00", "24:00:00")
-CPPMPAS_NML_OPTION("physics", "config_bucket_update", "character", "none", "none")
+CPPMPAS_NML_OPTION("physics", "config_bucket_update", "character", "none", "none\n00:50:00")
 CPPMPAS_NML_OPTION("physics", "config_physics_suite", "character", "mesoscale_reference", "none\nmesoscale_reference\nconvection_permitting")
 CPPMPAS_NML_OPTION("physics", "config_microp_scheme", "character", "suite", "suite\nmp_kessler\noff\nmp_wsm6\nmp_thompson")
 CPPMPAS_NML_OPTION("physics", "config_convection_scheme", "character", "suite", "suite\noff\ncu_ntiedtke\ncu_grell_freitas")
@@ -139,7 +145,7 @@ CPPMPAS_NML_OPTION("physics", "config_gwdo_scheme", "character", "suite", "suite
 CPPMPAS_NML_OPTION("physics", "config_ngw_scheme", "logical", "false", "false")
 CPPMPAS_NML_OPTION("physics", "config_knob_ugwp_tauamp", "real", "0.00013", "0.00013")
 CPPMPAS_NML_OPTION("physics", "config_ugwp_diags", "logical", "false", "false")
-CPPMPAS_NML_OPTION("physics", "config_radt_cld_scheme", "character", "suite", "suite\noff\ncld_fraction")
+CPPMPAS_NML_OPTION("physics", "config_radt_cld_scheme", "character", "suite", "suite\noff\ncld_fraction\ncld_incidence")
 CPPMPAS_NML_OPTION("physics", "config_radt_lw_scheme", "character", "suite", "suite\noff\nrrtmg_lw")
 CPPMPAS_NML_OPTION("physics", "config_radt_sw_scheme", "character", "suite", "suite\noff\nrrtmg_sw")
 CPPMPAS_NML_OPTION("physics", "config_sfclayer_scheme", "character", "suite", "suite\noff\nsf_monin_obukhov_rev\nsf_mynn")
@@ -164,9 +170,9 @@ CPPMPAS_NML_OPTION("physics", "config_mynn_edmf_output", "integer", "0", "0")
 CPPMPAS_NML_OPTION("physics", "config_mynn_mixscalars", "integer", "1", "1")
 CPPMPAS_NML_OPTION("physics", "config_mynn_mixclouds", "integer", "1", "1")
 CPPMPAS_NML_OPTION("physics", "config_mynn_mixqt", "integer", "0", "0")
-CPPMPAS_NML_OPTION("physics", "config_bucket_radt", "real", "1000000000.0", "1000000000.0")
-CPPMPAS_NML_OPTION("physics", "config_bucket_rainc", "real", "100.0", "100.0")
-CPPMPAS_NML_OPTION("physics", "config_bucket_rainnc", "real", "100.0", "100.0")
+CPPMPAS_NML_OPTION("physics", "config_bucket_radt", "real", "1000000000.0", "1000000000.0\n5000000.0")
+CPPMPAS_NML_OPTION("physics", "config_bucket_rainc", "real", "100.0", "100.0\n2.0")
+CPPMPAS_NML_OPTION("physics", "config_bucket_rainnc", "real", "100.0", "100.0\n2.0")
 CPPMPAS_NML_OPTION("physics", "config_oml1d", "logical", "false", "false")
 CPPMPAS_NML_OPTION("physics", "config_oml_hml0", "real", "30.0", "30.0")
 CPPMPAS_NML_OPTION("physics", "config_oml_gamma", "real", "0.14", "0.14")

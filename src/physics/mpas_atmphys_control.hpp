@@ -59,6 +59,8 @@ ActivePackages physics_packages(const PhysicsConfig& c);
 // Refuses (Error naming the option) every physics configuration whose path is not ported and verified: CPPMPAS
 // runs config_physics_suite = 'none' (no physics driver), 'mesoscale_reference' with RG's options and
 // 'convection_permitting' with RGCP's (the suite's schemes, the Registry's Grell-Freitas closures and MYNN options).
+// mesoscale_reference also with the convection, the GWDO or the cloud fraction 'off' (RGOFF), the background and
+// snow albedo switches false (RGOFF), and the convection and PBL intervals and the bucket rollover (RGOV).
 void check_physics_supported(const PhysicsConfig& c);
 
 }  // namespace cppmpas::phys

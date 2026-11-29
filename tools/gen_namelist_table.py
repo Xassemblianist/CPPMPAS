@@ -93,7 +93,8 @@ def read_namelist(path):
 
 FREE = ("config_dt", "config_start_time", "config_run_duration", "config_len_disp", "config_block_decomp_file_prefix")
 # The explicit names of the schemes that mesoscale_reference, convection_permitting and none resolve 'suite' to
-# (mpas_atmphys_control.F:131-166), and 'off'.
+# (mpas_atmphys_control.F:131-166), 'off', and 'cld_incidence', the cloud fraction physics_namelist_check gives the
+# radiation when config_radt_cld_scheme is 'off' (mpas_atmphys_control.F:279-289).
 SCHEME_SPELLINGS = {
     "config_microp_scheme": ("off", "mp_wsm6", "mp_thompson"),
     "config_convection_scheme": ("off", "cu_ntiedtke", "cu_grell_freitas"),
@@ -101,7 +102,7 @@ SCHEME_SPELLINGS = {
     "config_gwdo_scheme": ("off", "bl_ysu_gwdo"),
     "config_radt_lw_scheme": ("off", "rrtmg_lw"),
     "config_radt_sw_scheme": ("off", "rrtmg_sw"),
-    "config_radt_cld_scheme": ("off", "cld_fraction"),
+    "config_radt_cld_scheme": ("off", "cld_fraction", "cld_incidence"),
     "config_sfclayer_scheme": ("off", "sf_monin_obukhov_rev", "sf_mynn"),
     "config_lsm_scheme": ("off", "sf_noah"),
 }

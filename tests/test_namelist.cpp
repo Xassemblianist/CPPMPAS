@@ -225,6 +225,7 @@ int main(int argc, char** argv) {
       p.config_lsm_scheme = "sf_noah";
       p.config_les_model = "none";
       p.config_bucket_update = p.config_conv_interval = p.config_pbl_interval = p.config_sounding_interval = "none";
+      p.config_radtlw_interval = p.config_radtsw_interval = "00:30:00";
       bool ok = true;
       try {
         phys::check_physics_supported(p);
@@ -241,6 +242,36 @@ int main(int argc, char** argv) {
         refused = std::string(e.what()).find("config_do_restart = true with convection_permitting") != std::string::npos;
       }
       expect(refused, "check_physics_supported refuses a convection_permitting restart");
+      p.config_do_restart = false;
+      // the overrides proven with mesoscale_reference only (RGOV, RGOFF) stay refused with convection_permitting
+      auto refuses_cp = [&](phys::PhysicsConfig q, const std::string& text) {
+        try {
+          phys::check_physics_supported(q);
+        } catch (const Error& e) {
+          return std::string(e.what()).find(text) != std::string::npos;
+        }
+        return false;
+      };
+      phys::PhysicsConfig q = p;
+      q.config_conv_interval = "00:30:00";
+      expect(refuses_cp(q, "config_conv_interval = '00:30:00' with convection_permitting"),
+             "check_physics_supported refuses config_conv_interval with convection_permitting");
+      q = p;
+      q.config_bucket_update = "00:50:00";
+      expect(refuses_cp(q, "config_bucket_update = '00:50:00' with convection_permitting"),
+             "check_physics_supported refuses config_bucket_update with convection_permitting");
+      q = p;
+      q.config_radtsw_interval = "00:20:00";
+      expect(refuses_cp(q, "radiation intervals other than '00:30:00' with convection_permitting"),
+             "check_physics_supported refuses other radiation intervals with convection_permitting");
+      q = p;
+      q.config_convection_scheme = "off";
+      expect(refuses_cp(q, "config_convection_scheme = 'off'"),
+             "check_physics_supported refuses convection 'off' with convection_permitting");
+      q = p;
+      q.config_sfc_albedo = false;
+      expect(refuses_cp(q, "config_sfc_albedo = false with convection_permitting"),
+             "check_physics_supported refuses config_sfc_albedo = false with convection_permitting");
     }
     // each of the other physics choices is an error
     auto refuses = [&](InitConfig x, const std::string& text) {

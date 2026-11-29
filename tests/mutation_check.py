@@ -2108,6 +2108,28 @@ MUTATIONS += [
      ["dycore_RGSST_steps", "dycore_RGSST_restart_all"]),
 ]
 
+# --- mesoscale_reference overrides (RGOV, mpas842-dbl-rgov-001; RGOFF, mpas842-dbl-rgoff-001): the convection and PBL
+# intervals, the bucket alarms and rollovers, and the cloud incidence of config_radt_cld_scheme = 'off'
+DRV = "src/physics/mpas_atmphys_driver.cpp"
+MUTATIONS += [
+    # the convection every step instead of on its 30-min alarm
+    (DRV, "  radt(c.config_convection_scheme, c.config_conv_interval, r.conv_alarm, r.l_conv,",
+     "  radt(c.config_convection_scheme, \"none\", r.conv_alarm, r.l_conv,", ["dycore_RGOV_steps"]),
+    # dt_pbl = dt instead of config_pbl_interval
+    (DRV, "  alarm(c.config_pbl_interval, r.pbl_alarm, r.dt_pbl);", "  alarm(\"none\", r.pbl_alarm, r.dt_pbl);",
+     ["dycore_RGOV_steps"]),
+    # the rain bucket alarm without its interval argument dt: the rollover one step late
+    (DRV, "    if (r.acrain_alarm.ringing(now_s + dt_s)) {", "    if (r.acrain_alarm.ringing(now_s)) {",
+     ["dycore_RGOV_streams_all"]),
+    # the radiation accumulators' rollover counts twice
+    (DRV, "          b.count[n](iCell) = b.count[n](iCell) + 1;", "          b.count[n](iCell) = b.count[n](iCell) + 2;",
+     ["dycore_RGOV_streams_all"]),
+    # WSM6's rainnc rolls over twice the bucket
+    (MC, "      m.rainnc(i) = m.rainnc(i) - m.config_bucket_rainnc;",
+     "      m.rainnc(i) = m.rainnc(i) - 2. * m.config_bucket_rainnc;", ["dycore_RGOV_streams_all"]),
+    # calc_cldincidence's threshold
+    (RDRV, "      const real thresh = 1.e-06;", "      const real thresh = 1.e-05;", ["dycore_RGOFF_steps"]),
+]
 
 def ctest(build, regex):
     """CTest on the tests the regex selects, one at a time (-j 1 overrides CTEST_PARALLEL_LEVEL)"""

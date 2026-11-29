@@ -259,7 +259,8 @@ void o3climatology_from_MPAS(real julian, RadiationPools& m, int nCellsSolve) {
 void driver_cloudiness(RadiationPools& m, const PhysicsVars& v, RadiationVars& r, int its, int ite) {
   if (its != 1) throw Error("driver_cloudiness: its /= 1");
   const int kts = 1, kte = m.nVertLevels, n = ite, kme = kte + 1;
-  if (m.radt_cld_scheme != "cld_fraction")
+  const bool incidence = m.radt_cld_scheme == "cld_incidence";
+  if (m.radt_cld_scheme != "cld_fraction" && !incidence)
     throw Error("driver_cloudiness: config_radt_cld_scheme = '" + m.radt_cld_scheme + "' has no verified port");
   // allocate_cloudiness (CL:64-75)
   for (PArray* a : {&r.cldfrac_p, &r.qvrad_p, &r.qcrad_p, &r.qirad_p, &r.qsrad_p}) a->allocate(n, kme);
@@ -281,9 +282,23 @@ void driver_cloudiness(RadiationPools& m, const PhysicsVars& v, RadiationVars& r
       cldfrac_p(i, k) = 0.;
     }
   });
+  if (incidence) {  // calc_cldincidence (CL:237-281): cldfrac_p, qcrad_p, qirad_p, f_qc, f_qi
+    const bool f_qc = m.f_qc, f_qi = m.f_qi;
+    parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {
+      const real thresh = 1.e-06;  // a real(RKIND) parameter: the double 1e-6 (-fdefault-real-8)
+      for (int k = kts; k <= kte; ++k) cldfrac_p(i, k) = 0.;
+      if (f_qc && f_qi) {
+        for (int k = kts; k <= kte; ++k)
+          if (qcrad_p(i, k) + qirad_p(i, k) > thresh) cldfrac_p(i, k) = 1.0;
+      } else if (f_qc) {
+        for (int k = kts; k <= kte; ++k)
+          if (qcrad_p(i, k) > thresh) cldfrac_p(i, k) = 1.0;
+      }
+    });
+  }
   // calc_cldfraction (CL:284-370): cldfrac_p, t_p, pres_p, qvrad_p, qcrad_p, qirad_p, qs_p
   const real ep_2 = physics_constants::ep_2;
-  parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {
+  if (!incidence) parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {
     const real alpha0 = 100., gamma = 0.49, qcldmin = 1.e-12, pexp = 0.25, rhgrid = 1.0;
     const real svp1 = 0.61078, svp2 = 17.2693882, svpi2 = 21.8745584, svp3 = 35.86, svpi3 = 7.66, svpt0 = 273.15;
     for (int k = kts; k <= kte; ++k) cldfrac_p(i, k) = 0.;

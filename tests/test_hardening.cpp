@@ -14,7 +14,7 @@
 //               WSM6's, Kessler's, GWDO's lower bounds): refused before an array is touched
 //   thin        the drivers on columns thinner than MPAS's code reads: driver_gwdo with 1 level, WSM6 and Kessler's
 //               microphysics drivers with 1 / 2 levels, Noah with one soil layer (init_lsm, lsm, seaice_noah)
-//   seaice      config_frac_seaice = false is refused by check_physics_supported, and driver_seaice refuses unset
+//   seaice      config_frac_seaice = false is refused by check_physics_supported (MPAS 8.4.2 fails on it), and driver_seaice refuses unset
 //               open-water arrays
 //   capacity    the column, scalar and RBF capacities refused on this build as on the other (GPU work arrays): 257
 //               levels, 9 scalars, mpas_legs N = 19 and 17 RBF points (the latter two in a kernel)
@@ -343,7 +343,7 @@ void check_seaice() {
   check(error_of([&] { phys::check_physics_supported(c); }).empty(),
         "seaice: check_physics_supported accepts mesoscale_reference with config_frac_seaice = true");
   c.config_frac_seaice = false;
-  expect_error(error_of([&] { phys::check_physics_supported(c); }), "config_frac_seaice = false has no verified port",
+  expect_error(error_of([&] { phys::check_physics_supported(c); }), "config_frac_seaice = false (MPAS 8.4.2 itself fails",
                "seaice: config_frac_seaice = false refused");
   phys::LsmConfig cfg;
   phys::LsmPools p;

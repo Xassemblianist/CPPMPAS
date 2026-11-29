@@ -220,13 +220,20 @@ void check_physics_supported(const PhysicsConfig& c) {
   auto want = [&](const std::string& v, const char* name, const char* value) {
     if (v != value) no(std::string(name) + " = '" + v + "' (" + suite + ": '" + value + "')");
   };
+  // mesoscale_reference with single schemes off (RGOFF, mpas842-dbl-rgoff-001): the convection and the GWDO
+  // 'off', and config_radt_cld_scheme 'off', which physics_namelist_check turns into 'cld_incidence' for the
+  // radiation (CT:279-289); each one is a gate of its own (DR:319-341, DR:308-316, CL:202-232)
+  auto want_or_off = [&](const std::string& v, const char* name, const char* value, const char* off) {
+    if (!cp && v == off) return;
+    want(v, name, value);
+  };
   want(c.config_microp_scheme, "config_microp_scheme", cp ? "mp_thompson" : "mp_wsm6");
-  want(c.config_convection_scheme, "config_convection_scheme", cp ? "cu_grell_freitas" : "cu_ntiedtke");
+  want_or_off(c.config_convection_scheme, "config_convection_scheme", cp ? "cu_grell_freitas" : "cu_ntiedtke", "off");
   want(c.config_pbl_scheme, "config_pbl_scheme", cp ? "bl_mynn" : "bl_ysu");
-  want(c.config_gwdo_scheme, "config_gwdo_scheme", "bl_ysu_gwdo");
+  want_or_off(c.config_gwdo_scheme, "config_gwdo_scheme", "bl_ysu_gwdo", "off");
   want(c.config_radt_lw_scheme, "config_radt_lw_scheme", "rrtmg_lw");
   want(c.config_radt_sw_scheme, "config_radt_sw_scheme", "rrtmg_sw");
-  want(c.config_radt_cld_scheme, "config_radt_cld_scheme", "cld_fraction");
+  want_or_off(c.config_radt_cld_scheme, "config_radt_cld_scheme", "cld_fraction", "cld_incidence");
   want(c.config_sfclayer_scheme, "config_sfclayer_scheme", cp ? "sf_mynn" : "sf_monin_obukhov_rev");
   want(c.config_lsm_scheme, "config_lsm_scheme", "sf_noah");
   if (cp) {  // RGCP's values (the Registry defaults): the ones the column checks and the RGCP runs verify
@@ -259,19 +266,30 @@ void check_physics_supported(const PhysicsConfig& c) {
   if (cp && c.config_sst_update) no("config_sst_update = true with convection_permitting");
   if (cp && c.config_sstdiurn_update) no("config_sstdiurn_update = true with convection_permitting");
   if (cp && c.config_deepsoiltemp_update) no("config_deepsoiltemp_update = true with convection_permitting");
-  // the bucket limits: not ported
-  if (c.config_bucket_update != "none") no("config_bucket_update = '" + c.config_bucket_update + "'");
-  if (c.config_conv_interval != "none") no("config_conv_interval = '" + c.config_conv_interval + "'");
-  if (c.config_pbl_interval != "none") no("config_pbl_interval = '" + c.config_pbl_interval + "'");
+  // the physics cadences and the bucket rollover (MG:467-546, 593-613, 342-361; DR:250-257; CV:1089-1097;
+  // DRV:625-629): proven with mesoscale_reference (RGOV, mpas842-dbl-rgov-001); with convection_permitting no run
+  // verifies them (Grell-Freitas has no stepcu, Thompson's precip_to_MPAS bucket is not ported)
+  if (cp && c.config_bucket_update != "none") no("config_bucket_update = '" + c.config_bucket_update + "' with convection_permitting");
+  if (cp && c.config_conv_interval != "none") no("config_conv_interval = '" + c.config_conv_interval + "' with convection_permitting");
+  if (cp && c.config_pbl_interval != "none") no("config_pbl_interval = '" + c.config_pbl_interval + "' with convection_permitting");
+  if (cp && (c.config_radtlw_interval != "00:30:00" || c.config_radtsw_interval != "00:30:00"))
+    no("radiation intervals other than '00:30:00' with convection_permitting");
   if (c.config_microp_re) no("config_microp_re = true (the WSM6 / Thompson effective radii)");
   if (c.config_oml1d) no("config_oml1d = true");
   if (c.config_ngw_scheme) no("config_ngw_scheme = true");
   if (c.config_urban_physics) no("config_urban_physics = true");
   if (c.config_n_microp != 1) no("config_n_microp != 1");
-  // false (xice_threshold 0.5, MG:740-744; the surface layer without its open-water call, whose values the sea-ice
-  // driver blends, mpas_atmphys_driver_seaice.F:275-281, 387-405) is not ported; namelist_table.inc refuses it on
-  // the command line too
-  if (!c.config_frac_seaice) no("config_frac_seaice = false");
+  // false (xice_threshold 0.5, MG:740-744): MPAS 8.4.2 stops with a segmentation fault in the first step on a mesh
+  // with sea ice (RG's x1.10242, 2026-10-12): seaice_to_MPAS blends every cell with 0.5 <= xice <= 1 with the
+  // open-water arrays cpm_sea, chs_sea, ... of the surface layer (mpas_atmphys_driver_seaice.F:387-405), which
+  // allocate_sfclayer allocates only when config_frac_seaice is true (mpas_atmphys_driver_sfclayer.F:150-185). There
+  // is no reference to port it against; namelist_table.inc refuses it too
+  if (!c.config_frac_seaice) no("config_frac_seaice = false (MPAS 8.4.2 itself fails on it with Noah and sea ice)");
+  // false: the table background albedo and Noah's table snow albedo (mpas_atmphys_landuse.F:273-283,
+  // mpas_atmphys_lsm_noahinit.F:146, USEMONALB in module_sf_noahlsm.F:451-490): proven with mesoscale_reference
+  // (RGOFF); convection_permitting has no run with them
+  if (cp && !c.config_sfc_albedo) no("config_sfc_albedo = false with convection_permitting");
+  if (cp && !c.config_sfc_snowalbedo) no("config_sfc_snowalbedo = false with convection_permitting");
   if (c.config_sounding_interval != "none") no("config_sounding_interval = '" + c.config_sounding_interval + "'");
 }
 

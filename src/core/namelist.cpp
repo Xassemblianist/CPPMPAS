@@ -311,7 +311,7 @@ namespace {
 const char* const kSchemes[] = {"config_microp_scheme",   "config_convection_scheme", "config_pbl_scheme",
                                 "config_gwdo_scheme",     "config_radt_lw_scheme",    "config_radt_sw_scheme",
                                 "config_radt_cld_scheme", "config_sfclayer_scheme",   "config_lsm_scheme"};
-constexpr int kMp = 0, kCu = 1, kPbl = 2, kLw = 4, kSw = 5, kCld = 6, kSfc = 7;
+constexpr int kMp = 0, kCu = 1, kPbl = 2, kGwdo = 3, kLw = 4, kSw = 5, kCld = 6, kSfc = 7;
 
 // What MPAS runs with a suite and nine selectors: the schemes after physics_namelist_check (mpas_atmphys_control.F:
 // 131-166 'suite' resolved, :279-289 cld_incidence for radiation without a cloud fraction, :292-310 sf_mynn with
@@ -354,17 +354,38 @@ void canonical_physics(std::map<std::string, std::string>& out, const std::strin
   const std::string suite = out.at("config_physics_suite");
   const Resolved have = resolve(suite, x);
   struct Verified {
-    const char* what;
+    std::string what;
     std::string suite;
     std::vector<std::string> schemes;
   };
   std::vector<std::string> kessler(9, "suite");
   kessler[kMp] = "mp_kessler";
-  const Verified verified[] = {{"mesoscale_reference (RG)", "mesoscale_reference", std::vector<std::string>(9, "suite")},
-                               {"convection_permitting (RGCP)", "convection_permitting",
-                                std::vector<std::string>(9, "suite")},
-                               {"none (MW, JW)", "none", std::vector<std::string>(9, "suite")},
-                               {"none with mp_kessler (SC)", "none", kessler}};
+  std::vector<Verified> verified = {{"mesoscale_reference (RG)", "mesoscale_reference", std::vector<std::string>(9, "suite")},
+                                    {"convection_permitting (RGCP)", "convection_permitting",
+                                     std::vector<std::string>(9, "suite")},
+                                    {"none (MW, JW)", "none", std::vector<std::string>(9, "suite")},
+                                    {"none with mp_kessler (SC)", "none", kessler}};
+  // mesoscale_reference with any of the convection, the GWDO and the cloud fraction 'off' (RGOFF has all three off):
+  // each is a gate of its own in MPAS (mpas_atmphys_driver.F:308-341, mpas_atmphys_driver_cloudiness.F:202-232,
+  // mpas_atmphys_todynamics.F:430-465; with the convection off the rain of the land surface and the sea ice has no
+  // convective part, mpas_atmphys_driver_lsm.F:460-467, mpas_atmphys_driver_seaice.F:305-310)
+  for (int mask = 1; mask < 8; ++mask) {
+    std::vector<std::string> off(9, "suite");
+    std::string what = "mesoscale_reference with";
+    if (mask & 1) {
+      off[kCu] = "off";
+      what += " convection";
+    }
+    if (mask & 2) {
+      off[kGwdo] = "off";
+      what += " gwdo";
+    }
+    if (mask & 4) {
+      off[kCld] = "off";
+      what += " cloud fraction";
+    }
+    verified.push_back({what + " off (RGOFF)", "mesoscale_reference", off});
+  }
   for (const auto& v : verified) {
     if (resolve(v.suite, v.schemes) != have) continue;
     out["config_physics_suite"] = v.suite;

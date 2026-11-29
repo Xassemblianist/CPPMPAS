@@ -89,6 +89,8 @@ RadiationPools radiation_pools(PhysicsRun& r, const Mesh& m, RegistryPools& p) {
   q.microp_scheme = r.cfg.config_microp_scheme;
   q.config_o3climatology = r.cfg.config_o3climatology;
   q.config_microp_re = r.cfg.config_microp_re;
+  q.f_qc = r.f_qc;
+  q.f_qi = r.f_qi;
   q.latCell = cv(m.latCell);
   q.lonCell = cv(m.lonCell);
   q.skintemp = cv(p.R("skintemp"));
@@ -122,7 +124,7 @@ LsmConfig lsm_config(const PhysicsRun& r) {
   return c;
 }
 
-LsmPools lsm_pools(const Mesh& m, State& s, RegistryPools& p) {
+LsmPools lsm_pools(const Mesh& m, State& s, RegistryPools& p, bool convection) {
   LsmPools q;
   q.nCells = m.nCells;
   q.nCellsSolve = m.nCellsSolve();
@@ -142,9 +144,12 @@ LsmPools lsm_pools(const Mesh& m, State& s, RegistryPools& p) {
   CPPMPAS_P(lh) CPPMPAS_P(noahres) CPPMPAS_P(potevp) CPPMPAS_P(qfx) CPPMPAS_P(qgh) CPPMPAS_P(qsfc) CPPMPAS_P(br)
   CPPMPAS_P(sfc_albedo) CPPMPAS_P(sfc_emibck) CPPMPAS_P(sfc_emiss) CPPMPAS_P(sfcrunoff) CPPMPAS_P(smstav)
   CPPMPAS_P(smstot) CPPMPAS_P(snotime) CPPMPAS_P(snopcx) CPPMPAS_P(swddif) CPPMPAS_P(swddir) CPPMPAS_P(udrunoff)
-  CPPMPAS_P(z0) CPPMPAS_P(znt) CPPMPAS_P(sr) CPPMPAS_P(rainncv) CPPMPAS_P(raincv) CPPMPAS_P(q2) CPPMPAS_P(t2m)
+  CPPMPAS_P(z0) CPPMPAS_P(znt) CPPMPAS_P(sr) CPPMPAS_P(rainncv) CPPMPAS_P(q2) CPPMPAS_P(t2m)
   CPPMPAS_P(th2m)
 #undef CPPMPAS_P
+  // raincv is a field of the convection packages (Registry.xml:2687-2689): the land surface and the sea ice read it
+  // only with a convection scheme (mpas_atmphys_driver_lsm.F:460-467, mpas_atmphys_driver_seaice.F:305-310)
+  if (convection) q.raincv = p.v("raincv");
   q.surface_pressure = s.surface_pressure.view();  // diag surface_pressure (State in CPPMPAS)
   return q;
 }
@@ -228,6 +233,37 @@ mynn::Options mynn_options(const PhysicsConfig& c) {
   return o;  // icloud_bl = spp_pbl = 0 (mpas_atmphys_vars.F:418-419)
 }
 
+// physics/mpas_atmphys_update.F:72-254 update_radiation_diagnostics: the 16 radiation accumulators gain the fluxes
+// of the last radiation call times dt_dyn every step; when l_acradt, each one above bucket_radt rolls over once
+// (its i_ counter + 1, bucket_radt subtracted). The fields in MPAS's order: swdnb, swdnbc, swdnt, swdntc, swupb,
+// swupbc, swupt, swuptc, then the same of lw.
+struct RadiationBuckets {
+  FView<const real> flux[16];
+  FView<real> acc[16];
+  FView<int> count[16];
+};
+void update_radiation_diagnostics(RegistryPools& p, real bucket_radt, real dt_dyn, bool l_acradt, int its, int ite) {
+  static const char* const names[16] = {"swdnb", "swdnbc", "swdnt", "swdntc", "swupb", "swupbc", "swupt", "swuptc",
+                                        "lwdnb", "lwdnbc", "lwdnt", "lwdntc", "lwupb", "lwupbc", "lwupt", "lwuptc"};
+  RadiationBuckets b;
+  for (int n = 0; n < 16; ++n) {
+    b.flux[n] = cv(p.R(names[n]));
+    b.acc[n] = p.v(std::string("ac") + names[n]);
+    b.count[n] = p.vi(std::string("i_ac") + names[n]);
+  }
+  parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int iCell) {  // :160-179
+    for (int n = 0; n < 16; ++n) b.acc[n](iCell) = b.acc[n](iCell) + b.flux[n](iCell) * dt_dyn;
+  });
+  if (l_acradt && bucket_radt > 0.)  // :181-252
+    parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int iCell) {
+      for (int n = 0; n < 16; ++n)
+        if (b.acc[n](iCell) > bucket_radt) {
+          b.count[n](iCell) = b.count[n](iCell) + 1;
+          b.acc[n](iCell) = b.acc[n](iCell) - bucket_radt;
+        }
+    });
+}
+
 }  // namespace
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -278,11 +314,10 @@ void physics_core_init(PhysicsRun& r, const Mesh& m, State& s, Diag& d, Registry
   };
   alarm(c.config_radtlw_interval, r.radtlw_alarm, r.rad.dt_radtlw);
   alarm(c.config_radtsw_interval, r.radtsw_alarm, r.rad.dt_radtsw);
-  {
-    ClockAlarm conv, pbl;  // config_conv_interval / config_pbl_interval = 'none' (check_physics_supported)
-    alarm(c.config_conv_interval, conv, r.dt_cu);
-    alarm(c.config_pbl_interval, pbl, r.dt_pbl);
-  }
+  // the pbl alarm is created and never tested (MPAS has no l_pbl): config_pbl_interval only sets dt_pbl, the time
+  // step the PBL, GWDO, Noah and sea-ice drivers take while still running every step (DR:249-316)
+  alarm(c.config_conv_interval, r.conv_alarm, r.dt_cu);
+  alarm(c.config_pbl_interval, r.pbl_alarm, r.dt_pbl);
   r.green_alarm.defined = true;  // MG:549-555
   r.green_alarm.ring = 0;
   r.green_alarm.interval = interval_seconds(c.config_greeness_update);
@@ -295,6 +330,13 @@ void physics_core_init(PhysicsRun& r, const Mesh& m, State& s, Diag& d, Registry
     r.sfcbdy_alarm.ring = 0;  // alarmStartTime = startTime
     r.sfcbdy_alarm.interval = interval_seconds(si);
     if (r.sfcbdy_alarm.interval <= 0) throw Error("physics_run_init: the 'surface' stream's input_interval is not positive");
+  }
+  if (c.config_bucket_update != "none") {  // MG:593-613: alarmStartTime = startTime + alarmTimeStep
+    for (ClockAlarm* al : {&r.acrain_alarm, &r.acradt_alarm}) {
+      al->defined = true;
+      al->interval = interval_seconds(c.config_bucket_update);
+      al->ring = al->interval;
+    }
   }
   // MG:620-645 the diagnostics alarm: defined by the caller from the output streams (r.diag_alarm)
   log.push_back("DT_RADTLW = " + std::to_string(r.rad.dt_radtlw));
@@ -441,7 +483,7 @@ void physics_core_init(PhysicsRun& r, const Mesh& m, State& s, Diag& d, Registry
   if (c.config_lsm_scheme == "sf_noah") {  // IN:337-345
     log.push_back("--- initialize NOAH LSM tables");
     LsmConfig lc = lsm_config(r);
-    LsmPools lp = lsm_pools(m, s, p);
+    LsmPools lp = lsm_pools(m, s, p, c.config_convection_scheme != "off");
     init_lsm(lc, lp, r.table_dir, r.noah_tables);
     log.push_back("--- end initialize NOAH LSM tables");
   }
@@ -473,7 +515,7 @@ void physics_timetracker(PhysicsRun& r, const Mesh& m, RegistryPools& p, const s
     physics_update_deepsoiltemp(leap, r.dt_dyn, r.rad.curr_julday, m.nCellsSolve(), p);
   }
   auto radt = [&](const std::string& scheme, const std::string& interval, ClockAlarm& al, bool& l, const char* what) {
-    if (scheme == "off") return;  // MG:241-270
+    if (scheme == "off") return;  // MG:257-283 (the LW and SW radiation and the convection)
     l = false;
     if (interval != "none") {
       if (al.ringing(now_s)) {
@@ -487,10 +529,7 @@ void physics_timetracker(PhysicsRun& r, const Mesh& m, RegistryPools& p, const s
   };
   radt(c.config_radt_lw_scheme, c.config_radtlw_interval, r.radtlw_alarm, r.l_radtlw, "LW radiation scheme L_RADLW = ");
   radt(c.config_radt_sw_scheme, c.config_radtsw_interval, r.radtsw_alarm, r.l_radtsw, "SW radiation scheme L_RADSW = ");
-  if (c.config_convection_scheme != "off") {  // MG:272-283 (config_conv_interval = 'none')
-    r.l_conv = true;
-    log.push_back("--- time to run the convection scheme L_CONV    = T");
-  }
+  radt(c.config_convection_scheme, c.config_conv_interval, r.conv_alarm, r.l_conv, "convection scheme L_CONV    = ");
   if (c.config_o3climatology) {  // MG:286-296
     if ((r.l_radtlw && c.config_radt_lw_scheme == "rrtmg_lw") || (r.l_radtsw && c.config_radt_sw_scheme == "rrtmg_sw")) {
       RadiationPools q = radiation_pools(r, m, p);
@@ -498,19 +537,32 @@ void physics_timetracker(PhysicsRun& r, const Mesh& m, RegistryPools& p, const s
       log.push_back("--- time to update the ozone climatology for RRTMG radiation codes");
     }
   }
-  // MG:320-345: the bucket alarms are not created (config_bucket_update = 'none'): never ringing
+  // MG:342-361: the bucket alarms with the interval dt (an alarm that is not created, config_bucket_update = 'none',
+  // never rings). With config_convection_scheme = 'off' l_acrain keeps physics_run_init's .false. (MG:709): the
+  // microphysics rain bucket rainnc then never rolls over (DRV:625-629)
+  const long long dt_s = static_cast<long long>(dt);
   if (c.config_convection_scheme != "off") {
     r.l_acrain = false;
-    log.push_back("--- time to apply limit to accumulated rainc and rainnc L_ACRAIN   = F");
+    if (r.acrain_alarm.ringing(now_s + dt_s)) {
+      r.acrain_alarm.reset(now_s + dt_s);
+      r.l_acrain = true;
+    }
+    log.push_back(std::string("--- time to apply limit to accumulated rainc and rainnc L_ACRAIN   = ") +
+                  (r.l_acrain ? "T" : "F"));
   }
   if (c.config_radt_lw_scheme != "off" || c.config_radt_sw_scheme != "off") {
     r.l_acradt = false;
-    log.push_back("--- time to apply limit to accumulated radiation diags. L_ACRADT   = F");
+    if (r.acradt_alarm.ringing(now_s + dt_s)) {
+      r.acradt_alarm.reset(now_s + dt_s);
+      r.l_acradt = true;
+    }
+    log.push_back(std::string("--- time to apply limit to accumulated radiation diags. L_ACRADT   = ") +
+                  (r.l_acradt ? "T" : "F"));
   }
   // MG:356-371
   r.l_diags = false;
   if (r.diag_alarm.ringing(now_s)) r.diag_alarm.reset(now_s);
-  if (r.diag_alarm.defined && now_s + static_cast<long long>(dt) >= r.diag_alarm.ring) r.l_diags = true;
+  if (r.diag_alarm.defined && now_s + dt_s >= r.diag_alarm.ring) r.l_diags = true;
   log.push_back(std::string("--- time to calculate additional physics_diagnostics               = ") +
                 (r.l_diags ? "T" : "F"));
 }
@@ -566,7 +618,8 @@ void physics_driver(PhysicsRun& r, const Mesh& m, State& s, Diag& d, RegistryPoo
     if (r.l_radtsw) driver_radiation_sw(itimestep, q, v, r.rad, r.rrtmg, xtime_s, its, ite);
     if (r.l_radtlw) driver_radiation_lw(xtime_s, q, v, r.rad, r.rrtmg, its, ite);
   }
-  // DR:229-233: config_bucket_update = 'none'
+  if (c.config_bucket_update != "none" && c.config_bucket_radt > 0.)  // DR:251-258
+    update_radiation_diagnostics(p, c.config_bucket_radt, r.dt_dyn, r.l_acradt, its, ite);
   SfclayerSeaArrays sea;
   if (c.config_sfclayer_scheme != "off") {  // DR:249-256
     SfclayerPools q;
@@ -600,7 +653,7 @@ void physics_driver(PhysicsRun& r, const Mesh& m, State& s, Diag& d, RegistryPoo
   // DR:259: config_oml1d = false
   if (c.config_lsm_scheme != "off") {  // DR:262-294
     LsmConfig lc = lsm_config(r);
-    LsmPools lp = lsm_pools(m, s, p);
+    LsmPools lp = lsm_pools(m, s, p, c.config_convection_scheme != "off");
     LsmVars lv;
     lv.ims = 1;
     lv.ime = ite;
@@ -840,6 +893,8 @@ void microphysics_for_dynamics(PhysicsRun& r, const Mesh& m, State& s, Diag& d, 
     if (!thompson) q.radar = &r.wsm6_radar;
   }
   q.l_acrain = r.l_acrain;
+  q.config_bucket_rainnc = c.config_bucket_rainnc;
+  if (r.l_acrain) q.i_rainnc = p.vi("i_rainnc");
   if (thompson) {  // DRV:378-398: ni, nr, nt_c, mu_c, rnimpten, rnrmpten and n_microp sub-steps
     q.index_ni = r.index_ni;
     q.index_nr = r.index_nr;

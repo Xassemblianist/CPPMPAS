@@ -56,3 +56,13 @@ dycore_run_RGCP120	330
 dycore_RGCP120_steps	80
 dycore_run_long_RGCP120	6200
 dycore_RGCP120_all	45
+dycore_run_RGOV	80
+dycore_run_RGOV_streams	1300
+dycore_run_RGOV_restart	700
+dycore_RGOV_streams_all	120
+dycore_RGOV_restart_all	80
+dycore_run_RGOFF	80
+dycore_run_RGOFF_streams	1300
+dycore_run_RGOFF_restart	700
+dycore_RGOFF_streams_all	120
+dycore_RGOFF_restart_all	80
