@@ -2023,7 +2023,7 @@ MUTATIONS += [
     (NL, "      out[key] = v;", "      out[key] = o.deflt;", ["namelist_free", "dycore_run_RGDT"]),
     (NL, "  const auto eff = effective_values(path, false);", "  const auto eff = effective_values(path, true);",
      ["namelist_free"]),
-    (A, "    cfg.config_len_disp = nominalMinDc;", "", ["dycore_RGDT_all", "dycore_RGDEF_all"]),
+    (A, "    cfg.config_len_disp = nominalMinDc;", "", ["dycore_run_RGDT", "dycore_run_long_RGDEF"]),
     ("src/io/mpas_streams.hpp", "      while (ring <= now) ring += interval;", "      ring = now + interval;",
      ["dycore_RGDT_all"]),
     # the file name is the start of the filename interval (RGDT's 12:04 diagnostics in diag.2026-10-12_12.00.00.nc)
