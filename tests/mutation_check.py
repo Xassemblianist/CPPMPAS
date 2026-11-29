@@ -2199,8 +2199,10 @@ SFC = "src/physics/sf_sfclay.hpp"
 MUTATIONS += [
     # no QFX >= 0 (SC:895)
     (SFC, "    qfx[i] = sel_gt(qfx[i], 0.);", "", ["dycore_RGSFC_steps"]),
-    # regime 2's Launiainen form from ZOL > 1 (MPAS: 0.5, SC:612)
-    (SFC, "        if (zol[i] > 0.5) {", "        if (zol[i] > 1.0) {", ["dycore_RGSFC_steps"]),
+    # regime 2's damped Blackadar psim with 1.2 for MPAS's 1.1 (SC:594). (The Launiainen threshold ZOL > 0.5, SC:612,
+    # moved to 1.0 survives dycore_RGSFC_steps: no regime-2 point of RGSFC's first 10 steps has 0.5 < ZOL <= 1)
+    (SFC, "        psim[i] = -5.0 * br[i] * gz1oz0[i] / (1.1 - 5.0 * br[i]);",
+     "        psim[i] = -5.0 * br[i] * gz1oz0[i] / (1.2 - 5.0 * br[i]);", ["dycore_RGSFC_steps"]),
     # sfclayinit's tables with the scalar pow / log / atan (MPAS: libmvec lanes)
     (SFC, "    const real X = libm::mvec_pow(1 - 16. * ZOLN, 0.25);", "    const real X = libm::pow(1 - 16. * ZOLN, 0.25);",
      ["dycore_RGSFC_streams_all"]),
