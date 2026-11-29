@@ -14,6 +14,7 @@ Exit status: 0 identical, 1 differences, 2 usage or input error.
 """
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -260,6 +261,9 @@ def compare_files(ref_path, cand_path, select=None, first_only=True):
             if x.dimensions and x.dimensions[0] == "Time" and x.shape[0] == 0:
                 out.append({"variable": name, "what": "no time record"})
                 continue
+            if x.size == 0:
+                out.append({"variable": name, "what": "no values"})
+                continue
             compared += 1
             for rec, index in record_slices(x):
                 ra = np.ascontiguousarray(x[index] if index else x[...])
@@ -271,12 +275,23 @@ def compare_files(ref_path, cand_path, select=None, first_only=True):
                     out.append(info)
                     if first_only:
                         break
+    if compared == 0:
+        out.append({"variable": None, "what": f"{Path(ref_path).name}: nothing was compared"})
     return out, compared
+
+
+def same_file(a, b):
+    try:
+        return os.path.samefile(a, b)
+    except OSError:
+        return False
 
 
 def pair_inputs(ref, cand):
     if ref.resolve() == cand.resolve():
         raise InputError(f"{ref}: the reference and the candidate are the same")
+    if same_file(ref, cand):
+        raise InputError(f"{ref}: the reference and the candidate are the same file (a link)")
     if ref.is_file() and cand.is_file():
         return [(ref, cand)], []
     if ref.is_dir() and cand.is_dir():
@@ -284,7 +299,11 @@ def pair_inputs(ref, cand):
         cf = {p.name: p for p in cand.iterdir() if p.suffix in NC_SUFFIXES}
         problems = [{"file": n, "variable": None, "what": "file missing in candidate"} for n in sorted(rf.keys() - cf.keys())]
         problems += [{"file": n, "variable": None, "what": "file only in candidate"} for n in sorted(cf.keys() - rf.keys())]
-        return [(rf[n], cf[n]) for n in sorted(rf.keys() & cf.keys())], problems
+        pairs = [(rf[n], cf[n]) for n in sorted(rf.keys() & cf.keys())]
+        for a, b in pairs:
+            if same_file(a, b):  # a directory of links into the other one
+                raise InputError(f"{a}: the reference and the candidate are the same file (a link)")
+        return pairs, problems
     raise InputError("give two files or two directories")
 
 

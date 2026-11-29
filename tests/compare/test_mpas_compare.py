@@ -291,6 +291,45 @@ class CompareTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("nothing was compared", out)
 
+    def test_linked_same_file_is_error(self):
+        os.link(self.ref, self.dir / "hard.nc")
+        code, _ = run(self.ref, self.dir / "hard.nc")
+        self.assertEqual(code, 2)
+        a, b = self.dir / "la", self.dir / "lb"
+        a.mkdir()
+        b.mkdir()
+        write(b / "history.nc")
+        (a / "history.nc").symlink_to(b / "history.nc")  # a directory of links into the candidate's
+        code, _ = run(a, b)
+        self.assertEqual(code, 2)
+
+    def test_file_with_nothing_compared_fails(self):
+        a, b = self.dir / "na", self.dir / "nb"
+        a.mkdir()
+        b.mkdir()
+        write(a / "history.nc")
+        write(b / "history.nc")
+        for d in (a, b):
+            with nc.Dataset(d / "empty.nc", "w", format="NETCDF3_64BIT_DATA") as ds:
+                ds.model_name = "mpas"
+        code, out = run(a, b)
+        self.assertEqual(code, 1, out)
+        self.assertIn("empty.nc: nothing was compared", out)
+
+    def test_zero_size_variable_fails(self):
+        # a classic file has no fixed dimension of length 0: a netCDF-4 one with a second unlimited dimension can
+        paths = []
+        for n in ("z1.nc", "z2.nc"):
+            with nc.Dataset(self.dir / n, "w", format="NETCDF4") as ds:
+                ds.createDimension("nCells", N_CELLS)
+                ds.createDimension("time", None)
+                ds.createVariable("areaCell", "f8", ("nCells",))[:] = np.ones(N_CELLS)
+                ds.createVariable("zero", "f8", ("time",))
+            paths.append(self.dir / n)
+        code, out = run(*paths)
+        self.assertEqual(code, 1, out)
+        self.assertIn("zero no values", out)
+
     def test_ulp_distance_across_zero(self):
         tiny = np.array([5e-324], dtype=np.float64)
         self.assertEqual(mpas_compare.ulp_distance(tiny, -tiny), 3)

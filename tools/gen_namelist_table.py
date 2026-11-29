@@ -71,7 +71,10 @@ def read_namelist(path):
         if not t:
             continue
         if t.startswith("&"):
-            rec = t[1:].strip().lower()
+            g = re.fullmatch(r"&\s*(\w+)", t)
+            if not g or rec is not None:  # a group on one line, or one not closed by '/'
+                sys.exit(f"{path}:{n}: not read: {line}")
+            rec = g.group(1).lower()
             if rec in seen:  # MPAS reads only the first group of a name (gen_inc.c:855-857)
                 sys.exit(f"{path}:{n}: group &{rec} appears twice")
             seen.add(rec)
@@ -88,6 +91,8 @@ def read_namelist(path):
         if key in out:
             sys.exit(f"{path}:{n}: {key[1]} is set twice")
         out[key] = (text, quoted)
+    if rec is not None:
+        sys.exit(f"{path}: group &{rec} is not closed by '/'")
     return out
 
 
@@ -113,6 +118,8 @@ def cstr(s):
 
 
 def main():
+    if len(sys.argv) < 3:
+        sys.exit(__doc__)
     reg_path, namelists = sys.argv[1], sys.argv[2:]
     root = ET.fromstring(_reg.preprocess(reg_path))
     options = []
