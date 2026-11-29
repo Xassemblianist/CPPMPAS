@@ -83,53 +83,49 @@ void atm_advance_scalars_work(const DycoreConfig& cfg, const Mesh& m, const Stat
   }
   const real weight_time_old = 1. - weight_time_new;  // :4757
 
-  parallel_for(1, m.nEdges, [=, m = view(m)] CPPMPAS_LAMBDA(int iEdge) {  // :4762-4844
+  // :4762-4844 by edge and level: every level of an edge reads uhAvg and scalar_new of its own level only and writes
+  // only horiz_flux_arr(:, k, iEdge); a level's scalar weights (scalar_weight2(k, 1:10)) are the thread's registers
+  parallel_for_levels(1, m.nEdges, nVertLevels, [=, m = view(m)] CPPMPAS_LAMBDA(int iEdge, int k) {
     if (!((!config_apply_lbcs) || (m.bdyMaskEdge(iEdge) < nRelaxZone - 1))) {  // :4764
       // :4824-4842 the upwind flux of the outermost two relaxation-zone edges (bdyMaskEdge 4, 5); the specified zone's
       // edges (6, 7) get no flux: horiz_flux_arr keeps what it held (no cell of the relaxation zone reads them)
       if (config_apply_lbcs && (m.bdyMaskEdge(iEdge) >= nRelaxZone - 1) && (m.bdyMaskEdge(iEdge) <= nRelaxZone)) {
         const int cell1 = m.cellsOnEdge(1, iEdge);
         const int cell2 = m.cellsOnEdge(2, iEdge);
-        for (int k = 1; k <= nVertLevels; ++k)
-          for (int iScalar = 1; iScalar <= num_scalars; ++iScalar) {
-            const real u_direction = std::copysign(0.5, uhAvg(k, iEdge));  // sign(0.5_RKIND, uhAvg)
-            const real u_positive = m.dvEdge(iEdge) * std::fabs(u_direction + 0.5);
-            const real u_negative = m.dvEdge(iEdge) * std::fabs(u_direction - 0.5);
-            horiz_flux_arr(iScalar, k, iEdge) =
-                u_positive * scalar_new(iScalar, k, cell1) + u_negative * scalar_new(iScalar, k, cell2);
-          }
+        for (int iScalar = 1; iScalar <= num_scalars; ++iScalar) {
+          const real u_direction = std::copysign(0.5, uhAvg(k, iEdge));  // sign(0.5_RKIND, uhAvg)
+          const real u_positive = m.dvEdge(iEdge) * std::fabs(u_direction + 0.5);
+          const real u_negative = m.dvEdge(iEdge) * std::fabs(u_direction - 0.5);
+          horiz_flux_arr(iScalar, k, iEdge) =
+              u_positive * scalar_new(iScalar, k, cell1) + u_negative * scalar_new(iScalar, k, cell2);
+        }
       }
       return;
     }
-    LocalArray<real, kMaxColumn * 10> scalar_weight2(nVertLevels * 10 + 1);
-    auto sw2 = [&](int k, int j) -> real& { return scalar_weight2[(j - 1) * nVertLevels + k]; };
-    int ica[11];
     if (m.nAdvCellsForEdge(iEdge) != 10) {  // :4801-4821 (case default: the edges next to a pentagon)
-      for (int k = 1; k <= nVertLevels; ++k)
-        for (int iScalar = 1; iScalar <= num_scalars; ++iScalar) horiz_flux_arr(iScalar, k, iEdge) = 0.0;
+      for (int iScalar = 1; iScalar <= num_scalars; ++iScalar) horiz_flux_arr(iScalar, k, iEdge) = 0.0;
       for (int j = 1; j <= m.nAdvCellsForEdge(iEdge); ++j) {
         const int iAdvCell = m.advCellsForEdge(j, iEdge);
-        for (int k = 1; k <= nVertLevels; ++k)
-          for (int iScalar = 1; iScalar <= num_scalars; ++iScalar) {
-            const real scalar_weight = m.adv_coefs(j, iEdge) + sign1(uhAvg(k, iEdge)) * m.adv_coefs_3rd(j, iEdge);
-            horiz_flux_arr(iScalar, k, iEdge) =
-                horiz_flux_arr(iScalar, k, iEdge) + scalar_weight * scalar_new(iScalar, k, iAdvCell);
-          }
+        for (int iScalar = 1; iScalar <= num_scalars; ++iScalar) {
+          const real scalar_weight = m.adv_coefs(j, iEdge) + sign1(uhAvg(k, iEdge)) * m.adv_coefs_3rd(j, iEdge);
+          horiz_flux_arr(iScalar, k, iEdge) =
+              horiz_flux_arr(iScalar, k, iEdge) + scalar_weight * scalar_new(iScalar, k, iAdvCell);
+        }
       }
       return;
     }
+    real sw2[11];
     for (int j = 1; j <= 10; ++j)  // :4772-4776
-      for (int k = 1; k <= nVertLevels; ++k)
-        sw2(k, j) = m.adv_coefs(j, iEdge) + sign1(uhAvg(k, iEdge)) * m.adv_coefs_3rd(j, iEdge);
+      sw2[j] = m.adv_coefs(j, iEdge) + sign1(uhAvg(k, iEdge)) * m.adv_coefs_3rd(j, iEdge);
+    int ica[11];
     for (int j = 1; j <= 10; ++j) ica[j] = m.advCellsForEdge(j, iEdge);  // :4778-4780
-    for (int k = 1; k <= nVertLevels; ++k)  // :4784-4798
-      for (int iScalar = 1; iScalar <= num_scalars; ++iScalar)
-        horiz_flux_arr(iScalar, k, iEdge) =
-            sw2(k, 1) * scalar_new(iScalar, k, ica[1]) + sw2(k, 2) * scalar_new(iScalar, k, ica[2]) +
-            sw2(k, 3) * scalar_new(iScalar, k, ica[3]) + sw2(k, 4) * scalar_new(iScalar, k, ica[4]) +
-            sw2(k, 5) * scalar_new(iScalar, k, ica[5]) + sw2(k, 6) * scalar_new(iScalar, k, ica[6]) +
-            sw2(k, 7) * scalar_new(iScalar, k, ica[7]) + sw2(k, 8) * scalar_new(iScalar, k, ica[8]) +
-            sw2(k, 9) * scalar_new(iScalar, k, ica[9]) + sw2(k, 10) * scalar_new(iScalar, k, ica[10]);
+    for (int iScalar = 1; iScalar <= num_scalars; ++iScalar)  // :4784-4798
+      horiz_flux_arr(iScalar, k, iEdge) =
+          sw2[1] * scalar_new(iScalar, k, ica[1]) + sw2[2] * scalar_new(iScalar, k, ica[2]) +
+          sw2[3] * scalar_new(iScalar, k, ica[3]) + sw2[4] * scalar_new(iScalar, k, ica[4]) +
+          sw2[5] * scalar_new(iScalar, k, ica[5]) + sw2[6] * scalar_new(iScalar, k, ica[6]) +
+          sw2[7] * scalar_new(iScalar, k, ica[7]) + sw2[8] * scalar_new(iScalar, k, ica[8]) +
+          sw2[9] * scalar_new(iScalar, k, ica[9]) + sw2[10] * scalar_new(iScalar, k, ica[10]);
   });
 
   parallel_for(1, m.nCellsSolve(), [=, m = view(m)] CPPMPAS_LAMBDA(int iCell) {  // :4859-4932
