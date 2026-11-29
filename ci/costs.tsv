@@ -82,3 +82,8 @@ dycore_run_RGCFT_streams	1200
 dycore_run_RGCFT_restart	650
 dycore_RGCFT_streams_all	130
 dycore_RGCFT_restart_all	90
+dycore_run_RGSFC	80
+dycore_run_RGSFC_streams	1200
+dycore_run_RGSFC_restart	650
+dycore_RGSFC_streams_all	130
+dycore_RGSFC_restart_all	90

@@ -63,6 +63,7 @@ struct PhysicsRun {
   std::string rrtmg_lw_tables, rrtmg_sw_tables;  // the RRTMG table images (physics/mpas_atmphys_radiation.hpp)
   // tables of the schemes
   sfclayrev::SFClayRevTables<real> sfclayrev_tables;
+  sfclay::SFClayTables sfclay_tables;  // sf_monin_obukhov: sfclayinit's (physics/sf_sfclay.hpp)
   noah::NoahTables noah_tables;
   NoahmpIoState noahmp_io;  // sf_noahmp: mpas_noahmp (mpas_atmphys_vars) and NoahmpTable.TBL
   RrtmgTables rrtmg;

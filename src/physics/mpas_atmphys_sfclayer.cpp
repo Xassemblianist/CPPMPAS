@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // See mpas_atmphys_sfclayer.hpp. SL = src/core_atmosphere/physics/mpas_atmphys_driver_sfclayer.F,
 // SR = physics/physics_wrf/module_sf_sfclayrev.F, SP = physics/physics_wrf/sf_sfclayrev_pre.F,
+// SC = physics/physics_wrf/module_sf_sfclay.F,
 // MS = physics/physics_wrf/module_sf_mynn.F, MP = physics/physics_wrf/sf_mynn_pre.F (MPAS v8.4.2).
 #include "physics/mpas_atmphys_sfclayer.hpp"
 
@@ -137,6 +138,79 @@ void sfclayrev_call(const sfclayrev::SFClayRevTables<real>* tables, SfcSet& s, c
   parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) { k(i - its, 0); });  // the views start at column its = 1
 }
 
+// SC:14-258 (SFCLAY, -Dmpas) for the row its..ite: the level-1 copies (SC:214-228) and SFCLAY1D (sf_sfclay.hpp), one
+// thread per point at i - its of its nx = ite - its + 1 lanes; isfflx = 1, isftcflx = 0, iz0tlnd = 0,
+// scm_force_flux = 0 (SL:30-33), ustm, ck, cka, cd and cda present, P1000mb = P0 (SL:890-918).
+void sfclay_call(const sfclay::SFClayTables* tables, SfcSet& s, const WorkArray& u1d, const WorkArray& v1d,
+                 const WorkArray& t1d, const WorkArray& qv1d, const WorkArray& p1d, const WorkArray& dz1d,
+                 const WorkArray& psfc, const WorkArray& dx, const WorkArray& pblh, int its, int ite) {
+  using namespace physics_constants;
+  const SfcSetView p = s.view();
+  sfclay::SFClayKernel k{};
+  k.ux = u1d.data();
+  k.vx = v1d.data();
+  k.t1d = t1d.data();
+  k.qv1d = qv1d.data();
+  k.p1d = p1d.data();
+  k.dz8w1d = dz1d.data();
+  k.psfcpa = psfc.data();
+  k.tsk = p.tsk;
+  k.xland = p.xland;
+  k.dx = dx.data();
+  k.mavail = p.mavail;
+  k.pblh = pblh.data();
+  k.regime = p.regime;
+  k.hfx = p.hfx;
+  k.qfx = p.qfx;
+  k.qsfc = p.qsfc;
+  k.mol = p.mol;
+  k.rmol = p.rmol;
+  k.gz1oz0 = p.gz1oz0;
+  k.wspd = p.wspd;
+  k.br = p.br;
+  k.psim = p.psim;
+  k.psih = p.psih;
+  k.fm = p.fm;
+  k.fh = p.fh;
+  k.znt = p.znt;
+  k.zol = p.zol;
+  k.ust = p.ust;
+  k.cpm = p.cpm;
+  k.chs2 = p.chs2;
+  k.cqs2 = p.cqs2;
+  k.chs = p.chs;
+  k.flhc = p.flhc;
+  k.flqc = p.flqc;
+  k.qgh = p.qgh;
+  k.ustm = p.ustm;
+  k.lh = p.lh;
+  k.u10 = p.u10;
+  k.v10 = p.v10;
+  k.th2 = p.th2m;
+  k.t2 = p.t2m;
+  k.q2 = p.q2;
+  k.ck = p.ck;
+  k.cka = p.cka;
+  k.cd = p.cd;
+  k.cda = p.cda;
+  k.tables = tables;
+  k.cp = cp;
+  k.g = gravity;
+  k.rovcp = rcp;
+  k.r = R_d;
+  k.xlv = xlv;
+  k.svp1 = svp1;
+  k.svp2 = svp2;
+  k.svp3 = svp3;
+  k.svpt0 = svpt0;
+  k.ep1 = ep_1;
+  k.ep2 = ep_2;
+  k.karman = karman;
+  k.p1000mb = P0;
+  k.nx = ite - its + 1;
+  parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) { k(i - its); });  // the arrays start at point its = 1
+}
+
 // MS:19-389 (sfclay_mynn) for the row its..ite, with sf_mynn_pre_run (MP:62-165) and sf_mynn_run (sf_mynn.hpp): the
 // wrapper copies the arrays to its..ite columns (_hv) and level kts (and kts + 1 of dz8w, u3d, v3d), calls the scheme
 // and copies back; ustm, ck, cka, cd and cda are present (MS:298-310, 373-385), spp_pbl = 0 (f_spp false, MS:231-232).
@@ -238,7 +312,13 @@ void sfclay_mynn_call(const sfmynn::PsiTables* tables, SfcSet& s, WorkArray& ch,
 
 }  // namespace
 
-void init_sfclayer(const std::string& sfclayer_scheme, sfclayrev::SFClayRevTables<real>& tables) {
+void init_sfclayer(const std::string& sfclayer_scheme, sfclayrev::SFClayRevTables<real>& tables,
+                   sfclay::SFClayTables* mm5) {
+  if (sfclayer_scheme == "sf_monin_obukhov") {  // SL:823-824
+    if (!mm5) throw Error("init_sfclayer: sf_monin_obukhov without its tables");
+    sfclay::sfclayinit(*mm5);
+    return;
+  }
   if (sfclayer_scheme == "sf_monin_obukhov_rev") {  // SL:826-827
     sfclayrev::init_sfclayrev_tables_o3(tables);
     return;
@@ -256,7 +336,8 @@ void driver_sfclayer(int itimestep, const sfclayrev::SFClayRevTables<real>& tabl
                      const PhysicsVars& vp, int its, int ite, SfclayerSeaArrays* sea_out) {
   using namespace physics_constants;
   const bool rev = mp.sfclayer_scheme == "sf_monin_obukhov_rev", mynn = mp.sfclayer_scheme == "sf_mynn";
-  if (!rev && !mynn)
+  const bool mm5 = mp.sfclayer_scheme == "sf_monin_obukhov";
+  if (!rev && !mynn && !mm5)
     throw Error("driver_sfclayer: config_sfclayer_scheme = '" + mp.sfclayer_scheme + "' has no verified port");
   if (its != 1) throw Error("driver_sfclayer: its /= 1");
   if (vp.ime < ite) throw Error("driver_sfclayer: MPAS_to_physics has not filled its..ite");
@@ -264,6 +345,7 @@ void driver_sfclayer(int itimestep, const sfclayrev::SFClayRevTables<real>& tabl
   if (mynn && vp.kme < 3) throw Error("driver_sfclayer: sf_mynn with fewer than 2 levels (it reads level 2)");
   if (mynn && (!mp.qcg.p || !mp.snowh.p || !mp.ch.p))
     throw Error("driver_sfclayer: sf_mynn's qcg, snowh and ch (SL:568-587) are not set");
+  if (mm5 && !mp.sfclay_tables) throw Error("driver_sfclayer: sf_monin_obukhov without sfclayinit's tables");
   if (mp.config_frac_seaice && (!mp.sst.p || !mp.xice.p))
     throw Error("driver_sfclayer: config_frac_seaice needs sst and xice (SL:352-592)");
   const SfclayerArrays m = mp;
@@ -390,8 +472,8 @@ void driver_sfclayer(int itimestep, const sfclayrev::SFClayRevTables<real>& tabl
         sea.tsk[I(i)] = p.tsk[I(i)];
       }
     });
-  if (rev) {
-    parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {  // SL:541-550 (sf_monin_obukhov_rev)
+  if (rev || mm5) {
+    parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {  // SL:536-550 (sf_monin_obukhov, sf_monin_obukhov_rev)
       p.fh[I(i)] = m.fh(i);
       p.fm[I(i)] = m.fm(i);
       if (seaice) {
@@ -399,7 +481,9 @@ void driver_sfclayer(int itimestep, const sfclayrev::SFClayRevTables<real>& tabl
         sea.fm[I(i)] = m.fm(i);
       }
     });
-    parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {  // SL:556-562
+  }
+  if (rev) {
+    parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {  // SL:556-562 (sf_monin_obukhov_rev only)
       waterdepth_p[I(i)] = 0.;
       lakedepth_p[I(i)] = 0.;
       lakemask_p[I(i)] = 0.;
@@ -446,6 +530,27 @@ void driver_sfclayer(int itimestep, const sfclayrev::SFClayRevTables<real>& tabl
     if (seaice)
       sfclayrev_call(tk, seas, u1d_a, v1d_a, t1d_a, qv1d_a, p1d_a, dz1d_a, psfc_a, dx_a, hpbl_a, lakemask_a,
                      waterdepth_a, its, ite);
+  }
+
+  if (mm5) {  // SL:890-949: sfclay on the *_p set, then on the *_sea set; SFCLAY's level-1 copies (SC:214-228)
+    WorkArray u1d_a(n), v1d_a(n), t1d_a(n), qv1d_a(n), p1d_a(n), dz1d_a(n), psfc_a(n);
+    {
+      real *u1d = u1d_a.data(), *v1d = v1d_a.data(), *t1d = t1d_a.data(), *qv1d = qv1d_a.data(), *p1d = p1d_a.data(),
+           *dz1d = dz1d_a.data(), *psfc = psfc_a.data();
+      parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {
+        u1d[I(i)] = v.u_p(i, 1);
+        v1d[I(i)] = v.v_p(i, 1);
+        t1d[I(i)] = v.t_p(i, 1);
+        qv1d[I(i)] = v.qv_p(i, 1);
+        p1d[I(i)] = v.pres_hyd_p(i, 1);
+        dz1d[I(i)] = v.dz_p(i, 1);
+        psfc[I(i)] = v.psfc_p(i);
+      });
+    }
+    KernelCopy<sfclay::SFClayTables> tables_k;
+    const sfclay::SFClayTables* tk = kernel_ptr(*mp.sfclay_tables, tables_k);
+    sfclay_call(tk, ps, u1d_a, v1d_a, t1d_a, qv1d_a, p1d_a, dz1d_a, psfc_a, dx_a, hpbl_a, its, ite);
+    if (seaice) sfclay_call(tk, seas, u1d_a, v1d_a, t1d_a, qv1d_a, p1d_a, dz1d_a, psfc_a, dx_a, hpbl_a, its, ite);
   }
 
   // sfclayer_to_MPAS (SL:595-796)
@@ -512,8 +617,8 @@ void driver_sfclayer(int itimestep, const sfclayrev::SFClayRevTables<real>& tabl
         m.ustm(i) = mix(p.ustm, sea.ustm);
       }
     });
-  if (rev) {
-    parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {  // SL:755-760
+  if (rev || mm5) {
+    parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {  // SL:751-760
       m.fh(i) = p.fh[I(i)];
       m.fm(i) = p.fm[I(i)];
     });

@@ -117,6 +117,11 @@ CASES = [
      ("refused", "config_radt_cld_scheme = cld_fraction_thompson")),
     ("cp_cft", physics("convection_permitting", radt_cld="cld_fraction_thompson"),
      ("refused", "config_microp_scheme = mp_thompson, config_convection_scheme = cu_grell_freitas")),
+    # mesoscale_reference with the MM5 surface layer (RGSFC): sf_monin_obukhov alone
+    ("mr_sfc", physics("mesoscale_reference", sfclayer="sf_monin_obukhov"),
+     {"config_sfclayer_scheme": "sf_monin_obukhov"}),
+    ("mr_sfc_kf", physics("mesoscale_reference", sfclayer="sf_monin_obukhov", convection="cu_kain_fritsch"),
+     ("refused", "config_sfclayer_scheme = sf_monin_obukhov")),
 ]
 
 

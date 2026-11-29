@@ -171,7 +171,7 @@ add_test(NAME unit_libm COMMAND test_libm 2000000)
 set(CPPMPAS_MESH_NAMELIST_CASES RG120/steps RG120/forecast RGV48/steps RGV48/forecast RGV48L/forecast
   RG120L/forecast RGL/steps RGL/forecast RGSST/steps RGSST/forecast RGSST/restart RGOV/steps RGOV/forecast
   RGOV/restart RGOFF/steps RGOFF/forecast RGOFF/restart RGKF/steps RGKF/forecast RGKF/restart RGNMP/steps RGNMP/forecast RGNMP/restart
-  RGCFT/steps RGCFT/forecast RGCFT/restart)
+  RGCFT/steps RGCFT/forecast RGCFT/restart RGSFC/steps RGSFC/forecast RGSFC/restart)
 set(CPPMPAS_MESH_NAMELISTS)
 foreach(c IN LISTS CPPMPAS_MESH_NAMELIST_CASES)
   list(APPEND CPPMPAS_MESH_NAMELISTS "'${CMAKE_SOURCE_DIR}/tests/namelists/${c}/namelist.atmosphere'")
@@ -1141,8 +1141,10 @@ set_tests_properties(dycore_RGKF_restart_all PROPERTIES FIXTURES_REQUIRED dycore
 # Registry defaults of the config_noahmp_iopt_* options) on RGOV's set-up (physics/mpas_atmphys_driver_lsm_noahmp.hpp)
 cppmpas_rg_override(RGNMP mpas842-dbl-rgnmp-001 2198 1193)
 # RGCFT (mpas842-dbl-rgcft-001, cppmpas-data ci/rgcft): mesoscale_reference with config_radt_cld_scheme =
-# 'cld_fraction_thompson' (physics/mp_thompson_cldfra3.hpp) on RGOV's set-up.
+# 'cld_fraction_thompson' (physics/mp_thompson_cldfra3.hpp); RGSFC (mpas842-dbl-rgsfc-001, ci/rgsfc): with
+# config_sfclayer_scheme = 'sf_monin_obukhov' (physics/sf_sfclay.hpp). Both on RGOV's set-up.
 cppmpas_rg_override(RGCFT mpas842-dbl-rgcft-001 2068 1128)
+cppmpas_rg_override(RGSFC mpas842-dbl-rgsfc-001 2068 1128)
 
 # cppmpas_mesh_long(case tag mesh restart files variables stamp...): the long forecast run (cppmpas run --streams)
 # and every file of the reference's forecast directory (history and diag at each stamp, the restart), label "long"
@@ -1877,11 +1879,14 @@ foreach(phase streams restart)
     ${REF_RGNMP}/${dir} ${W}/gpu_dycore_RGNMP_${phase} ${W}/gpu_dycore_RGNMP_${phase}.json ${nfiles} ${nvars})
   cppmpas_gpu_props(gpu_dycore_RGNMP_${phase}_all FIXTURES_REQUIRED gpu_dycore_RGNMP_${phase} LABELS long)
 endforeach()
-# RGCFT on the GPU (cal_cldfra3's column kernel with its arrays in the column work buffer): steps 0-10 against the reference and against the CPU build's, and (label long) the 24 h forecast
+# RGCFT and RGSFC on the GPU (cal_cldfra3's column kernel with its arrays in the column work buffer; SFCLAY1D one
+# point per thread): steps 0-10 against the reference and against the CPU build's, and (label long) the 24 h forecast
 # and the restart run from 12:00, every file
 set(RGCFT_NVARS_streams 2068)
 set(RGCFT_NVARS_restart 1128)
-foreach(case RGCFT)
+set(RGSFC_NVARS_streams 2068)
+set(RGSFC_NVARS_restart 1128)
+foreach(case RGCFT RGSFC)
   string(TOLOWER ${case} lc)
   set(ref ${CPPMPAS_REFS_DIR}/mpas842-dbl-${lc}-001/${case})
   add_test(NAME gpu_dycore_run_${case} COMMAND ${GPU} --clean ${W}/gpu_dycore_${case} -- ${CMAKE_COMMAND} -E env sh -c

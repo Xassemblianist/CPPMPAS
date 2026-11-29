@@ -130,6 +130,15 @@ int main(int argc, char** argv) {
          c.config_physics_suite = "mesoscale_reference";
          c.config_radt_cld_scheme = "cld_fraction_thompson";
        }},
+      // sf_monin_obukhov with mesoscale_reference only (RGSFC)
+      {"a scheme other than 'suite' with config_physics_suite = 'convection_permitting'", [](DycoreConfig& c) {
+         c.config_physics_suite = "convection_permitting";
+         c.config_sfclayer_scheme = "sf_monin_obukhov";
+       }},
+      {"scalars other than qv, qc, qr, qi, qs, qg with mesoscale_reference", [](DycoreConfig& c) {
+         c.config_physics_suite = "mesoscale_reference";
+         c.config_sfclayer_scheme = "sf_monin_obukhov";
+       }},
       {"config_sfclayer_scheme = 'sf_mynn'", [](DycoreConfig& c) { c.config_sfclayer_scheme = "sf_mynn"; }},
       {"config_gwdo_scheme = 'bl_ysu_gwdo'", [](DycoreConfig& c) { c.config_gwdo_scheme = "bl_ysu_gwdo"; }},
       {"radiation schemes", [](DycoreConfig& c) { c.config_radt_cld_scheme = "cld_fraction"; }},

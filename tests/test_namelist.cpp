@@ -337,6 +337,30 @@ int main(int argc, char** argv) {
       q.config_convection_scheme = "off";
       expect(refuses_cp(q, "config_convection_scheme = 'off' with config_radt_cld_scheme = 'cld_fraction_thompson'"),
              "check_physics_supported refuses convection 'off' with cld_fraction_thompson");
+      // the MM5 surface layer: the single change to mesoscale_reference (RGSFC)
+      phys::PhysicsConfig f = m;
+      f.config_lsm_scheme = "sf_noah";
+      f.config_sfclayer_scheme = "sf_monin_obukhov";
+      bool sfc_ok = true;
+      try {
+        phys::check_physics_supported(f);
+      } catch (const Error& e) {
+        sfc_ok = false;
+        std::printf("  unexpected: %s\n", e.what());
+      }
+      expect(sfc_ok, "check_physics_supported accepts RGSFC's mesoscale_reference with sf_monin_obukhov");
+      q = p;
+      q.config_sfclayer_scheme = "sf_monin_obukhov";
+      expect(refuses_cp(q, "config_sfclayer_scheme = 'sf_monin_obukhov' (convection_permitting: 'sf_mynn')"),
+             "check_physics_supported refuses sf_monin_obukhov with convection_permitting");
+      q = f;
+      q.config_radt_cld_scheme = "cld_fraction_thompson";
+      expect(refuses_cp(q, "config_sfclayer_scheme = 'sf_monin_obukhov' with another single change"),
+             "check_physics_supported refuses sf_monin_obukhov with cld_fraction_thompson");
+      q = f;
+      q.config_bucket_update = "00:50:00";
+      expect(refuses_cp(q, "config_bucket_update = '00:50:00' with config_sfclayer_scheme = 'sf_monin_obukhov'"),
+             "check_physics_supported refuses an RGOV bucket with sf_monin_obukhov");
     }
     // each of the other physics choices is an error
     auto refuses = [&](InitConfig x, const std::string& text) {

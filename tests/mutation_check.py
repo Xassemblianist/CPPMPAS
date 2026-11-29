@@ -2194,6 +2194,26 @@ MUTATIONS += [
 ]
 # the single-change guard of cld_fraction_thompson (check_physics_supported)
 MUTATIONS += [(CTL, "  if (cft && (nmp || kf)) no(", "  if (false) no(", ["unit_namelist"])]
+# --- the original MM5 surface layer (sf_monin_obukhov with mesoscale_reference; RGSFC, mpas842-dbl-rgsfc-001)
+SFC = "src/physics/sf_sfclay.hpp"
+MUTATIONS += [
+    # no QFX >= 0 (SC:895)
+    (SFC, "    qfx[i] = sel_gt(qfx[i], 0.);", "", ["dycore_RGSFC_steps"]),
+    # regime 2's Launiainen form from ZOL > 1 (MPAS: 0.5, SC:612)
+    (SFC, "        if (zol[i] > 0.5) {", "        if (zol[i] > 1.0) {", ["dycore_RGSFC_steps"]),
+    # sfclayinit's tables with the scalar pow / log / atan (MPAS: libmvec lanes)
+    (SFC, "    const real X = libm::mvec_pow(1 - 16. * ZOLN, 0.25);", "    const real X = libm::pow(1 - 16. * ZOLN, 0.25);",
+     ["dycore_RGSFC_streams_all"]),
+    # no UST >= 0.1 over land (SC:812-814)
+    (SFC, "    if ((xland[i] - 1.5) < 0.) ust[i] = sel_gt(ust[i], 0.1);", "", ["dycore_RGSFC_steps"]),
+]
+
+# the single-change guard of sf_monin_obukhov (check_physics_supported)
+MUTATIONS += [
+    (CTL, "  if (sfc && (nmp || kf || cft)) no(", "  if (false) no(", ["unit_namelist"]),
+    (CTL, "  if (nmp || kf || cft || sfc) {", "  if (nmp || kf || cft) {", ["unit_namelist"]),
+]
+
 def ctest(build, regex):
     """CTest on the tests the regex selects, one at a time (-j 1 overrides CTEST_PARALLEL_LEVEL)"""
     return subprocess.run(["ctest", "--test-dir", str(build), "-j", "1", "-R", regex, "-FA", "inputs"],
