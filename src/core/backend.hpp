@@ -237,6 +237,26 @@ template <class K> void parallel_for_n(std::size_t n, const K& k) {
   detail::kfor_n<K><<<unsigned((n + detail::kBlock - 1) / detail::kBlock), detail::kBlock>>>(k, n);
   gpu::after_launch("parallel_for_n");
 }
+namespace detail {
+template <class K> __global__ void kfor_levels(K k, int first, long nelem, int nk) {
+  const long t = long(blockIdx.x) * long(blockDim.x) + long(threadIdx.x);
+  if (t >= nelem * long(nk)) return;
+  k(first + int(t / nk), 1 + int(t % nk));
+}
+}  // namespace detail
+// k(i, lev) for i = first..last and lev = 1..nk: a loop over elements with an inner loop over levels whose levels are
+// independent (no level reads what another level of the loop writes, and nothing is carried from one level to the
+// next), one GPU thread per (element, level). The levels of an element are consecutive threads, so a warp reads
+// a(k, i) .. a(k + 31, i): MPAS's level-fastest arrays are read and written coalesced. Each (element, level) runs the
+// same statements on the same operands as in the element's own level loop.
+template <class K> void parallel_for_levels(int first, int last, int nk, const K& k) {
+  if (last < first || nk < 1) return;
+  detail::reserve_once(&detail::kfor_levels<K>);
+  const long n = (long(last) - long(first) + 1) * long(nk);
+  detail::kfor_levels<K><<<unsigned((n + detail::kBlock - 1) / detail::kBlock), detail::kBlock>>>(k, first,
+                                                                                               long(last) - long(first) + 1, nk);
+  gpu::after_launch("parallel_for_levels");
+}
 // k() once, on one GPU thread: a loop MPAS runs as one sequence (a carried dependence or a global order).
 template <class K> void serial(const K& k) {
   detail::reserve_once(&detail::kserial<K>);
@@ -268,6 +288,13 @@ template <class K> void parallel_for(int first, int last, const K& k) {
 }
 template <class K> void parallel_for_n(std::size_t n, const K& k) { cpu_for<std::size_t>(0, n, k); }
 template <class K> void serial(const K& k) { k(); }
+// k(i, lev) for i = first..last, lev = 1..nk (the GPU's thread per element and level): the element loop, then the levels
+template <class K> void parallel_for_levels(int first, int last, int nk, const K& k) {
+  if (last >= first && nk >= 1)
+    cpu_for<long>(long(first), long(last) + 1, [&](long i) {
+      for (int lev = 1; lev <= nk; ++lev) k(int(i), lev);
+    });
+}
 #endif
 
 // Work array of a kernel, in place of MPAS's automatic arrays (std::vector on the CPU before): a[0..n-1] zero-filled

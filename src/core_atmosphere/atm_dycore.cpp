@@ -852,35 +852,31 @@ void atm_advance_acoustic_step(const Mesh& m, const State& s, const Diag& d, Dyc
   constexpr real c2 = cp * rcv;             // :3877
 
   if (small_step != 1) {  // :3881-3921
-    parallel_for(1, m.nEdges, [=, m = view(m)] CPPMPAS_LAMBDA(int iEdge) {
+    // the levels are independent: one thread per edge and level (ruAvg(k) reads only ru_p(k) of the same level)
+    parallel_for_levels(1, m.nEdges, nVertLevels, [=, m = view(m)] CPPMPAS_LAMBDA(int iEdge, int k) {
       const int cell1 = m.cellsOnEdge(1, iEdge);
       const int cell2 = m.cellsOnEdge(2, iEdge);
       if (!(cell1 <= m.nCellsSolve() || cell2 <= m.nCellsSolve())) return;  // :3901 (always true on one rank)
-      for (int k = 1; k <= nVertLevels; ++k) {
-        real pgrad = ((rtheta_pp(k, cell2) - rtheta_pp(k, cell1)) * m.invDcEdge(iEdge)) / (.5 * (zz(k, cell2) + zz(k, cell1)));
-        pgrad = cqu(k, iEdge) * 0.5 * c2 * (exner(k, cell1) + exner(k, cell2)) * pgrad;
-        pgrad = pgrad + 0.5 * m.zxu(k, iEdge) * gravity * (rho_pp(k, cell1) + rho_pp(k, cell2));
-        ru_p(k, iEdge) = ru_p(k, iEdge) + dts * (tend_ru(k, iEdge) - (1.0 - m.specZoneMaskEdge(iEdge)) * pgrad);
-      }
-      for (int k = 1; k <= nVertLevels; ++k) ruAvg(k, iEdge) = ruAvg(k, iEdge) + ru_p(k, iEdge);
+      real pgrad = ((rtheta_pp(k, cell2) - rtheta_pp(k, cell1)) * m.invDcEdge(iEdge)) / (.5 * (zz(k, cell2) + zz(k, cell1)));
+      pgrad = cqu(k, iEdge) * 0.5 * c2 * (exner(k, cell1) + exner(k, cell2)) * pgrad;
+      pgrad = pgrad + 0.5 * m.zxu(k, iEdge) * gravity * (rho_pp(k, cell1) + rho_pp(k, cell2));
+      ru_p(k, iEdge) = ru_p(k, iEdge) + dts * (tend_ru(k, iEdge) - (1.0 - m.specZoneMaskEdge(iEdge)) * pgrad);
+      ruAvg(k, iEdge) = ruAvg(k, iEdge) + ru_p(k, iEdge);
     });
   } else {  // :3924-3950
-    parallel_for(1, m.nEdges, [=, m = view(m)] CPPMPAS_LAMBDA(int iEdge) {
+    parallel_for_levels(1, m.nEdges, nVertLevels, [=, m = view(m)] CPPMPAS_LAMBDA(int iEdge, int k) {
       const int cell1 = m.cellsOnEdge(1, iEdge);
       const int cell2 = m.cellsOnEdge(2, iEdge);
       if (!(cell1 <= m.nCellsSolve() || cell2 <= m.nCellsSolve())) return;  // :3934 (always true on one rank)
-      for (int k = 1; k <= nVertLevels; ++k) ru_p(k, iEdge) = dts * tend_ru(k, iEdge);
-      for (int k = 1; k <= nVertLevels; ++k) ruAvg(k, iEdge) = ru_p(k, iEdge);
+      ru_p(k, iEdge) = dts * tend_ru(k, iEdge);
+      ruAvg(k, iEdge) = ru_p(k, iEdge);
     });
   }
   if (small_step == 1) {  // :3954-3972
-    parallel_for(1, m.nCells, [=] CPPMPAS_LAMBDA(int iCell) {
-      for (int k = 1; k <= nVertLevels; ++k) rtheta_pp_old(k, iCell) = 0.0;
-    });
+    parallel_for_levels(1, m.nCells, nVertLevels, [=] CPPMPAS_LAMBDA(int iCell, int k) { rtheta_pp_old(k, iCell) = 0.0; });
   } else {
-    parallel_for(1, m.nCells, [=] CPPMPAS_LAMBDA(int iCell) {
-      for (int k = 1; k <= nVertLevels; ++k) rtheta_pp_old(k, iCell) = rtheta_pp(k, iCell);
-    });
+    parallel_for_levels(1, m.nCells, nVertLevels,
+                        [=] CPPMPAS_LAMBDA(int iCell, int k) { rtheta_pp_old(k, iCell) = rtheta_pp(k, iCell); });
   }
 
   parallel_for(1, m.nCellsSolve(), [=, m = view(m)] CPPMPAS_LAMBDA(int iCell) {  // :3978-4105
@@ -963,16 +959,15 @@ void atm_divergence_damping_3d(const DycoreConfig& cfg, const Mesh& m, const Sta
   const auto theta_m = s.theta_m.cview();
   const real rdts = 1.0 / dts;                                                   // :4153
   const real coef_divdamp = 2.0 * cfg.config_smdiv * cfg.config_len_disp * rdts;  // :4154
-  parallel_for(1, m.nEdges, [=, m = view(m), f = view(f)] CPPMPAS_LAMBDA(int iEdge) {  // :4162-4188
+  // the levels are independent: one thread per edge and level
+  parallel_for_levels(1, m.nEdges, nVertLevels, [=, m = view(m), f = view(f)] CPPMPAS_LAMBDA(int iEdge, int k) {  // :4162-4188
     const int cell1 = m.cellsOnEdge(1, iEdge);
     const int cell2 = m.cellsOnEdge(2, iEdge);
     if (!(cell1 <= m.nCellsSolve() || cell2 <= m.nCellsSolve())) return;  // :4168 (always true on one rank)
-    for (int k = 1; k <= nVertLevels; ++k) {
-      const real divCell1 = -(f.rtheta_pp(k, cell1) - f.rtheta_pp_old(k, cell1));
-      const real divCell2 = -(f.rtheta_pp(k, cell2) - f.rtheta_pp_old(k, cell2));
-      f.ru_p(k, iEdge) = f.ru_p(k, iEdge) + coef_divdamp * (divCell2 - divCell1) * (1.0 - m.specZoneMaskEdge(iEdge)) /
-                                                (theta_m(k, cell1) + theta_m(k, cell2));
-    }
+    const real divCell1 = -(f.rtheta_pp(k, cell1) - f.rtheta_pp_old(k, cell1));
+    const real divCell2 = -(f.rtheta_pp(k, cell2) - f.rtheta_pp_old(k, cell2));
+    f.ru_p(k, iEdge) = f.ru_p(k, iEdge) + coef_divdamp * (divCell2 - divCell1) * (1.0 - m.specZoneMaskEdge(iEdge)) /
+                                              (theta_m(k, cell1) + theta_m(k, cell2));
   });
 }
 
