@@ -6,7 +6,8 @@
 // mpas_atmphys_vars. One rank, one thread: its..ite = 1..nCellsSolve, kts..kte = 1..nVertLevels, jts = jte = 1.
 //  * physics/mpas_atmphys_driver_cloudiness.F (CL): allocate / deallocate_cloudiness (CL:64-89),
 //    cloudiness_from_MPAS (CL:92-143), cloudiness_to_MPAS (CL:146-172), driver_cloudiness (CL:175-234) with
-//    calc_cldfraction (CL:284-370);
+//    calc_cldfraction (CL:284-370) for 'cld_fraction' and calc_cldincidence (CL:237-281) for 'cld_incidence' (the
+//    scheme physics_namelist_check sets when radiation runs with config_radt_cld_scheme = 'off', CT:279-289);
 //  * physics/mpas_atmphys_driver_radiation_sw.F (RS): radiation_sw_from_MPAS (RS:355-711), radiation_sw_to_MPAS
 //    (RS:714-794), driver_radiation_sw (RS:834-1006), radconst (RS:1009-1050), init_radiation_sw (RS:797-831);
 //  * physics/mpas_atmphys_driver_radiation_lw.F (RL): radiation_lw_from_MPAS (RL:297-610), radiation_lw_to_MPAS
@@ -15,7 +16,7 @@
 //    (OZ:228-325) with module_ra_cam_support.F's getfactors (physics_wrf/module_ra_cam_support.F:2528-2611);
 //  * physics/mpas_atmphys_manager.F (MG): the radiation time variables of physics_run_init (MG:457-461) and
 //    physics_timetracker (MG:199-206).
-// Refused (hard errors): 'cam_lw' / 'cam_sw' and any other scheme, 'cld_incidence' and 'cld_fraction_thompson',
+// Refused (hard errors): 'cam_lw' / 'cam_sw' and any other scheme, 'cld_fraction_thompson',
 // config_microp_re = true (has_reqc / has_reqi / has_reqs), 'mp_thompson_aerosols' (aer_opt = 3),
 // config_radt_cld_overlap = 'exponential' (a libmvec lane, module_ra_rrtmg.hpp).
 //
@@ -55,6 +56,7 @@ struct RadiationPools {
   // configs
   std::string radt_lw_scheme, radt_sw_scheme, radt_cld_scheme, radt_cld_overlap, radt_cld_dcorrlen, microp_scheme;
   bool config_o3climatology = true, config_microp_re = false;
+  bool f_qc = false, f_qi = false;  // init_physics_flags (mpas_atmphys_init.F:484-545): calc_cldincidence's
   // mesh
   FView<const real> latCell, lonCell;
   // sfc_input

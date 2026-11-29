@@ -13,7 +13,8 @@
 // compute_radar_reflectivity (DRV:656-795, mp_wsm6: refl10cm_wsm6 of physics/mp_wsm6_refl.hpp) and compute_relhum
 // (DRV:798-850, with RSLF / RSIF of physics/mpas_atmphys_functions.F:156-217, the functions the reference
 // executable calls: __mpas_atmphys_functions_MOD_rslf / _rsif from driver_microphysics), DRV:467-482.
-// Refused: l_acrain (config_bucket_update), has_reqc / has_reqi / has_reqs = 1 (config_microp_re).
+// With l_acrain (config_bucket_update, physics_timetracker MG:342-350) precip_to_MPAS rolls rainnc over
+// config_bucket_rainnc into i_rainnc (DRV:625-629). Refused: has_reqc / has_reqi / has_reqs = 1 (config_microp_re).
 #include <string>
 
 #include "core/field.hpp"
@@ -49,6 +50,9 @@ struct MicrophysicsPools {
   real dt_dyn = 0, dt_microp = 0;
   int has_reqc = 0, has_reqi = 0, has_reqs = 0;
   bool l_diags = false, l_acrain = false;
+  // with l_acrain: diag_physics i_rainnc (nCells+1) and config_bucket_rainnc (DRV:592-593)
+  FView<int> i_rainnc;
+  real config_bucket_rainnc = 0;
   // with l_diags: diag relhum (nVertLevels, nCells+1), diag_physics refl10cm (nVertLevels, nCells+1),
   // refl10cm_max, refl10cm_1km, refl10cm_1km_max (nCells+1), and mp_wsm6_init's radar tables
   FView<real> relhum, refl10cm, refl10cm_max, refl10cm_1km, refl10cm_1km_max;

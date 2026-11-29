@@ -22,6 +22,9 @@
 // tables read by thompson_init from the run directory's MP_THOMPSON_*_DATA.DBL, nt_c / mu_c from
 // init_thompson_clouddroplets_forMPAS), Grell-Freitas, MYNN PBL (init_pbl: bl_mynn_init) with YSU's GWDO, the MYNN
 // surface layer feeding Noah, and the same radiation, cloud fraction and surface diagnostics.
+// mesoscale_reference also with its convection, GWDO or cloud fraction 'off' (cld_incidence), the convection alarm
+// (config_conv_interval: l_conv, n_cu), dt_pbl from config_pbl_interval, and the bucket alarms with the rollover of
+// rainc, rainnc and the radiation accumulators (config_bucket_update; mpas_atmphys_update.F).
 #include <functional>
 #include <string>
 #include <vector>
@@ -77,6 +80,10 @@ struct PhysicsRun {
   RadiationVars rad;
   ClockAlarm radtlw_alarm, radtsw_alarm, green_alarm, diag_alarm;
   ClockAlarm sfcbdy_alarm;  // MG:556-565 (config_sst_update)
+  ClockAlarm conv_alarm, pbl_alarm;  // MG:515-546 (config_conv_interval, config_pbl_interval /= 'none')
+  // MG:593-613 (config_bucket_update /= 'none'): first ringing one interval after the start; MPAS tests and resets
+  // them with the interval argument dt (acrainTimeStep, acradtTimeStep: MG:337-357)
+  ClockAlarm acrain_alarm, acradt_alarm;
   // the 'surface' input stream's input_interval (MPAS_STREAM_PROPERTY_RECORD_INTV, MG:558-559), set by the caller from
   // the streams file before physics_core_init when config_sst_update = true
   std::string surface_input_interval;

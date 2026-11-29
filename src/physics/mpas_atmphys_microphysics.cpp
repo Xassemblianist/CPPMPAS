@@ -53,7 +53,7 @@ CPPMPAS_HD real rsif(real p, real t) {  // mpas_atmphys_functions.F:191-217
 void driver_microphysics_wsm6(const wsm6::Wsm6Params<real>& params, MicrophysicsPools& mp, int its, int ite) {
   using namespace physics_constants;
   if (mp.l_diags && !mp.radar) throw Error("driver_microphysics: l_diags without the WSM6 radar tables");
-  if (mp.l_acrain) throw Error("driver_microphysics: l_acrain (config_bucket_update) has no verified port");
+  if (mp.l_acrain && !mp.i_rainnc.p) throw Error("driver_microphysics: l_acrain without i_rainnc");
   if (its != 1) throw Error("driver_microphysics: its /= 1");
   if (mp.index_qv <= 0 || mp.index_qc <= 0 || mp.index_qr <= 0 || mp.index_qi <= 0 || mp.index_qs <= 0 ||
       mp.index_qg <= 0)  // an inactive constituent has MPAS's index -1 (scalar_index)
@@ -227,7 +227,7 @@ void driver_microphysics_wsm6(const wsm6::Wsm6Params<real>& params, Microphysics
     });
   }
 
-  // precip_to_MPAS (DRV:567-653), l_acrain = .false.
+  // precip_to_MPAS (DRV:567-653)
   parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) { m.precipw(i) = 0.; });
   parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {
     for (int k = kts; k <= kte; ++k) {
@@ -236,6 +236,10 @@ void driver_microphysics_wsm6(const wsm6::Wsm6Params<real>& params, Microphysics
     }
     m.rainncv(i) = rainnc_p[i - 1];
     m.rainnc(i) = m.rainnc(i) + m.rainncv(i);
+    if (m.l_acrain && m.config_bucket_rainnc > 0. && m.rainnc(i) > m.config_bucket_rainnc) {  // DRV:625-629
+      m.i_rainnc(i) = m.i_rainnc(i) + 1;
+      m.rainnc(i) = m.rainnc(i) - m.config_bucket_rainnc;
+    }
   });
   parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {  // DRV:636-648
     m.snowncv(i) = snownc_p[i - 1];
