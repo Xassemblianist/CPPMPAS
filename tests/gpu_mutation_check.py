@@ -351,6 +351,9 @@ PERF_GPU_MUTATIONS = [
     (BC, '  ck(cudaMemset(p, 0, bytes), "cudaMemset");', "  (void)p;", ["gpu_backend"]),
     # a block given back twice to the cache: two live vectors share it
     (BC, "    P.free[c].push_back(p);", "    P.free[c].push_back(p);\n    P.free[c].push_back(p);", ["gpu_backend"]),
+    # interleaved column work arrays: every column on the slots of the first (Thompson's layout, gpu_backend check 12)
+    ("src/core/column_work.hpp", "      p_ = w.base + std::size_t(i - w.first) * 8;", "      p_ = w.base;",
+     ["gpu_backend", "gpu_dycore_RGCP_mpas_compare"]),
 ]
 
 

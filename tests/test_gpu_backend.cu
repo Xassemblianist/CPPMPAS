@@ -16,6 +16,8 @@
 //     kernel_fail in it is the Error end() throws, and after it the next launch runs normally;
 // 11. the managed cache (core/field.hpp FStorage): a fill value and value-initialisation reach every element, also
 //     of a block the cache hands out again after it held other values, and two live vectors never share a block.
+// 12. column_for_levels: each column's level arrays (CPPMPAS_COLUMN_LEVELS) are its own, in launches of every chunk
+//     size (CPPMPAS_COLUMN_CHUNK is not set here: one launch).
 //
 // usage: test_gpu_backend    exit 0 ok, 1 failure, 77 no CUDA device
 #include <cuda_runtime.h>
@@ -24,6 +26,7 @@
 #include <string>
 
 #include "core/backend.hpp"
+#include "core/column_work.hpp"
 #include "core/field.hpp"
 
 using namespace cppmpas;
@@ -204,6 +207,32 @@ int main() {
     bool z2ok = true;
     for (std::size_t i = 0; i < nm; ++i) z2ok = z2ok && z2[i] == -1.0 && z[i] == 0.0;
     check(z2ok, "filling one live vector leaves the other unchanged");
+  }
+
+  // 12. interleaved column work arrays: two arrays per column, written and read back by the column's thread
+  {
+    const int nc = 300, nl = 40;
+    FArray<double> out({nc}, 0.0);
+    const FView<double> ov = out.view();
+    column_for_levels(1, nc, std::size_t(2 * (nl + 1)), [=] CPPMPAS_LAMBDA(int i, const ColumnWork& work) {
+      CPPMPAS_COLUMN_SLOTS(work, i)
+      CPPMPAS_COLUMN_LEVELS(double, a, nl + 1)
+      CPPMPAS_COLUMN_LEVELS(double, b, nl + 1)
+      for (int k = 1; k <= nl; ++k) {
+        a[k] = double(i) * 1000.0 + double(k);
+        b[k] = -a[k];
+      }
+      double s = 0.0;
+      for (int k = 1; k <= nl; ++k) s = s + (a[k] - b[k]);
+      ov(i) = s;
+    });
+    bool cok = true;
+    for (int i = 1; i <= nc; ++i) {
+      double s = 0.0;
+      for (int k = 1; k <= nl; ++k) s = s + 2.0 * (double(i) * 1000.0 + double(k));
+      cok = cok && out(i) == s;
+    }
+    check(cok, "column_for_levels: every column's level arrays are its own");
   }
 
   std::printf("%s\n", failures ? "FAILED" : "all checks passed");
