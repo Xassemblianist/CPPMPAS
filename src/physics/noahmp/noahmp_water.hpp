@@ -624,18 +624,19 @@ CPPMPAS_HD inline void CanopyHydrology(NoahmpType& noahmp) {
 
   CanopyLiqWaterMax = VegFrac * CanopyLiqHoldCap * (LeafAreaIndEff + StemAreaIndEff);
 
-  // max(x, 0.0): gfortran's maxsd(x, 0.0) = x > 0 ? x : 0 (+0.0 for x = -0.0; std::max keeps -0.0)
+  // max(x, 0.0): gfortran's maxsd(x, 0.0) = x > 0 ? x : 0 (+0.0 for x = -0.0; std::max keeps -0.0); sel_gt, since nvcc
+  // compiles the plain ternary to max.f64 (gpu_no_fp_minmax)
   if (!FlagFrozenCanopy) {
-    Transpiration   = HeatLatentTransp / ConstLatHeatEvap > real(0.0) ? HeatLatentTransp / ConstLatHeatEvap : real(0.0);
-    EvapCanopyLiq   = HeatLatentCanopy / ConstLatHeatEvap > real(0.0) ? HeatLatentCanopy / ConstLatHeatEvap : real(0.0);
+    Transpiration   = sel_gt(HeatLatentTransp / ConstLatHeatEvap, real(0.0));
+    EvapCanopyLiq   = sel_gt(HeatLatentCanopy / ConstLatHeatEvap, real(0.0));
     DewCanopyLiq    = std::abs(sel_min(HeatLatentCanopy / ConstLatHeatEvap, real(0.0)));
     SublimCanopyIce = real(0.0);
     FrostCanopyIce  = real(0.0);
   } else {
-    Transpiration   = HeatLatentTransp / ConstLatHeatSublim > real(0.0) ? HeatLatentTransp / ConstLatHeatSublim : real(0.0);
+    Transpiration   = sel_gt(HeatLatentTransp / ConstLatHeatSublim, real(0.0));
     EvapCanopyLiq   = real(0.0);
     DewCanopyLiq    = real(0.0);
-    SublimCanopyIce = HeatLatentCanopy / ConstLatHeatSublim > real(0.0) ? HeatLatentCanopy / ConstLatHeatSublim : real(0.0);
+    SublimCanopyIce = sel_gt(HeatLatentCanopy / ConstLatHeatSublim, real(0.0));
     FrostCanopyIce  = std::abs(sel_min(HeatLatentCanopy / ConstLatHeatSublim, real(0.0)));
   }
 
