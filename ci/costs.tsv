@@ -52,3 +52,13 @@ dycore_run_RGSST_streams	2400
 dycore_run_RGSST_restart	1300
 dycore_RGSST_streams_all	200
 dycore_RGSST_restart_all	120
+dycore_run_RGOV	80
+dycore_run_RGOV_streams	1300
+dycore_run_RGOV_restart	700
+dycore_RGOV_streams_all	120
+dycore_RGOV_restart_all	80
+dycore_run_RGOFF	80
+dycore_run_RGOFF_streams	1300
+dycore_run_RGOFF_restart	700
+dycore_RGOFF_streams_all	120
+dycore_RGOFF_restart_all	80
