@@ -148,6 +148,15 @@ void ensure_ready();
 std::string describe();
 void* managed_alloc(std::size_t bytes);  // cudaMallocManaged; Error when the device memory is short
 void managed_free(void* p) noexcept;
+// The process's cache of managed blocks (core/field.hpp ManagedVector): managed_take returns a block of at least
+// bytes, a cached one of the same size class when there is one, else a new one (managed_alloc; the cache is freed
+// first when the new block would not fit the device beside it); managed_give puts it back in the cache. Error as
+// managed_alloc.
+void* managed_take(std::size_t bytes);
+void managed_give(void* p, std::size_t bytes) noexcept;
+// bytes zero on the device (cudaMemset), and a copy between managed blocks; both return synchronised
+void managed_zero(void* p, std::size_t bytes);
+void managed_copy(void* dst, const void* src, std::size_t bytes);
 // After every launch: wait for the device (managed memory is then the host's again: the GPUs this build targets
 // may have no concurrent managed access), and throw Error for a launch failure or a kernel_fail.
 void after_launch(const char* what);

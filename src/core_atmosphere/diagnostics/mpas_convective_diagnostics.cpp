@@ -278,15 +278,51 @@ void convective_diagnostics_setup(DiagnosticsContext& c) {
   c.is_needed_lml_wsp_max = c.output_stream_inclusion_count("wind_speed_level1_max") > 0;
 }
 
-// CV:99-198. One kernel per cell loop (one thread per cell); the updraft helicity's vertex-to-cell sums are one
-// sequence (serial: each cell's sum in MPAS's vertex order).
+// CV:175-181 by cell: the (vertex, j) pairs that add into each cell, in the loop's order (a counting sort by cell that
+// keeps the order of the vertex loop, then the j loop). Every cellsOnVertex entry is in 1..nCells+1: the reader
+// refuses any other (io/mpas_reader.cpp check_slots).
+void build_updraft_helicity_lists(DiagnosticsContext& c) {
+  const Mesh& m = *c.mesh;
+  const int nCells = m.nCells, nVertices = m.nVertices, nVertexDegree = m.vertexDegree;
+  std::vector<int> count(static_cast<std::size_t>(nCells) + 2, 0);
+  for (int i = 1; i <= nVertices; ++i)
+    for (int j = 1; j <= nVertexDegree; ++j) {
+      ++count[static_cast<std::size_t>(m.cellsOnVertex(j, i))];
+    }
+  c.uh_first.allocate({nCells + 2}, 0);
+  std::vector<int> first(static_cast<std::size_t>(nCells) + 3, 1);
+  for (int iCell = 1; iCell <= nCells + 1; ++iCell)
+    first[static_cast<std::size_t>(iCell) + 1] = first[static_cast<std::size_t>(iCell)] + count[static_cast<std::size_t>(iCell)];
+  const int n = first[static_cast<std::size_t>(nCells) + 2] - 1;
+  std::vector<int> vtx(static_cast<std::size_t>(n > 0 ? n : 1)), jj(static_cast<std::size_t>(n > 0 ? n : 1));
+  std::vector<int> next(first);
+  for (int i = 1; i <= nVertices; ++i)
+    for (int j = 1; j <= nVertexDegree; ++j) {
+      const int iCell = m.cellsOnVertex(j, i);
+      const int e = next[static_cast<std::size_t>(iCell)]++;
+      vtx[static_cast<std::size_t>(e - 1)] = i;
+      jj[static_cast<std::size_t>(e - 1)] = j;
+    }
+  c.uh_vertex.allocate({n > 0 ? n : 1}, 0);
+  c.uh_j.allocate({n > 0 ? n : 1}, 0);
+  for (int iCell = 1; iCell <= nCells + 2; ++iCell) c.uh_first(iCell) = first[static_cast<std::size_t>(iCell)];
+  for (int e = 1; e <= n; ++e) {
+    c.uh_vertex(e) = vtx[static_cast<std::size_t>(e - 1)];
+    c.uh_j(e) = jj[static_cast<std::size_t>(e - 1)];
+  }
+  c.uh_built = true;
+}
+
+// CV:99-198. One kernel per cell loop (one thread per cell). The updraft helicity's vertex-to-cell sums (CV:175-181,
+// a loop over vertices that adds into cells) run by cell: a cell's thread adds its vertices' terms in the order
+// MPAS's loop adds them into that cell (uh_first / uh_vertex / uh_j), so each sum is the same sequence of
+// additions as in MPAS, and no two threads write one cell.
 void convective_diagnostics_update(DiagnosticsContext& c) {
   if (!(c.is_needed_updraft_helicity || c.is_needed_w_max || c.is_needed_lml_wsp_max)) return;
   const Mesh& m = *c.mesh;
   const State& s = *c.state;
   const Diag& d = *c.diag;
   const int nCells = m.nCells, nVertLevels = m.nVertLevels, nCellsSolve = m.nCellsSolve();
-  const int nVertices = m.nVertices, nVertexDegree = m.vertexDegree;
   const int nVertLevelsP1 = nVertLevels + 1;
 #if defined(CPPMPAS_USE_CUDA)
   if (nVertLevelsP1 > kMaxDiagLevels) throw Error("convective_diagnostics_update: more than 255 levels");
@@ -298,7 +334,6 @@ void convective_diagnostics_update(DiagnosticsContext& c) {
   const auto uzonal = d.uReconstructZonal.cview();
   const auto umeridional = d.uReconstructMeridional.cview();
   const auto w = s.w.cview();
-  const auto cellsOnVertex = m.cellsOnVertex.cview();
   const auto kiteAreasOnVertex = m.kiteAreasOnVertex.cview();
   const auto areaCell = m.areaCell.cview();
   const auto zgrid = m.zgrid.cview();
@@ -320,13 +355,17 @@ void convective_diagnostics_update(DiagnosticsContext& c) {
   if (c.is_needed_updraft_helicity) {  // CV:168-193
     FArray<real> updraft_helicity_a({nVertLevels, nCells + 1}, 0.);
     const auto updraft_helicity = updraft_helicity_a.view();
-    serial([=] CPPMPAS_LAMBDA() {
-      for (int i = 1; i <= nVertices; ++i)
-        for (int j = 1; j <= nVertexDegree; ++j) {
-          const int iCell = cellsOnVertex(j, i);
-          for (int k = 1; k <= nVertLevels; ++k)
-            updraft_helicity(k, iCell) = updraft_helicity(k, iCell) + kiteAreasOnVertex(j, i) * vorticity(k, i);
-        }
+    // CV:175-181: do i = 1, nVertices; do j = 1, nVertexDegree; iCell = cellsOnVertex(j,i);
+    //   updraft_helicity(:,iCell) = updraft_helicity(:,iCell) + kiteAreasOnVertex(j,i) * vorticity(:,i)
+    if (!c.uh_built) build_updraft_helicity_lists(c);
+    const auto uh_first = c.uh_first.cview(), uh_vertex = c.uh_vertex.cview(), uh_j = c.uh_j.cview();
+    parallel_for(1, nCells + 1, [=] CPPMPAS_LAMBDA(int iCell) {
+      const int e0 = uh_first(iCell), e1 = uh_first(iCell + 1);
+      for (int k = 1; k <= nVertLevels; ++k) {
+        real acc = updraft_helicity(k, iCell);
+        for (int e = e0; e < e1; ++e) acc = acc + kiteAreasOnVertex(uh_j(e), uh_vertex(e)) * vorticity(k, uh_vertex(e));
+        updraft_helicity(k, iCell) = acc;
+      }
     });
     parallel_for(1, nCellsSolve, [=] CPPMPAS_LAMBDA(int iCell) {
       for (int k = 1; k <= nVertLevels; ++k)

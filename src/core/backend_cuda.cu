@@ -11,6 +11,7 @@
 #include <map>
 #include <mutex>
 #include <string>
+#include <vector>
 
 #include "core/backend.hpp"
 #include "core/column_work.hpp"
@@ -117,6 +118,92 @@ void* managed_alloc(std::size_t bytes) {
 }
 void managed_free(void* p) noexcept {
   if (p && cudaFree(p) != cudaSuccess) (void)cudaGetLastError();
+}
+
+// The cache of managed blocks. Sizes are rounded up to a class (512 B below 1 MiB, 64 KiB above), and a block is
+// reused only for its own class. Before a new block is allocated, the cache is freed when the live and cached bytes
+// and the new block would pass the device's memory (managed memory would then page). A failed allocation frees the
+// cache and tries once more.
+// The cache is never destroyed: arrays with static storage give their blocks back during the process's exit.
+namespace {
+struct Pool {
+  std::mutex m;
+  std::map<std::size_t, std::vector<void*>> free;
+  std::size_t cached = 0, live = 0, device_total = 0;
+};
+Pool& pool() {
+  static Pool* p = new Pool;
+  return *p;
+}
+std::size_t size_class(std::size_t bytes) {
+  if (bytes == 0) bytes = 1;
+  const std::size_t q = bytes <= (std::size_t(1) << 20) ? 512 : 65536;
+  return (bytes + q - 1) / q * q;
+}
+void pool_flush_locked(Pool& P) {
+  for (auto& [sz, v] : P.free)
+    for (void* p : v) managed_free(p);
+  P.free.clear();
+  P.cached = 0;
+}
+}  // namespace
+
+void* managed_take(std::size_t bytes) {
+  const std::size_t c = size_class(bytes);
+  Pool& P = pool();
+  std::lock_guard<std::mutex> lk(P.m);
+  auto it = P.free.find(c);
+  if (it != P.free.end() && !it->second.empty()) {
+    void* p = it->second.back();
+    it->second.pop_back();
+    P.cached -= c;
+    P.live += c;
+    return p;
+  }
+  if (P.device_total == 0) {
+    ensure_ready();
+    std::size_t free_b = 0, total_b = 0;
+    if (cudaMemGetInfo(&free_b, &total_b) == cudaSuccess)
+      P.device_total = total_b;
+    else
+      (void)cudaGetLastError();
+  }
+  if (P.cached > 0 && P.device_total > 0 && P.live + P.cached + c > P.device_total / 10 * 9) pool_flush_locked(P);
+  void* p = nullptr;
+  try {
+    p = managed_alloc(c);
+  } catch (const Error&) {
+    if (P.cached == 0) throw;
+    pool_flush_locked(P);
+    p = managed_alloc(c);
+  }
+  P.live += c;
+  return p;
+}
+
+void managed_give(void* p, std::size_t bytes) noexcept {
+  if (!p) return;
+  const std::size_t c = size_class(bytes);
+  Pool& P = pool();
+  std::lock_guard<std::mutex> lk(P.m);
+  P.live -= c;
+  try {
+    P.free[c].push_back(p);
+  } catch (...) {  // no memory for the list: free the block instead
+    managed_free(p);
+    return;
+  }
+  P.cached += c;
+}
+
+void managed_zero(void* p, std::size_t bytes) {
+  ck(cudaMemset(p, 0, bytes), "cudaMemset");
+  after_launch("cudaMemset");
+}
+
+void managed_copy(void* dst, const void* src, std::size_t bytes) {
+  ck(cudaMemcpy(dst, src, bytes, cudaMemcpyDefault), "cudaMemcpy");
+  after_launch("cudaMemcpy");
 }
 
 // core/column_work.hpp: one buffer for the process (the launches run one after another and synchronise). It grows

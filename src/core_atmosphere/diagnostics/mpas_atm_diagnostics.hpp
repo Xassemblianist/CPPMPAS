@@ -31,6 +31,11 @@ struct DiagnosticsContext {
   std::function<int(const std::string&)> output_stream_inclusion_count;
   // module variables of mpas_convective_diagnostics.F (CV:41-43), set by convective_diagnostics_setup
   bool is_needed_updraft_helicity = false, is_needed_w_max = false, is_needed_lml_wsp_max = false;
+  // CV:175-181's vertex-to-cell sums by cell (convective_diagnostics_update): for cell c (1..nCells+1), the pairs
+  // (vertex, j) with cellsOnVertex(j, vertex) = c, in MPAS's loop order (vertex, then j), are entries
+  // uh_first(c) .. uh_first(c + 1) - 1 of uh_vertex / uh_j. Built once from the mesh.
+  FArray<int> uh_first, uh_vertex, uh_j;
+  bool uh_built = false;
 };
 
 // MG:31-62 (diagnostic_template_setup ... soundings_setup); config_sounding_interval from the namelist
