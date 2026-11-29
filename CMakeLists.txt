@@ -176,6 +176,8 @@ set(CPPMPAS_SOURCES
   src/physics/rrtmg/rrtmg_sw_tables.cpp
   src/physics/module_sf_noahdrv.cpp
   src/physics/mpas_atmphys_driver_lsm.cpp
+  src/physics/mpas_atmphys_driver_lsm_noahmp.cpp
+  src/physics/noahmp/noahmp_tables.cpp
   src/physics/mpas_atmphys_lsm_noahinit.cpp
   src/physics/mpas_atmphys_control.cpp
   src/physics/mpas_atmphys_landuse.cpp

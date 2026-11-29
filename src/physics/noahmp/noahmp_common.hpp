@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+// The CPPWRF core functions that CPPWRF's Noah-MP kernel calls (CPPWRF 0ba7a753 src/core/backend.hpp:65-195,
+// 197-215, 242-251 and the Noah-MP fatal codes of :1111-1132), on CPPMPAS's libm (core/libm.hpp) and kernel_fail.
+// FP64 only (core/precision.hpp): rpow / rexp / rlog are glibc's scalar pow / exp / log (CPPWRF's CPPWRF_GLIBC_MATH
+// path), rpow2c(x) is x * x (gcc folds x**2.0 in the reference build), powi is libgcc's __powidf2, and vm:: is
+// CPPWRF's libmvec lane rule (lane(i, n): libmvec's 2-lane call for the pairs of iterations from the first, the scalar
+// call for an odd last iteration and a 1-trip loop).
+#include "core/backend.hpp"
+#include "core/libm.hpp"
+#include "core/minmax.hpp"
+#include "core/precision.hpp"
+
+namespace cppmpas::phys::noahmp {
+
+using ::cppmpas::sel_max;
+using ::cppmpas::sel_min;
+
+CPPMPAS_HD inline double rpow(double a, double b) { return ::cppmpas::libm::pow(a, b); }
+CPPMPAS_HD inline double rexp(double a) { return ::cppmpas::libm::exp(a); }
+CPPMPAS_HD inline double rlog(double a) { return ::cppmpas::libm::log(a); }
+template <typename T>
+CPPMPAS_HD inline T rpow2c(T a) {
+  return a * a;
+}
+template <typename T>
+CPPMPAS_HD inline T powi(T x, int m) {
+  unsigned int n = m < 0 ? 0u - unsigned(m) : unsigned(m);
+  T y = (n % 2) ? x : T(1);
+  while (n >>= 1) {
+    x = x * x;
+    if (n % 2) y = y * x;
+  }
+  return m < 0 ? T(1) / y : y;
+}
+namespace vm {
+CPPMPAS_HD inline bool lane(int i, int n) { return n > 1 && !((n & 1) && i == n - 1); }
+CPPMPAS_HD inline double log(double a, int i, int n) {
+  return lane(i, n) ? ::cppmpas::libm::mvec_log(a) : ::cppmpas::libm::log(a);
+}
+CPPMPAS_HD inline double exp(double a, int i, int n) {
+  return lane(i, n) ? ::cppmpas::libm::mvec_exp(a) : ::cppmpas::libm::exp(a);
+}
+CPPMPAS_HD inline double pow(double a, double b, int i, int n) {
+  return lane(i, n) ? ::cppmpas::libm::mvec_pow(a, b) : ::cppmpas::libm::pow(a, b);
+}
+}  // namespace vm
+
+// The `stop` statements of MPAS's Noah-MP (physics_noahmp/src): MPAS's executable ends there; CPPMPAS throws
+// cppmpas::Error with the same message (on the device: kernel_fail, which the launch rethrows)
+enum FatalCode {
+  kFatalNoahmpWater = 8,            // BalanceErrorCheckMod.F90:151, BalanceErrorCheckGlacierMod.F90:92
+  kFatalNoahmpSolar = 9,            // BalanceErrorCheckMod.F90:227, BalanceErrorCheckGlacierMod.F90:142
+  kFatalNoahmpEnergy = 10,          // BalanceErrorCheckMod.F90:248
+  kFatalNoahmpLongwave = 11,        // EnergyMainMod.F90:295, EnergyMainGlacierMod.F90:136
+  kFatalNoahmpZeroPlane = 12,       // SurfaceEnergyFluxVegetatedMod.F90:209
+  kFatalNoahmpRefHeightCanopy = 13, // ResistanceAboveCanopyMostMod.F90:77
+  kFatalNoahmpRefHeightBare = 14,   // ResistanceBareGroundMostMod.F90:78
+  kFatalNoahmpGlacierEnergy = 15,   // BalanceErrorCheckGlacierMod.F90:156
+};
+CPPMPAS_HD inline void raise_fatal(int code) {
+  const char* m = code == kFatalNoahmpWater          ? "Noah-MP: Error: Water budget problem in NoahMP LSM"
+                  : code == kFatalNoahmpSolar        ? "Noah-MP: Error: Solar radiation budget problem in NoahMP LSM"
+                  : code == kFatalNoahmpEnergy       ? "Noah-MP: Error: Energy budget problem in NoahMP LSM"
+                  : code == kFatalNoahmpLongwave     ? "Noah-MP: Error: Longwave radiation budget problem in NoahMP LSM"
+                  : code == kFatalNoahmpZeroPlane    ? "Noah-MP: Error: ZeroPlaneDisp problem in NoahMP LSM"
+                  : code == kFatalNoahmpRefHeightCanopy ? "Noah-MP: Error in ResistanceAboveCanopyMostMod.F90"
+                  : code == kFatalNoahmpRefHeightBare   ? "Noah-MP: Error in ResistanceBareGroundMostMod.F90"
+                  : code == kFatalNoahmpGlacierEnergy
+                      ? "Noah-MP: Error: Surface energy budget problem in NoahMP LSM"
+                      : "Noah-MP: fatal error";
+  ::cppmpas::kernel_fail(m);
+}
+
+}  // namespace cppmpas::phys::noahmp

@@ -72,3 +72,8 @@ dycore_run_RGKF_streams	1500
 dycore_run_RGKF_restart	800
 dycore_RGKF_streams_all	150
 dycore_RGKF_restart_all	100
+dycore_run_RGNMP	80
+dycore_run_RGNMP_streams	1300
+dycore_run_RGNMP_restart	700
+dycore_RGNMP_streams_all	130
+dycore_RGNMP_restart_all	90

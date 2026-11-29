@@ -272,6 +272,43 @@ int main(int argc, char** argv) {
       q.config_sfc_albedo = false;
       expect(refuses_cp(q, "config_sfc_albedo = false with convection_permitting"),
              "check_physics_supported refuses config_sfc_albedo = false with convection_permitting");
+      // Noah-MP is proven with mesoscale_reference only (RGNMP)
+      q = p;
+      q.config_lsm_scheme = "sf_noahmp";
+      expect(refuses_cp(q, "config_lsm_scheme = 'sf_noahmp' (convection_permitting: 'sf_noah')"),
+             "check_physics_supported refuses sf_noahmp with convection_permitting");
+      phys::PhysicsConfig m = p;
+      m.config_physics_suite = "mesoscale_reference";
+      m.config_microp_scheme = "mp_wsm6";
+      m.config_convection_scheme = "cu_ntiedtke";
+      m.config_pbl_scheme = "bl_ysu";
+      m.config_sfclayer_scheme = "sf_monin_obukhov_rev";
+      m.config_lsm_scheme = "sf_noahmp";
+      bool nmp_ok = true;
+      try {
+        phys::check_physics_supported(m);
+      } catch (const Error& e) {
+        nmp_ok = false;
+        std::printf("  unexpected: %s\n", e.what());
+      }
+      expect(nmp_ok, "check_physics_supported accepts RGNMP's mesoscale_reference with sf_noahmp");
+      // Noah-MP and Kain-Fritsch are each proven only as the single change to mesoscale_reference
+      q = m;
+      q.config_conv_interval = "00:30:00";
+      expect(refuses_cp(q, "config_conv_interval = '00:30:00' with config_lsm_scheme = 'sf_noahmp'"),
+             "check_physics_supported refuses an RGOV cadence with sf_noahmp");
+      q = m;
+      q.config_sst_update = true;
+      expect(refuses_cp(q, "config_sst_update = true with config_lsm_scheme = 'sf_noahmp'"),
+             "check_physics_supported refuses config_sst_update with sf_noahmp");
+      q = m;
+      q.config_convection_scheme = "cu_kain_fritsch";
+      expect(refuses_cp(q, "config_lsm_scheme = 'sf_noahmp' with config_convection_scheme = 'cu_kain_fritsch'"),
+             "check_physics_supported refuses sf_noahmp with cu_kain_fritsch");
+      q.config_lsm_scheme = "sf_noah";
+      q.config_sfc_albedo = false;
+      expect(refuses_cp(q, "config_sfc_albedo = false with config_convection_scheme = 'cu_kain_fritsch'"),
+             "check_physics_supported refuses config_sfc_albedo = false with cu_kain_fritsch");
     }
     // each of the other physics choices is an error
     auto refuses = [&](InitConfig x, const std::string& text) {

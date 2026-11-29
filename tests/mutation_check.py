@@ -2150,6 +2150,35 @@ MUTATIONS += [
      ["kf_column", "dycore_RGKF_steps"]),
 ]
 
+# --- Noah-MP (RGNMP, mpas842-dbl-rgnmp-001): MPAS's revision of CPPWRF's kernel, MPAS's init and driver, the sea ice
+# and the 2-m diagnostics with sf_noahmp
+NMP, NMPD = "src/physics/noahmp/noahmp_rad_therm.hpp", "src/physics/mpas_atmphys_driver_lsm_noahmp.cpp"
+MUTATIONS += [
+    # WRF 4.8.0's reference height above the ground instead of MPAS's max(ZeroPlaneDispSfc, HeightCanopyTop)
+    (NMP, "        sel_max(energy.state.ZeroPlaneDispSfc, energy.param.HeightCanopyTop) + domain.RefHeightAboveSfc;",
+     "        energy.state.ZeroPlaneDispSfc + domain.RefHeightAboveSfc;", ["dycore_RGNMP_steps"]),
+    # no snow aging in daylight (MPAS: SurfaceAlbedoMod.F90:119): the snow age stays 0, Noah-MP stops in its longwave
+    # budget check in the first steps, so the run itself is the kill
+    (NMP, "    if (domain.MpasRevision) SnowAgingBats(noahmp);", "    if (false) SnowAgingBats(noahmp);",
+     ["dycore_run_RGNMP"]),
+    # WRF's top-layer thickness re-adjustment after sublimation on MPAS's path
+    ("src/physics/noahmp/noahmp_water.hpp", "    if (!Mpas && (SnowIceTmp >= real(1.0e-6)) && (NumSnowLayerNeg < 0)) {",
+     "    if ((SnowIceTmp >= real(1.0e-6)) && (NumSnowLayerNeg < 0)) {", ["dycore_RGNMP_streams_all"]),
+    # NoahmpInitMain's land-ice snow depth with WRF's 0.005 (MPAS: NoahmpInitMainMod.F90:72, 0.01)
+    (NMPD, "      snowh = snow * 0.01;", "      snowh = snow * 0.005;", ["dycore_RGNMP_steps"]),
+    # Noah-MP's 2-m temperature over land replaced by the skin temperature in atmphys_sfc_diagnostics
+    ("src/physics/mpas_atmphys_driver_lsm.cpp", "        p.t2m(i) = p.t2mxy(i);", "        p.t2m(i) = p.skintemp(i);",
+     ["dycore_RGNMP_streams_all"]),
+]
+
+# --- the single-change guard of Noah-MP and Kain-Fritsch (check_physics_supported): no run verifies them together, nor
+# with the overrides of RGSST, RGOV and RGOFF
+CTL = "src/physics/mpas_atmphys_control.cpp"
+MUTATIONS += [
+    (CTL, "  if (nmp || kf) {", "  if (kf) {", ["unit_namelist"]),
+    (CTL, "  if (nmp && kf) no(", "  if (false) no(", ["unit_namelist"]),
+]
+
 def ctest(build, regex):
     """CTest on the tests the regex selects, one at a time (-j 1 overrides CTEST_PARALLEL_LEVEL)"""
     return subprocess.run(["ctest", "--test-dir", str(build), "-j", "1", "-R", regex, "-FA", "inputs"],

@@ -136,6 +136,11 @@ CPPMPAS_FORCEINLINE double mvec_log(double x) { return ::cppwrf::mvec::log(arg(x
 // sf_sfclayrev_init): the 2-lane atan _ZGVbN2v_atan_sse4.
 CPPMPAS_FORCEINLINE double tanh(double x) { return ::cppwrf::glibc::tanh(arg(x)); }        // tanh (s_tanh.c)
 CPPMPAS_FORCEINLINE double mvec_atan(double x) { return ::cppwrf::glibc::mvec::atan(arg(x)); }  // _ZGVbN2v_atan_sse4
+// Noah-MP (physics/noahmp, CPPWRF's kernel): tan (__tan_fma, s_tan.c) and sinh (__ieee754_sinh_fma, e_sinh.c), CPPWRF's
+// ports. Only the Noah-MP options MPAS's defaults do not select call them (OptCanopyRadiationTransfer = 1, the AR25
+// snow cover), so no reference run checks them here.
+CPPMPAS_FORCEINLINE double tan(double x) { return ::cppwrf::glibc::tan(arg(x)); }    // __tan_fma
+CPPMPAS_FORCEINLINE double sinh(double x) { return ::cppwrf::glibc::sinh(arg(x)); }  // __ieee754_sinh_fma
 // Noah LSM (physics/sf_noah.hpp, TDFCND): log10 is __ieee754_log10 (sysdeps/ieee754/dbl-64/e_log10.c, no FMA
 // variant; its log is __log_fma). The reference calls it through log10@plt; no libmvec lane in Noah.
 // log10@plt is the x86-64 libm's default log10, the wrapper of math/w_log10_compat.c:25-41 (LIBM_SVID_COMPAT), as

@@ -112,6 +112,15 @@ int main(int argc, char** argv) {
        }},
       {"scalars other than qv, qc, qr, qi, qs, qg with mesoscale_reference",
        [](DycoreConfig& c) { c.config_physics_suite = "mesoscale_reference"; }},
+      // sf_noahmp with mesoscale_reference only (RGNMP)
+      {"a scheme other than 'suite' with config_physics_suite = 'convection_permitting'", [](DycoreConfig& c) {
+         c.config_physics_suite = "convection_permitting";
+         c.config_lsm_scheme = "sf_noahmp";
+       }},
+      {"scalars other than qv, qc, qr, qi, qs, qg with mesoscale_reference", [](DycoreConfig& c) {
+         c.config_physics_suite = "mesoscale_reference";
+         c.config_lsm_scheme = "sf_noahmp";
+       }},
       {"config_sfclayer_scheme = 'sf_mynn'", [](DycoreConfig& c) { c.config_sfclayer_scheme = "sf_mynn"; }},
       {"config_gwdo_scheme = 'bl_ysu_gwdo'", [](DycoreConfig& c) { c.config_gwdo_scheme = "bl_ysu_gwdo"; }},
       {"radiation schemes", [](DycoreConfig& c) { c.config_radt_cld_scheme = "cld_fraction"; }},

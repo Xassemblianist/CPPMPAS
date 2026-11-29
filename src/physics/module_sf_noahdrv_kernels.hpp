@@ -428,17 +428,20 @@ struct KSeaiceNoah {
     lh(i, j) = o.eta;
     hfx(i, j) = o.sheat;
     qfx(i, j) = o.eta_kinematic;
-    potevp(i, j) = potevp(i, j) + o.etp * fdtw;
+    // POTEVP, SNOPCX, NOAHRES are OPTIONAL (module_sf_noah_seaice_drv.F:110-124, 470-497): MPAS passes them with
+    // sf_noah and leaves them out with sf_noahmp (mpas_atmphys_driver_seaice.F:519-544); a null view is not present
+    if (potevp.p) potevp(i, j) = potevp(i, j) + o.etp * fdtw;
     grdflx(i, j) = o.ssoil;
     chs2(i, j) = cqs2(i, j);
     if (o.q1 > qsfc(i, j)) cqs2(i, j) = chs(i, j);
     qsfc(i, j) = o.q1 / (real(1.0) - o.q1);
     if (ffrozp > real(0.5)) acsnow(i, j) = acsnow(i, j) + prcp * dt;
     acsnom(i, j) = acsnom(i, j) + o.snomlt * real(1000.);
-    snopcx(i, j) = snopcx(i, j) - o.snomlt / fdtliw;
+    if (snopcx.p) snopcx(i, j) = snopcx(i, j) - o.snomlt / fdtliw;
     sfcrunoff(i, j) = sfcrunoff(i, j) + o.runoff1 * dt * real(1000.0);
-    noahres(i, j) = (solnet + lwdn) - o.sheat + o.ssoil - o.eta - (emissi * wrfc::stbolt * ((t1 * t1) * (t1 * t1))) -
-                    o.flx1 - o.flx2 - o.flx3;
+    if (noahres.p)
+      noahres(i, j) = (solnet + lwdn) - o.sheat + o.ssoil - o.eta - (emissi * wrfc::stbolt * ((t1 * t1) * (t1 * t1))) -
+                      o.flx1 - o.flx2 - o.flx3;
     (void)thickness_opt;
   }
 };

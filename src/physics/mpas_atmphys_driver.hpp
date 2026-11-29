@@ -40,6 +40,7 @@
 #include "physics/mp_thompson_init.hpp"
 #include "physics/mp_wsm6.hpp"
 #include "physics/mp_wsm6_refl.hpp"
+#include "physics/mpas_atmphys_driver_lsm_noahmp.hpp"
 #include "physics/sf_noah.hpp"
 
 namespace cppmpas::phys {
@@ -63,6 +64,7 @@ struct PhysicsRun {
   // tables of the schemes
   sfclayrev::SFClayRevTables<real> sfclayrev_tables;
   noah::NoahTables noah_tables;
+  NoahmpIoState noahmp_io;  // sf_noahmp: mpas_noahmp (mpas_atmphys_vars) and NoahmpTable.TBL
   RrtmgTables rrtmg;
   wsm6::Wsm6Params<real> wsm6;
   wsm6::Wsm6Radar wsm6_radar;  // mp_wsm6_init's radar_init (MW6:174-184), for the l_diags reflectivity
@@ -72,6 +74,7 @@ struct PhysicsRun {
   KernelCopy<cu_kf::KFTables<real>> kf_tables;  // KF_LUTAB's (init_convection, CV:396), where kernels read them
   // mpas_atmphys_vars / mpas_atmphys_manager
   real dt_dyn = 0, dt_microp = 0, dt_cu = 0, dt_pbl = 0, xice_threshold = 0;
+  int month = 0, day = 0;  // MG:205 (mpas_atmphys_manager month, day: driver_lsm_noahmp)
   int n_cu = 1, n_microp = 1, mp_top_level = 0, isurban = 0;
   int has_reqc = 0, has_reqi = 0, has_reqs = 0;
   bool l_radtlw = false, l_radtsw = false, l_conv = false, l_diags = false, l_acrain = false, l_acradt = false;

@@ -333,6 +333,11 @@ CP_GPU_MUTATIONS = [
     # its columns 10001-10242)
     ("src/core/column_work.hpp", "  for (long c0 = first; c0 <= long(last); c0 += long(cols)) {",
      "  for (long c0 = first; c0 + long(cols) - 1 <= long(last); c0 += long(cols)) {", ["gpu_dycore_RGCP_chunk1000"]),
+    # Noah-MP's column (its NoahmpType in the work buffer) given 8 bytes too few: the device's take() refuses it
+    # (kernel_fail); the CPU build has no buffer
+    ("src/physics/mpas_atmphys_driver_lsm_noahmp.cpp",
+     "constexpr std::size_t kNoahmpColumnBytes = column_bytes<nm::NoahmpType>(1);",
+     "constexpr std::size_t kNoahmpColumnBytes = column_bytes<nm::NoahmpType>(1) - 8;", ["gpu_dycore_run_RGNMP"]),
 ]
 
 

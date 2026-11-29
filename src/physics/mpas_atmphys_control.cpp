@@ -237,7 +237,9 @@ void check_physics_supported(const PhysicsConfig& c) {
   want(c.config_radt_sw_scheme, "config_radt_sw_scheme", "rrtmg_sw");
   want_or_off(c.config_radt_cld_scheme, "config_radt_cld_scheme", "cld_fraction", "cld_incidence");
   want(c.config_sfclayer_scheme, "config_sfclayer_scheme", cp ? "sf_mynn" : "sf_monin_obukhov_rev");
-  want(c.config_lsm_scheme, "config_lsm_scheme", "sf_noah");
+  // mesoscale_reference with config_lsm_scheme = 'sf_noahmp' (RGNMP, mpas842-dbl-rgnmp-001): Noah-MP with the
+  // Registry defaults of the config_noahmp_iopt_* options (physics/mpas_atmphys_driver_lsm_noahmp.hpp)
+  if (!(c.config_lsm_scheme == "sf_noahmp" && !cp)) want(c.config_lsm_scheme, "config_lsm_scheme", "sf_noah");
   if (cp) {  // RGCP's values (the Registry defaults): the ones the column checks and the RGCP runs verify
     if (c.config_gfconv_closure_deep != 0) no("config_gfconv_closure_deep /= 0 in the model run");
     if (c.config_gfconv_closure_shallow != 8) no("config_gfconv_closure_shallow /= 8 in the model run");
@@ -292,6 +294,26 @@ void check_physics_supported(const PhysicsConfig& c) {
   // (RGOFF); convection_permitting has no run with them
   if (cp && !c.config_sfc_albedo) no("config_sfc_albedo = false with convection_permitting");
   if (cp && !c.config_sfc_snowalbedo) no("config_sfc_snowalbedo = false with convection_permitting");
+  // Noah-MP (RGNMP) and Kain-Fritsch (RGKF) are each proven only as the single change to mesoscale_reference: no
+  // run verifies them together, nor with the overrides of RGSST, RGOV and RGOFF
+  const bool nmp = c.config_lsm_scheme == "sf_noahmp", kf = c.config_convection_scheme == "cu_kain_fritsch";
+  if (nmp && kf) no("config_lsm_scheme = 'sf_noahmp' with config_convection_scheme = 'cu_kain_fritsch'");
+  if (nmp || kf) {
+    const std::string w = nmp ? " with config_lsm_scheme = 'sf_noahmp'" : " with config_convection_scheme = 'cu_kain_fritsch'";
+    if (c.config_sst_update) no("config_sst_update = true" + w);
+    if (c.config_sstdiurn_update) no("config_sstdiurn_update = true" + w);
+    if (c.config_deepsoiltemp_update) no("config_deepsoiltemp_update = true" + w);
+    if (c.config_bucket_update != "none") no("config_bucket_update = '" + c.config_bucket_update + "'" + w);
+    if (c.config_conv_interval != "none") no("config_conv_interval = '" + c.config_conv_interval + "'" + w);
+    if (c.config_pbl_interval != "none") no("config_pbl_interval = '" + c.config_pbl_interval + "'" + w);
+    if (c.config_radtlw_interval != "00:30:00" || c.config_radtsw_interval != "00:30:00")
+      no("radiation intervals other than '00:30:00'" + w);
+    if (!c.config_sfc_albedo) no("config_sfc_albedo = false" + w);
+    if (!c.config_sfc_snowalbedo) no("config_sfc_snowalbedo = false" + w);
+    if (c.config_ysu_pblmix) no("config_ysu_pblmix = true" + w);
+    if (c.config_gwdo_scheme == "off" || c.config_radt_cld_scheme == "cld_incidence") no("a scheme switched off" + w);
+    if (nmp && c.config_convection_scheme == "off") no("config_convection_scheme = 'off'" + w);
+  }
   if (c.config_sounding_interval != "none") no("config_sounding_interval = '" + c.config_sounding_interval + "'");
 }
 
