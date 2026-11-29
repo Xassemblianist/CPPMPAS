@@ -28,6 +28,7 @@
 #include "core/error.hpp"
 #include "core/libm.hpp"
 #include "core/minmax.hpp"
+#include "core/timers.hpp"
 #include "core_atmosphere/atm_advance_scalars.hpp"
 #include "core_atmosphere/atm_dissipation.hpp"
 #include "core_atmosphere/atm_views.hpp"
@@ -1396,17 +1397,29 @@ void atm_srk3(const DycoreConfig& cfg, const Mesh& m, State& s, Diag& d, DycoreF
   number_sub_steps[2] = std::max(1, number_of_sub_steps / 2);
   number_sub_steps[3] = number_of_sub_steps;
   // :2105 halo exchange: no-op on one rank
-  atm_rk_integration_setup(m, s, d, f);  // :2113
-  atm_compute_moist_coefficients(m, f);  // :2129
+  {
+    timers::Scope t_("atm_rk_integration_setup");
+    atm_rk_integration_setup(m, s, d, f);  // :2113
+  }
+  {
+    timers::Scope t_("atm_compute_moist_coefficients");
+    atm_compute_moist_coefficients(m, f);  // :2129
+  }
   // :2141-2151 (pre/post_physics_get_tend are OpenACC-only): the physics' tendencies (on the host), or none (the
   // suite 'none')
-  if (f.phys.get_tend)
-    f.phys.get_tend(s, d, f);
-  else
-    physics_get_tend(m, s, f);
+  {
+    timers::Scope t_("physics_get_tend");
+    if (f.phys.get_tend)
+      f.phys.get_tend(s, d, f);
+    else
+      physics_get_tend(m, s, f);
+  }
   // :2168 IAU off
   for (int dynamics_substep = 1; dynamics_substep <= dynamics_split; ++dynamics_substep) {  // :2178
-    atm_compute_vert_imp_coefs(m, s, d, f, rk_sub_timestep[1]);  // :2184-2193
+    {
+      timers::Scope t_("atm_compute_vert_imp_coefs");
+      atm_compute_vert_imp_coefs(m, s, d, f, rk_sub_timestep[1]);  // :2184-2193
+    }
     for (int rk_step = 1; rk_step <= 3; ++rk_step) {              // :2207
       // :2227-2245 delsq_* and dpdz are re-allocated per rk_step with the garbage column zeroed
       parallel_for(1, nVertLevels, [=, m = view(m), f = view(f)] CPPMPAS_LAMBDA(int k) {
@@ -1417,8 +1430,14 @@ void atm_srk3(const DycoreConfig& cfg, const Mesh& m, State& s, Diag& d, DycoreF
         f.delsq_vorticity(k, m.nVertices + 1) = 0.0;
         f.dpdz(k, m.nCells + 1) = 0.0;
       });
-      atm_compute_dyn_tend(cfg, m, s, d, f, rk_step, dt);  // :2250 (dt: the full time step)
-      atm_set_smlstep_pert_variables(m, f);                // :2291
+      {
+        timers::Scope t_("atm_compute_dyn_tend");
+        atm_compute_dyn_tend(cfg, m, s, d, f, rk_step, dt);  // :2250 (dt: the full time step)
+      }
+      {
+        timers::Scope t_("small_step_prep");
+        atm_set_smlstep_pert_variables(m, f);  // :2291
+      }
       if (cfg.config_apply_lbcs) {  // :2300-2351 the boundary tendencies of the dry dynamics in the specified zone
         mpas_atm_get_bdy_tend(*lbc, LbcField::ru, f.ru_driving_tend);
         mpas_atm_get_bdy_tend(*lbc, LbcField::rtheta_m, f.rt_driving_tend);
@@ -1432,10 +1451,19 @@ void atm_srk3(const DycoreConfig& cfg, const Mesh& m, State& s, Diag& d, DycoreF
         atm_bdy_adjust_dynamics_relaxzone_tend(cfg, m, d, f, dt);
       }
       for (int small_step = 1; small_step <= number_sub_steps[rk_step]; ++small_step) {  // :2359-2408
-        atm_advance_acoustic_step(m, s, d, f, rk_sub_timestep[rk_step], small_step);    // :2372
-        atm_divergence_damping_3d(cfg, m, s, f, rk_sub_timestep[rk_step]);              // :2401
+        {
+          timers::Scope t_("atm_advance_acoustic_step");
+          atm_advance_acoustic_step(m, s, d, f, rk_sub_timestep[rk_step], small_step);  // :2372
+        }
+        {
+          timers::Scope t_("atm_divergence_damping_3d");
+          atm_divergence_damping_3d(cfg, m, s, f, rk_sub_timestep[rk_step]);  // :2401
+        }
       }
-      atm_recover_large_step_variables(m, s, d, f, rk_timestep[rk_step], number_sub_steps[rk_step], rk_step);  // :2427
+      {
+        timers::Scope t_("atm_recover_large_step_variables");
+        atm_recover_large_step_variables(m, s, d, f, rk_timestep[rk_step], number_sub_steps[rk_step], rk_step);  // :2427
+      }
       if (cfg.config_apply_lbcs) {  // :2442-2485 u (time level 2) and ru in the specified zone
         const real time_dyn_step = dt_dynamics * static_cast<real>(dynamics_substep - 1) + rk_timestep[rk_step];
         mpas_atm_get_bdy_state(*lbc, now_s, LbcField::u, time_dyn_step, f.ru_driving_values);
@@ -1457,18 +1485,26 @@ void atm_srk3(const DycoreConfig& cfg, const Mesh& m, State& s, Diag& d, DycoreF
           });
         }
       }
-      if (cfg.config_scalar_advection && !cfg.config_split_dynamics_transport)  // :2504-2507
+      if (cfg.config_scalar_advection && !cfg.config_split_dynamics_transport) {  // :2504-2507
+        timers::Scope t_(rk_step < 3 ? "atm_advance_scalars" : "atm_advance_scalars_mono");
         advance_scalars(cfg, m, s, f, rk_step, rk_timestep);
+      }
       // :2543-2551 ke_vertex / ke_edge re-allocated, garbage column zeroed
       parallel_for(1, nVertLevels, [=, m = view(m), f = view(f)] CPPMPAS_LAMBDA(int k) {
         f.sdw.ke_vertex(k, m.nVertices + 1) = 0.0;
         f.sdw.ke_edge(k, m.nEdges + 1) = 0.0;
       });
-      atm_compute_solve_diagnostics(dt, cfg.config_apvm_upwinding, m, f.rho_zz2, f.u2, d, f.sdw, 1, m.nCells, 1,
-                                    m.nVertices, 1, m.nEdges, rk_step);  // :2556
+      {
+        timers::Scope t_("atm_compute_solve_diagnostics");
+        atm_compute_solve_diagnostics(dt, cfg.config_apvm_upwinding, m, f.rho_zz2, f.u2, d, f.sdw, 1, m.nCells, 1,
+                                      m.nVertices, 1, m.nEdges, rk_step);  // :2556
+      }
       if (cfg.config_apply_lbcs) atm_zero_gradient_w_bdy(m, f);  // :2592-2609 (the w halo exchange: one rank)
     }
-    atm_rk_dynamics_substep_finish(m, s, d, f, dynamics_substep, dynamics_split);  // :2645
+    {
+      timers::Scope t_("atm_rk_dynamics_substep_finish");
+      atm_rk_dynamics_substep_finish(m, s, d, f, dynamics_substep, dynamics_split);  // :2645
+    }
   }
   if (cfg.config_scalar_advection && cfg.config_split_dynamics_transport) {  // :2674-2700
     rk_timestep[1] = dt / 3.;
@@ -1476,7 +1512,10 @@ void atm_srk3(const DycoreConfig& cfg, const Mesh& m, State& s, Diag& d, DycoreF
     rk_timestep[3] = dt;
     if (cfg.config_time_integration_order == 2) rk_timestep[1] = dt / 2.;
     for (int rk_step = 1; rk_step <= 3; ++rk_step) {
-      advance_scalars(cfg, m, s, f, rk_step, rk_timestep);
+      {
+        timers::Scope t_(rk_step < 3 ? "atm_advance_scalars" : "atm_advance_scalars_mono");
+        advance_scalars(cfg, m, s, f, rk_step, rk_timestep);
+      }
       if (cfg.config_apply_lbcs) {  // :2688-2717 the scalars driving the boundary, at rk_timestep(rk_step)
         mpas_atm_get_bdy_state(*lbc, now_s, LbcField::scalars, rk_timestep[rk_step], f.scalars_driving);
         atm_bdy_adjust_scalars(m, f, dt, rk_timestep[rk_step]);
@@ -1491,9 +1530,11 @@ void atm_srk3(const DycoreConfig& cfg, const Mesh& m, State& s, Diag& d, DycoreF
   clamp_negative_scalars(f.scalars2);  // :2799-2800
   // :2806-2817 microphysics (pre_ / post_microphysics are OpenACC-only) on time level 2
   if (f.phys.microphysics) {
+    timers::Scope t_("microphysics");
     f.phys.microphysics(s, d, f);  // the physics suite's driver_microphysics (on the host)
   } else if (cfg.config_microp_scheme != "off" && cfg.config_microp_scheme != "suite") {
     if (!f.mp.active) throw Error("atm_srk3: config_microp_scheme = '" + cfg.config_microp_scheme + "' without microphysics_init");
+    timers::Scope t_("microphysics");
     driver_microphysics(m, s, f.theta_m2, f.rho_zz2, f.scalars2, d, f.rt_diabatic_tend, f.mp);
   }
   if (cfg.config_apply_lbcs) {

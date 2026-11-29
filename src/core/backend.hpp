@@ -151,6 +151,11 @@ void managed_free(void* p) noexcept;
 // After every launch: wait for the device (managed memory is then the host's again: the GPUs this build targets
 // may have no concurrent managed access), and throw Error for a launch failure or a kernel_fail.
 void after_launch(const char* what);
+// Wait for the device and throw Error for a failed launch or a kernel_fail (after_launch without the launch check).
+void synchronize(const char* what);
+// NVTX ranges for a profiler (nsys): no effect on the device or the arrays; core/timers.hpp marks its regions.
+void range_push(const char* name) noexcept;
+void range_pop() noexcept;
 // Before the first launch of a kernel: raise the device's stack limit to the kernel's local memory when it is larger,
 // never lowering it (CPPWRF 7fac5bf backend.cpp:384-428 reserve_local_memory), so a kernel with column work arrays
 // does not fail at launch; Error when the device cannot reserve it.

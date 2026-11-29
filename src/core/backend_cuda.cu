@@ -4,6 +4,7 @@
 // src/core/backend.cpp (gpu_check_launch, reserve_local_memory; SHARED_WITH_CPPWRF.md).
 #include <cuda_runtime.h>
 #include <cxxabi.h>
+#include <nvtx3/nvToolsExt.h>
 
 #include <cstdio>
 #include <cstdlib>
@@ -188,6 +189,19 @@ void after_launch(const char* what) {
     detail::throw_kernel_error(k.head, k.has_value != 0, k.value, k.tail);
   }
 }
+
+void synchronize(const char* what) {
+  const cudaError_t e = cudaDeviceSynchronize();
+  if (e != cudaSuccess) fail(what, e);
+  if (g_err && g_err->set) {
+    const KernelError k = *g_err;
+    *g_err = KernelError{};
+    detail::throw_kernel_error(k.head, k.has_value != 0, k.value, k.tail);
+  }
+}
+
+void range_push(const char* name) noexcept { nvtxRangePushA(name); }
+void range_pop() noexcept { nvtxRangePop(); }
 
 // CPPWRF 7fac5bf src/core/backend.cpp:384-428, without its stream capture (every launch here synchronises)
 void reserve_local_memory(const void* kernel, const char* kernel_type) {

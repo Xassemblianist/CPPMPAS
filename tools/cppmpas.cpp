@@ -61,12 +61,14 @@
 #include <cstdio>
 #include <initializer_list>
 #include <iostream>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <vector>
 
 #include "core/backend.hpp"
 #include "core/namelist.hpp"
+#include "core/timers.hpp"
 #include "core/views.hpp"
 #include "core_atmosphere/atm_boundaries.hpp"
 #include "core_atmosphere/atm_dycore.hpp"
@@ -304,6 +306,9 @@ int run(int argc, char** argv) {
     if (a.pos.size() != 2 || (a.steps < 0 && a.streams.empty()) || a.namelist.empty() || !a.fields.empty())
       throw Error("usage: cppmpas run <init> <outdir> --namelist file --steps N [--scalars ...] [--file-id ID] "
                   "[--every K] [--write-at N1,... --write-fields a,...]");
+    // CPPMPAS_TIMERS: MPAS's timer table (core/timers.hpp), printed to stderr at the end of the run
+    std::optional<timers::Scope> t_total(std::in_place, "total time");
+    std::optional<timers::Scope> t_init(std::in_place, "initialize");
     a.init = true;
     InitConfig cfg = read_init_config(a.namelist);
     const std::vector<std::string> want = active_scalars(cfg);
@@ -531,12 +536,16 @@ int run(int argc, char** argv) {
       const bool ringing = streams_mode && sm.any_ringing(clock_s);
       writing_state = state_file;
       // mpas_atm_core.F:686 (t = 0) and :848: only when an output stream writes
-      if (step_file || state_file || ringing) atm_compute_output_diagnostics(in.mesh, in.state, in.diag);
-      if (physics) {  // mpas_atm_core.F:692-694 (t = 0: reset first) and :855-856
-        if (n == 0) diag::mpas_atm_diag_reset(dc);
-        diag::mpas_atm_diag_update(dc);
-        diag::mpas_atm_diag_compute(dc);
+      {
+        timers::Scope t_("diagnostic_fields");
+        if (step_file || state_file || ringing) atm_compute_output_diagnostics(in.mesh, in.state, in.diag);
+        if (physics) {  // mpas_atm_core.F:692-694 (t = 0: reset first) and :855-856
+          if (n == 0) diag::mpas_atm_diag_reset(dc);
+          diag::mpas_atm_diag_update(dc);
+          diag::mpas_atm_diag_compute(dc);
+        }
       }
+      timers::Scope t_out("stream_output");
       std::string ts = in.state.xtime.substr(0, 19);
       const std::string stamp = ts;
       for (auto& c : ts)
@@ -583,6 +592,7 @@ int run(int argc, char** argv) {
         for (auto& o : sm.outputs)
           if (o.ringing(clock_s)) o.reset(clock_s);
     };
+    t_init.reset();
     write_step(0);
     // mpas_atm_core.F:735-748: the initial boundary state (the lbc_in alarm rings at the start time)
     if (cfg.config_apply_lbcs) {
@@ -591,6 +601,7 @@ int run(int argc, char** argv) {
       log.clear();
     }
     for (long n = 1; n <= a.steps; ++n) {
+      std::optional<timers::Scope> t_ti(std::in_place, "time integration");
       itimestep = static_cast<int>(n);  // atm_core_run's itimestep (mpas_atm_core.F:722, 832)
       if (cfg.config_apply_lbcs) {
         // mpas_atm_core.F:765-781: the next boundary state and the tendencies when the lbc_in alarm rings (at the
@@ -618,8 +629,11 @@ int run(int argc, char** argv) {
       }
       atm_timestep(dcfg, in.mesh, in.state, in.diag, f, dcfg.config_dt, add_seconds(start, n * dt_s));
       shift_time_levels(in.state, f);  // mpas_atm_core.F:823
+      t_ti.reset();
       write_step(n);
     }
+    t_total.reset();
+    timers::report(std::cerr);
   } else if (cmd == "namelist") {
     if (a.pos.size() != 1) throw Error("usage: cppmpas namelist <namelist.atmosphere>");
     const auto run_values = effective_namelist(a.pos[0]);
