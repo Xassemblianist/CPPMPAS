@@ -47,3 +47,7 @@ initdump_run_RGL	10
 dycore_run_RGDT	2400
 dycore_run_RG_explicit	150
 dycore_run_long_RGDEF	6000
+dycore_run_RGCP120	1500
+dycore_RGCP120_steps	80
+dycore_run_long_RGCP120	10000
+dycore_RGCP120_all	400

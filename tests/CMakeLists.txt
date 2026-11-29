@@ -992,6 +992,35 @@ cppmpas_mesh_long(RG120L mpas842-dbl-rg120l-001 x1.40962 2026-10-13_00.12.00 35 
   2026-10-13_06.00.00 2026-10-13_09.00.00 2026-10-13_12.00.00 2026-10-13_15.00.00 2026-10-13_18.00.00
   2026-10-13_21.00.00 2026-10-14_00.00.00)
 
+# RGCP120 (mpas842-dbl-rgcp120-001, cppmpas-data ci/rgcp): RGCP's convection_permitting suite on RG120's mesh and
+# namelist (x1.40962, config_dt = 720 s, so Thompson runs n_microp = 8 substeps of 90 s, mpas_atmphys_manager.F:686-693;
+# config_len_disp = 120000 m for Grell-Freitas' scale awareness). Steps 0-10 of the steps run (every variable of every
+# step file, the eight scalars qv .. nr among them) and (label long) the 24 h forecast as the reference made it: history
+# and diag every 3 h, the restart at 12:12 (one step after 12 h), restart_timestamp. The Thompson tables are the
+# reference trial's (RGCP120/tables).
+set(REF_RGCP120 ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgcp120-001/RGCP120)
+set(RGCP120_STREAM_FILES restart.2026-10-12_12.12.00)
+foreach(stamp IN LISTS RG24_STREAM_STAMPS)
+  list(APPEND RGCP120_STREAM_FILES history.${stamp} diag.${stamp})
+endforeach()
+add_test(NAME dycore_run_RGCP120 COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/dycore_RGCP120' && mkdir -p '${W}/dycore_RGCP120' && '${EXE}' run '${REF_RGCP120}/init/x1.40962.init.nc' '${W}/dycore_RGCP120' --namelist '${REF_RGCP120}/steps/namelist.atmosphere' --scalars ${RGCP_SCALARS} --steps 10 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' --thompson '${REF_RGCP120}/tables'")
+set_tests_properties(dycore_run_RGCP120 PROPERTIES FIXTURES_SETUP dycore_RGCP120 TIMEOUT 3600)
+add_test(NAME dycore_RGCP120_steps COMMAND ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE} ${REF_RGCP120}/steps
+  ${W}/dycore_RGCP120 ${W}/dycore_RGCP120_compare.json 187)
+set_tests_properties(dycore_RGCP120_steps PROPERTIES FIXTURES_REQUIRED dycore_RGCP120)
+add_test(NAME dycore_run_long_RGCP120 COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/dycore_long_RGCP120' && mkdir -p '${W}/dycore_long_RGCP120' && '${EXE}' run '${REF_RGCP120}/init/x1.40962.init.nc' '${W}/dycore_long_RGCP120' --namelist '${REF_RGCP120}/forecast/namelist.atmosphere' --streams '${REF_RGCP120}/forecast/streams.atmosphere' --scalars ${RGCP_SCALARS} --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' --thompson '${REF_RGCP120}/tables'")
+set_tests_properties(dycore_run_long_RGCP120 PROPERTIES FIXTURES_SETUP dycore_long_RGCP120 LABELS long TIMEOUT 18000)
+foreach(file IN LISTS RGCP120_STREAM_FILES)
+  add_test(NAME dycore_RGCP120_${file} COMMAND ${PY} ${CPPMPAS_MPAS_COMPARE}
+    ${REF_RGCP120}/forecast/${file}.nc ${W}/dycore_long_RGCP120/${file}.nc)
+  set_tests_properties(dycore_RGCP120_${file} PROPERTIES FIXTURES_REQUIRED dycore_long_RGCP120 LABELS long)
+endforeach()
+add_test(NAME dycore_RGCP120_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+  ${REF_RGCP120}/forecast ${W}/dycore_long_RGCP120 ${W}/dycore_long_RGCP120.json 19 2227)
+set_tests_properties(dycore_RGCP120_all PROPERTIES FIXTURES_REQUIRED dycore_long_RGCP120 LABELS long)
+
 # ---------------------------------------------------------------------------------------------------------------
 # GPU proof: the CUDA build of the same sources (cppmpas_gpu, CMake option CPPMPAS_ENABLE_CUDA; every parallel_for a
 # kernel on the GPU, core/backend.hpp) against the same references at tolerance 0, and against the CPU build's own
@@ -1527,6 +1556,113 @@ endforeach()
 add_test(NAME gpu_dycore_RGCP24_all COMMAND ${GPU} -- ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
   ${REF_RGCP24}/forecast ${W}/gpu_dycore_long_RGCP24 ${W}/gpu_dycore_long_RGCP24.json 19 2227)
 cppmpas_gpu_props(gpu_dycore_RGCP24_all FIXTURES_REQUIRED gpu_dycore_long_RGCP24 LABELS long)
+
+# The larger meshes on the GPU: the tests of cppmpas_mesh_case / cppmpas_mesh_long and of RGDT, RGDEF and RGCP120
+# above, on the CUDA build's runs. x1.40962 (40962 cells, 122880 edges) and x5.30210 (30210 cells, the meshScaling*
+# arrays and the per-cell dx_p of the variable resolution) are the first meshes past x1.10242 on the device. Per short
+# case: steps 0-10 against MPAS (every variable of every step file) and against the CPU build's step files, and the
+# forecast run's stream files and restart_timestamp; the long runs (label long) every file of the reference's forecast
+# directory. A long case's files are not compared with the CPU build's: its CPU tests compare the same files with the
+# same reference at tolerance 0.
+function(cppmpas_gpu_mesh_case case tag mesh restart)
+  set(ref ${CPPMPAS_REFS_DIR}/${tag}/${case})
+  add_test(NAME gpu_dycore_run_${case} COMMAND ${GPU} --clean ${W}/gpu_dycore_${case} -- ${CMAKE_COMMAND} -E env sh -c
+    "rm -rf '${W}/gpu_dycore_${case}' && mkdir -p '${W}/gpu_dycore_${case}' && '${GEXE}' run '${ref}/init/${mesh}.init.nc' '${W}/gpu_dycore_${case}' --namelist '${ref}/steps/namelist.atmosphere' --scalars qv,qc,qr,qi,qs,qg --steps 10 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
+  cppmpas_gpu_props(gpu_dycore_run_${case} FIXTURES_SETUP gpu_dycore_${case})
+  set_tests_properties(gpu_dycore_run_${case} PROPERTIES TIMEOUT 3600)
+  add_test(NAME gpu_dycore_${case}_steps COMMAND ${GPU} -- ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE}
+    ${ref}/steps ${W}/gpu_dycore_${case} ${W}/gpu_dycore_${case}_compare.json 165)
+  cppmpas_gpu_props(gpu_dycore_${case}_steps FIXTURES_REQUIRED gpu_dycore_${case})
+  add_test(NAME gpu_dycore_${case}_vs_cpu COMMAND ${GPU} -- ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE}
+    ${W}/dycore_${case} ${W}/gpu_dycore_${case} ${W}/gpu_dycore_${case}_vs_cpu.json 165)
+  cppmpas_gpu_props(gpu_dycore_${case}_vs_cpu FIXTURES_REQUIRED "gpu_dycore_${case};dycore_${case}")
+  set(files diag.2026-10-12_00.00.00 history.2026-10-12_00.00.00 history.2026-10-12_01.00.00
+    history.2026-10-12_02.00.00 restart.2026-10-12_${restart})
+  add_test(NAME gpu_dycore_run_${case}_streams COMMAND ${GPU} --clean ${W}/gpu_dycore_${case}_streams -- ${CMAKE_COMMAND} -E env sh -c
+    "rm -rf '${W}/gpu_dycore_${case}_streams' && mkdir -p '${W}/gpu_dycore_${case}_streams' && '${GEXE}' run '${ref}/init/${mesh}.init.nc' '${W}/gpu_dycore_${case}_streams' --namelist '${ref}/forecast/namelist.atmosphere' --streams '${ref}/forecast/streams.atmosphere' --scalars qv,qc,qr,qi,qs,qg --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
+  cppmpas_gpu_props(gpu_dycore_run_${case}_streams FIXTURES_SETUP gpu_dycore_${case}_streams)
+  set_tests_properties(gpu_dycore_run_${case}_streams PROPERTIES TIMEOUT 3600)
+  foreach(file IN LISTS files)
+    add_test(NAME gpu_dycore_${case}_streams_${file} COMMAND ${GPU} -- ${PY} ${CPPMPAS_MPAS_COMPARE}
+      ${ref}/forecast/${file}.nc ${W}/gpu_dycore_${case}_streams/${file}.nc)
+    cppmpas_gpu_props(gpu_dycore_${case}_streams_${file} FIXTURES_REQUIRED gpu_dycore_${case}_streams)
+  endforeach()
+  add_test(NAME gpu_dycore_${case}_streams_all COMMAND ${GPU} -- ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+    ${ref}/forecast ${W}/gpu_dycore_${case}_streams ${W}/gpu_dycore_${case}_streams.json 5 702)
+  cppmpas_gpu_props(gpu_dycore_${case}_streams_all FIXTURES_REQUIRED gpu_dycore_${case}_streams)
+endfunction()
+cppmpas_gpu_mesh_case(RG120 mpas842-dbl-rg120-001 x1.40962 01.12.00)
+cppmpas_gpu_mesh_case(RGV48 mpas842-dbl-rgv48-001 x5.30210 01.04.00)
+# cppmpas_gpu_mesh_long(case tag mesh restart nfiles nvars stamp...): cppmpas_mesh_long's run and files on the GPU
+function(cppmpas_gpu_mesh_long case tag mesh restart nfiles nvars)
+  set(ref ${CPPMPAS_REFS_DIR}/${tag}/${case})
+  set(files restart.${restart})
+  foreach(stamp IN LISTS ARGN)
+    list(APPEND files history.${stamp} diag.${stamp})
+  endforeach()
+  add_test(NAME gpu_dycore_run_long_${case} COMMAND ${GPU} --clean ${W}/gpu_dycore_long_${case} -- ${CMAKE_COMMAND} -E env sh -c
+    "rm -rf '${W}/gpu_dycore_long_${case}' && mkdir -p '${W}/gpu_dycore_long_${case}' && '${GEXE}' run '${ref}/init/${mesh}.init.nc' '${W}/gpu_dycore_long_${case}' --namelist '${ref}/forecast/namelist.atmosphere' --streams '${ref}/forecast/streams.atmosphere' --scalars qv,qc,qr,qi,qs,qg --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
+  cppmpas_gpu_props(gpu_dycore_run_long_${case} FIXTURES_SETUP gpu_dycore_long_${case} LABELS long)
+  set_tests_properties(gpu_dycore_run_long_${case} PROPERTIES TIMEOUT 18000)
+  foreach(file IN LISTS files)
+    add_test(NAME gpu_dycore_${case}_${file} COMMAND ${GPU} -- ${PY} ${CPPMPAS_MPAS_COMPARE}
+      ${ref}/forecast/${file}.nc ${W}/gpu_dycore_long_${case}/${file}.nc)
+    cppmpas_gpu_props(gpu_dycore_${case}_${file} FIXTURES_REQUIRED gpu_dycore_long_${case} LABELS long)
+  endforeach()
+  add_test(NAME gpu_dycore_${case}_all COMMAND ${GPU} -- ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+    ${ref}/forecast ${W}/gpu_dycore_long_${case} ${W}/gpu_dycore_long_${case}.json ${nfiles} ${nvars})
+  cppmpas_gpu_props(gpu_dycore_${case}_all FIXTURES_REQUIRED gpu_dycore_long_${case} LABELS long)
+endfunction()
+cppmpas_gpu_mesh_long(RGV48L mpas842-dbl-rgv48l-001 x5.30210 2026-10-12_06.04.00 11 1336
+  2026-10-12_00.00.00 2026-10-12_03.00.00 2026-10-12_06.00.00 2026-10-12_09.00.00 2026-10-12_12.00.00)
+cppmpas_gpu_mesh_long(RG120L mpas842-dbl-rg120l-001 x1.40962 2026-10-13_00.12.00 35 3832
+  2026-10-12_00.00.00 2026-10-12_03.00.00 2026-10-12_06.00.00 2026-10-12_09.00.00 2026-10-12_12.00.00
+  2026-10-12_15.00.00 2026-10-12_18.00.00 2026-10-12_21.00.00 2026-10-13_00.00.00 2026-10-13_03.00.00
+  2026-10-13_06.00.00 2026-10-13_09.00.00 2026-10-13_12.00.00 2026-10-13_15.00.00 2026-10-13_18.00.00
+  2026-10-13_21.00.00 2026-10-14_00.00.00)
+# RGDT (6 h, dt 480 s, 09 UTC) on the GPU: its 6 files against rgdt-001 and against the CPU build's (dycore_run_RGDT)
+add_test(NAME gpu_dycore_run_RGDT COMMAND ${GPU} --clean ${W}/gpu_dycore_RGDT -- ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/gpu_dycore_RGDT' && mkdir -p '${W}/gpu_dycore_RGDT' && '${GEXE}' run '${REF_RGDT}/init/x1.40962.init.nc' '${W}/gpu_dycore_RGDT' --namelist '${REF_RGDT}/forecast/namelist.atmosphere' --streams '${REF_RGDT}/forecast/streams.atmosphere' --scalars qv,qc,qr,qi,qs,qg --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
+cppmpas_gpu_props(gpu_dycore_run_RGDT FIXTURES_SETUP gpu_dycore_RGDT)
+set_tests_properties(gpu_dycore_run_RGDT PROPERTIES TIMEOUT 7200)
+add_test(NAME gpu_dycore_RGDT_all COMMAND ${GPU} -- ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+  ${REF_RGDT}/forecast ${W}/gpu_dycore_RGDT ${W}/gpu_dycore_RGDT.json 6 821)
+cppmpas_gpu_props(gpu_dycore_RGDT_all FIXTURES_REQUIRED gpu_dycore_RGDT)
+add_test(NAME gpu_dycore_RGDT_vs_cpu COMMAND ${GPU} -- ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+  ${W}/dycore_RGDT ${W}/gpu_dycore_RGDT ${W}/gpu_dycore_RGDT_vs_cpu.json 6 821)
+cppmpas_gpu_props(gpu_dycore_RGDT_vs_cpu FIXTURES_REQUIRED "gpu_dycore_RGDT;dycore_RGDT")
+# RGDEF (label long: MPAS's generated default namelist and streams, 24 h) on the GPU: its 15 files against rgdef-001
+add_test(NAME gpu_dycore_run_long_RGDEF COMMAND ${GPU} --clean ${W}/gpu_dycore_long_RGDEF -- ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/gpu_dycore_long_RGDEF' && mkdir -p '${W}/gpu_dycore_long_RGDEF' && '${GEXE}' run '${REF_RGDEF}/init/x1.40962.init.nc' '${W}/gpu_dycore_long_RGDEF' --namelist '${REF_RGDEF}/forecast/namelist.atmosphere' --streams '${REF_RGDEF}/forecast/streams.atmosphere' --scalars qv,qc,qr,qi,qs,qg --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
+cppmpas_gpu_props(gpu_dycore_run_long_RGDEF FIXTURES_SETUP gpu_dycore_long_RGDEF LABELS long)
+set_tests_properties(gpu_dycore_run_long_RGDEF PROPERTIES TIMEOUT 14400)
+add_test(NAME gpu_dycore_RGDEF_all COMMAND ${GPU} -- ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+  ${REF_RGDEF}/forecast ${W}/gpu_dycore_long_RGDEF ${W}/gpu_dycore_long_RGDEF.json 15 1772)
+cppmpas_gpu_props(gpu_dycore_RGDEF_all FIXTURES_REQUIRED gpu_dycore_long_RGDEF LABELS long)
+# RGCP120 on the GPU (the convection_permitting column kernels and their work buffer on 40962 columns): steps 0-10
+# against mpas842-dbl-rgcp120-001 and the CPU build's, and (label long) the 24 h forecast's 19 files
+add_test(NAME gpu_dycore_run_RGCP120 COMMAND ${GPU} --clean ${W}/gpu_dycore_RGCP120 -- ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/gpu_dycore_RGCP120' && mkdir -p '${W}/gpu_dycore_RGCP120' && '${GEXE}' run '${REF_RGCP120}/init/x1.40962.init.nc' '${W}/gpu_dycore_RGCP120' --namelist '${REF_RGCP120}/steps/namelist.atmosphere' --scalars ${RGCP_SCALARS} --steps 10 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' --thompson '${REF_RGCP120}/tables'")
+cppmpas_gpu_props(gpu_dycore_run_RGCP120 FIXTURES_SETUP gpu_dycore_RGCP120)
+set_tests_properties(gpu_dycore_run_RGCP120 PROPERTIES TIMEOUT 3600)
+add_test(NAME gpu_dycore_RGCP120_steps COMMAND ${GPU} -- ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE}
+  ${REF_RGCP120}/steps ${W}/gpu_dycore_RGCP120 ${W}/gpu_dycore_RGCP120_compare.json 187)
+cppmpas_gpu_props(gpu_dycore_RGCP120_steps FIXTURES_REQUIRED gpu_dycore_RGCP120)
+add_test(NAME gpu_dycore_RGCP120_vs_cpu COMMAND ${GPU} -- ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE}
+  ${W}/dycore_RGCP120 ${W}/gpu_dycore_RGCP120 ${W}/gpu_dycore_RGCP120_vs_cpu.json 187)
+cppmpas_gpu_props(gpu_dycore_RGCP120_vs_cpu FIXTURES_REQUIRED "gpu_dycore_RGCP120;dycore_RGCP120")
+add_test(NAME gpu_dycore_run_long_RGCP120 COMMAND ${GPU} --clean ${W}/gpu_dycore_long_RGCP120 -- ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/gpu_dycore_long_RGCP120' && mkdir -p '${W}/gpu_dycore_long_RGCP120' && '${GEXE}' run '${REF_RGCP120}/init/x1.40962.init.nc' '${W}/gpu_dycore_long_RGCP120' --namelist '${REF_RGCP120}/forecast/namelist.atmosphere' --streams '${REF_RGCP120}/forecast/streams.atmosphere' --scalars ${RGCP_SCALARS} --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' --thompson '${REF_RGCP120}/tables'")
+cppmpas_gpu_props(gpu_dycore_run_long_RGCP120 FIXTURES_SETUP gpu_dycore_long_RGCP120 LABELS long)
+set_tests_properties(gpu_dycore_run_long_RGCP120 PROPERTIES TIMEOUT 18000)
+foreach(file IN LISTS RGCP120_STREAM_FILES)
+  add_test(NAME gpu_dycore_RGCP120_${file} COMMAND ${GPU} -- ${PY} ${CPPMPAS_MPAS_COMPARE}
+    ${REF_RGCP120}/forecast/${file}.nc ${W}/gpu_dycore_long_RGCP120/${file}.nc)
+  cppmpas_gpu_props(gpu_dycore_RGCP120_${file} FIXTURES_REQUIRED gpu_dycore_long_RGCP120 LABELS long)
+endforeach()
+add_test(NAME gpu_dycore_RGCP120_all COMMAND ${GPU} -- ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+  ${REF_RGCP120}/forecast ${W}/gpu_dycore_long_RGCP120 ${W}/gpu_dycore_long_RGCP120.json 19 2227)
+cppmpas_gpu_props(gpu_dycore_RGCP120_all FIXTURES_REQUIRED gpu_dycore_long_RGCP120 LABELS long)
 
 # Isobaric diagnostics (core_atmosphere/diagnostics, mpas_isobaric_diagnostics.F) against the reference's
 # diagnostics stream: at t = 0 against mpas842-dbl-rg-004's diag.2026-10-12_00.00.00.nc (the input state; relhum is
