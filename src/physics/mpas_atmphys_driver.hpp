@@ -33,6 +33,7 @@
 #include "physics/mpas_atmphys_radiation.hpp"
 #include "physics/mpas_atmphys_sfclayer.hpp"
 #include "physics/bl_mynn_common.hpp"
+#include "physics/cu_kf_tables.hpp"
 #include "physics/mp_thompson_init.hpp"
 #include "physics/mp_wsm6.hpp"
 #include "physics/mp_wsm6_refl.hpp"
@@ -65,6 +66,7 @@ struct PhysicsRun {
   std::string thompson_dir;     // the run directory of MP_THOMPSON_{QRacrQG,QRacrQS,freezeH2O,QIautQS}_DATA.DBL
   thompson::ThompsonTables thompson;  // thompson_init's (DRV:294-295)
   mynn::Const mynn_const{};           // bl_mynn_common after init_pbl (PB:744-747)
+  KernelCopy<cu_kf::KFTables<real>> kf_tables;  // KF_LUTAB's (init_convection, CV:396), where kernels read them
   // mpas_atmphys_vars / mpas_atmphys_manager
   real dt_dyn = 0, dt_microp = 0, dt_cu = 0, dt_pbl = 0, xice_threshold = 0;
   int n_cu = 1, n_microp = 1, mp_top_level = 0, isurban = 0;

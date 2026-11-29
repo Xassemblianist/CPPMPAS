@@ -221,7 +221,9 @@ void check_physics_supported(const PhysicsConfig& c) {
     if (v != value) no(std::string(name) + " = '" + v + "' (" + suite + ": '" + value + "')");
   };
   want(c.config_microp_scheme, "config_microp_scheme", cp ? "mp_thompson" : "mp_wsm6");
-  want(c.config_convection_scheme, "config_convection_scheme", cp ? "cu_grell_freitas" : "cu_ntiedtke");
+  // mesoscale_reference with cu_kain_fritsch: RGKF (physics/cu_kf.hpp)
+  if (cp || c.config_convection_scheme != "cu_kain_fritsch")
+    want(c.config_convection_scheme, "config_convection_scheme", cp ? "cu_grell_freitas" : "cu_ntiedtke");
   want(c.config_pbl_scheme, "config_pbl_scheme", cp ? "bl_mynn" : "bl_ysu");
   want(c.config_gwdo_scheme, "config_gwdo_scheme", "bl_ysu_gwdo");
   want(c.config_radt_lw_scheme, "config_radt_lw_scheme", "rrtmg_lw");

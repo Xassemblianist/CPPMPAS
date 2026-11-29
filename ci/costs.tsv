@@ -52,3 +52,9 @@ dycore_run_RGSST_streams	2400
 dycore_run_RGSST_restart	1300
 dycore_RGSST_streams_all	200
 dycore_RGSST_restart_all	120
+kf_column	60
+dycore_run_RGKF	80
+dycore_run_RGKF_streams	1500
+dycore_run_RGKF_restart	800
+dycore_RGKF_streams_all	150
+dycore_RGKF_restart_all	100

@@ -169,7 +169,8 @@ add_test(NAME unit_libm COMMAND test_libm 2000000)
 # their copies in tests/namelists/<case> (the releases are 5-11 GB each; namelist_copy_<case> checks each copy against
 # its release, in that case's job).
 set(CPPMPAS_MESH_NAMELIST_CASES RG120/steps RG120/forecast RGV48/steps RGV48/forecast RGV48L/forecast
-  RG120L/forecast RGL/steps RGL/forecast RGSST/steps RGSST/forecast RGSST/restart)
+  RG120L/forecast RGL/steps RGL/forecast RGSST/steps RGSST/forecast RGSST/restart RGKF/steps RGKF/forecast
+  RGKF/restart)
 set(CPPMPAS_MESH_NAMELISTS)
 foreach(c IN LISTS CPPMPAS_MESH_NAMELIST_CASES)
   list(APPEND CPPMPAS_MESH_NAMELISTS "'${CMAKE_SOURCE_DIR}/tests/namelists/${c}/namelist.atmosphere'")
@@ -577,6 +578,13 @@ target_link_libraries(test_gf_column PRIVATE cppmpas)
 add_test(NAME gf_column COMMAND ${T}/gf_column/run_check.sh ${CPPMPAS_MPAS_SRC} ${CPPMPAS_MMM_PHYSICS}
   ${W}/gf_column $<TARGET_FILE:test_gf_column>)
 set_tests_properties(gf_column PROPERTIES FIXTURES_REQUIRED work_dir)
+# Kain-Fritsch (cu_kain_fritsch with mesoscale_reference) against MPAS's own init_convection, driver_convection and
+# physics_get_tend built with the reference compiler and flags (tests/kf_column/run_check.sh); as gf_column.
+add_executable(test_kf_column kf_column/test_kf_column.cpp)
+target_link_libraries(test_kf_column PRIVATE cppmpas)
+add_test(NAME kf_column COMMAND ${T}/kf_column/run_check.sh ${CPPMPAS_MPAS_SRC} ${CPPMPAS_MMM_PHYSICS}
+  ${W}/kf_column $<TARGET_FILE:test_kf_column>)
+set_tests_properties(kf_column PROPERTIES FIXTURES_REQUIRED work_dir)
 # The MYNN surface layer (sf_mynn: init_sfclayer, driver_sfclayer with sfclay_mynn, sf_mynn_pre_run and sf_mynn_run)
 # with MPAS_to_physics against MPAS's own code built with the reference compiler and flags
 # (tests/sfmynn_column/run_check.sh); same requirements as wsm6_column (an empty path fails the test).
@@ -1013,6 +1021,56 @@ endforeach()
 add_test(NAME dycore_RGSST_restart_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
   ${REF_RGSST}/restart ${W}/dycore_RGSST_restart ${W}/dycore_RGSST_restart.json 17 1960)
 set_tests_properties(dycore_RGSST_restart_all PROPERTIES FIXTURES_REQUIRED dycore_RGSST_restart LABELS long)
+
+# RGKF (mpas842-dbl-rgkf-001, cppmpas-data ci/rgkf): Kain-Fritsch convection (config_convection_scheme =
+# 'cu_kain_fritsch' with mesoscale_reference; physics/cu_kf.hpp) on x1.10242 with MPAS's generated default namelist
+# and streams for 24 h. The tests: steps 0-10, the 24 h forecast with the package's streams (history every 6 h, diag
+# every 3 h, restarts at 12:00 and 24:00) and the restart run from the 12:00 checkpoint to 24:00 (history and diag
+# every 3 h, the checkpoint at 24:00: nca, w0avg, cubot, cutop, rqrcuten and rqscuten carried across), every file of
+# the reference's forecast/ and restart/ directories with restart_timestamp; both long runs have the label long.
+set(REF_RGKF ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgkf-001/RGKF)
+add_test(NAME namelist_copy_RGKF COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "cmp '${CMAKE_SOURCE_DIR}/tests/namelists/RGKF/steps/namelist.atmosphere' '${REF_RGKF}/steps/namelist.atmosphere' && cmp '${CMAKE_SOURCE_DIR}/tests/namelists/RGKF/forecast/namelist.atmosphere' '${REF_RGKF}/forecast/namelist.atmosphere' && cmp '${CMAKE_SOURCE_DIR}/tests/namelists/RGKF/restart/namelist.atmosphere' '${REF_RGKF}/restart/namelist.atmosphere'")
+add_test(NAME dycore_run_RGKF COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/dycore_RGKF' && mkdir -p '${W}/dycore_RGKF' && '${EXE}' run '${REF_RGKF}/init/x1.10242.init.nc' '${W}/dycore_RGKF' --namelist '${REF_RGKF}/steps/namelist.atmosphere' --scalars qv,qc,qr,qi,qs,qg --steps 10 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
+set_tests_properties(dycore_run_RGKF PROPERTIES FIXTURES_SETUP dycore_RGKF TIMEOUT 3600)
+add_test(NAME dycore_RGKF_steps COMMAND ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE} ${REF_RGKF}/steps
+  ${W}/dycore_RGKF ${W}/dycore_RGKF_compare.json 165)
+set_tests_properties(dycore_RGKF_steps PROPERTIES FIXTURES_REQUIRED dycore_RGKF)
+set(RGKF_FILES restart.2026-10-12_12.00.00 restart.2026-10-13_00.00.00 history.2026-10-13_00.00.00
+  diag.2026-10-13_00.00.00)
+set(RGKF_RESTART_FILES restart.2026-10-13_00.00.00)
+foreach(h 00 06 12 18)
+  list(APPEND RGKF_FILES history.2026-10-12_${h}.00.00)
+endforeach()
+foreach(h 00 03 06 09 12 15 18 21)
+  list(APPEND RGKF_FILES diag.2026-10-12_${h}.00.00)
+endforeach()
+foreach(h 2026-10-12_15 2026-10-12_18 2026-10-12_21 2026-10-13_00)
+  list(APPEND RGKF_RESTART_FILES history.${h}.00.00 diag.${h}.00.00)
+endforeach()
+add_test(NAME dycore_run_RGKF_streams COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/dycore_RGKF_streams' && mkdir -p '${W}/dycore_RGKF_streams' && '${EXE}' run '${REF_RGKF}/init/x1.10242.init.nc' '${W}/dycore_RGKF_streams' --namelist '${REF_RGKF}/forecast/namelist.atmosphere' --streams '${REF_RGKF}/forecast/streams.atmosphere' --scalars qv,qc,qr,qi,qs,qg --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
+set_tests_properties(dycore_run_RGKF_streams PROPERTIES FIXTURES_SETUP dycore_RGKF_streams TIMEOUT 7200 LABELS long)
+foreach(file IN LISTS RGKF_FILES)
+  add_test(NAME dycore_RGKF_streams_${file} COMMAND ${PY} ${CPPMPAS_MPAS_COMPARE}
+    ${REF_RGKF}/forecast/${file}.nc ${W}/dycore_RGKF_streams/${file}.nc)
+  set_tests_properties(dycore_RGKF_streams_${file} PROPERTIES FIXTURES_REQUIRED dycore_RGKF_streams LABELS long)
+endforeach()
+add_test(NAME dycore_RGKF_streams_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+  ${REF_RGKF}/forecast ${W}/dycore_RGKF_streams ${W}/dycore_RGKF_streams.json 16 2074)
+set_tests_properties(dycore_RGKF_streams_all PROPERTIES FIXTURES_REQUIRED dycore_RGKF_streams LABELS long)
+add_test(NAME dycore_run_RGKF_restart COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/dycore_RGKF_restart' && mkdir -p '${W}/dycore_RGKF_restart' && '${EXE}' run '${REF_RGKF}/forecast/restart.2026-10-12_12.00.00.nc' '${W}/dycore_RGKF_restart' --namelist '${REF_RGKF}/restart/namelist.atmosphere' --streams '${REF_RGKF}/restart/streams.atmosphere' --scalars qv,qc,qr,qi,qs,qg --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
+set_tests_properties(dycore_run_RGKF_restart PROPERTIES FIXTURES_SETUP dycore_RGKF_restart TIMEOUT 3600 LABELS long)
+foreach(file IN LISTS RGKF_RESTART_FILES)
+  add_test(NAME dycore_RGKF_restart_${file} COMMAND ${PY} ${CPPMPAS_MPAS_COMPARE}
+    ${REF_RGKF}/restart/${file}.nc ${W}/dycore_RGKF_restart/${file}.nc)
+  set_tests_properties(dycore_RGKF_restart_${file} PROPERTIES FIXTURES_REQUIRED dycore_RGKF_restart LABELS long)
+endforeach()
+add_test(NAME dycore_RGKF_restart_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+  ${REF_RGKF}/restart ${W}/dycore_RGKF_restart ${W}/dycore_RGKF_restart.json 9 1131)
+set_tests_properties(dycore_RGKF_restart_all PROPERTIES FIXTURES_REQUIRED dycore_RGKF_restart LABELS long)
 
 # cppmpas_mesh_long(case tag mesh restart files variables stamp...): the long forecast run (cppmpas run --streams)
 # and every file of the reference's forecast directory (history and diag at each stamp, the restart), label "long"
@@ -1468,6 +1526,31 @@ cppmpas_gpu_props(gpu_dycore_run_RGL_streams FIXTURES_SETUP gpu_dycore_RGL_strea
 add_test(NAME gpu_dycore_RGL_streams_all COMMAND ${GPU} -- ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
   ${REF_RGL}/forecast ${W}/gpu_dycore_RGL_streams ${W}/gpu_dycore_RGL_streams.json 15 1772)
 cppmpas_gpu_props(gpu_dycore_RGL_streams_all FIXTURES_REQUIRED gpu_dycore_RGL_streams)
+# RGKF on the GPU (Kain-Fritsch's column kernel, one thread per column with its arrays in the column work buffer):
+# the steps run against mpas842-dbl-rgkf-001 and the CPU build's, the 24 h forecast and the restart run from 12:00
+add_test(NAME gpu_dycore_run_RGKF COMMAND ${GPU} --clean ${W}/gpu_dycore_RGKF -- ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/gpu_dycore_RGKF' && mkdir -p '${W}/gpu_dycore_RGKF' && '${GEXE}' run '${REF_RGKF}/init/x1.10242.init.nc' '${W}/gpu_dycore_RGKF' --namelist '${REF_RGKF}/steps/namelist.atmosphere' --scalars qv,qc,qr,qi,qs,qg --steps 10 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
+cppmpas_gpu_props(gpu_dycore_run_RGKF FIXTURES_SETUP gpu_dycore_RGKF)
+add_test(NAME gpu_dycore_RGKF_steps COMMAND ${GPU} -- ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE} ${REF_RGKF}/steps
+  ${W}/gpu_dycore_RGKF ${W}/gpu_dycore_RGKF_compare.json 165)
+cppmpas_gpu_props(gpu_dycore_RGKF_steps FIXTURES_REQUIRED gpu_dycore_RGKF)
+add_test(NAME gpu_dycore_RGKF_vs_cpu COMMAND ${GPU} -- ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE}
+  ${W}/dycore_RGKF ${W}/gpu_dycore_RGKF ${W}/gpu_dycore_RGKF_vs_cpu.json 165)
+cppmpas_gpu_props(gpu_dycore_RGKF_vs_cpu FIXTURES_REQUIRED "gpu_dycore_RGKF;dycore_RGKF")
+add_test(NAME gpu_dycore_run_RGKF_streams COMMAND ${GPU} --clean ${W}/gpu_dycore_RGKF_streams -- ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/gpu_dycore_RGKF_streams' && mkdir -p '${W}/gpu_dycore_RGKF_streams' && '${GEXE}' run '${REF_RGKF}/init/x1.10242.init.nc' '${W}/gpu_dycore_RGKF_streams' --namelist '${REF_RGKF}/forecast/namelist.atmosphere' --streams '${REF_RGKF}/forecast/streams.atmosphere' --scalars qv,qc,qr,qi,qs,qg --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
+cppmpas_gpu_props(gpu_dycore_run_RGKF_streams FIXTURES_SETUP gpu_dycore_RGKF_streams LABELS long)
+set_tests_properties(gpu_dycore_run_RGKF_streams PROPERTIES TIMEOUT 7200)
+add_test(NAME gpu_dycore_RGKF_streams_all COMMAND ${GPU} -- ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+  ${REF_RGKF}/forecast ${W}/gpu_dycore_RGKF_streams ${W}/gpu_dycore_RGKF_streams.json 16 2074)
+cppmpas_gpu_props(gpu_dycore_RGKF_streams_all FIXTURES_REQUIRED gpu_dycore_RGKF_streams LABELS long)
+add_test(NAME gpu_dycore_run_RGKF_restart COMMAND ${GPU} --clean ${W}/gpu_dycore_RGKF_restart -- ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/gpu_dycore_RGKF_restart' && mkdir -p '${W}/gpu_dycore_RGKF_restart' && '${GEXE}' run '${REF_RGKF}/forecast/restart.2026-10-12_12.00.00.nc' '${W}/gpu_dycore_RGKF_restart' --namelist '${REF_RGKF}/restart/namelist.atmosphere' --streams '${REF_RGKF}/restart/streams.atmosphere' --scalars qv,qc,qr,qi,qs,qg --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
+cppmpas_gpu_props(gpu_dycore_run_RGKF_restart FIXTURES_SETUP gpu_dycore_RGKF_restart LABELS long)
+set_tests_properties(gpu_dycore_run_RGKF_restart PROPERTIES TIMEOUT 3600)
+add_test(NAME gpu_dycore_RGKF_restart_all COMMAND ${GPU} -- ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+  ${REF_RGKF}/restart ${W}/gpu_dycore_RGKF_restart ${W}/gpu_dycore_RGKF_restart.json 9 1131)
+cppmpas_gpu_props(gpu_dycore_RGKF_restart_all FIXTURES_REQUIRED gpu_dycore_RGKF_restart LABELS long)
 add_test(NAME gpu_dycore_run_long_RG24 COMMAND ${GPU} --clean ${W}/gpu_dycore_long_RG24 -- ${CMAKE_COMMAND} -E env sh -c
   "rm -rf '${W}/gpu_dycore_long_RG24' && mkdir -p '${W}/gpu_dycore_long_RG24' && '${GEXE}' run '${REF_RG24}/init/x1.10242.init.nc' '${W}/gpu_dycore_long_RG24' --namelist '${REF_RG24}/forecast/namelist.atmosphere' --streams '${REF_RG24}/forecast/streams.atmosphere' --scalars qv,qc,qr,qi,qs,qg --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
 cppmpas_gpu_props(gpu_dycore_run_long_RG24 FIXTURES_SETUP gpu_dycore_long_RG24 LABELS long)
