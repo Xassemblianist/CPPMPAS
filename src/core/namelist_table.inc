@@ -24,13 +24,16 @@
 //   namelists/RG120L/forecast/namelist.atmosphere
 //   namelists/RGL/steps/namelist.atmosphere
 //   namelists/RGL/forecast/namelist.atmosphere
+//   namelists/RGSST/steps/namelist.atmosphere
+//   namelists/RGSST/forecast/namelist.atmosphere
+//   namelists/RGSST/restart/namelist.atmosphere
 // Do not edit by hand. Columns: record, option, type, Registry default, accepted values (normalised, one
 // per line: reals as the shortest round-trip decimal, logicals true / false).
 CPPMPAS_NML_OPTION("nhyd_model", "config_time_integration", "character", "SRK3", "SRK3")
 CPPMPAS_NML_OPTION("nhyd_model", "config_time_integration_order", "integer", "2", "2")
 CPPMPAS_NML_OPTION("nhyd_model", "config_dt", "real", "720.0", "6.0\n3.0\n450.0\n600.0\n720.0\n240.0")
 CPPMPAS_NML_OPTION("nhyd_model", "config_calendar_type", "character", "gregorian", "gregorian")
-CPPMPAS_NML_OPTION("nhyd_model", "config_start_time", "character", "2010-10-23_00:00:00", "0000-01-01_00:00:00\n0000-01-01_00:30:06\n2026-10-12_00:00:00\n2026-10-12_01:10:00\n2026-10-12_12:10:00")
+CPPMPAS_NML_OPTION("nhyd_model", "config_start_time", "character", "2010-10-23_00:00:00", "0000-01-01_00:00:00\n0000-01-01_00:30:06\n2026-10-12_00:00:00\n2026-10-12_01:10:00\n2026-10-12_12:10:00\n2026-10-13_00:00:00")
 CPPMPAS_NML_OPTION("nhyd_model", "config_stop_time", "character", "none", "none")
 CPPMPAS_NML_OPTION("nhyd_model", "config_run_duration", "character", "5_00:00:00", "0_00:01:00\n0_01:00:00\n0_00:00:30\n0_01:15:00\n2_00:00:00\n0_00:29:54\n0_01:40:00\n0_02:00:00\n1_00:00:00\n0_11:50:00\n0_02:12:00\n0_00:40:00\n0_12:00:00")
 CPPMPAS_NML_OPTION("nhyd_model", "config_split_dynamics_transport", "logical", "true", "false\ntrue")
@@ -110,9 +113,9 @@ CPPMPAS_NML_OPTION("physics", "camdim1", "integer", "4", "4")
 CPPMPAS_NML_OPTION("physics", "config_frac_seaice", "logical", "true", "true")
 CPPMPAS_NML_OPTION("physics", "config_sfc_albedo", "logical", "true", "true")
 CPPMPAS_NML_OPTION("physics", "config_sfc_snowalbedo", "logical", "true", "true")
-CPPMPAS_NML_OPTION("physics", "config_sst_update", "logical", "false", "false")
-CPPMPAS_NML_OPTION("physics", "config_sstdiurn_update", "logical", "false", "false")
-CPPMPAS_NML_OPTION("physics", "config_deepsoiltemp_update", "logical", "false", "false")
+CPPMPAS_NML_OPTION("physics", "config_sst_update", "logical", "false", "false\ntrue")
+CPPMPAS_NML_OPTION("physics", "config_sstdiurn_update", "logical", "false", "false\ntrue")
+CPPMPAS_NML_OPTION("physics", "config_deepsoiltemp_update", "logical", "false", "false\ntrue")
 CPPMPAS_NML_OPTION("physics", "config_o3climatology", "logical", "true", "false\ntrue")
 CPPMPAS_NML_OPTION("physics", "config_microp_re", "logical", "false", "false")
 CPPMPAS_NML_OPTION("physics", "config_ysu_pblmix", "logical", "false", "false")

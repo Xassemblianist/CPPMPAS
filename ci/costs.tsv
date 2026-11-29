@@ -44,3 +44,8 @@ dycore_RG120L_all	700
 dycore_run_RGL	60
 dycore_run_RGL_streams	500
 initdump_run_RGL	10
+dycore_run_RGSST	80
+dycore_run_RGSST_streams	2400
+dycore_run_RGSST_restart	1300
+dycore_RGSST_streams_all	200
+dycore_RGSST_restart_all	120

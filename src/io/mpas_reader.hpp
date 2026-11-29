@@ -68,6 +68,9 @@ FieldRef field_ref(MpasInput& in, const std::string& name);  // throws Error for
 // Reads the Registry field `name` of a file opened by the reader into a with MPAS's memory extents and local order
 // (the Registry default in the garbage element), checking its type and dimensions; the record is the file's only one.
 void read_registry_field(const NcFile& f, const Mesh& m, const std::string& name, FArray<real>& a);
+// The same for record `record` (0-based) of a file with several time records.
+void read_registry_field_record(const NcFile& f, const Mesh& m, const std::string& name, long record,
+                                FArray<real>& a);
 // read_registry_field into the field field_ref(in, name) names, recorded as read (in.source).
 void read_field_ref(const NcFile& f, MpasInput& in, const std::string& name);
 std::vector<std::string> handled_mesh_fields();

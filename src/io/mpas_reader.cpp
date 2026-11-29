@@ -86,7 +86,10 @@ std::vector<std::string> file_dims(const RegistryVar& rv) {
 }
 
 // Checks name, type and dimensions of a variable against the Registry and returns the record to read (-1: none).
-long check_var(const NcFile& f, const Mesh& m, const RegistryVar& rv, const std::string& fileName) {
+// want_record >= 0: a file of several time records (an input stream read at one of its times, e.g. the 'surface'
+// stream's sfc_update file); that record is read
+long check_var(const NcFile& f, const Mesh& m, const RegistryVar& rv, const std::string& fileName,
+               long want_record = -1) {
   const VarInfo vi = f.var(fileName);
   const nc_type want = rv.type == "real" ? NC_DOUBLE : rv.type == "integer" ? NC_INT : NC_CHAR;
   if (vi.type != want) {
@@ -102,7 +105,12 @@ long check_var(const NcFile& f, const Mesh& m, const RegistryVar& rv, const std:
   long record = -1;
   for (std::size_t k = 0; k < vi.dims.size(); ++k) {
     const std::string& d = vi.dims[k];
-    if (d == "Time") {
+    if (d == "Time" && want_record >= 0) {
+      if (want_record >= static_cast<long>(vi.shape[k]))
+        throw Error(f.path() + ": variable " + fileName + " has " + std::to_string(vi.shape[k]) +
+                    " time records, record " + std::to_string(want_record + 1) + " is read");
+      record = want_record;
+    } else if (d == "Time") {
       if (vi.shape[k] != 1)
         throw Error(f.path() + ": variable " + fileName + " has " + std::to_string(vi.shape[k]) +
                     " time records; reading an init file with more than one record is not handled");
@@ -129,8 +137,8 @@ template <class T> T default_of(const RegistryVar& rv) {
 // Allocates a with MPAS's memory extents (garbage element included), fills it with the Registry default
 // (mpas_block_creator.F:1649, 1680, ...) and reads the file values into it in MPAS local order.
 template <class T>
-void read_into(const NcFile& f, const Mesh& m, const RegistryVar& rv, FArray<T>& a) {
-  const long record = check_var(f, m, rv, rv.name);
+void read_into(const NcFile& f, const Mesh& m, const RegistryVar& rv, FArray<T>& a, long want_record = -1) {
+  const long record = check_var(f, m, rv, rv.name, want_record);
   const auto sp = rv.space_dims();
   std::vector<int> ext;
   for (const auto& d : sp) ext.push_back(static_cast<int>(dim_size(m, d, true)));
@@ -534,6 +542,12 @@ FieldRef field_ref(MpasInput& in, const std::string& name) {
 
 void read_registry_field(const NcFile& f, const Mesh& m, const std::string& name, FArray<real>& a) {
   read_into(f, m, registry_var(name), a);
+}
+
+void read_registry_field_record(const NcFile& f, const Mesh& m, const std::string& name, long record,
+                                FArray<real>& a) {
+  if (record < 0) throw Error("read_registry_field_record: negative record");
+  read_into(f, m, registry_var(name), a, record);
 }
 
 void read_field_ref(const NcFile& f, MpasInput& in, const std::string& name) { read_field(f, in, name); }

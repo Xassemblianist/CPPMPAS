@@ -2067,6 +2067,22 @@ MUTATIONS += [
     (AS, "    if (!(m.bdyMaskCell(iCell) <= nRelaxZone)) return;  // :4861", "    ;  // :4861", RGLS),
 ]
 
+# --- the SST, sea-ice and deep-soil updates (RGSST, mpas842-dbl-rgsst-001): physics_update_sst / _sstskin /
+# _deepsoiltemp, the physics' sfcbdy alarm and the 'surface' stream read at the start of a run (and of the restart run)
+US = "src/physics/mpas_atmphys_update_surface.cpp"
+RGSSTS = ["dycore_RGSST_streams_all"]
+MUTATIONS += [
+    (US, "  constexpr real tconst = 0.6;", "  constexpr real tconst = 0.5;", ["dycore_RGSST_steps"]),
+    (US, "libm::pow(1. + libm::pow(con5 * q2, 0.75), 0.333);", "libm::pow(1. + libm::pow(con5 * q2, 0.75), 0.334);",
+     ["dycore_RGSST_steps"]),
+    (US, "    if (xice(iCell) > 0.) seaice(iCell) = 1.;", "    if (xice(iCell) >= 0.) seaice(iCell) = 1.;", RGSSTS),
+    (US, "      tmn(iCell) = 271.4;", "      tmn(iCell) = 271.5;", RGSSTS),
+    ("src/physics/mpas_atmphys_driver.cpp", "    r.sfcbdy_alarm.interval = interval_seconds(si);",
+     "    r.sfcbdy_alarm.interval = 2 * interval_seconds(si);", RGSSTS),
+    (X, "        if (surf.ringing(now_s)) {", "        if (surf.ringing(now_s) && n > 1) {",
+     ["dycore_RGSST_steps", "dycore_RGSST_restart_all"]),
+]
+
 
 def ctest(build, regex):
     """CTest on the tests the regex selects, one at a time (-j 1 overrides CTEST_PARALLEL_LEVEL)"""

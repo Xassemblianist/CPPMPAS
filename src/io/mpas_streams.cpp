@@ -10,6 +10,8 @@
 #include <sstream>
 
 #include "core/error.hpp"
+#include "io/mpas_reader.hpp"
+#include "io/netcdf_file.hpp"
 #include "io/registry.hpp"
 
 namespace cppmpas {
@@ -271,7 +273,7 @@ OutputStream* StreamManager::find(const std::string& name) {
 }
 
 StreamManager make_stream_manager(const std::vector<StreamSpec>& specs, const ActivePackages& packages,
-                                  const std::vector<std::string>& scalar_names, bool do_restart) {
+                                  const std::vector<std::string>& scalar_names, bool do_restart, bool surface_input) {
   StreamManager sm;
   std::set<std::string> names;
   for (const auto& s : specs) {
@@ -285,7 +287,9 @@ StreamManager make_stream_manager(const std::vector<StreamSpec>& specs, const Ac
       // atm_core_init reads 'input' (a cold start) and atm_core_run reads every input stream whose input alarm
       // rings (mpas_atm_core.F:779-812): only initial_only / none intervals of 'input' and 'restart' are handled
       const bool initial = s.input_interval == "initial_only" || s.input_interval == "none";
-      if (!initial || (s.name != "input" && s.name != "restart" && s.input_interval != "none"))
+      // the periodic 'surface' stream: read by read_surface_stream (make_surface_stream checks it)
+      const bool surface = surface_input && s.name == "surface" && !s.immutable && !initial;
+      if (!surface && (!initial || (s.name != "input" && s.name != "restart" && s.input_interval != "none")))
         throw Error("streams: input stream '" + s.name + "' with input_interval '" + s.input_interval +
                     "' has no verified port");
     }
@@ -335,6 +339,72 @@ StreamManager make_stream_manager(const std::vector<StreamSpec>& specs, const Ac
     for (const char* n : {"output", "diagnostics"})
       if (OutputStream* o = sm.find(n)) o->reset(0);
   return sm;
+}
+
+SurfaceStream make_surface_stream(const std::string& streams_path, const std::string& dir, const ActivePackages& packages,
+                                  long long dt_s) {
+  SurfaceStream ss;
+  for (const auto& x : read_streams_file(streams_path, "surface"))
+    if (x.name == "surface") ss.spec = x;
+  const StreamSpec& s = ss.spec;
+  if (s.name != "surface") throw Error("streams: " + streams_path + " has no 'surface' stream");
+  if (!s.input || s.output || s.immutable) throw Error("streams: the 'surface' stream must be a (mutable) input stream");
+  if (s.input_interval == "none" || s.input_interval == "initial_only")
+    throw Error("streams: the 'surface' stream reads at '" + s.input_interval + "', not periodically");
+  if (s.filename_interval != "none")
+    throw Error("streams: the 'surface' stream with filename_interval '" + s.filename_interval +
+                "' has no verified port ('none': one file)");
+  if (!s.packages.empty()) throw Error("streams: the 'surface' stream with packages has no verified port");
+  if (s.filename_template.empty() || s.filename_template.find('$') != std::string::npos)
+    throw Error("streams: the 'surface' stream's filename_template '" + s.filename_template +
+                "' has no verified port (a file name without $-tokens)");
+  ss.interval = interval_seconds(s.input_interval);
+  if (ss.interval <= 0 || dt_s <= 0 || ss.interval % dt_s != 0)
+    throw Error("streams: a 'surface' input_interval that is not a whole multiple of config_dt has no verified port");
+  ss.ring = 0;
+  for (const auto& f : s.fields) {
+    const RegistryVar* rv = find_registry_var(f);
+    if (!rv) throw Error("streams: field '" + f + "' of stream 'surface' is not in the Registry");
+    if (!packages.active(*rv)) continue;
+    if (f != "sst" && f != "xice")
+      throw Error("streams: field '" + f + "' of the 'surface' stream has no verified port (sst and xice do)");
+    if (std::find(ss.fields.begin(), ss.fields.end(), f) == ss.fields.end()) ss.fields.push_back(f);
+  }
+  if (!dir.empty())
+    ss.dir = dir;
+  else
+    ss.dir = streams_path.find('/') == std::string::npos ? "." : streams_path.substr(0, streams_path.rfind('/'));
+  return ss;
+}
+
+void read_surface_stream(const SurfaceStream& s, const Mesh& m, RegistryPools& p, const std::string& now_stamp,
+                         std::vector<std::string>& log) {
+  const std::string path = s.dir + "/" + s.spec.filename_template;
+  const NcFile f = NcFile::open_read(path);
+  // MPAS_STREAM_LATEST_BEFORE: the latest record whose xtime is at or before the clock time (the stamps compare as
+  // strings: YYYY-MM-DD_hh:mm:ss with real-data years)
+  const std::size_t nrec = f.dim_len("Time");
+  long record = -1;
+  std::string when;
+  for (std::size_t k = 0; k < nrec; ++k) {
+    const std::vector<char> x = f.get_char("xtime", static_cast<long>(k));
+    const std::string xt = std::string(x.begin(), x.end()).substr(0, 19);
+    if (xt <= now_stamp && (record < 0 || xt > when)) {
+      record = static_cast<long>(k);
+      when = xt;
+    }
+  }
+  if (record < 0) throw Error("Error reading input stream surface: " + path + " has no record at or before " + now_stamp);
+  for (const auto& name : s.fields) {
+    FArray<real> tmp;
+    read_registry_field_record(f, m, name, record, tmp);
+    FArray<real>& dst = p.R(name);
+    if (dst.size() != tmp.size()) throw Error("read_surface_stream: " + name + " has another extent in the pools");
+    for (int iCell = 1; iCell <= m.nCells; ++iCell) dst(iCell) = tmp(iCell);
+  }
+  log.push_back("----------------------------------------------------------------------");
+  log.push_back("  Read 'surface' input stream valid at " + when);
+  log.push_back("----------------------------------------------------------------------");
 }
 
 }  // namespace cppmpas

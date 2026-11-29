@@ -254,10 +254,12 @@ void check_physics_supported(const PhysicsConfig& c) {
     if (c.config_do_restart) no("config_do_restart = true with convection_permitting (a restart run)");
   }
   if (c.config_les_model != "none") no("config_les_model = '" + c.config_les_model + "'");
-  // the time-dependent surface updates and the bucket limits: not ported
-  if (c.config_sst_update) no("config_sst_update = true (physics_update_sst)");
-  if (c.config_sstdiurn_update) no("config_sstdiurn_update = true (physics_update_sstskin)");
-  if (c.config_deepsoiltemp_update) no("config_deepsoiltemp_update = true (physics_update_deepsoiltemp)");
+  // the time-dependent surface updates (physics/mpas_atmphys_update_surface.hpp): proven with mesoscale_reference
+  // (RGSST); with convection_permitting no run verifies them
+  if (cp && c.config_sst_update) no("config_sst_update = true with convection_permitting");
+  if (cp && c.config_sstdiurn_update) no("config_sstdiurn_update = true with convection_permitting");
+  if (cp && c.config_deepsoiltemp_update) no("config_deepsoiltemp_update = true with convection_permitting");
+  // the bucket limits: not ported
   if (c.config_bucket_update != "none") no("config_bucket_update = '" + c.config_bucket_update + "'");
   if (c.config_conv_interval != "none") no("config_conv_interval = '" + c.config_conv_interval + "'");
   if (c.config_pbl_interval != "none") no("config_pbl_interval = '" + c.config_pbl_interval + "'");

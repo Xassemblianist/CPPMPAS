@@ -169,7 +169,7 @@ add_test(NAME unit_libm COMMAND test_libm 2000000)
 # their copies in tests/namelists/<case> (the releases are 5-11 GB each; namelist_copy_<case> checks each copy against
 # its release, in that case's job).
 set(CPPMPAS_MESH_NAMELIST_CASES RG120/steps RG120/forecast RGV48/steps RGV48/forecast RGV48L/forecast
-  RG120L/forecast RGL/steps RGL/forecast)
+  RG120L/forecast RGL/steps RGL/forecast RGSST/steps RGSST/forecast RGSST/restart)
 set(CPPMPAS_MESH_NAMELISTS)
 foreach(c IN LISTS CPPMPAS_MESH_NAMELIST_CASES)
   list(APPEND CPPMPAS_MESH_NAMELISTS "'${CMAKE_SOURCE_DIR}/tests/namelists/${c}/namelist.atmosphere'")
@@ -914,6 +914,61 @@ endforeach()
 add_test(NAME dycore_RGL_streams_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
   ${REF_RGL}/forecast ${W}/dycore_RGL_streams ${W}/dycore_RGL_streams.json 15 1772)
 set_tests_properties(dycore_RGL_streams_all PROPERTIES FIXTURES_REQUIRED dycore_RGL_streams)
+
+# RGSST (mpas842-dbl-rgsst-001, cppmpas-data ci/rgsst): the SST and sea-ice update, the diurnal SST cycle and the
+# deep-soil temperature update (config_sst_update, config_sstdiurn_update, config_deepsoiltemp_update = true;
+# physics/mpas_atmphys_update_surface.hpp) on x1.10242 with MPAS's generated default namelist and streams: the
+# 'surface' stream reads sst and xice every 6 h from x1.10242.sfc_update.nc, which init_atmosphere case 8 wrote in
+# the reference's sfc phase (--sfc-dir). The tests: steps 0-10 (the first update at 00 UTC), the 48 h forecast with
+# the generated streams (history every 6 h, diag every 3 h, restarts at 24:00 and 48:00) and the restart run from
+# the 24:00 checkpoint to 48:00 (history and diag every 3 h, the checkpoint at 48:00), every file of the reference's
+# forecast/ and restart/ directories with restart_timestamp; both long runs have the label long.
+set(REF_RGSST ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgsst-001/RGSST)
+add_test(NAME namelist_copy_RGSST COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "cmp '${CMAKE_SOURCE_DIR}/tests/namelists/RGSST/steps/namelist.atmosphere' '${REF_RGSST}/steps/namelist.atmosphere' && cmp '${CMAKE_SOURCE_DIR}/tests/namelists/RGSST/forecast/namelist.atmosphere' '${REF_RGSST}/forecast/namelist.atmosphere' && cmp '${CMAKE_SOURCE_DIR}/tests/namelists/RGSST/restart/namelist.atmosphere' '${REF_RGSST}/restart/namelist.atmosphere'")
+add_test(NAME dycore_run_RGSST COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/dycore_RGSST' && mkdir -p '${W}/dycore_RGSST' && '${EXE}' run '${REF_RGSST}/init/x1.10242.init.nc' '${W}/dycore_RGSST' --namelist '${REF_RGSST}/steps/namelist.atmosphere' --sfc-streams '${REF_RGSST}/steps/streams.atmosphere' --sfc-dir '${REF_RGSST}/sfc' --scalars qv,qc,qr,qi,qs,qg --steps 10 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
+set_tests_properties(dycore_run_RGSST PROPERTIES FIXTURES_SETUP dycore_RGSST TIMEOUT 3600)
+add_test(NAME dycore_RGSST_steps COMMAND ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE} ${REF_RGSST}/steps
+  ${W}/dycore_RGSST ${W}/dycore_RGSST_compare.json 165)
+set_tests_properties(dycore_RGSST_steps PROPERTIES FIXTURES_REQUIRED dycore_RGSST)
+set(RGSST_FILES restart.2026-10-13_00.00.00 restart.2026-10-14_00.00.00)
+set(RGSST_RESTART_FILES restart.2026-10-14_00.00.00)
+foreach(d 2026-10-12 2026-10-13)
+  foreach(h 00 06 12 18)
+    list(APPEND RGSST_FILES history.${d}_${h}.00.00)
+  endforeach()
+  foreach(h 00 03 06 09 12 15 18 21)
+    list(APPEND RGSST_FILES diag.${d}_${h}.00.00)
+  endforeach()
+endforeach()
+list(APPEND RGSST_FILES history.2026-10-14_00.00.00 diag.2026-10-14_00.00.00)
+foreach(h 2026-10-13_03 2026-10-13_06 2026-10-13_09 2026-10-13_12 2026-10-13_15 2026-10-13_18 2026-10-13_21
+          2026-10-14_00)
+  list(APPEND RGSST_RESTART_FILES history.${h}.00.00 diag.${h}.00.00)
+endforeach()
+add_test(NAME dycore_run_RGSST_streams COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/dycore_RGSST_streams' && mkdir -p '${W}/dycore_RGSST_streams' && '${EXE}' run '${REF_RGSST}/init/x1.10242.init.nc' '${W}/dycore_RGSST_streams' --namelist '${REF_RGSST}/forecast/namelist.atmosphere' --streams '${REF_RGSST}/forecast/streams.atmosphere' --sfc-dir '${REF_RGSST}/sfc' --scalars qv,qc,qr,qi,qs,qg --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
+set_tests_properties(dycore_run_RGSST_streams PROPERTIES FIXTURES_SETUP dycore_RGSST_streams TIMEOUT 7200 LABELS long)
+foreach(file IN LISTS RGSST_FILES)
+  add_test(NAME dycore_RGSST_streams_${file} COMMAND ${PY} ${CPPMPAS_MPAS_COMPARE}
+    ${REF_RGSST}/forecast/${file}.nc ${W}/dycore_RGSST_streams/${file}.nc)
+  set_tests_properties(dycore_RGSST_streams_${file} PROPERTIES FIXTURES_REQUIRED dycore_RGSST_streams LABELS long)
+endforeach()
+add_test(NAME dycore_RGSST_streams_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+  ${REF_RGSST}/forecast ${W}/dycore_RGSST_streams ${W}/dycore_RGSST_streams.json 28 3336)
+set_tests_properties(dycore_RGSST_streams_all PROPERTIES FIXTURES_REQUIRED dycore_RGSST_streams LABELS long)
+add_test(NAME dycore_run_RGSST_restart COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/dycore_RGSST_restart' && mkdir -p '${W}/dycore_RGSST_restart' && '${EXE}' run '${REF_RGSST}/forecast/restart.2026-10-13_00.00.00.nc' '${W}/dycore_RGSST_restart' --namelist '${REF_RGSST}/restart/namelist.atmosphere' --streams '${REF_RGSST}/restart/streams.atmosphere' --sfc-dir '${REF_RGSST}/sfc' --scalars qv,qc,qr,qi,qs,qg --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
+set_tests_properties(dycore_run_RGSST_restart PROPERTIES FIXTURES_SETUP dycore_RGSST_restart TIMEOUT 3600 LABELS long)
+foreach(file IN LISTS RGSST_RESTART_FILES)
+  add_test(NAME dycore_RGSST_restart_${file} COMMAND ${PY} ${CPPMPAS_MPAS_COMPARE}
+    ${REF_RGSST}/restart/${file}.nc ${W}/dycore_RGSST_restart/${file}.nc)
+  set_tests_properties(dycore_RGSST_restart_${file} PROPERTIES FIXTURES_REQUIRED dycore_RGSST_restart LABELS long)
+endforeach()
+add_test(NAME dycore_RGSST_restart_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+  ${REF_RGSST}/restart ${W}/dycore_RGSST_restart ${W}/dycore_RGSST_restart.json 17 1960)
+set_tests_properties(dycore_RGSST_restart_all PROPERTIES FIXTURES_REQUIRED dycore_RGSST_restart LABELS long)
 
 # cppmpas_mesh_long(case tag mesh restart files variables stamp...): the long forecast run (cppmpas run --streams)
 # and every file of the reference's forecast directory (history and diag at each stamp, the restart), label "long"
