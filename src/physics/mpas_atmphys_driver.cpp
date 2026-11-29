@@ -94,6 +94,8 @@ RadiationPools radiation_pools(PhysicsRun& r, const Mesh& m, RegistryPools& p) {
   q.f_qi = r.f_qi;
   q.latCell = cv(m.latCell);
   q.lonCell = cv(m.lonCell);
+  q.meshDensity = cv(m.meshDensity);
+  q.config_len_disp = r.cfg.config_len_disp;
   q.skintemp = cv(p.R("skintemp"));
   q.snow = cv(p.R("snow"));
   q.xice = cv(p.R("xice"));

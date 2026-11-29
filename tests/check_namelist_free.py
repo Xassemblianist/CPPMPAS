@@ -110,6 +110,13 @@ CASES = [
      ("refused", "config_convection_scheme = off")),
     ("cp_noahmp", physics("convection_permitting", lsm="sf_noahmp"),
      ("refused", "config_microp_scheme = mp_thompson, config_convection_scheme = cu_grell_freitas")),
+    # mesoscale_reference with the Thompson cloud fraction (RGCFT): cld_fraction_thompson alone
+    ("mr_cft", physics("mesoscale_reference", radt_cld="cld_fraction_thompson"),
+     {"config_radt_cld_scheme": "cld_fraction_thompson"}),
+    ("mr_cft_noahmp", physics("mesoscale_reference", radt_cld="cld_fraction_thompson", lsm="sf_noahmp"),
+     ("refused", "config_radt_cld_scheme = cld_fraction_thompson")),
+    ("cp_cft", physics("convection_permitting", radt_cld="cld_fraction_thompson"),
+     ("refused", "config_microp_scheme = mp_thompson, config_convection_scheme = cu_grell_freitas")),
 ]
 
 

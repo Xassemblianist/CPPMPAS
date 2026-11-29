@@ -396,6 +396,13 @@ void canonical_physics(std::map<std::string, std::string>& out, const std::strin
     nmp[8] = "sf_noahmp";
     verified.push_back({"mesoscale_reference with sf_noahmp (RGNMP)", "mesoscale_reference", nmp});
   }
+  // mesoscale_reference with the Thompson cloud fraction (RGCFT): config_radt_cld_scheme = 'cld_fraction_thompson',
+  // every other selector the suite's (mpas_atmphys_driver_cloudiness.F:213-224)
+  {
+    std::vector<std::string> cft(9, "suite");
+    cft[kCld] = "cld_fraction_thompson";
+    verified.push_back({"mesoscale_reference with cld_fraction_thompson (RGCFT)", "mesoscale_reference", cft});
+  }
   for (const auto& v : verified) {
     if (resolve(v.suite, v.schemes) != have) continue;
     out["config_physics_suite"] = v.suite;

@@ -2179,6 +2179,21 @@ MUTATIONS += [
     (CTL, "  if (nmp && kf) no(", "  if (false) no(", ["unit_namelist"]),
 ]
 
+# --- the Thompson cloud fraction (cld_fraction_thompson with mesoscale_reference; RGCFT, mpas842-dbl-rgcft-001)
+CF3, RDRV = "src/physics/mp_thompson_cldfra3.hpp", "src/physics/mpas_atmphys_radiation.cpp"
+MUTATIONS += [
+    # WRF's intended start of the water-cloud search, min(kte, k_m12C+2), instead of MPAS's min(k_m12C, k_m12C+2)
+    (CF3, "  k = k_m12C < k_m12C + 2 ? k_m12C : k_m12C + 2;", "  k = k_m12C + 2 < kte ? k_m12C + 2 : kte;",
+     ["dycore_RGCFT_steps"]),
+    # the triple point 273.15 instead of MPAS's 273.16 in the cloud-fraction temperature
+    (CF3, "      const real TC = TK - 273.16;", "      const real TC = TK - 273.15;", ["dycore_RGCFT_steps"]),
+    # cal_cldfra3 on the full pressure pres_p instead of the hydrostatic pres_hyd_p (CL:217)
+    (RDRV, "        P1d[k] = pres_hyd_p(i, k);", "        P1d[k] = v.pres_p(i, k);", ["dycore_RGCFT_steps"]),
+    # the radiation's qc not given cal_cldfra3's added water (CF3:178)
+    (RDRV, "        qcrad_p(i, k) = qc1d[k];", "", ["dycore_RGCFT_steps"]),
+]
+# the single-change guard of cld_fraction_thompson (check_physics_supported)
+MUTATIONS += [(CTL, "  if (cft && (nmp || kf)) no(", "  if (false) no(", ["unit_namelist"])]
 def ctest(build, regex):
     """CTest on the tests the regex selects, one at a time (-j 1 overrides CTEST_PARALLEL_LEVEL)"""
     return subprocess.run(["ctest", "--test-dir", str(build), "-j", "1", "-R", regex, "-FA", "inputs"],

@@ -309,6 +309,34 @@ int main(int argc, char** argv) {
       q.config_sfc_albedo = false;
       expect(refuses_cp(q, "config_sfc_albedo = false with config_convection_scheme = 'cu_kain_fritsch'"),
              "check_physics_supported refuses config_sfc_albedo = false with cu_kain_fritsch");
+      // the Thompson cloud fraction: the single change to mesoscale_reference (RGCFT)
+      phys::PhysicsConfig t = m;
+      t.config_lsm_scheme = "sf_noah";
+      t.config_radt_cld_scheme = "cld_fraction_thompson";
+      bool cft_ok = true;
+      try {
+        phys::check_physics_supported(t);
+      } catch (const Error& e) {
+        cft_ok = false;
+        std::printf("  unexpected: %s\n", e.what());
+      }
+      expect(cft_ok, "check_physics_supported accepts RGCFT's mesoscale_reference with cld_fraction_thompson");
+      q = p;
+      q.config_radt_cld_scheme = "cld_fraction_thompson";
+      expect(refuses_cp(q, "config_radt_cld_scheme = 'cld_fraction_thompson' (convection_permitting: 'cld_fraction')"),
+             "check_physics_supported refuses cld_fraction_thompson with convection_permitting");
+      q = t;
+      q.config_lsm_scheme = "sf_noahmp";
+      expect(refuses_cp(q, "config_radt_cld_scheme = 'cld_fraction_thompson' with another single change"),
+             "check_physics_supported refuses cld_fraction_thompson with sf_noahmp");
+      q = t;
+      q.config_pbl_interval = "00:24:00";
+      expect(refuses_cp(q, "config_pbl_interval = '00:24:00' with config_radt_cld_scheme = 'cld_fraction_thompson'"),
+             "check_physics_supported refuses an RGOV cadence with cld_fraction_thompson");
+      q = t;
+      q.config_convection_scheme = "off";
+      expect(refuses_cp(q, "config_convection_scheme = 'off' with config_radt_cld_scheme = 'cld_fraction_thompson'"),
+             "check_physics_supported refuses convection 'off' with cld_fraction_thompson");
     }
     // each of the other physics choices is an error
     auto refuses = [&](InitConfig x, const std::string& text) {

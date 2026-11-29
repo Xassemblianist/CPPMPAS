@@ -39,6 +39,9 @@
 //   namelists/RGNMP/steps/namelist.atmosphere
 //   namelists/RGNMP/forecast/namelist.atmosphere
 //   namelists/RGNMP/restart/namelist.atmosphere
+//   namelists/RGCFT/steps/namelist.atmosphere
+//   namelists/RGCFT/forecast/namelist.atmosphere
+//   namelists/RGCFT/restart/namelist.atmosphere
 // Do not edit by hand. Columns: record, option, type, Registry default, accepted values (normalised, one
 // per line: reals as the shortest round-trip decimal, logicals true / false; "*": any value that
 // src/core/namelist.cpp free_option_error accepts).
@@ -151,7 +154,7 @@ CPPMPAS_NML_OPTION("physics", "config_gwdo_scheme", "character", "suite", "suite
 CPPMPAS_NML_OPTION("physics", "config_ngw_scheme", "logical", "false", "false")
 CPPMPAS_NML_OPTION("physics", "config_knob_ugwp_tauamp", "real", "0.00013", "0.00013")
 CPPMPAS_NML_OPTION("physics", "config_ugwp_diags", "logical", "false", "false")
-CPPMPAS_NML_OPTION("physics", "config_radt_cld_scheme", "character", "suite", "suite\noff\ncld_fraction\ncld_incidence")
+CPPMPAS_NML_OPTION("physics", "config_radt_cld_scheme", "character", "suite", "suite\noff\ncld_fraction_thompson\ncld_fraction\ncld_incidence")
 CPPMPAS_NML_OPTION("physics", "config_radt_lw_scheme", "character", "suite", "suite\noff\nrrtmg_lw")
 CPPMPAS_NML_OPTION("physics", "config_radt_sw_scheme", "character", "suite", "suite\noff\nrrtmg_sw")
 CPPMPAS_NML_OPTION("physics", "config_sfclayer_scheme", "character", "suite", "suite\noff\nsf_monin_obukhov_rev\nsf_mynn")
