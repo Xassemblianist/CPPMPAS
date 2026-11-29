@@ -340,6 +340,7 @@ void check_seaice() {
   c.config_lsm_scheme = "sf_noah";
   c.config_les_model = "none";
   c.config_bucket_update = c.config_conv_interval = c.config_pbl_interval = c.config_sounding_interval = "none";
+  c.config_radtlw_interval = c.config_radtsw_interval = "00:30:00";  // the Registry defaults, as the namelist gives
   check(error_of([&] { phys::check_physics_supported(c); }).empty(),
         "seaice: check_physics_supported accepts mesoscale_reference with config_frac_seaice = true");
   c.config_frac_seaice = false;

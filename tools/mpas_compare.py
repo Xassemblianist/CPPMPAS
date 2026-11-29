@@ -288,10 +288,8 @@ def same_file(a, b):
 
 
 def pair_inputs(ref, cand):
-    if ref.resolve() == cand.resolve():
+    if same_file(ref, cand):  # the same path, or a hard or symbolic link to it
         raise InputError(f"{ref}: the reference and the candidate are the same")
-    if same_file(ref, cand):
-        raise InputError(f"{ref}: the reference and the candidate are the same file (a link)")
     if ref.is_file() and cand.is_file():
         return [(ref, cand)], []
     if ref.is_dir() and cand.is_dir():
