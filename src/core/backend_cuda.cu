@@ -197,6 +197,18 @@ void managed_give(void* p, std::size_t bytes) noexcept {
   P.cached += c;
 }
 
+std::size_t device_free_bytes() {
+  ensure_ready();
+  std::size_t free_b = 0, total_b = 0;
+  if (cudaMemGetInfo(&free_b, &total_b) != cudaSuccess) {
+    (void)cudaGetLastError();
+    return 0;
+  }
+  Pool& P = pool();
+  std::lock_guard<std::mutex> lk(P.m);
+  return free_b + P.cached;
+}
+
 void managed_zero(void* p, std::size_t bytes) {
   ck(cudaMemset(p, 0, bytes), "cudaMemset");
   after_launch("cudaMemset");
