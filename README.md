@@ -33,6 +33,10 @@ glibc's vector `log` uses `rcpps`, whose result differs between the two vendors.
   19 history, diagnostics and restart files and 2227 variables. The CUDA build matches the same references
   (RGCP's steps, restart, histories and streams, and RGCP24's 19 files and 2227 variables, on a Tesla T4), with the
   schemes' level arrays in a device work buffer (`src/core/column_work.hpp`).
+- **RGKF (Kain-Fritsch).** RG's mesh with MPAS's generated default namelist and streams and
+  `config_convection_scheme = 'cu_kain_fritsch'` (CPPWRF's Kain-Fritsch kernel with MPAS's parameters,
+  `src/physics/cu_kf.hpp`). Against `mpas842-dbl-rgkf-001`: steps 0 through 10 (165 variables), the 24 h forecast
+  (16 files, 2074 variables) and the restart run from the 12:00 checkpoint (9 files, 1131 variables).
 - **RGR (restart with physics).** A restart run with `mesoscale_reference` physics from the 01:10 checkpoint
   matches `mpas842-dbl-rgr-001` in all 712 variables of its 5 stream files (history and diagnostics at 02:00 and
   02:50, restart at 02:10) on the CPU and the GPU. RGR24, the long restart from RG24's 12:10 checkpoint to 24:00,

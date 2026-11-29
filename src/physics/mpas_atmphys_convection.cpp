@@ -4,8 +4,10 @@
 
 #include "core/error.hpp"
 #include "core/libm.hpp"
+#include "physics/cu_kf.hpp"
 #include "physics/cu_ntiedtke.hpp"
 #include "physics/module_cu_gf.hpp"
+#include "physics/module_cu_kfeta.hpp"
 #include "physics/module_cu_ntiedtke.hpp"
 #include "physics/mpas_atmphys_constants.hpp"
 
@@ -16,15 +18,50 @@ namespace {
 CPPMPAS_HD inline bool lane(int i, int n) { return n > 1 && !((n & 1) && i == n - 1); }
 
 void check_scheme(const std::string& s, const char* where) {
-  if (s != "cu_ntiedtke" && s != "cu_grell_freitas")
+  if (s != "cu_ntiedtke" && s != "cu_grell_freitas" && s != "cu_kain_fritsch")
     throw Error(std::string(where) + ": config_convection_scheme = '" + s + "' has no verified port");
 }
 }  // namespace
 
-void update_convection_step1(const ConvectionPools& m, int its, int ite) {
-  (void)its;
-  (void)ite;
-  check_scheme(m.convection_scheme, "update_convection_step1");  // CV:1014-1056: only cu_kain_fritsch acts
+void init_convection(const ConvectionPools& m, int nCells, cu_kf::KFTables<real>& tables) {
+  check_scheme(m.convection_scheme, "init_convection");
+  if (m.convection_scheme != "cu_kain_fritsch") return;  // CV:387-400: Kain-Fritsch only
+  if (!m.nca.p) throw Error("init_convection: the cu_kain_fritsch_in package array nca is not set");
+  if (!m.config_do_restart) {  // CV:391-395
+    for (int iCell = 1; iCell <= nCells; ++iCell) m.nca(iCell) = -100.;
+  }
+  cu_kf::init_kf_tables(tables, physics_constants::svp1, physics_constants::svp2, physics_constants::svp3,
+                        physics_constants::svpt0);  // CV:396
+}
+
+void update_convection_step1(const ConvectionPools& mp, int its, int ite) {
+  check_scheme(mp.convection_scheme, "update_convection_step1");  // CV:1014-1056: only cu_kain_fritsch acts
+  if (mp.convection_scheme != "cu_kain_fritsch") return;
+  if (!mp.nca.p || !mp.cubot.p || !mp.cutop.p || !mp.rqrcuten.p || !mp.rqscuten.p)
+    throw Error("update_convection_step1: the cu_kain_fritsch_in package arrays are not set");
+  const ConvectionArrays m = mp;
+  const int kts = 1, kte = m.nVertLevels;
+  parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {  // CV:1031-1053
+    // decreases the characteristic time period that convection remains active; when nca becomes less than the
+    // convective time step, the convective tendencies and precipitation are reset to zero
+    if (m.nca(i) > 0.) {
+      m.nca(i) = m.nca(i) - m.dt_dyn;
+      if (m.nca(i) < 0.5 * m.dt_dyn) {
+        for (int k = kts; k <= kte; ++k) {
+          m.rthcuten(k, i) = 0.;
+          m.rqvcuten(k, i) = 0.;
+          m.rqccuten(k, i) = 0.;
+          m.rqrcuten(k, i) = 0.;
+          m.rqicuten(k, i) = 0.;
+          m.rqscuten(k, i) = 0.;
+        }
+        m.raincv(i) = 0.;
+        m.cuprec(i) = 0.;
+        m.cubot(i) = real(kte + 1);
+        m.cutop(i) = real(kts);
+      }
+    }
+  });
 }
 
 namespace {
@@ -182,6 +219,136 @@ void driver_convection_gf(int itimestep, ConvectionPools& mp, const PhysicsVars&
     }
   });
 }
+// CV:405-621 for config_convection_scheme = 'cu_kain_fritsch'. One kernel per loop of CV (one thread per cell i,
+// the k loops inside the thread).
+void driver_convection_kf(int itimestep, ConvectionPools& mp, const PhysicsVars& vp, int its, int ite) {
+  using namespace physics_constants;
+  const int kts = 1, kte = mp.nVertLevels;
+  const int n = ite, kme = kte + 1;
+  const ConvectionArrays m = mp;
+  const PhysicsVarsView v = vp.view();
+  // allocate_convection (CV:103-145, 178-200): the common arrays and the KF arrays, zeroed; cubot_p = kte+1, cutop_p
+  // = kts and rqrcuten_p = rqscuten_p = 0 (CV:188-200), which convection_from_MPAS overwrites on its..ite
+  PArray pratec_a, raincv_a, rthcuten_a, rqvcuten_a, rqccuten_a, rqicuten_a;
+  PArray dx_a, area_a, nca_a, cubot_a, cutop_a, w0avg_a, rqrcuten_a, rqscuten_a;
+  for (PArray* x : {&pratec_a, &raincv_a, &dx_a, &area_a, &nca_a, &cubot_a, &cutop_a}) x->allocate(n, 1);
+  for (PArray* x : {&rthcuten_a, &rqvcuten_a, &rqccuten_a, &rqicuten_a, &w0avg_a, &rqrcuten_a, &rqscuten_a})
+    x->allocate(n, kme);
+  const PView pratec_p = pratec_a.view(), raincv_p = raincv_a.view(), rthcuten_p = rthcuten_a.view(),
+              rqvcuten_p = rqvcuten_a.view(), rqccuten_p = rqccuten_a.view(), rqicuten_p = rqicuten_a.view();
+  const PView dx_p = dx_a.view(), area_p = area_a.view(), nca_p = nca_a.view(), cubot_p = cubot_a.view(),
+              cutop_p = cutop_a.view(), w0avg_p = w0avg_a.view(), rqrcuten_p = rqrcuten_a.view(),
+              rqscuten_p = rqscuten_a.view();
+  parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {  // CV:188-200
+    cubot_p(i) = real(kte + 1);
+    cutop_p(i) = real(kts);
+  });
+
+  // convection_from_MPAS (CV:624-860), called with dt_dyn (CV:461)
+  parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {  // CV:668-679
+    raincv_p(i) = m.raincv(i);
+    pratec_p(i) = m.cuprec(i);
+    for (int k = kts; k <= kte; ++k) {
+      rthcuten_p(i, k) = m.rthcuten(k, i);
+      rqvcuten_p(i, k) = m.rqvcuten(k, i);
+      rqccuten_p(i, k) = m.rqccuten(k, i);
+      rqicuten_p(i, k) = m.rqicuten(k, i);
+    }
+  });
+  parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {  // CV:763-783
+    dx_p(i) = m.config_len_disp / libm::pow(m.meshDensity(i), 0.25);  // scalar pow@plt (header)
+    area_p(i) = m.areaCell(i);
+    cubot_p(i) = m.cubot(i);
+    cutop_p(i) = m.cutop(i);
+    for (int k = kts; k <= kte; ++k) {
+      rqrcuten_p(i, k) = m.rqrcuten(k, i);
+      rqscuten_p(i, k) = m.rqscuten(k, i);
+    }
+    nca_p(i) = m.nca(i);
+    for (int k = kts; k <= kte; ++k) w0avg_p(i, k) = m.w0avg(k, i);
+  });
+
+  // CV:464: the convection time step in minutes
+  const real cudt = m.dt_cu / 60.;
+  // CV:517-521
+  const int ktau = itimestep == 1 ? itimestep : itimestep + 1;
+
+  // CV:523-553
+  KfArgs a;
+  a.pcps = v.pres_hyd_p.cview();
+  a.t = v.t_p.cview();
+  a.dt = m.dt_dyn;
+  a.ktau = ktau;
+  a.dxCell = dx_a.cview();
+  a.areaCell = area_a.cview();
+  a.cudt = cudt;
+  a.curr_secs = -1;           // CV:467
+  a.adapt_step_flag = false;  // CV:469
+  a.rho = v.rho_p.cview();
+  a.raincv = raincv_p;
+  a.pratec = pratec_p;
+  a.nca = nca_p;
+  a.u = v.u_p.cview();
+  a.v = v.v_p.cview();
+  a.th = v.th_p.cview();
+  a.pi = v.pi_p.cview();
+  a.w = v.w_p.cview();
+  a.dz8w = v.dz_p.cview();
+  a.w0avg = w0avg_p;
+  a.xlv0 = xlv0;
+  a.xlv1 = xlv1;
+  a.xls0 = xls0;
+  a.xls1 = xls1;
+  a.cp = cp;
+  a.r = R_d;
+  a.g = gravity;
+  a.ep1 = ep_1;
+  a.ep2 = ep_2;
+  a.svp1 = svp1;
+  a.svp2 = svp2;
+  a.svp3 = svp3;
+  a.svpt0 = svpt0;
+  a.stepcu = m.n_cu;
+  a.warm_rain = false;  // driver_convection's uninitialised local (CV:435); not read with f_qi (cu_kf.hpp)
+  a.cutop = cutop_p;
+  a.cubot = cubot_p;
+  a.qv = v.qv_p.cview();
+  a.f_qr = m.f_qr;
+  a.f_qi = m.f_qi;
+  a.f_qs = m.f_qs;
+  a.rthcuten = rthcuten_p;
+  a.rqvcuten = rqvcuten_p;
+  a.rqccuten = rqccuten_p;
+  a.rqrcuten = rqrcuten_p;
+  a.rqicuten = rqicuten_p;
+  a.rqscuten = rqscuten_p;
+  a.tables = m.kf_tables;
+  a.kts = kts;
+  a.kte = kte;
+  kf_eta_cps(a, its, ite);
+
+  // convection_to_MPAS (CV:863-988)
+  parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {  // CV:899-910
+    m.raincv(i) = raincv_p(i);
+    m.cuprec(i) = pratec_p(i);
+    for (int k = kts; k <= kte; ++k) {
+      m.rthcuten(k, i) = rthcuten_p(i, k);
+      m.rqvcuten(k, i) = rqvcuten_p(i, k);
+      m.rqccuten(k, i) = rqccuten_p(i, k);
+      m.rqicuten(k, i) = rqicuten_p(i, k);
+    }
+  });
+  parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {  // CV:956-969
+    m.cubot(i) = cubot_p(i);
+    m.cutop(i) = cutop_p(i);
+    m.nca(i) = nca_p(i);
+    for (int k = kts; k <= kte; ++k) {
+      m.w0avg(k, i) = w0avg_p(i, k);
+      m.rqrcuten(k, i) = rqrcuten_p(i, k);
+      m.rqscuten(k, i) = rqscuten_p(i, k);
+    }
+  });
+}
 }  // namespace
 
 // One kernel per loop of CV (one thread per cell i, the k loops inside the thread).
@@ -198,6 +365,21 @@ void driver_convection(int itimestep, ConvectionPools& mp, const PhysicsVars& vp
         !mp.ktop_shallow.p || !mp.ktop_deep.p)
       throw Error("driver_convection: the cu_grell_freitas_in package arrays are not set");
     driver_convection_gf(itimestep, mp, vp, its, ite);
+    return;
+  }
+  if (mp.convection_scheme == "cu_kain_fritsch") {
+    if (its != 1) throw Error("driver_convection: its /= 1");
+    if (mp.nVertLevels > cu_kf::kMaxLevels) throw Error("driver_convection: more than 128 levels");
+    if (vp.ime < ite || vp.kme != mp.nVertLevels + 1)
+      throw Error("driver_convection: MPAS_to_physics has not filled its..ite");
+    if (!mp.areaCell.p || !mp.cubot.p || !mp.cutop.p || !mp.nca.p || !mp.w0avg.p || !mp.rqrcuten.p ||
+        !mp.rqscuten.p)
+      throw Error("driver_convection: the cu_kain_fritsch_in package arrays are not set");
+    // config_conv_interval: the KF_eta_CPS run_param cadence and W0AVG's TST = 2 n_cu are ported, but no reference
+    // runs them
+    if (mp.n_cu != 1) throw Error("driver_convection: cu_kain_fritsch with n_cu /= 1 has no verified port");
+    if (!mp.kf_tables) throw Error("driver_convection: init_convection's KF_LUTAB tables are not set");
+    driver_convection_kf(itimestep, mp, vp, its, ite);
     return;
   }
   if (its != 1) throw Error("driver_convection: its /= 1");

@@ -165,7 +165,8 @@ void check_dycore_supported(const DycoreConfig& c, const Mesh& m, const State& s
     // mesoscale_reference with the convection, the GWDO or the cloud fraction 'off' (the canonical spelling of
     // namelist.cpp canonical_physics; RGOFF): physics/mpas_atmphys_control.hpp check_physics_supported
     for (const std::string* x : {&c.config_convection_scheme, &c.config_gwdo_scheme, &c.config_radt_cld_scheme})
-      if (*x != "suite" && !(*x == "off" && !cp))
+      if (*x != "suite" && !(*x == "off" && !cp) &&
+          !(x == &c.config_convection_scheme && !cp && *x == "cu_kain_fritsch"))  // RGKF
         no("a scheme other than 'suite' with config_physics_suite = '" + c.config_physics_suite + "'");
   } else {
     // mpas_atmphys_control.F:180-190: with the suite 'none', 'suite' is 'off'

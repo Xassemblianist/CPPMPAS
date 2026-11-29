@@ -2131,6 +2131,25 @@ MUTATIONS += [
     (RDRV, "      const real thresh = 1.e-06;", "      const real thresh = 1.e-05;", ["dycore_RGOFF_steps"]),
 ]
 
+# --- Kain-Fritsch (cu_kain_fritsch with mesoscale_reference; RGKF, mpas842-dbl-rgkf-001, and tests/kf_column):
+# KF_eta_CPS's MPAS parameters of the shared kernel, the driver's KF branches, init_convection and the GPU's selections
+KF, KFC = "src/physics/cu_kf.hpp", "src/physics/mpas_atmphys_convection.cpp"
+MUTATIONS += [
+    # (k.es_lanes4 = false is not here: the two lane rules differ only in the ES of the KX mod 4 top levels, which no
+    # column's output reads unless its cloud reaches them; it survives kf_column and RGKF)
+    (KF, "        const T dxsq = area_cell.p ? area_cell(i, j) : dx * dx;", "        const T dxsq = dx * dx;",
+     ["kf_column", "dycore_RGKF_steps"]),
+    (KF, "                    if (flag_qs) {\n                        dqsdt_k = (qsg[k_idx] - qs0[k_idx]) / timec;",
+     "                    if (flag_qs) {\n                        dqsdt_k = (qsg[k_idx] - qs0[k_idx]) / dt;", ["kf_column"]),
+    (KFC, "      m.nca(i) = m.nca(i) - m.dt_dyn;", "      m.nca(i) = m.nca(i) - 0.5 * m.dt_dyn;", ["kf_column"]),
+    (KFC, "    for (int iCell = 1; iCell <= nCells; ++iCell) m.nca(iCell) = -100.;",
+     "    for (int iCell = 1; iCell <= nCells; ++iCell) m.nca(iCell) = 0.;", ["kf_column"]),
+    (KFC, "  if (!m.config_do_restart) {  // CV:391-395", "  if (true) {  // CV:391-395",
+     ["kf_column", "dycore_RGKF_restart_all"]),
+    (KFC, "    for (int k = kts; k <= kte; ++k) w0avg_p(i, k) = m.w0avg(k, i);", "",
+     ["kf_column", "dycore_RGKF_steps"]),
+]
+
 def ctest(build, regex):
     """CTest on the tests the regex selects, one at a time (-j 1 overrides CTEST_PARALLEL_LEVEL)"""
     return subprocess.run(["ctest", "--test-dir", str(build), "-j", "1", "-R", regex, "-FA", "inputs"],

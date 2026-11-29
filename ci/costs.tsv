@@ -66,3 +66,9 @@ dycore_run_RGOFF_streams	1300
 dycore_run_RGOFF_restart	700
 dycore_RGOFF_streams_all	120
 dycore_RGOFF_restart_all	80
+kf_column	60
+dycore_run_RGKF	80
+dycore_run_RGKF_streams	1500
+dycore_run_RGKF_restart	800
+dycore_RGKF_streams_all	150
+dycore_RGKF_restart_all	100

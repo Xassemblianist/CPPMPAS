@@ -174,7 +174,9 @@ ConvectionPools convection_pools(PhysicsRun& r, const Mesh& m, RegistryPools& p,
   q.raincv = p.v("raincv");
   q.rainc = p.v("rainc");
   q.i_rainc = p.vi("i_rainc");
-  q.rqvdynten = cv(p.R("rqvdynten"));
+  const bool kf = r.cfg.config_convection_scheme == "cu_kain_fritsch";
+  // rqvdynten, rucuten, rvcuten: cu_grell_freitas_in / cu_ntiedtke_in (Registry.xml), not Kain-Fritsch's
+  if (!kf) q.rqvdynten = cv(p.R("rqvdynten"));
   q.rqvblten = cv(p.R("rqvblten"));
   q.rthdynten = cv(*a.rthdynten);
   q.rthblten = cv(p.R("rthblten"));
@@ -184,13 +186,25 @@ ConvectionPools convection_pools(PhysicsRun& r, const Mesh& m, RegistryPools& p,
   q.rqvcuten = p.v("rqvcuten");
   q.rqccuten = p.v("rqccuten");
   q.rqicuten = p.v("rqicuten");
-  q.rucuten = p.v("rucuten");
-  q.rvcuten = p.v("rvcuten");
+  if (!kf) {
+    q.rucuten = p.v("rucuten");
+    q.rvcuten = p.v("rvcuten");
+  }
   q.dt_dyn = r.dt_dyn;
+  q.dt_cu = r.dt_cu;
   q.n_cu = r.n_cu;
   q.f_qc = r.f_qc;
   q.f_qi = r.f_qi;
+  q.f_qr = r.f_qr;
+  q.f_qs = r.f_qs;
   q.l_acrain = r.l_acrain;
+  if (kf) {  // CV:752-785, 949-971, 1014-1056: cu_kain_fritsch_in
+    q.areaCell = cv(m.areaCell);
+#define CPPMPAS_P(x) q.x = p.v(#x);
+    CPPMPAS_P(cubot) CPPMPAS_P(cutop) CPPMPAS_P(nca) CPPMPAS_P(w0avg) CPPMPAS_P(rqrcuten) CPPMPAS_P(rqscuten)
+#undef CPPMPAS_P
+    if (!r.kf_tables.s.empty()) q.kf_tables = r.kf_tables.get();
+  }
   if (r.cfg.config_convection_scheme == "cu_grell_freitas") {  // CV:427-433, 655-720: cu_grell_freitas_in
     q.config_gfconv_closure_deep = r.cfg.config_gfconv_closure_deep;
     q.config_gfconv_closure_shallow = r.cfg.config_gfconv_closure_shallow;
@@ -465,6 +479,15 @@ void physics_core_init(PhysicsRun& r, const Mesh& m, State& s, Diag& d, Registry
     r.isurban = landuse_init_forMPAS(r.table_dir, julday, lc, m, p, log);
   }
   // IN:323-324 init_convection: nothing for cu_ntiedtke and cu_grell_freitas (CV:387-400: Kain-Fritsch only)
+  if (c.config_convection_scheme == "cu_kain_fritsch") {
+    r.kf_tables.s.resize(1);  // managed memory in the CUDA build (the kernel reads the tables there)
+    ConvectionPools q;
+    q.nVertLevels = m.nVertLevels;
+    q.convection_scheme = c.config_convection_scheme;
+    q.config_do_restart = c.config_do_restart;
+    q.nca = p.v("nca");
+    init_convection(q, m.nCells, r.kf_tables.s[0]);
+  }
   // IN:327-328 init_microphysics (DRV:260-314)
   if (c.config_microp_scheme == "mp_wsm6") {  // mp_wsm6_init MW6:174-184 (denr = rho_r, dens = rho_s, DRV:305)
     r.wsm6 = module_mp_wsm6::mpas_wsm6_params();
@@ -798,8 +821,13 @@ void physics_get_tend_for_dynamics(PhysicsRun& r, const Mesh& m, const State& s,
     }
   }
   if (c.config_convection_scheme != "off") {
-    CPPMPAS_C(rucuten) CPPMPAS_C(rvcuten) CPPMPAS_C(rthcuten) CPPMPAS_C(rqvcuten) CPPMPAS_C(rqccuten) CPPMPAS_C(rqicuten)
-    q.rucuten_Edge = p.v("rucuten_Edge");
+    CPPMPAS_C(rthcuten) CPPMPAS_C(rqvcuten) CPPMPAS_C(rqccuten) CPPMPAS_C(rqicuten)
+    if (c.config_convection_scheme == "cu_kain_fritsch") {  // TD:441-447 (rucuten, rvcuten: not cu_kain_fritsch_in)
+      CPPMPAS_C(rqrcuten) CPPMPAS_C(rqscuten)
+    } else {
+      CPPMPAS_C(rucuten) CPPMPAS_C(rvcuten)
+      q.rucuten_Edge = p.v("rucuten_Edge");
+    }
   }
   if (c.config_radt_lw_scheme != "off") CPPMPAS_C(rthratenlw)
   if (c.config_radt_sw_scheme != "off") CPPMPAS_C(rthratensw)

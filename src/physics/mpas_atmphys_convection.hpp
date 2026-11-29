@@ -14,7 +14,13 @@
 // config_gfconv_closure_deep / _shallow) and convection_to_MPAS (CV:899-910, 914-947); update_convection_step1 does
 // nothing for it either. GF reads the PBL's kpbl, hfx, qfx, rthblten, rqvblten (from bl_mynn in convection_permitting),
 // the radiation's gsw, rthratenlw, rthratensw and the dynamics' rthdynten, rqvdynten.
-// Refused: every other config_convection_scheme ('cu_kain_fritsch', 'cu_tiedtke'), its /= 1, more than 100 levels.
+// With config_convection_scheme = 'cu_kain_fritsch': init_convection (CV:369-402: nca = -100 on a cold start, KF_LUTAB),
+// update_convection_step1 (CV:1014-1056: nca counts down by dt_dyn and the tendencies, raincv, cuprec, cubot, cutop
+// are reset once it is below 0.5 dt_dyn), allocate_convection's KF arrays (CV:178-200), convection_from_MPAS
+// (CV:668-679, 752-785), ktau (CV:517-521), the kf_eta_cps call (CV:523-553; module_cu_kfeta.hpp, with dt = dt_dyn,
+// cudt = dt_cu / 60 and stepcu = n_cu) and convection_to_MPAS (CV:899-910, 949-971).
+// Refused: every other config_convection_scheme ('cu_tiedtke'), its /= 1, more than 100 levels (128 with
+// cu_kain_fritsch), cu_kain_fritsch with n_cu /= 1 (config_conv_interval: no reference).
 //
 // Reference object code (bin/atmosphere_model, sha256 524a1cf4...): driver_convection (convection_from_MPAS and
 // convection_to_MPAS inlined), update_convection_step1 and update_convection_step2 have no FMA and no ymm register;
@@ -28,6 +34,7 @@
 
 #include "core/field.hpp"
 #include "core/precision.hpp"
+#include "physics/cu_kf_tables.hpp"
 #include "physics/mpas_atmphys_interface.hpp"
 
 namespace cppmpas::phys {
@@ -55,10 +62,16 @@ struct ConvectionArrays {
   FView<const int> kpbl;
   FView<real> cubot, cutop, xmb_total, xmb_shallow, qc_cu, qi_cu;
   FView<int> k22_shallow, kbcon_shallow, ktop_shallow, ktop_deep;
+  // Kain-Fritsch only (CV:752-785, 949-971, 1014-1056): diag_physics nca, w0avg (cubot, cutop and areaCell above) and
+  // tend_physics rqrcuten, rqscuten; KF_LUTAB's tables where the kernel reads them (init_convection)
+  FView<real> nca, w0avg, rqrcuten, rqscuten;
+  const cu_kf::KFTables<real>* kf_tables = nullptr;
+  real dt_cu = 0;  // mpas_atmphys_vars.F (dt_cu, mpas_atmphys_manager.F); cudt = dt_cu / 60 (CV:464)
   // mpas_atmphys_vars
   real dt_dyn = 0;               // mpas_atmphys_vars.F:161 (dt); cudt = dt_cu / 60 (CV:464) is Kain-Fritsch's
   int n_cu = 1;                  // mpas_atmphys_manager.F:701-702: nint(dt_cu / dt_dyn), at least 1
   bool f_qc = true, f_qi = true; // mpas_atmphys_init.F
+  bool f_qr = true, f_qs = true; // mpas_atmphys_init.F (Kain-Fritsch)
   bool l_acrain = false;         // config_bucket_update /= 'none' (mpas_atmphys_manager.F)
   // config_bucket_rainc above: the bucket of update_convection_step2 (CV:1092-1096)
 };
@@ -66,7 +79,9 @@ struct ConvectionPools : ConvectionArrays {
   std::string convection_scheme;
 };
 
-// CV:991-1058 (nothing for cu_ntiedtke and cu_grell_freitas; other schemes are refused)
+// CV:369-402 for cu_kain_fritsch: nca = -100 on cells 1..nCells unless config_do_restart; KF_LUTAB into tables
+void init_convection(const ConvectionPools& m, int nCells, cu_kf::KFTables<real>& tables);
+// CV:991-1058 (cu_kain_fritsch; nothing for cu_ntiedtke and cu_grell_freitas; other schemes are refused)
 void update_convection_step1(const ConvectionPools& m, int its, int ite);
 // CV:405-621 on cells its..ite (its = 1). v: MPAS_to_physics' arrays.
 void driver_convection(int itimestep, ConvectionPools& m, const PhysicsVars& v, int its, int ite);

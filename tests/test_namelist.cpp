@@ -291,8 +291,8 @@ int main(int argc, char** argv) {
     x.config_les_model = "3d_smagorinsky";
     expect(refuses(x, "config_les_model = '3d_smagorinsky' is not handled"), "an LES model is not handled");
     x = d;
-    x.config_convection_scheme = "cu_kain_fritsch";
-    expect(refuses(x, "config_convection_scheme = 'cu_kain_fritsch' is not handled"), "a convection scheme is not handled");
+    x.config_convection_scheme = "cu_tiedtke";
+    expect(refuses(x, "config_convection_scheme = 'cu_tiedtke' is not handled"), "a convection scheme is not handled");
     x = d;
     x.config_pbl_scheme = "bl_other";
     expect(refuses(x, "config_pbl_scheme = 'bl_other' is not handled"), "a PBL scheme is not handled");
