@@ -52,3 +52,7 @@ dycore_run_RGSST_streams	2400
 dycore_run_RGSST_restart	1300
 dycore_RGSST_streams_all	200
 dycore_RGSST_restart_all	120
+dycore_run_RGCP120	330
+dycore_RGCP120_steps	80
+dycore_run_long_RGCP120	6200
+dycore_RGCP120_all	45
