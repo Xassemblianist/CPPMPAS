@@ -1,0 +1,1105 @@
+// SPDX-License-Identifier: GPL-3.0-or-later AND LicenseRef-UCAR-NoahMP
+// MPAS-Atmosphere's Noah-MP path; see mpas_atmphys_driver_lsm_noahmp.hpp. Abbreviations: DL =
+// mpas_atmphys_driver_lsm_noahmp.F, LI = mpas_atmphys_lsm_noahmpinit.F, DM = drivers/mpas/NoahmpDriverMainMod.F90,
+// IM = drivers/mpas/NoahmpInitMainMod.F90, SI = drivers/mpas/NoahmpSnowInitMod.F90, CI / FI / EI / WI / BI and
+// CO / FO / EO / WO / BO = drivers/mpas/{Config,Forcing,Energy,Water,Biochem}Var{In,Out}TransferMod.F90.
+#include "physics/mpas_atmphys_driver_lsm_noahmp.hpp"
+
+#include <cmath>
+#include <string>
+
+#include "core/column_work.hpp"
+#include "core/error.hpp"
+#include "core/libm.hpp"
+#include "core/minmax.hpp"
+#include "physics/mpas_atmphys_constants.hpp"
+#include "physics/noahmp/noahmp_glacier.hpp"
+#include "physics/noahmp/noahmp_water.hpp"
+
+namespace cppmpas::phys {
+
+namespace nm = noahmp;
+namespace pc = physics_constants;
+
+namespace {
+
+// The namelist options of noahmp_read_namelist (LI:144-214): the Registry defaults (the only values ported)
+struct NoahmpOpts {
+  static constexpr int iopt_dveg = 4, iopt_crs = 1, iopt_btr = 1, iopt_runsrf = 3, iopt_runsub = 3, iopt_sfc = 1,
+                       iopt_frz = 1, iopt_inf = 1, iopt_rad = 3, iopt_alb = 1, iopt_snf = 1, iopt_tksno = 1,
+                       iopt_tbot = 2, iopt_stc = 1, iopt_gla = 1, iopt_rsf = 4, iopt_soil = 1, iopt_pedo = 1,
+                       iopt_crop = 0, iopt_irr = 0, iopt_irrm = 0, iopt_infdv = 1, iopt_tdrn = 0;
+  static constexpr int sf_urban_physics = 0;  // LI:268-269: config_urban_physics = false
+};
+
+// The values of one step that NoahmpDriverMain and lsm_noahmp_fromMPAS compute once (DM:53-123, DL:120-130)
+struct StepScalars {
+  int itimestep = 0, soil_update_steps = 1, yearlen = 365, nsoil = 0, nsnow = 0;
+  bool calculate_soil = false;
+  real julian = 0, dtbl = 0, xice_threshold = 0;
+  real zsoil[nm::kMaxSoilLayers] = {};
+};
+
+constexpr std::size_t kNoahmpColumnBytes = column_bytes<nm::NoahmpType>(1);
+
+}  // namespace
+
+// ---------------------------------------------------------------------------------------------------------------
+// LI:33-104 init_lsm_noahmp, with LI:107-216 (dimensions, namelist), NoahmpIOVarInitDefault, NoahmpReadTable and
+// LI:219-544 noahmp_init
+void init_lsm_noahmp(bool config_do_restart, const std::string& mminlu, const std::string& table_dir, real dt,
+                     NoahmpPools& p, NoahmpIoState& io) {
+  // LI:107-141 noahmp_read_dimensions
+  const int its = 1, ite = p.nCellsSolve;
+  io.nsoil = p.nSoilLevels;
+  io.nsnow = p.nSnowLevels;
+  if (io.nsoil != nm::kMaxSoilLayers || io.nsnow != nm::kMaxSnowLayers)
+    throw Error("init_lsm_noahmp: Noah-MP is ported for nSoilLevels = " + std::to_string(nm::kMaxSoilLayers) +
+                " and nSnowLevels = " + std::to_string(nm::kMaxSnowLayers) + " (the run has " +
+                std::to_string(io.nsoil) + " and " + std::to_string(io.nsnow) + ")");
+  // LI:208-212: the options MPAS refuses (here all defaults, see NoahmpOpts)
+  static_assert(NoahmpOpts::iopt_soil != 4 && NoahmpOpts::iopt_crop == 0 && NoahmpOpts::iopt_irr == 0 &&
+                NoahmpOpts::iopt_irrm == 0 && NoahmpOpts::iopt_tdrn == 0);
+  // NoahmpIOVarInitDefault (NoahmpIOVarInitMod.F90:466-480): t2mvxy, t2mbxy, t2mxy, q2mvxy, q2mbxy, q2mxy are
+  // undefined_real until noahmp_init or a land step sets them
+  for (WorkArray* a : {&io.t2mvxy, &io.t2mbxy, &io.t2mxy, &io.q2mvxy, &io.q2mbxy, &io.q2mxy})
+    a->assign(std::size_t(ite - its + 1), nm::undefined_real);
+  // LI:71-74: llanduse = mminlu; NoahmpReadTable
+  if (!nm::read_noahmp_tables(table_dir, mminlu, io.tables))
+    throw Error("init_lsm_noahmp: NoahmpReadTable: cannot read " + table_dir +
+                "/NoahmpTable.TBL for the land-use data set '" + mminlu + "' (USGS or MODIFIED_IGBP_MODIS_NOAH)");
+  const nm::NoahmpTables& tb = io.tables;
+
+  // LI:259-265: restart_flag, sf_urban_physics, fndsnowh = .true., dtbl = the time step
+  io.restart_flag = config_do_restart;
+  io.dtbl = dt;
+  // LI:293-305: areaxy, xlat, xlong (xlat from latCell, read in the kernel); iopt_soil = 1: no soil composition
+  // LI:310-321: isltyp, ivgtyp (the pools'), dzs(1:nsoil) of the first cell
+  for (int ns = 1; ns <= io.nsoil; ++ns) io.dzs[ns - 1] = p.dzs(ns, its);
+  if (io.restart_flag) return;  // LI:336
+
+  for (int i = its; i <= ite; ++i) {
+    if (p.isltyp(i) < 1 || p.isltyp(i) > nm::kMaxSoilCats || p.ivgtyp(i) < 1 || p.ivgtyp(i) > tb.nveg)
+      throw Error("init_lsm_noahmp: a soil or vegetation category outside NoahmpTable.TBL at cell " +
+                  std::to_string(i) + " (isltyp " + std::to_string(p.isltyp(i)) + ", ivgtyp " +
+                  std::to_string(p.ivgtyp(i)) + ")");
+  }
+
+  const NoahmpPools P = p;
+  KernelCopy<nm::NoahmpTables> tables_k;
+  const nm::NoahmpTables* T = kernel_ptr(tb, tables_k);
+  const int nsoil = io.nsoil, nsnow = io.nsnow;
+  real dzs[4];
+  for (int k = 0; k < 4; ++k) dzs[k] = io.dzs[k];
+  real* t2mvxy = io.t2mvxy.data();
+  real* t2mbxy = io.t2mbxy.data();
+  real* t2mxy = io.t2mxy.data();
+  parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {
+    const nm::NoahmpTables& tb = *T;
+    constexpr real hlice = 3.335E5;  // LI:254
+    // LI:391-425: the soil liquid water content, on the pool arrays (gravity, svpt0 of mpas_atmphys_constants)
+    if (P.ivgtyp(i) == tb.isice && P.xice(i) <= 0.) {
+      for (int ns = 1; ns <= nsoil; ++ns) {
+        P.smois(ns, i) = 1.;
+        P.sh2o(ns, i) = 0.;
+        P.tslb(ns, i) = sel_min(P.tslb(ns, i), real(263.15));
+      }
+    } else {
+      const real bexp = tb.bexp[P.isltyp(i)];
+      const real smcmax = tb.smcmax[P.isltyp(i)];
+      const real psisat = tb.psisat[P.isltyp(i)];
+      for (int ns = 1; ns <= nsoil; ++ns)
+        if (P.smois(ns, i) > smcmax) P.smois(ns, i) = smcmax;
+      if (bexp > 0. && smcmax > 0. && psisat > 0.) {
+        for (int ns = 1; ns <= nsoil; ++ns) {
+          if (P.tslb(ns, i) < 273.149) {
+            real fk = libm::pow((hlice / (pc::gravity * (-psisat))) * ((P.tslb(ns, i) - pc::svpt0) / P.tslb(ns, i)),
+                                -1 / bexp) *
+                      smcmax;
+            fk = sel_max(fk, real(0.02));
+            P.sh2o(ns, i) = sel_min(fk, P.smois(ns, i));
+          } else {
+            P.sh2o(ns, i) = P.smois(ns, i);
+          }
+        }
+      } else {
+        for (int ns = 1; ns <= nsoil; ++ns) P.sh2o(ns, i) = P.smois(ns, i);
+      }
+    }
+
+    // LI:428-440: the NoahmpIO copies NoahmpInitMain reads (lai is not copied: NoahmpIOVarInitDefault's
+    // undefined_real)
+    real tsk = P.skintemp(i), snow = P.snow(i), snowh = P.snowh(i), lai = nm::undefined_real;
+    const real xice = P.xice(i);
+    real sh2o[4], smois[4], tslb[4];
+    for (int ns = 1; ns <= nsoil; ++ns) {
+      sh2o[ns - 1] = P.sh2o(ns, i);
+      smois[ns - 1] = P.smois(ns, i);
+      tslb[ns - 1] = P.tslb(ns, i);
+    }
+    const int ivgtyp = P.ivgtyp(i), isltyp = P.isltyp(i);
+
+    // NoahmpInitMain (IM:13-252), restart_flag = .false., fndsnowh = .true.
+    constexpr real grav0 = 9.81, t0 = 273.15;  // IM:24-26
+    if (snow < 0.0) snow = 0.0;  // IM:44-55
+    if (snowh < 0.0) snowh = 0.0;
+    if ((snow > 0.0) && (snowh == 0.0)) snowh = snow * 0.005;
+    if ((snowh > 0.0) && (snow == 0.0)) snow = snowh / 0.005;
+    if (snow > 2000.0) {
+      snowh = snowh * 2000.0 / snow;
+      snow = 2000.0;
+    }
+    // IM:57-64: isltyp >= 1 (checked on the host above)
+    if ((ivgtyp == tb.isice) && (xice <= 0.0)) {  // IM:66-96
+      for (int ns = 0; ns < nsoil; ++ns) {
+        smois[ns] = 1.0;
+        sh2o[ns] = 0.0;
+        tslb[ns] = sel_min(tslb[ns], real(263.15));
+      }
+      snow = sel_max(snow, real(10.0));
+      snowh = snow * 0.01;
+    } else {
+      const real bexp = tb.bexp[isltyp];
+      const real smcmax = tb.smcmax[isltyp];
+      const real psisat = tb.psisat[isltyp];
+      for (int ns = 0; ns < nsoil; ++ns)
+        if (smois[ns] > smcmax) smois[ns] = smcmax;
+      if ((bexp > 0.0) && (smcmax > 0.0) && (psisat > 0.0)) {
+        for (int ns = 0; ns < nsoil; ++ns) {
+          if (tslb[ns] < 273.149) {
+            real fk = libm::pow(((hlice / (grav0 * (-psisat))) * ((tslb[ns] - t0) / tslb[ns])), -1 / bexp) * smcmax;
+            fk = sel_max(fk, real(0.02));
+            sh2o[ns] = sel_min(fk, smois[ns]);
+          } else {
+            sh2o[ns] = smois[ns];
+          }
+        }
+      } else {
+        for (int ns = 0; ns < nsoil; ++ns) sh2o[ns] = smois[ns];
+      }
+    }
+
+    // IM:98-218
+    real qtdrain = 0.0;
+    real tvxy = tsk, tgxy = tsk;
+    if ((snow > 0.0) && (tsk > t0)) tvxy = t0;
+    if ((snow > 0.0) && (tsk > t0)) tgxy = t0;
+    real canwat = 0.0;
+    const real canliqxy = canwat, canicexy = 0.0, eahxy = 2000.0;
+    real tahxy = tsk, t2mv = tsk, t2mb = tsk, t2m = tsk;
+    if ((snow > 0.0) && (tsk > t0)) tahxy = t0;
+    if ((snow > 0.0) && (tsk > t0)) t2mv = t0;
+    if ((snow > 0.0) && (tsk > t0)) t2mb = t0;
+    if ((snow > 0.0) && (tsk > t0)) t2m = t0;
+    const real cmxy = 0.0, chxy = 0.0, fwetxy = 0.0, sneqvoxy = 0.0, alboldxy = 0.65, qsnowxy = 0.0, qrainxy = 0.0,
+               wslakexy = 0.0;
+    real waxy, wtxy, zwtxy;  // iopt_runsub /= 5 (IM:130-137)
+    waxy = 4900.0;
+    wtxy = waxy;
+    zwtxy = (25.0 + 2.0) - waxy / 1000 / 0.2;
+    const bool urbanpt_flag = (ivgtyp == tb.isurban) || (ivgtyp > tb.urbtype_beg);  // IM:139-143
+    real xsaixy, lfmassxy, stmassxy, rtmassxy, woodxy, stblcpxy, fastcpxy, grainxy, gddxy;
+    if ((ivgtyp == tb.isbarren) || (ivgtyp == tb.isice) || ((NoahmpOpts::sf_urban_physics == 0) && urbanpt_flag) ||
+        (ivgtyp == tb.iswater)) {  // IM:145-160 (cropcat = 0: NoahmpIO only)
+      lai = 0.0;
+      xsaixy = 0.0;
+      lfmassxy = 0.0;
+      stmassxy = 0.0;
+      rtmassxy = 0.0;
+      woodxy = 0.0;
+      stblcpxy = 0.0;
+      fastcpxy = 0.0;
+      grainxy = 1.0e-10;
+      gddxy = 0;
+    } else {  // IM:161-176 (iopt_crop = 0, iopt_irr = 0: IM:178-218 do not run)
+      if ((lai > 100) || (lai < 0)) lai = 0.0;
+      lai = sel_max(lai, real(0.05));
+      xsaixy = sel_max(0.1 * lai, real(0.05));
+      lfmassxy = lai * 1000.0 / sel_max(tb.sla[ivgtyp], real(1.0));
+      stmassxy = xsaixy * 1000.0 / 3.0;
+      rtmassxy = 500.0;
+      woodxy = 500.0;
+      stblcpxy = 1000.0;
+      fastcpxy = 1000.0;
+      grainxy = 1.0e-10;
+      gddxy = 0;
+    }
+    real zsoil[4];  // IM:222-225
+    zsoil[0] = -dzs[0];
+    for (int ns = 2; ns <= nsoil; ++ns) zsoil[ns - 1] = zsoil[ns - 2] - dzs[ns - 1];
+
+    // NoahmpSnowInitMain (SI:13-82) for this cell; zsnsoxy keeps NoahmpIOVarInitDefault's undefined_real above the
+    // top snow layer (SI:73-76 set isnowxy+1..nsoil only)
+    int isnowxy = 0;
+    real dzsno[3] = {nm::undefined_real, nm::undefined_real, nm::undefined_real};  // (-2:0) at [iz + 2]
+    real dzsnso[7];                                                                // (-2:4) at [iz + 2]
+    if (snowh < 0.025) {
+      isnowxy = 0;
+      for (int iz = 0; iz < 3; ++iz) dzsno[iz] = 0.0;
+    } else {
+      if ((snowh >= 0.025) && (snowh <= 0.05)) {
+        isnowxy = -1;
+        dzsno[2] = snowh;
+      } else if ((snowh > 0.05) && (snowh <= 0.10)) {
+        isnowxy = -2;
+        dzsno[1] = snowh / 2.0;
+        dzsno[2] = snowh / 2.0;
+      } else if ((snowh > 0.10) && (snowh <= 0.25)) {
+        isnowxy = -2;
+        dzsno[1] = 0.05;
+        dzsno[2] = snowh - dzsno[1];
+      } else if ((snowh > 0.25) && (snowh <= 0.45)) {
+        isnowxy = -3;
+        dzsno[0] = 0.05;
+        dzsno[1] = 0.5 * (snowh - dzsno[0]);
+        dzsno[2] = 0.5 * (snowh - dzsno[0]);
+      } else if (snowh > 0.45) {
+        isnowxy = -3;
+        dzsno[0] = 0.05;
+        dzsno[1] = 0.20;
+        dzsno[2] = snowh - dzsno[1] - dzsno[0];
+      } else {
+        kernel_fail("NoahmpSnowInitMain: problem with the logic assigning snow layers.");  // SI:51-53 (stop)
+      }
+    }
+    real tsno[3] = {0.0, 0.0, 0.0}, snice[3] = {0.0, 0.0, 0.0}, snliq[3] = {0.0, 0.0, 0.0};
+    for (int iz = isnowxy + 1; iz <= 0; ++iz) {
+      tsno[iz + 2] = tgxy;
+      snliq[iz + 2] = 0.0;
+      snice[iz + 2] = 1.0 * dzsno[iz + 2] * (snow / snowh);
+    }
+    for (int iz = isnowxy + 1; iz <= 0; ++iz) dzsnso[iz + 2] = -dzsno[iz + 2];
+    dzsnso[1 + 2] = zsoil[0];
+    for (int iz = 2; iz <= nsoil; ++iz) dzsnso[iz + 2] = zsoil[iz - 1] - zsoil[iz - 2];
+    real zsnso[7];
+    for (int iz = 0; iz < 7; ++iz) zsnso[iz] = nm::undefined_real;
+    zsnso[isnowxy + 1 + 2] = dzsnso[isnowxy + 1 + 2];
+    for (int iz = isnowxy + 2; iz <= nsoil; ++iz) zsnso[iz + 2] = zsnso[iz - 1 + 2] + dzsnso[iz + 2];
+
+    // LI:446-538: the time-varying Noah-MP variables back to the pools
+    P.isnowxy(i) = isnowxy;
+    P.snow(i) = snow;
+    P.snowh(i) = snowh;
+    P.snowc(i) = 0.;
+    if (P.snow(i) > 0.) P.snowc(i) = 1.;
+    for (int ns = 1; ns <= nsoil; ++ns) {
+      P.sh2o(ns, i) = sh2o[ns - 1];
+      P.smois(ns, i) = smois[ns - 1];
+      P.tslb(ns, i) = tslb[ns - 1];
+    }
+    for (int ns = 1; ns <= nsnow; ++ns) {  // n = ns - nsnow: -2..0 at [ns - 1]
+      P.tsnoxy(ns, i) = tsno[ns - 1];
+      P.snicexy(ns, i) = snice[ns - 1];
+      P.snliqxy(ns, i) = snliq[ns - 1];
+      P.zsnsoxy(ns, i) = zsnso[ns - 1];
+    }
+    for (int ns = nsnow + 1; ns <= nsoil + nsnow; ++ns) P.zsnsoxy(ns, i) = zsnso[ns - 1];
+    P.canwat(i) = canwat;
+    P.lai(i) = lai;
+    P.alboldxy(i) = alboldxy;
+    P.canicexy(i) = canicexy;
+    P.canliqxy(i) = canliqxy;
+    P.chxy(i) = chxy;
+    P.cmxy(i) = cmxy;
+    P.eahxy(i) = eahxy;
+    P.fastcpxy(i) = fastcpxy;
+    P.fwetxy(i) = fwetxy;
+    P.gddxy(i) = gddxy;
+    P.grainxy(i) = grainxy;
+    P.lfmassxy(i) = lfmassxy;
+    P.qrainxy(i) = qrainxy;
+    P.qsnowxy(i) = qsnowxy;
+    P.rtmassxy(i) = rtmassxy;
+    P.sneqvoxy(i) = sneqvoxy;
+    P.stblcpxy(i) = stblcpxy;
+    P.stmassxy(i) = stmassxy;
+    P.tahxy(i) = tahxy;
+    P.tgxy(i) = tgxy;
+    P.tvxy(i) = tvxy;
+    P.waxy(i) = waxy;
+    P.woodxy(i) = woodxy;
+    P.wslakexy(i) = wslakexy;
+    P.wtxy(i) = wtxy;
+    P.xsaixy(i) = xsaixy;
+    P.zwtxy(i) = zwtxy;
+    P.qtdrain(i) = qtdrain;
+    P.t2mbxy(i) = t2mb;
+    P.t2mvxy(i) = t2mv;
+    P.t2mxy(i) = t2m;
+    t2mbxy[i - 1] = t2mb;  // NoahmpIO keeps them (lsm_noahmp_toMPAS writes them back every step)
+    t2mvxy[i - 1] = t2mv;
+    t2mxy[i - 1] = t2m;
+    // LI:527-538: the irrigation fields (NoahmpIOVarInitDefault's zeros; iopt_irr = 0 leaves them)
+    P.irnumsi(i) = 0;
+    P.irwatsi(i) = 0.0;
+    P.ireloss(i) = 0.0;
+    P.irrsplh(i) = 0.0;
+    P.irnummi(i) = 0;
+    P.irwatmi(i) = 0.0;
+    P.irmivol(i) = 0.0;
+    P.irnumfi(i) = 0;
+    P.irwatfi(i) = 0.0;
+    P.irfivol(i) = 0.0;
+  });
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// DL:1048-1083 driver_lsm_noahmp
+void driver_lsm_noahmp(int itimestep, int year, int month, int day, real curr_julday, real xice_threshold,
+                       NoahmpPools& p, NoahmpIoState& io, int its, int ite) {
+  (void)month;
+  (void)day;  // jmonth, jday: the urban irrigation only (DM:186-197, sf_urban_physics = 0)
+  StepScalars s;
+  s.itimestep = itimestep;  // DL:120-130 (soiltstep = 0)
+  s.julian = curr_julday;
+  s.xice_threshold = xice_threshold;
+  s.dtbl = io.dtbl;
+  s.nsoil = io.nsoil;
+  s.nsnow = io.nsnow;
+  // DM:53-61: soil_update_steps = max(nint(soiltstep / dtbl), 1), soiltstep = 0
+  s.soil_update_steps = int(std::lround(0.0 / s.dtbl));  // NINT: lround
+  s.soil_update_steps = s.soil_update_steps > 1 ? s.soil_update_steps : 1;
+  s.calculate_soil = (s.itimestep % s.soil_update_steps == 0);  // DM:89
+  s.yearlen = 365;  // DM:107-117
+  if (year % 4 == 0) {
+    s.yearlen = 366;
+    if (year % 100 == 0) {
+      s.yearlen = 365;
+      if (year % 400 == 0) s.yearlen = 366;
+    }
+  }
+  s.zsoil[0] = -io.dzs[0];  // DM:129-132
+  for (int k = 2; k <= s.nsoil; ++k) s.zsoil[k - 1] = -io.dzs[k - 1] + s.zsoil[k - 2];
+
+  KernelCopy<NoahmpPools> pools_k;
+  const NoahmpPools* PP = kernel_ptr(p, pools_k);
+  KernelCopy<nm::NoahmpTables> tables_k;
+  const nm::NoahmpTables* T = kernel_ptr(io.tables, tables_k);
+  real* io_t2mvxy = io.t2mvxy.data();
+  real* io_t2mbxy = io.t2mbxy.data();
+  real* io_t2mxy = io.t2mxy.data();
+  real* io_q2mvxy = io.q2mvxy.data();
+  real* io_q2mbxy = io.q2mbxy.data();
+  real* io_q2mxy = io.q2mxy.data();
+  const int first = its;
+  column_for(its, ite, kNoahmpColumnBytes, [=] CPPMPAS_LAMBDA(int i, const ColumnWork& work) {
+    CPPMPAS_COLUMN_SLOTS(work, i)
+    const NoahmpPools& P = *PP;
+    const nm::NoahmpTables& tb = *T;
+    const int nsoil = s.nsoil, nsnow = s.nsnow;
+    const int io_i = i - first;
+
+    // DM:62-87: the accumulators of the soil time step (soil_update_steps = 1: every step, every cell); the
+    // acc_etranixy layers are NoahmpIO's only
+    P.acc_ssoilxy(i) = 0.0;
+    P.acc_qinsurxy(i) = 0.0;
+    P.acc_qsevaxy(i) = 0.0;
+    P.acc_dwaterxy(i) = 0.0;
+    P.acc_prcpxy(i) = 0.0;
+    P.acc_ecanxy(i) = 0.0;
+    P.acc_etranxy(i) = 0.0;
+    P.acc_edirxy(i) = 0.0;
+
+    if (s.itimestep == 1) {  // DM:135-155: initialisation over the ocean
+      if ((P.xland(i) - 1.5) >= 0.0) {  // open water point
+        P.smstav(i) = 1.0;
+        P.smstot(i) = 1.0;
+        for (int k = 1; k <= nsoil; ++k) {
+          P.smois(k, i) = 1.0;
+          P.tslb(k, i) = 273.16;
+        }
+      } else {
+        if (P.xice(i) == 1.0) {  // sea-ice case
+          P.smstav(i) = 1.0;
+          P.smstot(i) = 1.0;
+          for (int k = 1; k <= nsoil; ++k) P.smois(k, i) = 1.0;
+        }
+      }
+    }
+
+    // DM:157-226 (iloop)
+    bool land = false;
+    if (P.xice(i) >= s.xice_threshold) {  // sea-ice point (ice = 1: NoahmpIO only)
+      for (int k = 1; k <= nsoil; ++k) P.sh2o(k, i) = 1.0;
+      P.lai(i) = 0.01;
+    } else if (!((P.xland(i) - 1.5) >= 0.0)) {  // not an open water point
+      land = true;
+    }
+
+    if (land) {
+      CPPMPAS_COLUMN_OBJECT(nm::NoahmpType, noahmp)
+      // ConfigVarInitDefault, ForcingVarInitDefault, EnergyVarInitDefault, WaterVarInitDefault,
+      // BiochemVarInitDefault (physics_noahmp/src/*VarInitMod.F90, MPAS's revision: EnergyVarInitMod.F90:216-217
+      // leaves AlbedoSoilDir / AlbedoSoilDif undefined_real)
+      noahmp.InitDefault();
+      noahmp.energy.state.AlbedoSoilDir.fill(nm::undefined_real);
+      noahmp.energy.state.AlbedoSoilDif.fill(nm::undefined_real);
+      auto& dom = noahmp.config.domain;
+      auto& nml = noahmp.config.nmlist;
+      dom.MpasRevision = true;
+
+      // lsm_noahmp_sounding_fromMPAS (DL:595-640) at k = kts (and p8w at k = 2): the levels the transfers read
+      const real qv1 = P.scalars(P.index_qv, 1, i);
+      const real dz8w = P.zgrid(2, i) - P.zgrid(1, i);
+      const real t_phy = (P.theta_m(1, i) / (1. + pc::R_v / pc::R_d * qv1)) * P.exner(1, i);
+      const real u_phy = P.uReconstructZonal(1, i), v_phy = P.uReconstructMeridional(1, i);
+      real p8w1, p8w2;
+      {
+        const real z0 = P.zgrid(1, i);
+        const real z1 = 0.5 * (P.zgrid(1, i) + P.zgrid(2, i));
+        const real z2 = 0.5 * (P.zgrid(2, i) + P.zgrid(3, i));
+        const real w1 = (z0 - z2) / (z1 - z2);
+        const real w2 = 1. - w1;
+        real totm = P.pressure_p(1, i) + P.pressure_base(1, i);
+        real totp = P.pressure_p(2, i) + P.pressure_base(2, i);
+        p8w1 = w1 * totm + w2 * totp;
+        const int k = 2;
+        totm = P.pressure_p(k - 1, i) + P.pressure_base(k - 1, i);
+        totp = P.pressure_p(k, i) + P.pressure_base(k, i);
+        const real mult = 1. / (P.zgrid(k + 1, i) - P.zgrid(k - 1, i));
+        const real fzm = mult * (P.zgrid(k, i) - P.zgrid(k - 1, i));
+        const real fzp = mult * (P.zgrid(k + 1, i) - P.zgrid(k, i));
+        p8w2 = fzm * totp + fzp * totm;
+      }
+      // lsm_noahmp_fromMPAS (DL:209-245): swdown and the precipitation of the step
+      const real swdown = P.gsw(i) / (1. - P.sfc_albedo(i));
+      real rainbl = 0.;
+      real sr = 0., mp_rainnc = 0., mp_snow = 0., mp_graup = 0., mp_rainc = 0.;
+      if (P.microp) {
+        sr = P.sr(i);
+        rainbl = rainbl + P.rainncv(i);
+        mp_rainnc = P.rainncv(i);
+        mp_snow = P.snowncv(i);
+        mp_graup = P.graupelncv(i);
+      }
+      if (P.convection) {
+        rainbl = rainbl + P.raincv(i);
+        mp_rainc = P.raincv(i);
+      }
+      const real mp_shcv = 0., mp_hail = 0.;
+      real vegfra = P.vegfra(i), gvfmax = P.shdmax(i);
+
+      // ConfigVarInTransfer (CI:16-163)
+      nml.OptDynamicVeg = NoahmpOpts::iopt_dveg;
+      nml.OptRainSnowPartition = NoahmpOpts::iopt_snf;
+      nml.OptSoilWaterTranspiration = NoahmpOpts::iopt_btr;
+      nml.OptGroundResistanceEvap = NoahmpOpts::iopt_rsf;
+      nml.OptSurfaceDrag = NoahmpOpts::iopt_sfc;
+      nml.OptStomataResistance = NoahmpOpts::iopt_crs;
+      nml.OptSnowAlbedo = NoahmpOpts::iopt_alb;
+      nml.OptCanopyRadiationTransfer = NoahmpOpts::iopt_rad;
+      nml.OptSnowSoilTempTime = NoahmpOpts::iopt_stc;
+      nml.OptSnowThermConduct = NoahmpOpts::iopt_tksno;
+      nml.OptSoilTemperatureBottom = NoahmpOpts::iopt_tbot;
+      nml.OptSoilSupercoolWater = NoahmpOpts::iopt_frz;
+      nml.OptSoilPermeabilityFrozen = NoahmpOpts::iopt_inf;
+      nml.OptDynVicInfiltration = NoahmpOpts::iopt_infdv;
+      nml.OptTileDrainage = NoahmpOpts::iopt_tdrn;
+      nml.OptIrrigation = NoahmpOpts::iopt_irr;
+      nml.OptIrrigationMethod = NoahmpOpts::iopt_irrm;
+      nml.OptCropModel = NoahmpOpts::iopt_crop;
+      nml.OptSoilProperty = NoahmpOpts::iopt_soil;
+      nml.OptPedotransfer = NoahmpOpts::iopt_pedo;
+      nml.OptRunoffSurface = NoahmpOpts::iopt_runsrf;
+      nml.OptRunoffSubsurface = NoahmpOpts::iopt_runsub;
+      nml.OptGlacierTreatment = NoahmpOpts::iopt_gla;
+      // MPAS's revision has no OptSnowCompaction / OptSnowCoverGround / OptWetlandModel: its code is option 1 /
+      // option 1 / off (SnowWaterMainMod.F90: SnowpackCompaction; EnergyMainMod.F90:196: SnowCoverGroundNiu07)
+      nml.OptSnowCompaction = 1;
+      nml.OptSnowCoverGround = 1;
+      nml.OptWetlandModel = 0;
+      dom.SurfaceType = 1;
+      dom.NumSwRadBand = 2;
+      dom.SoilColor = 4;
+      dom.NumCropGrowStage = 8;
+      dom.FlagSoilProcess = s.calculate_soil;
+      dom.NumSoilTimeStep = s.soil_update_steps;
+      dom.NumSnowLayerMax = nsnow;
+      dom.NumSnowLayerNeg = P.isnowxy(i);
+      dom.NumSoilLayer = nsoil;
+      dom.GridIndexI = i;
+      dom.GridIndexJ = 1;
+      dom.MainTimeStep = s.dtbl;
+      dom.SoilTimeStep = s.dtbl * s.soil_update_steps;
+      dom.GridSize = nm::undefined_real;  // NoahmpIO%DX: set nowhere in MPAS (NoahmpIOVarInitDefault)
+      dom.IsModisLanduse = tb.is_modis_landuse;  // LandUseDataName = llanduse
+      dom.VegType = P.ivgtyp(i);
+      dom.CropType = nm::undefined_int;  // cropcat: NoahmpInitMain leaves it undefined on a vegetated point
+      dom.IndicatorIceSfc = 0;
+      dom.DayJulianInYear = s.julian;
+      dom.NumDayInYear = s.yearlen;
+      dom.Latitude = P.latCell(i);  // LI:296-300 (radians)
+      dom.RefHeightAboveSfc = dz8w * 0.5;
+      dom.ThicknessAtmosBotLayer = dz8w;
+      dom.CosSolarZenithAngle = P.coszr(i);
+      dom.IndexWaterPoint = tb.iswater;
+      dom.IndexBarrenPoint = tb.isbarren;
+      dom.IndexIcePoint = tb.isice;
+      dom.IndexCropPoint = tb.iscrop;
+      dom.IndexEBLForest = tb.eblforest;
+      dom.RunoffSlopeType = 1;  // NoahmpIO%slopetyp (NoahmpIOVarInitMod.F90:838)
+      dom.DepthSoilTempBottom = tb.zbot;
+      for (int k = 1; k <= nsoil; ++k) dom.SoilType(k) = P.isltyp(i);  // OptSoilProperty = 1 (CI:114-116)
+      for (int k = 1; k <= nsoil; ++k) dom.DepthSoilLayer(k) = s.zsoil[k - 1];
+      for (int iz = -nsnow + 1; iz <= nsoil; ++iz) dom.DepthSnowSoilLayer(iz) = P.zsnsoxy(iz + nsnow, i);
+      if ((P.ivgtyp(i) == tb.isurban) || (P.ivgtyp(i) > tb.urbtype_beg)) {  // CI:130-139
+        dom.FlagUrban = true;
+        if (NoahmpOpts::sf_urban_physics == 0) {
+          dom.VegType = tb.isurban;
+        } else {
+          dom.VegType = tb.natural;
+          gvfmax = 0.96 * 100.0;
+        }
+      }
+      dom.CropType = 0;  // CI:141-150 (iopt_crop = 0)
+      bool any_water_soil = false;  // CI:153-157
+      for (int k = 1; k <= nsoil; ++k)
+        if (dom.SoilType(k) == 14) any_water_soil = true;
+      if (any_water_soil && (P.xice(i) == 0.0))
+        for (int k = 1; k <= nsoil; ++k) dom.SoilType(k) = 7;
+
+      // ForcingVarInTransfer (FI:33-61)
+      auto& frc = noahmp.forcing;
+      frc.TemperatureAirRefHeight = t_phy;
+      frc.WindEastwardRefHeight = u_phy;
+      frc.WindNorthwardRefHeight = v_phy;
+      frc.SpecHumidityRefHeight = qv1 / (1.0 + qv1);
+      frc.PressureAirRefHeight = (p8w1 + p8w2) * 0.5;
+      frc.PressureAirSurface = p8w1;
+      frc.RadLwDownRefHeight = P.glw(i);
+      frc.RadSwDownRefHeight = swdown;
+      frc.TemperatureSoilBottom = P.tmn(i);
+      const real PrecipTotalRefHeight = rainbl / s.dtbl;
+      frc.PrecipConvRefHeight = mp_rainc / s.dtbl;
+      frc.PrecipNonConvRefHeight = mp_rainnc / s.dtbl;
+      frc.PrecipShConvRefHeight = mp_shcv / s.dtbl;
+      frc.PrecipSnowRefHeight = mp_snow / s.dtbl;
+      frc.PrecipGraupelRefHeight = mp_graup / s.dtbl;
+      frc.PrecipHailRefHeight = mp_hail / s.dtbl;
+      real PrecipOtherRefHeight = PrecipTotalRefHeight - frc.PrecipConvRefHeight - frc.PrecipNonConvRefHeight -
+                                  frc.PrecipShConvRefHeight;
+      PrecipOtherRefHeight = sel_max(real(0.0), PrecipOtherRefHeight);
+      frc.PrecipNonConvRefHeight = frc.PrecipNonConvRefHeight + PrecipOtherRefHeight;
+      frc.PrecipSnowRefHeight = frc.PrecipSnowRefHeight + PrecipOtherRefHeight * sr;
+      // RadSwDirFrac / RadSwVisFrac: not in MPAS's revision (ForcingVarInitDefault's undefined_real): AtmosForcing
+      // uses its fixed fractions 0.7 / 0.5 (AtmosForcingMod.F90:80-83)
+      frc.RadSwDirFrac = nm::undefined_real;
+      frc.RadSwVisFrac = nm::undefined_real;
+
+      // EnergyVarInTransfer (EI:46-126)
+      auto& es = noahmp.energy.state;
+      auto& ef = noahmp.energy.flux;
+      auto& ep = noahmp.energy.param;
+      const int vt = dom.VegType;
+      es.LeafAreaIndex = P.lai(i);
+      es.StemAreaIndex = P.xsaixy(i);
+      es.SpecHumiditySfcMean = P.qsfc(i);
+      es.TemperatureGrd = P.tgxy(i);
+      es.TemperatureCanopy = P.tvxy(i);
+      es.SnowAgeNondim = P.taussxy(i);
+      es.AlbedoSnowPrev = P.alboldxy(i);
+      es.PressureVaporCanAir = P.eahxy(i);
+      es.TemperatureCanopyAir = P.tahxy(i);
+      es.ExchCoeffShSfc = P.chxy(i);
+      es.ExchCoeffMomSfc = P.cmxy(i);
+      for (int iz = -nsnow + 1; iz <= 0; ++iz) es.TemperatureSoilSnow(iz) = P.tsnoxy(iz + nsnow, i);
+      for (int k = 1; k <= nsoil; ++k) es.TemperatureSoilSnow(k) = P.tslb(k, i);
+      es.PressureAtmosCO2 = tb.co2 * frc.PressureAirRefHeight;
+      es.PressureAtmosO2 = tb.o2 * frc.PressureAirRefHeight;
+      if ((vt == 25) || (vt == 26) || (vt == 27)) {
+        es.VegFrac = 0.0;
+        es.LeafAreaIndex = 0.0;
+      }
+      ef.HeatGroundTotAcc = P.acc_ssoilxy(i);
+      ep.SoilHeatCapacity = tb.csoil;
+      ep.SnowAgeFacBats = tb.tau0;
+      ep.SnowGrowVapFacBats = tb.grain_growth;
+      ep.SnowSootFacBats = tb.dirt_soot;
+      ep.SnowGrowFrzFacBats = tb.extra_growth;
+      ep.SolarZenithAdjBats = tb.bats_cosz;
+      ep.FreshSnoAlbVisBats = tb.bats_vis_new;
+      ep.FreshSnoAlbNirBats = tb.bats_nir_new;
+      ep.SnoAgeFacDifVisBats = tb.bats_vis_age;
+      ep.SnoAgeFacDifNirBats = tb.bats_nir_age;
+      ep.SzaFacDirVisBats = tb.bats_vis_dir;
+      ep.SzaFacDirNirBats = tb.bats_nir_dir;
+      ep.SnowAlbRefClass = tb.class_alb_ref;
+      ep.SnowAgeFacClass = tb.class_sno_age;
+      ep.SnowAlbFreshClass = tb.class_alb_new;
+      ep.UpscatterCoeffSnowDir = tb.betads;
+      ep.UpscatterCoeffSnowDif = tb.betais;
+      ep.ZilitinkevichCoeff = tb.czil;
+      ep.EmissivitySnow = tb.snow_emis;
+      for (int ib = 1; ib <= 2; ++ib) ep.EmissivitySoilLake(ib) = tb.eg[ib];
+      for (int ib = 1; ib <= nm::kNumRadBands; ++ib) ep.AlbedoLandIce(ib) = tb.albice[ib];
+      ep.RoughLenMomSnow = tb.z0sno;
+      ep.RoughLenMomSoil = tb.z0soil;
+      ep.RoughLenMomLake = tb.z0lake;
+      ep.EmissivityIceSfc = tb.eice;
+      ep.ResistanceSoilExp = tb.rsurf_exp;
+      ep.ResistanceSnowSfc = tb.rsurf_snow;
+      ep.VegFracAnnMax = gvfmax / 100.0;
+      ep.VegFracGreen = vegfra / 100.0;
+      ep.TreeCrownRadius = tb.rc[vt];
+      ep.HeightCanopyTop = tb.hvt[vt];
+      ep.HeightCanopyBot = tb.hvb[vt];
+      ep.RoughLenMomVeg = tb.z0mvt[vt];
+      ep.CanopyWindExtFac = tb.cwpvt[vt];
+      ep.TreeDensity = tb.den[vt];
+      ep.CanopyOrientIndex = tb.xl[vt];
+      ep.ConductanceLeafMin = tb.bp[vt];
+      ep.Co2MmConst25C = tb.kc25[vt];
+      ep.O2MmConst25C = tb.ko25[vt];
+      ep.Co2MmConstQ10 = tb.akc[vt];
+      ep.O2MmConstQ10 = tb.ako[vt];
+      ep.RadiationStressFac = tb.rgl[vt];
+      ep.ResistanceStomataMin = tb.rs[vt];
+      ep.ResistanceStomataMax = tb.rsmax[vt];
+      ep.AirTempOptimTransp = tb.topt[vt];
+      ep.VaporPresDeficitFac = tb.hs[vt];
+      ep.LeafDimLength = tb.dleaf[vt];
+      ep.HeatCapacCanFac = tb.cbiom[vt];
+      for (int m = 1; m <= 12; ++m) {
+        ep.LeafAreaIndexMon(m) = tb.laim[vt][m];
+        ep.StemAreaIndexMon(m) = tb.saim[vt][m];
+      }
+      for (int ib = 1; ib <= nm::kNumRadBands; ++ib) {
+        ep.ReflectanceLeaf(ib) = tb.rhol[vt][ib];
+        ep.ReflectanceStem(ib) = tb.rhos[vt][ib];
+        ep.TransmittanceLeaf(ib) = tb.taul[vt][ib];
+        ep.TransmittanceStem(ib) = tb.taus[vt][ib];
+        ep.AlbedoSoilSat(ib) = tb.albsat[dom.SoilColor][ib];
+        ep.AlbedoSoilDry(ib) = tb.albdry[dom.SoilColor][ib];
+        ep.AlbedoLakeFrz(ib) = tb.alblak[ib];
+        ep.ScatterCoeffSnow(ib) = tb.omegas[ib];
+      }
+      for (int k = 1; k <= nsoil; ++k) ep.SoilQuartzFrac(k) = tb.quartz[dom.SoilType(k)];
+      if (dom.FlagUrban) ep.SoilHeatCapacity = 3.0e6;
+      // CropType = 0: no crop parameters (EI:120-126)
+
+      // WaterVarInTransfer (WI:46-226), with NoahmpIO's irrigation, groundwater and tile-drainage arrays of
+      // NoahmpIOVarInitDefault (0, or undefined_real for smcwtdxy, td_fraction, smoiseq)
+      auto& ws = noahmp.water.state;
+      auto& wf = noahmp.water.flux;
+      auto& wp = noahmp.water.param;
+      ws.CanopyLiqWater = P.canliqxy(i);
+      ws.CanopyIce = P.canicexy(i);
+      ws.CanopyWetFrac = P.fwetxy(i);
+      ws.SnowWaterEquiv = P.snow(i);
+      ws.SnowWaterEquivPrev = P.sneqvoxy(i);
+      ws.SnowDepth = P.snowh(i);
+      ws.IrrigationFracFlood = 0.0;
+      ws.IrrigationAmtFlood = 0.0;
+      ws.IrrigationFracMicro = 0.0;
+      ws.IrrigationAmtMicro = 0.0;
+      ws.IrrigationFracSprinkler = 0.0;
+      ws.IrrigationAmtSprinkler = 0.0;
+      ws.WaterTableDepth = P.zwtxy(i);
+      ws.SoilMoistureToWT = nm::undefined_real;
+      ws.TileDrainFrac = nm::undefined_real;
+      ws.WaterStorageAquifer = P.waxy(i);
+      ws.WaterStorageSoilAqf = P.wtxy(i);
+      ws.WaterStorageLake = P.wslakexy(i);
+      ws.IrrigationFracGrid = 0.0;
+      ws.IrrigationCntSprinkler = 0;
+      ws.IrrigationCntMicro = 0;
+      ws.IrrigationCntFlood = 0;
+      for (int iz = -nsnow + 1; iz <= 0; ++iz) {
+        ws.SnowIce(iz) = P.snicexy(iz + nsnow, i);
+        ws.SnowLiqWater(iz) = P.snliqxy(iz + nsnow, i);
+      }
+      for (int k = 1; k <= nsoil; ++k) {
+        ws.SoilLiqWater(k) = P.sh2o(k, i);
+        ws.SoilMoisture(k) = P.smois(k, i);
+        ws.SoilMoistureEqui(k) = nm::undefined_real;
+      }
+      ws.RechargeGwDeepWT = 0.0;
+      ws.RechargeGwShallowWT = 0.0;
+      wf.EvapSoilSfcLiqAcc = P.acc_qsevaxy(i);
+      wf.SoilSfcInflowAcc = P.acc_qinsurxy(i);
+      wf.SfcWaterTotChgAcc = P.acc_dwaterxy(i);
+      wf.PrecipTotAcc = P.acc_prcpxy(i);
+      wf.EvapCanopyNetAcc = P.acc_ecanxy(i);
+      wf.TranspirationAcc = P.acc_etranxy(i);
+      wf.EvapGroundNetAcc = P.acc_edirxy(i);
+      for (int k = 1; k <= nsoil; ++k) wf.TranspWatLossSoilAcc(k) = 0.0;  // acc_etranixy (zeroed above)
+      wp.DrainSoilLayerInd = tb.drain_layer_opt;
+      wp.CanopyLiqHoldCap = tb.ch2op[vt];
+      wp.SnowCompactBurdenFac = tb.c2_snowcompact;
+      wp.SnowCompactAgingFac1 = tb.c3_snowcompact;
+      wp.SnowCompactAgingFac2 = tb.c4_snowcompact;
+      wp.SnowCompactAgingFac3 = tb.c5_snowcompact;
+      wp.SnowCompactAgingMax = tb.dm_snowcompact;
+      wp.SnowViscosityCoeff = tb.eta0_snowcompact;
+      wp.SnowLiqFracMax = tb.snliqmaxfrac;
+      wp.SnowLiqHoldCap = tb.ssi;
+      wp.SnowLiqReleaseFac = tb.snow_ret_fac;
+      wp.IrriFloodRateFac = tb.firtfac;
+      wp.IrriMicroRate = tb.micir_rate;
+      wp.SoilConductivityRef = tb.refdk;
+      wp.SoilInfilFacRef = tb.refkdt;
+      wp.GroundFrzCoeff = tb.frzk;
+      wp.GridTopoIndex = tb.timean;
+      wp.SoilSfcSatFracMax = tb.fsatmx;
+      wp.SpecYieldGw = tb.rous;
+      wp.MicroPoreContent = tb.cmic;
+      wp.WaterStorageLakeMax = tb.wslmax;
+      wp.SnoWatEqvMaxGlacier = tb.swemaxgla;
+      wp.IrriStopDayBfHarvest = tb.irr_har;
+      wp.IrriTriggerLaiMin = tb.irr_lai;
+      wp.SoilWatDeficitAllow = tb.irr_mad;
+      wp.IrriFloodLossFrac = tb.filoss;
+      wp.IrriSprinklerRate = tb.sprir_rate;
+      wp.IrriFracThreshold = tb.irr_frac;
+      wp.IrriStopPrecipThr = tb.ir_rain;
+      wp.SnowfallDensityMax = tb.snowden_max;
+      wp.SnowMassFullCoverOld = tb.swemx;
+      wp.SoilMatPotentialWilt = tb.psiwlt;
+      wp.SnowMeltFac = tb.mfsno[vt];
+      wp.SnowCoverFac = tb.scffac[vt];
+      const int st1 = dom.SoilType(1);
+      wp.InfilFacVic = tb.bvic[st1];
+      wp.TensionWatDistrInfl = tb.axaj[st1];
+      wp.TensionWatDistrShp = tb.bxaj[st1];
+      wp.FreeWatDistrShp = tb.xxaj[st1];
+      wp.InfilHeteroDynVic = tb.bbvic[st1];
+      wp.InfilCapillaryDynVic = tb.gdvic[st1];
+      wp.InfilFacDynVic = tb.bdvic[st1];
+      wp.TileDrainCoeffSp = tb.td_dc[st1];
+      wp.TileDrainTubeDepth = tb.td_depth[st1];
+      wp.DrainFacSoilWat = tb.tdsmc_fac[st1];
+      wp.TileDrainCoeff = tb.td_dcoef[st1];
+      wp.DrainDepthToImperv = tb.td_adepth[st1];
+      wp.LateralWatCondFac = tb.klat_fac[st1];
+      wp.TileDrainDepth = tb.td_ddrain[st1];
+      wp.DrainTubeDist = tb.td_spac[st1];
+      wp.DrainTubeRadius = tb.td_radi[st1];
+      wp.DrainWatDepToImperv = tb.td_d[st1];
+      wp.NumSoilLayerRoot = static_cast<int>(tb.nroot[vt]);
+      wp.SoilDrainSlope = tb.slope[dom.RunoffSlopeType];
+      for (int k = 1; k <= nsoil; ++k) {
+        const int st_k = dom.SoilType(k);
+        wp.SoilMoistureSat(k) = tb.smcmax[st_k];
+        wp.SoilMoistureWilt(k) = tb.smcwlt[st_k];
+        wp.SoilMoistureFieldCap(k) = tb.smcref[st_k];
+        wp.SoilMoistureDry(k) = tb.smcdry[st_k];
+        wp.SoilWatDiffusivitySat(k) = tb.dwsat[st_k];
+        wp.SoilWatConductivitySat(k) = tb.dksat[st_k];
+        wp.SoilExpCoeffB(k) = tb.bexp[st_k];
+        wp.SoilMatPotentialSat(k) = tb.psisat[st_k];
+      }
+      wp.SoilInfilMaxCoeff = wp.SoilInfilFacRef * wp.SoilWatConductivitySat(1) / wp.SoilConductivityRef;
+      if (dom.FlagUrban) {
+        wp.SoilMoistureSat.fill(0.45);
+        wp.SoilMoistureFieldCap.fill(0.42);
+        wp.SoilMoistureWilt.fill(0.40);
+        wp.SoilMoistureDry.fill(0.40);
+      }
+      if (st1 != 14)
+        wp.SoilImpervFracCoeff =
+            wp.GroundFrzCoeff * ((wp.SoilMoistureSat(1) / wp.SoilMoistureFieldCap(1)) * (0.412 / 0.468));
+      ws.SnowIceFracPrev.fill(0.0);
+      for (int iz = dom.NumSnowLayerNeg + 1; iz <= 0; ++iz)
+        ws.SnowIceFracPrev(iz) =
+            P.snicexy(iz + nsnow, i) / (P.snicexy(iz + nsnow, i) + P.snliqxy(iz + nsnow, i));
+
+      // BiochemVarInTransfer (BI:31-73): pgsxy is NoahmpIOVarInitDefault's undefined_int
+      auto& bs = noahmp.biochem.state;
+      auto& bp = noahmp.biochem.param;
+      bs.PlantGrowStage = nm::undefined_int;
+      bs.LeafMass = P.lfmassxy(i);
+      bs.RootMass = P.rtmassxy(i);
+      bs.StemMass = P.stmassxy(i);
+      bs.WoodMass = P.woodxy(i);
+      bs.CarbonMassDeepSoil = P.stblcpxy(i);
+      bs.CarbonMassShallowSoil = P.fastcpxy(i);
+      bs.GrainMass = P.grainxy(i);
+      bs.GrowDegreeDay = P.gddxy(i);
+      bs.NitrogenConcFoliage = 1.0;
+      bp.NitrogenConcFoliageMax = tb.folnmx[vt];
+      bp.QuantumEfficiency25C = tb.qe25[vt];
+      bp.CarboxylRateMax25C = tb.vcmx25[vt];
+      bp.CarboxylRateMaxQ10 = tb.avcmx[vt];
+      bp.PhotosynPathC3 = tb.c3psn[vt];
+      bp.SlopeConductToPhotosyn = tb.mp[vt];
+      bp.RespMaintQ10 = tb.arm[vt];
+      bp.RespMaintLeaf25C = tb.rmf25[vt];
+      bp.RespMaintStem25C = tb.rms25[vt];
+      bp.RespMaintRoot25C = tb.rmr25[vt];
+      bp.WoodToRootRatio = tb.wrrat[vt];
+      bp.WoodPoolIndex = tb.wdpool[vt];
+      bp.TurnoverCoeffLeafVeg = tb.ltovrc[vt];
+      bp.TemperaureLeafFreeze = tb.tdlef[vt];
+      bp.LeafDeathWaterCoeffVeg = tb.dilefw[vt];
+      bp.LeafDeathTempCoeffVeg = tb.dilefc[vt];
+      bp.GrowthRespFrac = tb.fragr[vt];
+      bp.MicroRespCoeff = tb.mrp[vt];
+      bp.TemperatureMinPhotosyn = tb.tmin[vt];
+      bp.LeafAreaPerMass1side = tb.sla[vt];
+      bp.StemAreaIndexMin = tb.xsamin[vt];
+      bp.WoodAllocFac = tb.bf[vt];
+      bp.WaterStressCoeff = tb.wstrc[vt];
+      bp.LeafAreaIndexMin = tb.laimin[vt];
+      bp.TurnoverCoeffRootVeg = tb.rtovrc[vt];
+      bp.WoodRespCoeff = tb.rswoodc[vt];
+
+      // DM:186-197: the urban irrigation needs sf_urban_physics > 0
+      if (dom.VegType == dom.IndexIcePoint) {  // DM:200-207
+        dom.IndicatorIceSfc = -1;  // land-ice point
+        frc.TemperatureSoilBottom = sel_min(frc.TemperatureSoilBottom, real(263.15));
+        nm::NoahmpMainGlacier(noahmp);
+      } else {
+        dom.IndicatorIceSfc = 0;  // land soil point
+        nm::NoahmpMain(noahmp);
+      }
+
+      const int ice = dom.IndicatorIceSfc;
+      // ConfigVarOutTransfer (CO:30-38)
+      P.isnowxy(i) = dom.NumSnowLayerNeg;
+      for (int iz = -nsnow + 1; iz <= nsoil; ++iz) P.zsnsoxy(iz + nsnow, i) = dom.DepthSnowSoilLayer(iz);
+      P.forczlsm(i) = dom.RefHeightAboveSfc;
+      // ForcingVarOutTransfer (FO:30-35)
+      P.forctlsm(i) = frc.TemperatureAirRefHeight;
+      P.forcqlsm(i) = frc.SpecHumidityRefHeight;
+      P.forcplsm(i) = frc.PressureAirRefHeight;
+      P.forcwlsm(i) = std::sqrt(frc.WindEastwardRefHeight * frc.WindEastwardRefHeight +
+                                frc.WindNorthwardRefHeight * frc.WindNorthwardRefHeight);
+      // EnergyVarOutTransfer (EO:43-175)
+      if (ice == -1) {
+        es.VegFrac = 0.0;
+        es.RoughLenMomSfcToAtm = 0.002;
+        ef.RadSwAbsVeg = 0.0;
+        ef.RadLwNetCanopy = 0.0;
+        ef.RadLwNetVegGrd = 0.0;
+        ef.HeatSensibleCanopy = 0.0;
+        ef.HeatSensibleVegGrd = 0.0;
+        ef.HeatLatentVegGrd = 0.0;
+        ef.HeatGroundVegGrd = 0.0;
+        ef.HeatCanStorageChg = 0.0;
+        ef.HeatLatentCanTransp = 0.0;
+        ef.HeatLatentCanEvap = 0.0;
+        ef.HeatPrecipAdvCanopy = 0.0;
+        ef.HeatPrecipAdvVegGrd = 0.0;
+        ef.HeatLatentCanopy = 0.0;
+        ef.HeatLatentTransp = 0.0;
+        ef.RadLwNetBareGrd = ef.RadLwNetSfc;
+        ef.HeatSensibleBareGrd = ef.HeatSensibleSfc;
+        ef.HeatLatentBareGrd = ef.HeatLatentGrd;
+        ef.HeatGroundBareGrd = ef.HeatGroundTot;
+        es.TemperatureGrdBare = es.TemperatureGrd;
+        es.ExchCoeffShBare = es.ExchCoeffShSfc;
+        P.lh(i) = ef.HeatLatentGrd;
+      }
+      if (ice == 0)
+        P.lh(i) = ef.HeatLatentGrd + ef.HeatLatentCanopy + ef.HeatLatentTransp + ef.HeatLatentIrriEvap;
+      P.hfx(i) = ef.HeatSensibleSfc;
+      P.grdflx(i) = ef.HeatGroundTot;
+      P.fsaxy(i) = ef.RadSwAbsSfc;
+      P.firaxy(i) = ef.RadLwNetSfc;
+      P.aparxy(i) = ef.RadPhotoActAbsCan;
+      P.savxy(i) = ef.RadSwAbsVeg;
+      P.sagxy(i) = ef.RadSwAbsGrd;
+      P.ircxy(i) = ef.RadLwNetCanopy;
+      P.irgxy(i) = ef.RadLwNetVegGrd;
+      P.shcxy(i) = ef.HeatSensibleCanopy;
+      P.shgxy(i) = ef.HeatSensibleVegGrd;
+      P.evgxy(i) = ef.HeatLatentVegGrd;
+      P.ghvxy(i) = ef.HeatGroundVegGrd;
+      P.irbxy(i) = ef.RadLwNetBareGrd;
+      P.shbxy(i) = ef.HeatSensibleBareGrd;
+      P.evbxy(i) = ef.HeatLatentBareGrd;
+      P.ghbxy(i) = ef.HeatGroundBareGrd;
+      P.trxy(i) = ef.HeatLatentCanTransp;
+      P.evcxy(i) = ef.HeatLatentCanEvap;
+      P.canhsxy(i) = ef.HeatCanStorageChg;
+      P.pahxy(i) = ef.HeatPrecipAdvSfc;
+      P.pahgxy(i) = ef.HeatPrecipAdvVegGrd;
+      P.pahvxy(i) = ef.HeatPrecipAdvCanopy;
+      P.pahbxy(i) = ef.HeatPrecipAdvBareGrd;
+      P.acc_ssoilxy(i) = ef.HeatGroundTotAcc;
+      P.eflxbxy(i) = ef.HeatFromSoilBot;
+      P.skintemp(i) = es.TemperatureRadSfc;
+      P.sfc_emiss(i) = es.EmissivitySfc;
+      P.qsfc(i) = es.SpecHumiditySfcMean;
+      P.tvxy(i) = es.TemperatureCanopy;
+      P.tgxy(i) = es.TemperatureGrd;
+      P.eahxy(i) = es.PressureVaporCanAir;
+      P.tahxy(i) = es.TemperatureCanopyAir;
+      P.cmxy(i) = es.ExchCoeffMomSfc;
+      P.chxy(i) = es.ExchCoeffShSfc;
+      P.alboldxy(i) = es.AlbedoSnowPrev;
+      P.lai(i) = es.LeafAreaIndex;
+      P.xsaixy(i) = es.StemAreaIndex;
+      P.taussxy(i) = es.SnowAgeNondim;
+      P.z0(i) = es.RoughLenMomSfcToAtm;
+      P.znt(i) = es.RoughLenMomSfcToAtm;
+      io_t2mvxy[io_i] = es.TemperatureAir2mVeg;
+      io_t2mbxy[io_i] = es.TemperatureAir2mBare;
+      io_t2mxy[io_i] = es.TemperatureAir2m;
+      P.tradxy(i) = es.TemperatureRadSfc;
+      P.fvegxy(i) = es.VegFrac;
+      P.rssunxy(i) = es.ResistanceStomataSunlit;
+      P.rsshaxy(i) = es.ResistanceStomataShade;
+      P.bgapxy(i) = es.GapBtwCanopy;
+      P.wgapxy(i) = es.GapInCanopy;
+      P.tgvxy(i) = es.TemperatureGrdVeg;
+      P.tgbxy(i) = es.TemperatureGrdBare;
+      P.chvxy(i) = es.ExchCoeffShAbvCan;
+      P.chbxy(i) = es.ExchCoeffShBare;
+      P.chleafxy(i) = es.ExchCoeffShLeaf;
+      P.chucxy(i) = es.ExchCoeffShUndCan;
+      P.chv2xy(i) = es.ExchCoeffSh2mVeg;
+      P.chb2xy(i) = es.ExchCoeffSh2mBare;
+      io_q2mvxy[io_i] = es.SpecHumidity2mVeg / (1.0 - es.SpecHumidity2mVeg);
+      io_q2mbxy[io_i] = es.SpecHumidity2mBare / (1.0 - es.SpecHumidity2mBare);
+      io_q2mxy[io_i] = io_q2mbxy[io_i] * (1 - P.fvegxy(i)) + io_q2mvxy[io_i] * P.fvegxy(i);
+      P.irrsplh(i) = P.irrsplh(i) + (ef.HeatLatentIrriEvap * dom.MainTimeStep);
+      for (int k = 1; k <= nsoil; ++k) P.tslb(k, i) = es.TemperatureSoilSnow(k);
+      for (int iz = -nsnow + 1; iz <= 0; ++iz) P.tsnoxy(iz + nsnow, i) = es.TemperatureSoilSnow(iz);
+      if (es.AlbedoSfc > -999) P.sfc_albedo(i) = es.AlbedoSfc;
+      {
+        const real LeafAreaIndSunlit = sel_max(es.LeafAreaIndSunlit, real(0.0));
+        const real LeafAreaIndShade = sel_max(es.LeafAreaIndShade, real(0.0));
+        const real ResistanceLeafBoundary = sel_max(es.ResistanceLeafBoundary, real(0.0));
+        if ((es.ResistanceStomataSunlit <= 0.0) || (es.ResistanceStomataShade <= 0.0) ||
+            (LeafAreaIndSunlit == 0.0) || (LeafAreaIndShade == 0.0) ||
+            (es.ResistanceStomataSunlit == nm::undefined_real) ||
+            (es.ResistanceStomataShade == nm::undefined_real)) {
+          P.rs(i) = 0.0;
+        } else {
+          P.rs(i) = ((1.0 / (es.ResistanceStomataSunlit + ResistanceLeafBoundary) * es.LeafAreaIndSunlit) +
+                     ((1.0 / (es.ResistanceStomataShade + ResistanceLeafBoundary)) * es.LeafAreaIndShade));
+          P.rs(i) = 1.0 / P.rs(i);
+        }
+      }
+      P.snowenergy(i) = 0.0;
+      P.soilenergy(i) = 0.0;
+      for (int LoopInd = dom.NumSnowLayerNeg + 1; LoopInd <= nsoil; ++LoopInd) {
+        const real ThicknessSnowSoilLayer = LoopInd == dom.NumSnowLayerNeg + 1
+                                                ? -dom.DepthSnowSoilLayer(LoopInd)
+                                                : dom.DepthSnowSoilLayer(LoopInd - 1) - dom.DepthSnowSoilLayer(LoopInd);
+        if (LoopInd >= 1)
+          P.soilenergy(i) = P.soilenergy(i) + ThicknessSnowSoilLayer * es.HeatCapacSoilSnow(LoopInd) *
+                                                  (es.TemperatureSoilSnow(LoopInd) - 273.16) * 0.001;
+        else
+          P.snowenergy(i) = P.snowenergy(i) + ThicknessSnowSoilLayer * es.HeatCapacSoilSnow(LoopInd) *
+                                                  (es.TemperatureSoilSnow(LoopInd) - 273.16) * 0.001;
+      }
+      // WaterVarOutTransfer (WO:44-146)
+      if (ice == -1) {
+        ws.SnowCoverFrac = 1.0;
+        wf.EvapCanopyNet = 0.0;
+        wf.Transpiration = 0.0;
+        wf.InterceptCanopySnow = 0.0;
+        wf.InterceptCanopyRain = 0.0;
+        wf.DripCanopySnow = 0.0;
+        wf.DripCanopyRain = 0.0;
+        wf.ThroughfallSnow = wf.SnowfallRefHeight;
+        wf.ThroughfallRain = wf.RainfallRefHeight;
+        wf.SublimCanopyIce = 0.0;
+        wf.FrostCanopyIce = 0.0;
+        wf.FreezeCanopyLiq = 0.0;
+        wf.MeltCanopyIce = 0.0;
+        wf.EvapCanopyLiq = 0.0;
+        wf.DewCanopyLiq = 0.0;
+        ws.CanopyIce = 0.0;
+        ws.CanopyLiqWater = 0.0;
+        wf.TileDrain = 0.0;
+        wf.RunoffSurface = wf.RunoffSurface * dom.MainTimeStep;
+        wf.RunoffSubsurface = wf.RunoffSubsurface * dom.MainTimeStep;
+        P.qfx(i) = wf.EvapGroundNet;
+      }
+      if (ice == 0) P.qfx(i) = wf.EvapCanopyNet + wf.EvapGroundNet + wf.Transpiration + wf.EvapIrriSprinkler;
+      P.smstav(i) = 0.0;
+      P.smstot(i) = 0.0;
+      P.sfcrunoff(i) = P.sfcrunoff(i) + wf.RunoffSurface;
+      P.udrunoff(i) = P.udrunoff(i) + wf.RunoffSubsurface;
+      P.qtdrain(i) = P.qtdrain(i) + wf.TileDrain;
+      P.snowc(i) = ws.SnowCoverFrac;
+      P.snow(i) = ws.SnowWaterEquiv;
+      P.snowh(i) = ws.SnowDepth;
+      P.canwat(i) = ws.CanopyLiqWater + ws.CanopyIce;
+      P.acsnow(i) = P.acsnow(i) + (rainbl * ws.FrozenPrecipFrac);
+      P.acsnom(i) = P.acsnom(i) + (wf.MeltGroundSnow * s.dtbl) + ws.PondSfcThinSnwMelt + ws.PondSfcThinSnwComb +
+                    ws.PondSfcThinSnwTrans;
+      P.canliqxy(i) = ws.CanopyLiqWater;
+      P.canicexy(i) = ws.CanopyIce;
+      P.fwetxy(i) = ws.CanopyWetFrac;
+      P.sneqvoxy(i) = ws.SnowWaterEquivPrev;
+      P.qsnowxy(i) = wf.SnowfallGround;
+      P.qrainxy(i) = wf.RainfallGround;
+      P.wslakexy(i) = ws.WaterStorageLake;
+      P.zwtxy(i) = ws.WaterTableDepth;
+      P.waxy(i) = ws.WaterStorageAquifer;
+      P.wtxy(i) = ws.WaterStorageSoilAqf;
+      P.runsfxy(i) = wf.RunoffSurface;
+      P.runsbxy(i) = wf.RunoffSubsurface;
+      P.ecanxy(i) = wf.EvapCanopyNet;
+      P.edirxy(i) = wf.EvapGroundNet;
+      P.etranxy(i) = wf.Transpiration;
+      P.qintsxy(i) = wf.InterceptCanopySnow;
+      P.qintrxy(i) = wf.InterceptCanopyRain;
+      P.qdripsxy(i) = wf.DripCanopySnow;
+      P.qdriprxy(i) = wf.DripCanopyRain;
+      P.qthrosxy(i) = wf.ThroughfallSnow;
+      P.qthrorxy(i) = wf.ThroughfallRain;
+      P.qsnsubxy(i) = wf.SublimSnowSfcIce;
+      P.qsnfroxy(i) = wf.FrostSnowSfcIce;
+      P.qsubcxy(i) = wf.SublimCanopyIce;
+      P.qfrocxy(i) = wf.FrostCanopyIce;
+      P.qevacxy(i) = wf.EvapCanopyLiq;
+      P.qdewcxy(i) = wf.DewCanopyLiq;
+      P.qfrzcxy(i) = wf.FreezeCanopyLiq;
+      P.qmeltcxy(i) = wf.MeltCanopyIce;
+      P.qsnbotxy(i) = wf.SnowBotOutflow;
+      P.qmeltxy(i) = wf.MeltGroundSnow;
+      P.pondingxy(i) = ws.PondSfcThinSnwTrans + ws.PondSfcThinSnwComb + ws.PondSfcThinSnwMelt;
+      P.fpicexy(i) = ws.FrozenPrecipFrac;
+      P.rainlsm(i) = wf.RainfallRefHeight;
+      P.snowlsm(i) = wf.SnowfallRefHeight;
+      P.acc_qinsurxy(i) = wf.SoilSfcInflowAcc;
+      P.acc_qsevaxy(i) = wf.EvapSoilSfcLiqAcc;
+      P.acc_dwaterxy(i) = wf.SfcWaterTotChgAcc;
+      P.acc_prcpxy(i) = wf.PrecipTotAcc;
+      P.acc_ecanxy(i) = wf.EvapCanopyNetAcc;
+      P.acc_etranxy(i) = wf.TranspirationAcc;
+      P.acc_edirxy(i) = wf.EvapGroundNetAcc;
+      P.rechxy(i) = P.rechxy(i) + (ws.RechargeGwShallowWT * 1.0e3);
+      P.deeprechxy(i) = P.deeprechxy(i) + ws.RechargeGwDeepWT;
+      for (int k = 1; k <= nsoil; ++k) {
+        P.smois(k, i) = ws.SoilMoisture(k);
+        P.sh2o(k, i) = ws.SoilLiqWater(k);
+      }
+      for (int iz = -nsnow + 1; iz <= 0; ++iz) {
+        P.snicexy(iz + nsnow, i) = ws.SnowIce(iz);
+        P.snliqxy(iz + nsnow, i) = ws.SnowLiqWater(iz);
+      }
+      // the irrigation counters and amounts (WO:126-133): NoahmpIO only, unchanged without irrigation; irsivol,
+      // irmivol, irfivol, ireloss add zero rates (NoahmpIO only)
+      // BiochemVarOutTransfer (BO:26-38): gddxy, pgsxy (NoahmpIO only), grainxy and the masses
+      P.lfmassxy(i) = bs.LeafMass;
+      P.rtmassxy(i) = bs.RootMass;
+      P.stmassxy(i) = bs.StemMass;
+      P.woodxy(i) = bs.WoodMass;
+      P.stblcpxy(i) = bs.CarbonMassDeepSoil;
+      P.fastcpxy(i) = bs.CarbonMassShallowSoil;
+      P.gddxy(i) = bs.GrowDegreeDay;
+      P.grainxy(i) = bs.GrainMass;
+      auto& bf = noahmp.biochem.flux;
+      P.neexy(i) = bf.NetEcoExchange;
+      P.gppxy(i) = bf.GrossPriProduction;
+      P.nppxy(i) = bf.NetPriProductionTot;
+      P.psnxy(i) = bf.PhotosynTotal;
+    }
+
+    // lsm_noahmp_toMPAS (DL:837-843): the 2-m fields NoahmpIO keeps, on every cell
+    P.t2mvxy(i) = io_t2mvxy[io_i];
+    P.t2mbxy(i) = io_t2mbxy[io_i];
+    P.t2mxy(i) = io_t2mxy[io_i];
+    P.q2mvxy(i) = io_q2mvxy[io_i];
+    P.q2mbxy(i) = io_q2mbxy[io_i];
+    P.q2mxy(i) = io_q2mxy[io_i];
+  });
+}
+
+}  // namespace cppmpas::phys

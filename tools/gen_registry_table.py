@@ -88,15 +88,19 @@ def main():
     for vs in root.iter("var_struct"):
         sname = vs.get("name")
         tl = vs.get("time_levs", "1")
+        # push_attributes (src/tools/registry/gen_inc.c:2215-2292): a var or var_array without packages takes its
+        # var_struct's, a var_array constituent without packages its var_array's
+        spk = vs.get("packages", "")
         for child in vs:
             if child.tag == "var":
                 rows.append((child.get("name"), sname, child.get("type"), child.get("dimensions", ""), "",
-                             default_of(child), child.get("packages", ""), tl, attrs_of(child)))
+                             default_of(child), child.get("packages", spk), tl, attrs_of(child)))
             elif child.tag == "var_array":
+                apk = child.get("packages", spk)
                 for c in child.findall("var"):
                     rows.append((c.get("name"), sname, child.get("type"), child.get("dimensions", ""),
                                  child.get("name"), default_of(child),
-                                 c.get("packages", child.get("packages", "")), tl, attrs_of(c)))
+                                 c.get("packages", apk), tl, attrs_of(c)))
     names = [r[0] for r in rows]
     dup = {n for n in names if names.count(n) > 1}
     if dup:
@@ -108,6 +112,11 @@ def main():
         for c in streams[sname]:
             if c.tag in ("var", "var_array"):
                 out.append(c.get("name"))
+            elif c.tag == "var_struct":
+                # MPAS_stream_mgr_add_pool (gen_inc.c, generate_immutable_streams): every var and var_array of the
+                # var_struct, in Registry order
+                out.extend(r[4] or r[0] for r in rows if r[1] == c.get("name") and (not r[4] or r[0] == next(
+                    x[0] for x in rows if x[4] == r[4])))
             elif c.tag == "stream":
                 out.extend(expand(c.get("name")))
         return out

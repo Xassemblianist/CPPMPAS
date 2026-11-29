@@ -160,8 +160,11 @@ void check_dycore_supported(const DycoreConfig& c, const Mesh& m, const State& s
   const bool kessler = !suite && c.config_microp_scheme == "mp_kessler";  // TI:2806 (SC, atm_microphysics.cpp)
   if (suite) {
     for (const std::string* x : {&c.config_microp_scheme, &c.config_pbl_scheme, &c.config_radt_lw_scheme,
-                                 &c.config_radt_sw_scheme, &c.config_lsm_scheme, &c.config_sfclayer_scheme})
+                                 &c.config_radt_sw_scheme, &c.config_sfclayer_scheme})
       if (*x != "suite") no("a scheme other than 'suite' with config_physics_suite = '" + c.config_physics_suite + "'");
+    // mesoscale_reference with the Noah-MP land surface (RGNMP): physics/mpas_atmphys_control.hpp
+    if (c.config_lsm_scheme != "suite" && !(c.config_lsm_scheme == "sf_noahmp" && !cp))
+      no("a scheme other than 'suite' with config_physics_suite = '" + c.config_physics_suite + "'");
     // mesoscale_reference with the convection, the GWDO or the cloud fraction 'off' (the canonical spelling of
     // namelist.cpp canonical_physics; RGOFF): physics/mpas_atmphys_control.hpp check_physics_supported
     for (const std::string* x : {&c.config_convection_scheme, &c.config_gwdo_scheme, &c.config_radt_cld_scheme})

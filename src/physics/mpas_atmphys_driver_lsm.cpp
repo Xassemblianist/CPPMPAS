@@ -20,9 +20,10 @@ namespace pc = physics_constants;
 
 namespace {
 
-void check_lsm_config(const LsmConfig& cfg, const LsmPools& p) {
-  if (cfg.config_lsm_scheme != "sf_noah")
-    throw Error("config_lsm_scheme = '" + cfg.config_lsm_scheme + "': only 'sf_noah' is ported");
+// noahmp: the caller runs with config_lsm_scheme = 'sf_noahmp' too (driver_seaice, atmphys_sfc_diagnostics)
+void check_lsm_config(const LsmConfig& cfg, const LsmPools& p, bool noahmp = false) {
+  if (cfg.config_lsm_scheme != "sf_noah" && !(noahmp && cfg.config_lsm_scheme == "sf_noahmp"))
+    throw Error("config_lsm_scheme = '" + cfg.config_lsm_scheme + "': only 'sf_noah' is ported here");
   // one layer: SHFLX / SMFLX / the ice and glacial HRT read layer 2 of zsoil, stc, smc (undefined in MPAS)
   if (p.nSoilLevels < 2 || p.nSoilLevels > noah::kMaxSoilLevels)
     throw Error("nSoilLevels = " + std::to_string(p.nSoilLevels) + ": the Noah port takes 2.." +
@@ -308,15 +309,16 @@ void seaice_from_MPAS(const LsmConfig& cfg, const LsmPools& pools, const LsmVars
     });
   if (convection)  // :305-310
     parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) { L.at(L.rainbl_p, i) = L.at(L.rainbl_p, i) + p.raincv(i); });
-  parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {  // :313-329 (sf_noah)
-    L.at(L.noahres_p, i) = p.noahres(i);
-    L.at(L.potevp_p, i) = p.potevp(i);
-    L.at(L.snopcx_p, i) = p.snopcx(i);
-  });
+  if (cfg.config_lsm_scheme == "sf_noah")  // :313-329 (case default: nothing)
+    parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {
+      L.at(L.noahres_p, i) = p.noahres(i);
+      L.at(L.potevp_p, i) = p.potevp(i);
+      L.at(L.snopcx_p, i) = p.snopcx(i);
+    });
 }
 
 // mpas_atmphys_driver_seaice.F:336-460
-void seaice_to_MPAS(LsmPools& pools, const LsmVars& v, Local& loc, int its, int ite) {
+void seaice_to_MPAS(const LsmConfig& cfg, LsmPools& pools, const LsmVars& v, Local& loc, int its, int ite) {
   const LsmArrays p = pools;
   const LocalView L = loc.view();
   const int num_soils = L.ns;
@@ -361,11 +363,12 @@ void seaice_to_MPAS(LsmPools& pools, const LsmVars& v, Local& loc, int its, int 
     p.sfc_albedo(i) = L.at(L.sfc_albedo_p, i);
     p.sfc_emiss(i) = L.at(L.sfc_emiss_p, i);
   });
-  parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {  // :440-456 (sf_noah)
-    p.noahres(i) = L.at(L.noahres_p, i);
-    p.potevp(i) = L.at(L.potevp_p, i);
-    p.snopcx(i) = L.at(L.snopcx_p, i);
-  });
+  if (cfg.config_lsm_scheme == "sf_noah")  // :440-456 (case default: nothing)
+    parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {
+      p.noahres(i) = L.at(L.noahres_p, i);
+      p.potevp(i) = L.at(L.potevp_p, i);
+      p.snopcx(i) = L.at(L.snopcx_p, i);
+    });
 }
 
 }  // namespace
@@ -460,7 +463,7 @@ void driver_lsm(int itimestep, const LsmConfig& cfg, const noah::NoahTables& tab
 
 // mpas_atmphys_driver_seaice.F:463-557
 void driver_seaice(const LsmConfig& cfg, LsmPools& p, const LsmVars& v, int its, int ite) {
-  check_lsm_config(cfg, p);
+  check_lsm_config(cfg, p, true);
   if (v.num_soils != p.nSoilLevels) throw Error("driver_seaice: num_soils /= nSoilLevels");
   // seaice_from_MPAS / seaice_to_MPAS read the open-water values of the surface layer (*_sea) of every sea-ice cell
   // (:275-281, 387-405); physics_driver fills them with config_frac_seaice = true only (false, xice_threshold 0.5,
@@ -470,7 +473,7 @@ void driver_seaice(const LsmConfig& cfg, LsmPools& p, const LsmVars& v, int its,
     if (!f->p) throw Error("driver_seaice: the surface layer's open-water arrays (*_sea) are not set");
   Local L(v);  // allocate_seaice (:36-101)
   seaice_from_MPAS(cfg, p, v, L, its, ite);  // :484
-  noahdrv::SeaiceArgs a;                     // :488-516
+  noahdrv::SeaiceArgs a;  // :486-516 (sf_noah), :519-544 (sf_noahmp: without noahres, potevp, snopcx)
   a.dz8w = v.dz_p.p; a.p8w3d = v.pres2_hyd_p.p; a.t3d = v.t_p.p; a.qv3d = v.qv_p.p;
   a.xice = L.xice_p.data(); a.snoalb2d = L.snoalb_p.data(); a.glw = L.glw_p.data(); a.swdown = L.swdown_p.data();
   a.rainbl = L.rainbl_p.data(); a.sr = L.sr_p.data(); a.qgh = L.qgh_p.data(); a.tsk = L.tsk_p.data();
@@ -480,7 +483,9 @@ void driver_seaice(const LsmConfig& cfg, LsmPools& p, const LsmVars& v, int its,
   a.znt = L.znt_p.data(); a.tslb = L.tslb_p.data(); a.snow = L.snow_p.data(); a.snowc = L.snowc_p.data();
   a.snowh2d = L.snowh_p.data(); a.acsnow = L.acsnow_p.data(); a.acsnom = L.acsnom_p.data();
   a.sfcrunoff = L.sfcrunoff_p.data(); a.dt = v.dt_pbl; a.frpcpn = false;  // driver_seaice.F:20
-  a.noahres = L.noahres_p.data(); a.potevp = L.potevp_p.data(); a.snopcx = L.snopcx_p.data();
+  if (cfg.config_lsm_scheme == "sf_noah") {
+    a.noahres = L.noahres_p.data(); a.potevp = L.potevp_p.data(); a.snopcx = L.snopcx_p.data();
+  }
   // mpas_atmphys_vars.F:637-654 (parameters)
   a.seaice_albedo_opt = 0; a.seaice_albedo_default = 0.65; a.seaice_thickness_opt = 0;
   a.seaice_thickness_default = 3.0; a.seaice_snowdepth_opt = 0; a.seaice_snowdepth_max = 1.e10;
@@ -488,16 +493,39 @@ void driver_seaice(const LsmConfig& cfg, LsmPools& p, const LsmVars& v, int its,
   a.xice_threshold = v.xice_threshold; a.num_soil_layers = v.num_soils; a.sf_urban_physics = 0;
   a.ims = v.ims; a.ime = v.ime; a.its = its; a.ite = ite; a.kms = v.kms; a.kts = v.kms;
   noahdrv::seaice_noah(a);
-  seaice_to_MPAS(p, v, L, its, ite);  // :553
+  seaice_to_MPAS(cfg, p, v, L, its, ite);  // :553
 }
 
-// mpas_atmphys_sfc_diagnostics.F:27-121, config_lsm_scheme = 'sf_noah' (:63-79)
-void atmphys_sfc_diagnostics(const LsmConfig& cfg, LsmPools& pools, int its, int ite) {
+// mpas_atmphys_sfc_diagnostics.F:27-121, config_lsm_scheme = 'sf_noah' (:78-93) or 'sf_noahmp' (:95-116)
+void atmphys_sfc_diagnostics(const LsmConfig& cfg, LsmPools& pools, real xice_threshold, int its, int ite) {
   (void)its;
   (void)ite;
-  if (cfg.config_lsm_scheme != "sf_noah")
+  if (cfg.config_lsm_scheme != "sf_noah" && cfg.config_lsm_scheme != "sf_noahmp")
     throw Error("atmphys_sfc_diagnostics: config_lsm_scheme = '" + cfg.config_lsm_scheme + "' is not ported");
   const LsmArrays p = pools;
+  if (cfg.config_lsm_scheme == "sf_noahmp") {
+    if (!p.t2mxy.p || !p.q2mxy.p) throw Error("atmphys_sfc_diagnostics: sf_noahmp without t2mxy / q2mxy");
+    parallel_for(1, p.nCellsSolve, [=] CPPMPAS_LAMBDA(int i) {  // :95-116
+      const real rho = p.surface_pressure(i) / (pc::R_d * p.skintemp(i));
+      if ((p.xland(i) - 1.5 > 0.) || (p.xland(i) - 1.5 <= 0. && p.xice(i) >= xice_threshold)) {
+        if (p.cqs2(i) < 1.e-5) {
+          p.q2(i) = p.qsfc(i);
+        } else {
+          p.q2(i) = p.qsfc(i) - p.qfx(i) / (rho * p.cqs2(i));
+        }
+        if (p.chs2(i) < 1.e-5) {
+          p.t2m(i) = p.skintemp(i);
+        } else {
+          p.t2m(i) = p.skintemp(i) - p.hfx(i) / (rho * pc::cp * p.chs2(i));
+        }
+      } else {
+        p.q2(i) = p.q2mxy(i);
+        p.t2m(i) = p.t2mxy(i);
+      }
+      p.th2m(i) = p.t2m(i) * libm::pow(pc::P0 / p.surface_pressure(i), pc::rcp);
+    });
+    return;
+  }
   parallel_for(1, p.nCellsSolve, [=] CPPMPAS_LAMBDA(int i) {
     const real rho = p.surface_pressure(i) / (pc::R_d * p.skintemp(i));
     if (p.cqs2(i) < 1.e-5) {

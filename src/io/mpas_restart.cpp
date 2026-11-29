@@ -27,8 +27,12 @@ const std::vector<std::string> kRestartCoupled = {"theta_m",       "rho_zz", "pr
 //  * rthratenlw, rthratensw: added by physics_get_tend only with radiation on (mpas_atmphys_todynamics.F:468-484);
 // and, by rule, every field of the sfc_input and diag_physics pools: read only by the physics drivers (and ustm / hfx
 // / qfx by the LES surface branch of atm_compute_dyn_tend, TI:5969-5971), all of which check_dycore_supported refuses.
+//  * soilcomp, soilcl1-4: Noah-MP's soil composition (mesh pool, sf_noahmp_in), read only with
+//    config_noahmp_iopt_soil > 1 (mpas_atmphys_lsm_noahmpinit.F:309-320); read_restart_pools holds them for the
+//    restart stream's output.
 const std::set<std::string> kRestartNotUsed = {"relhum",     "circulation", "qv_init", "tend_sfc_pressure",
-                                               "rthratenlw", "rthratensw"};
+                                               "rthratenlw", "rthratensw",  "soilcomp", "soilcl1",
+                                               "soilcl2",    "soilcl3",     "soilcl4"};
 
 std::string rtrim(std::string s) {
   while (!s.empty() && (s.back() == ' ' || s.back() == '\0')) s.pop_back();

@@ -14,6 +14,7 @@
 #include "physics/mpas_atmphys_constants.hpp"
 #include "physics/mpas_atmphys_convection.hpp"
 #include "physics/mpas_atmphys_driver_lsm.hpp"
+#include "physics/mpas_atmphys_driver_lsm_noahmp.hpp"
 #include "physics/mpas_atmphys_gwdo.hpp"
 #include "physics/mpas_atmphys_landuse.hpp"
 #include "physics/mpas_atmphys_update_surface.hpp"
@@ -151,6 +152,51 @@ LsmPools lsm_pools(const Mesh& m, State& s, RegistryPools& p, bool convection) {
   // only with a convection scheme (mpas_atmphys_driver_lsm.F:460-467, mpas_atmphys_driver_seaice.F:305-310)
   if (convection) q.raincv = p.v("raincv");
   q.surface_pressure = s.surface_pressure.view();  // diag surface_pressure (State in CPPMPAS)
+  if (p.packages.on.count("sf_noahmp_in")) {
+    q.t2mxy = p.v("t2mxy");
+    q.q2mxy = p.v("q2mxy");
+  }
+  return q;
+}
+
+// The pool arrays of the Noah-MP path (physics/mpas_atmphys_driver_lsm_noahmp.hpp); time level 1 of the state
+NoahmpPools noahmp_pools(const PhysicsRun& r, const Mesh& m, const State& s, const Diag& d, RegistryPools& p) {
+  const PhysicsConfig& c = r.cfg;
+  NoahmpPools q;
+  q.nCellsSolve = m.nCellsSolve();
+  q.nSoilLevels = p.dim("nSoilLevels", false);
+  q.nSnowLevels = p.dim("nSnowLevels", false);
+  q.nVertLevels = m.nVertLevels;
+  q.microp = c.config_microp_scheme != "off";
+  q.convection = c.config_convection_scheme != "off";
+#define CPPMPAS_X(x) q.x = p.v(#x);
+  CPPMPAS_NOAHMP_POOL_SOIL(CPPMPAS_X) CPPMPAS_NOAHMP_POOL_SNOW(CPPMPAS_X)
+#undef CPPMPAS_X
+#define CPPMPAS_X(x) \
+  if (std::string(#x) != "rainncv" && std::string(#x) != "snowncv" && std::string(#x) != "graupelncv") q.x = p.v(#x);
+  CPPMPAS_NOAHMP_POOL_REAL(CPPMPAS_X)
+#undef CPPMPAS_X
+#define CPPMPAS_X(x) q.x = p.vi(#x);
+  CPPMPAS_NOAHMP_POOL_INT(CPPMPAS_X)
+#undef CPPMPAS_X
+  // DL:94-118: rainncv, snowncv, graupelncv (microphysics packages) and raincv (convection) are read only with
+  // their schemes
+  if (q.microp) {
+    q.rainncv = p.v("rainncv");
+    q.snowncv = p.v("snowncv");
+    q.graupelncv = p.v("graupelncv");
+  }
+  if (q.convection) q.raincv = p.v("raincv");
+  q.latCell = cv(m.latCell);
+  q.zgrid = cv(m.zgrid);
+  q.theta_m = cv(s.theta_m);
+  q.scalars = cv(s.scalars);
+  q.index_qv = r.index_qv;
+  q.exner = cv(d.exner);
+  q.pressure_base = cv(d.pressure_base);
+  q.pressure_p = cv(d.pressure_p);
+  q.uReconstructZonal = cv(d.uReconstructZonal);
+  q.uReconstructMeridional = cv(d.uReconstructMeridional);
   return q;
 }
 
@@ -486,6 +532,11 @@ void physics_core_init(PhysicsRun& r, const Mesh& m, State& s, Diag& d, Registry
     LsmPools lp = lsm_pools(m, s, p, c.config_convection_scheme != "off");
     init_lsm(lc, lp, r.table_dir, r.noah_tables);
     log.push_back("--- end initialize NOAH LSM tables");
+  } else if (c.config_lsm_scheme == "sf_noahmp") {  // IN:421-422 init_lsm_noahmp
+    NoahmpPools q = noahmp_pools(r, m, s, d, p);
+    std::string lu = p.C("mminlu");
+    while (!lu.empty() && lu.back() == ' ') lu.pop_back();
+    init_lsm_noahmp(c.config_do_restart, lu, r.table_dir, c.config_dt, q, r.noahmp_io);
   }
   // IN:353-380 init_radiation_sw / init_radiation_lw: rrtmg_initsw_forMPAS / rrtmg_initlw_forMPAS
   if (c.config_radt_sw_scheme != "off" || c.config_radt_lw_scheme != "off")
@@ -499,6 +550,8 @@ void physics_timetracker(PhysicsRun& r, const Mesh& m, RegistryPools& p, const s
   // MG:199-206
   physics_radiation_time_update(r.rad, num(now_stamp, 0, 4), day_of_year(now_stamp), num(now_stamp, 11, 2),
                                 num(now_stamp, 14, 2), num(now_stamp, 17, 2), 0, 1);
+  r.month = num(now_stamp, 5, 2);
+  r.day = num(now_stamp, 8, 2);
   if (r.green_alarm.ringing(now_s)) {  // MG:216-220
     r.green_alarm.reset(now_s);
     log.push_back("--- time to update background surface albedo, greeness fraction.");
@@ -678,10 +731,17 @@ void physics_driver(PhysicsRun& r, const Mesh& m, State& s, Diag& d, RegistryPoo
       lv.qsfc_sea = sv(sea.qsfc);
       lv.lh_sea = sv(sea.lh);
     }
-    if (c.config_lsm_scheme != "sf_noah") throw Error("physics_driver: config_lsm_scheme = '" + c.config_lsm_scheme + "'");
-    driver_lsm(itimestep, lc, r.noah_tables, lp, lv, its, ite);
+    if (c.config_lsm_scheme == "sf_noah") {  // DR:284-292
+      driver_lsm(itimestep, lc, r.noah_tables, lp, lv, its, ite);
+    } else if (c.config_lsm_scheme == "sf_noahmp") {  // DR:294-299
+      NoahmpPools q = noahmp_pools(r, m, s, d, p);
+      driver_lsm_noahmp(itimestep, r.rad.year, r.month, r.day, r.rad.curr_julday, r.xice_threshold, q, r.noahmp_io,
+                        its, ite);
+    } else {
+      throw Error("physics_driver: config_lsm_scheme = '" + c.config_lsm_scheme + "'");
+    }
     driver_seaice(lc, lp, lv, its, ite);
-    atmphys_sfc_diagnostics(lc, lp, its, ite);
+    atmphys_sfc_diagnostics(lc, lp, r.xice_threshold, its, ite);
   }
   if (c.config_pbl_scheme != "off" && c.config_sfclayer_scheme != "off") {  // DR:297-305
     PblPools q;

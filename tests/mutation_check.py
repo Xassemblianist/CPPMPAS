@@ -2131,6 +2131,31 @@ MUTATIONS += [
     (RDRV, "      const real thresh = 1.e-06;", "      const real thresh = 1.e-05;", ["dycore_RGOFF_steps"]),
 ]
 
+# --- Noah-MP (RGNMP, mpas842-dbl-rgnmp-001): MPAS's revision of CPPWRF's kernel, MPAS's init and driver, the sea ice
+# and the 2-m diagnostics with sf_noahmp
+NMP, NMPD = "src/physics/noahmp/noahmp_rad_therm.hpp", "src/physics/mpas_atmphys_driver_lsm_noahmp.cpp"
+MUTATIONS += [
+    # WRF 4.8.0's reference height above the ground instead of MPAS's max(ZeroPlaneDispSfc, HeightCanopyTop)
+    (NMP, "        sel_max(energy.state.ZeroPlaneDispSfc, energy.param.HeightCanopyTop) + domain.RefHeightAboveSfc;",
+     "        energy.state.ZeroPlaneDispSfc + domain.RefHeightAboveSfc;", ["dycore_RGNMP_steps"]),
+    # no snow aging in daylight (MPAS: SurfaceAlbedoMod.F90:119)
+    (NMP, "    if (domain.MpasRevision) SnowAgingBats(noahmp);", "    if (false) SnowAgingBats(noahmp);",
+     ["dycore_RGNMP_streams_all"]),
+    # WRF's top-layer thickness re-adjustment after sublimation on MPAS's path
+    ("src/physics/noahmp/noahmp_water.hpp", "    if (!Mpas && (SnowIceTmp >= real(1.0e-6)) && (NumSnowLayerNeg < 0)) {",
+     "    if ((SnowIceTmp >= real(1.0e-6)) && (NumSnowLayerNeg < 0)) {", ["dycore_RGNMP_streams_all"]),
+    # NoahmpInitMain's land-ice snow depth with WRF's 0.005 (MPAS: NoahmpInitMainMod.F90:72, 0.01)
+    (NMPD, "      snowh = snow * 0.01;", "      snowh = snow * 0.005;", ["dycore_RGNMP_steps"]),
+    # the 2-m fields NoahmpIO keeps written back on land points only (toMPAS writes every cell)
+    (NMPD, "    P.t2mxy(i) = io_t2mxy[io_i];", "    if (land) P.t2mxy(i) = io_t2mxy[io_i];", ["dycore_RGNMP_restart_all"]),
+    # seaice_noah given POTEVP / SNOPCX / NOAHRES with sf_noahmp (MPAS leaves them out)
+    ("src/physics/mpas_atmphys_driver_lsm.cpp", "  if (cfg.config_lsm_scheme == \"sf_noah\") {\n    a.noahres",
+     "  if (true) {\n    a.noahres", ["dycore_RGNMP_streams_all"]),
+    # Noah-MP's 2-m temperature over land replaced by the skin temperature in atmphys_sfc_diagnostics
+    ("src/physics/mpas_atmphys_driver_lsm.cpp", "        p.t2m(i) = p.t2mxy(i);", "        p.t2m(i) = p.skintemp(i);",
+     ["dycore_RGNMP_streams_all"]),
+]
+
 def ctest(build, regex):
     """CTest on the tests the regex selects, one at a time (-j 1 overrides CTEST_PARALLEL_LEVEL)"""
     return subprocess.run(["ctest", "--test-dir", str(build), "-j", "1", "-R", regex, "-FA", "inputs"],

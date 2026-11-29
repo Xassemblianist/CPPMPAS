@@ -343,7 +343,13 @@ int run(int argc, char** argv) {
                                                {"nMonths", pr.cfg.months},
                                                {"nSoilLevels", pr.cfg.num_soil_layers},
                                                {"nIsoLevelsT", 5},    // Registry_isobaric.xml:6-10
-                                               {"nIsoLevelsZ", 13}};
+                                               {"nIsoLevelsZ", 13},
+                                               // Registry_noahmp.xml:7-20 (nzSnowLevels = nSoilLevels+nSnowLevels)
+                                               {"FIVE", 5},
+                                               {"SIXTY", 60},
+                                               {"nSoilComps", 8},
+                                               {"nSnowLevels", 3},
+                                               {"nzSnowLevels", pr.cfg.num_soil_layers + 3}};
       // a restart run reads the restart stream's pool fields instead (mpas_atm_core.F:129-149); ru_p, rw_p,
       // rt_diabatic_tend and rthdynten are the dycore's own arrays (restart_dycore_fields)
       if (cfg.config_do_restart)

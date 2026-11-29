@@ -113,7 +113,7 @@ int main(int argc, char** argv) {
     for (int step = 1; step <= nsteps; ++step) {
       cppmpas::phys::driver_lsm(step, cfg, t, p, v, 1, nC);
       cppmpas::phys::driver_seaice(cfg, p, v, 1, nC);
-      cppmpas::phys::atmphys_sfc_diagnostics(cfg, p, 1, nC);
+      cppmpas::phys::atmphys_sfc_diagnostics(cfg, p, v.xice_threshold, 1, nC);
       wa(r1.data(), int(r1.size()));
       wa(s2.data(), int(s2.size()));
     }

@@ -524,7 +524,7 @@ FieldRef field_ref(MpasInput& in, const std::string& name) {
   if (!in.pools.dims.empty()) {
     const RegistryVar* rv = find_registry_var(name);
     static const std::set<std::string> kPoolStructs = {"sfc_input", "diag_physics", "tend_physics", "atm_input",
-                                                       "diag", "tend"};
+                                                       "diag", "tend", "diag_physics_noahmp", "output_noahmp"};
     // qv_init (mesh): not in the input stream, set by no routine of MPAS v8.4.2 (io/mpas_restart.cpp), so the
     // restart stream writes its Registry default
     const bool mesh_default = rv && rv->name == "qv_init";
@@ -652,7 +652,11 @@ void read_stream_pools(const std::string& path, MpasInput& in, const ActivePacka
     // the reader's own (handled above), except qv_init: a mesh field of the restart stream the mesh reader does not
     // hold: no routine of the atmosphere core sets it, so MPAS writes back what the restart stream read
     // (Registry.xml:661, 1591; it is not in the input stream, so a cold start keeps the Registry default)
-    if ((rv.var_struct == "mesh" && n != "qv_init") || rv.var_struct == "state") continue;
+    // and the soil composition of Noah-MP (soilcomp, soilcl1-4: mesh fields of the sf_noahmp_in package, which the
+    // input and restart streams read and the restart stream writes back; with config_noahmp_iopt_soil = 1 no routine
+    // reads them, mpas_atmphys_lsm_noahmpinit.F:309-320)
+    const bool noahmp_mesh = n == "soilcomp" || n == "soilcl1" || n == "soilcl2" || n == "soilcl3" || n == "soilcl4";
+    if ((rv.var_struct == "mesh" && n != "qv_init" && !noahmp_mesh) || rv.var_struct == "state") continue;
     if (!packages.active(rv)) continue;  // "deactivated due to packages"
     if (!f.has_var(n)) {  // as for a scalar above
       in.warnings.push_back(std::string("Variable ") + n + " not in input file.");

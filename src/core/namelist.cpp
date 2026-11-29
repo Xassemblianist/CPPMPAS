@@ -386,6 +386,13 @@ void canonical_physics(std::map<std::string, std::string>& out, const std::strin
     }
     verified.push_back({what + " off (RGOFF)", "mesoscale_reference", off});
   }
+  // mesoscale_reference with the Noah-MP land surface (RGNMP): config_lsm_scheme = 'sf_noahmp', every other selector
+  // the suite's (mpas_atmphys_driver.F:294-299, mpas_atmphys_init.F:421-422)
+  {
+    std::vector<std::string> nmp(9, "suite");
+    nmp[8] = "sf_noahmp";
+    verified.push_back({"mesoscale_reference with sf_noahmp (RGNMP)", "mesoscale_reference", nmp});
+  }
   for (const auto& v : verified) {
     if (resolve(v.suite, v.schemes) != have) continue;
     out["config_physics_suite"] = v.suite;

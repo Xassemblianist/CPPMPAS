@@ -103,7 +103,13 @@ CASES = [
     ("mr_cld_off", physics("mesoscale_reference", radt_cld="off"), {"config_radt_cld_scheme": "off"}),
     # with bl_mynn MPAS runs sf_mynn whatever the selector says, but 'off' leaves the sfclayer package off
     ("cp_sfclayer_off", physics("convection_permitting", sfclayer="off"), ("refused", "(sfclayer package off)")),
-    ("unlisted_scheme", physics("mesoscale_reference", lsm="sf_noahmp"), ("refused", "config_lsm_scheme = 'sf_noahmp' has no verified port")),
+    ("unlisted_scheme", physics("mesoscale_reference", lsm="sf_ruc"), ("refused", "config_lsm_scheme = 'sf_ruc' has no verified port")),
+    # mesoscale_reference with Noah-MP (RGNMP): sf_noahmp alone is the verified combination
+    ("mr_noahmp", physics("mesoscale_reference", lsm="sf_noahmp"), {"config_lsm_scheme": "sf_noahmp"}),
+    ("mr_noahmp_cu_off", physics("mesoscale_reference", lsm="sf_noahmp", convection="off"),
+     ("refused", "config_convection_scheme = off")),
+    ("cp_noahmp", physics("convection_permitting", lsm="sf_noahmp"),
+     ("refused", "config_microp_scheme = mp_thompson, config_convection_scheme = cu_grell_freitas")),
 ]
 
 

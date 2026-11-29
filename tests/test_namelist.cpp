@@ -272,6 +272,26 @@ int main(int argc, char** argv) {
       q.config_sfc_albedo = false;
       expect(refuses_cp(q, "config_sfc_albedo = false with convection_permitting"),
              "check_physics_supported refuses config_sfc_albedo = false with convection_permitting");
+      // Noah-MP is proven with mesoscale_reference only (RGNMP)
+      q = p;
+      q.config_lsm_scheme = "sf_noahmp";
+      expect(refuses_cp(q, "config_lsm_scheme = 'sf_noahmp' (convection_permitting: 'sf_noah')"),
+             "check_physics_supported refuses sf_noahmp with convection_permitting");
+      phys::PhysicsConfig m = p;
+      m.config_physics_suite = "mesoscale_reference";
+      m.config_microp_scheme = "mp_wsm6";
+      m.config_convection_scheme = "cu_ntiedtke";
+      m.config_pbl_scheme = "bl_ysu";
+      m.config_sfclayer_scheme = "sf_monin_obukhov_rev";
+      m.config_lsm_scheme = "sf_noahmp";
+      bool nmp_ok = true;
+      try {
+        phys::check_physics_supported(m);
+      } catch (const Error& e) {
+        nmp_ok = false;
+        std::printf("  unexpected: %s\n", e.what());
+      }
+      expect(nmp_ok, "check_physics_supported accepts RGNMP's mesoscale_reference with sf_noahmp");
     }
     // each of the other physics choices is an error
     auto refuses = [&](InitConfig x, const std::string& text) {

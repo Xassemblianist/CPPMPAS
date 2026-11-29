@@ -15,6 +15,7 @@ The legacy RRTMG and Numerical Recipes entries identify unresolved redistributio
 | GNU C Library `libm` and `libmvec` | GNU C Library 2.41 and Debian 13 x86-64 builds. `src/core/{glibc_math.hpp,glibc_math_tables.hpp,libm.hpp,libmvec_x86.hpp,libmvec_tables.hpp}` contain modified source or machine-code translations, extracted tables and C++ wrappers. `libmvec_tables.hpp` also includes reciprocal outputs measured on an Intel Core i7-10750H. | LGPL-2.1-or-later for the covered GNU C Library portions. Retain the original notices and mark the changes and dates. Include a copy of the LGPL, glibc's applicable notices, corresponding source and any materials needed for the applicable relinking or replacement route when distributing covered binaries. The embedded CPU/GPU math is subject to these terms. [glibc 2.41 LGPL text](https://github.com/bminor/glibc/blob/glibc-2.41/COPYING.LIB), [glibc 2.41 third-party notices](https://github.com/bminor/glibc/blob/glibc-2.41/LICENSES), [LGPL 2.1 §§1–6](https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html). |
 | Sun fdlibm inside glibc | Portions of `src/core/glibc_math.hpp` port sources with Sun notices, including `e_log10.c`, `s_tanh.c`, `s_expm1.c`, `e_sinh.c`, `s_erf.c`, `e_lgamma_r.c` and `s_log1p.c`. | Preserve the SunPro permission notice below. [Example upstream file](https://github.com/bminor/glibc/blob/glibc-2.41/sysdeps/ieee754/dbl-64/e_log10.c#L4-L9). |
 | Atmospheric & Environmental Research (AER) RRTMG LW/SW | RRTMG stage and kernel headers under `src/physics/rrtmg/`, the RRTMG-lineage portions of `src/physics/module_ra_rrtmg.*`, and the external RRTMG coefficients and CPPWRF table dumps. See `SHARED_WITH_CPPWRF.md:25–29`. `kissvec.hpp` includes the KISS PRNG marked public domain in the upstream Fortran, alongside McICA code. | Legacy WRF/MPAS sources give AER notices with a no-sale condition. Retain each applicable notice on each copy. Scope of the legacy grant to the separate driver/loader files and dumps is subject to upstream verification. AER also publishes BSD-3-Clause RRTMG LW/SW releases. Applicability of those grants to the exact WRF/MPAS portions and input tables is not checked. [AER RRTMG LW](https://github.com/AER-RC/RRTMG_LW/blob/master/LICENSE.md), [AER RRTMG SW](https://github.com/AER-RC/RRTMG_SW/blob/master/LICENSE.md), [MPAS RRTMG LW source](https://github.com/MPAS-Dev/MPAS-Model/blob/v8.4.2/src/core_atmosphere/physics/physics_wrf/module_ra_rrtmg_lw.F#L2056-L2066), [MPAS RRTMG SW source](https://github.com/MPAS-Dev/MPAS-Model/blob/v8.4.2/src/core_atmosphere/physics/physics_wrf/module_ra_rrtmg_sw.F#L1360-L1370). |
+| UCAR Noah-MP (Noah-MP v5 as vendored by MPAS v8.4.2, `src/core_atmosphere/physics/physics_noahmp`) | `src/physics/noahmp/` (CPPWRF's port of WRF 4.8.0's Noah-MP with MPAS's revision as parameters, `SHARED_WITH_CPPWRF.md`), `src/physics/mpas_atmphys_driver_lsm_noahmp.*` (MPAS's driver, init and `drivers/mpas` transfers) and the `NoahmpTable.TBL` the build stages. | UCAR's Noah-MP license (below): use, modification and redistribution are granted, but the software or any work containing it may not be sold, licensed or transferred for a fee. Retain the notice. [MPAS Noah-MP license](https://github.com/MPAS-Dev/MPAS-Model/blob/v8.4.2/src/core_atmosphere/physics/physics_noahmp/LICENSE.txt). |
 | Numerical Recipes Software 2.02 | `src/physics/mpas_atmphys_functions.hpp:13–31` and `src/physics/mp_radar.hpp:86–102`. Upstream MPAS and MMM-physics mark the translated gamma routine. | (C) Copr. 1986-92 Numerical Recipes Software 2.02. Permission to redistribute these translations is unverified. [MPAS source](https://github.com/MPAS-Dev/MPAS-Model/blob/v8.4.2/src/core_atmosphere/physics/mpas_atmphys_functions.F#L96-L120), [Publisher's licensing terms](https://www.numerical.recipes/licenseinfo.html). |
 
 George H. Bryan, NCAR Mesoscale and Microscale Meteorology Division, authored the ported `getcape` routine in the MPAS convective diagnostics. The upstream routine is provided without warranty. [MPAS source attribution](https://github.com/MPAS-Dev/MPAS-Model/blob/v8.4.2/src/core_atmosphere/diagnostics/mpas_convective_diagnostics.F#L604-L615).
@@ -129,6 +130,77 @@ UCAR be liable for any damages, whatsoever, whether direct,
 indirect, consequential or special, that arise out of or in
 connection with the access, use or performance of WRF, including
 infringement actions.
+```
+
+### UCAR Noah-MP as supplied with MPAS v8.4.2
+
+```text
+USE OF THIS SOFTWARE IS SUBJECT TO THE FOLLOWING TERMS AND CONDITIONS:
+
+1. License. Subject to these terms and conditions, University Corporation for Atmospheric Research (UCAR)
+grants you a non-exclusive, royalty-free license to use, create derivative works, publish, distribute,
+disseminate, transfer, modify, revise and copy the Noah-MP software, in both object and source code
+(the "Software"). You shall not sell, license or transfer for a fee the Software, or any work that in any
+manner contains the Software.
+
+2. Disclaimer of Warranty on Software. Use of the Software is at your sole risk. The Software is provided
+"AS IS" and without warranty of any kind and UCAR EXPRESSLY DISCLAIMS ALL WARRANTIES AND/OR CONDITIONS OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING, BUT NOT LIMITED TO, ANY WARRANTIES OR CONDITIONS OF TITLE,
+NON-INFRINGEMENT OF A THIRD PARTY'S INTELLECTUAL PROPERTY, MERCHANTABILITY OR SATISFACTORY QUALITY AND
+FITNESS FOR A PARTICULAR PURPOSE. THE PARTIES EXPRESSLY DISCLAIM THAT THE UNIFORM COMPUTER INFORMATION
+TRANSACTIONS ACT (UCITA) APPLIES TO OR GOVERNS THIS AGREEMENT. No oral or written information or advice
+given by UCAR or a UCAR authorized representative shall create a warranty or in any way increase the scope
+of this warranty. Should the Software prove defective, you (and neither UCAR nor any UCAR representative)
+assume the cost of all necessary correction.
+
+3. Limitation of Liability. UNDER NO CIRCUMSTANCES, INCLUDING NEGLIGENCE, SHALL UCAR BE LIABLE FOR ANY
+DIRECT, INCIDENTAL, SPECIAL, INDIRECT OR CONSEQUENTIAL DAMAGES INCLUDING LOST REVENUE, PROFIT OR DATA,
+WHETHER IN AN ACTION IN CONTRACT OR TORT ARISING OUT OF OR RELATING TO THE USE OF OR INABILITY TO USE THE
+SOFTWARE, EVEN IF UCAR HAS BEEN ADVISED OF THE POSSIBILITY OF SUCH DAMAGES.
+
+4. Compliance with Law. All Software and any technical data delivered under this Agreement are subject to
+U.S. export control laws and may be subject to export or import regulations in other countries. You agree
+to comply strictly with all applicable laws and regulations in connection with use and distribution of the
+Software, including export control laws, and you acknowledge that you have responsibility to obtain any
+required license to export, re-export, or import as may be required.
+
+5. No Endorsement/No Support. The names UCAR/NCAR, National Center for Atmospheric Research and the
+University Corporation for Atmospheric Research may not be used in any advertising or publicity to endorse
+or promote any products or commercial entity unless specific written permission is obtained from UCAR. The
+Software is provided without any support or maintenance, and without any obligation to provide you with
+modifications, improvements, enhancements, or updates of the Software.
+
+6. Controlling Law and Severability. This Agreement shall be governed by the laws of the United States and the
+State of Colorado. If for any reason a court of competent jurisdiction finds any provision, or portion
+thereof, to be unenforceable, the remainder of this Agreement shall continue in full force and effect. This
+Agreement shall not be governed by the United Nations Convention on Contracts for the International Sale of
+Goods, the application of which is hereby expressly excluded.
+
+7. Termination. Your rights under this Agreement will terminate automatically without notice from UCAR if you
+fail to comply with any term(s) of this Agreement. You may terminate this Agreement at any time by destroying
+the Software and any related documentation and any complete or partial copies thereof. Upon termination, all
+rights granted under this Agreement shall terminate. The following provisions shall survive termination:
+Sections 2, 3, 6 and 9.
+
+8. Complete Agreement. This Agreement constitutes the entire agreement between the parties with respect to the
+use of the Software and supersedes all prior or contemporaneous understandings regarding such subject matter. 
+No amendment to or modification of this Agreement will be binding unless in a writing and signed by UCAR.
+
+9. Notices and Additional Terms. Copyright in Software is held by UCAR. You must include, with each copy of the
+Software and associated documentation, a copy of this Agreement and the following notice: 
+
+"The source of this material is the Research Applications Laboratory at the National Center for Atmospheric
+Research, a program of the University Corporation for Atmospheric Research (UCAR) pursuant to a Cooperative
+Agreement with the National Science Foundation; ©2007 University Corporation for Atmospheric Research. All
+Rights Reserved." 
+
+The following notice shall be displayed on any scholarly works associated with, related to or derived from
+the Software: 
+
+"The Noah-MP modeling system was developed at the National Center for Atmospheric Research (NCAR) with collaborations 
+from university partners. NCAR is sponsored by the United States National Science Foundation."
+
+BY USING OR DOWNLOADING THIS SOFTWARE, YOU AGREE TO BE BOUND BY THE TERMS AND CONDITIONS OF THIS AGREEMENT.
 ```
 
 ### Legacy AER RRTMG

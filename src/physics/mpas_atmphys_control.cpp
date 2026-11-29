@@ -235,7 +235,9 @@ void check_physics_supported(const PhysicsConfig& c) {
   want(c.config_radt_sw_scheme, "config_radt_sw_scheme", "rrtmg_sw");
   want_or_off(c.config_radt_cld_scheme, "config_radt_cld_scheme", "cld_fraction", "cld_incidence");
   want(c.config_sfclayer_scheme, "config_sfclayer_scheme", cp ? "sf_mynn" : "sf_monin_obukhov_rev");
-  want(c.config_lsm_scheme, "config_lsm_scheme", "sf_noah");
+  // mesoscale_reference with config_lsm_scheme = 'sf_noahmp' (RGNMP, mpas842-dbl-rgnmp-001): Noah-MP with the
+  // Registry defaults of the config_noahmp_iopt_* options (physics/mpas_atmphys_driver_lsm_noahmp.hpp)
+  if (!(c.config_lsm_scheme == "sf_noahmp" && !cp)) want(c.config_lsm_scheme, "config_lsm_scheme", "sf_noah");
   if (cp) {  // RGCP's values (the Registry defaults): the ones the column checks and the RGCP runs verify
     if (c.config_gfconv_closure_deep != 0) no("config_gfconv_closure_deep /= 0 in the model run");
     if (c.config_gfconv_closure_shallow != 8) no("config_gfconv_closure_shallow /= 8 in the model run");

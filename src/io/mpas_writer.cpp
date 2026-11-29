@@ -240,7 +240,8 @@ void write_history(MpasInput& in, const std::string& path, const std::vector<std
     for (const auto& d : file_dims(rv))
       if (d != "Time") (void)file_dim(m, d);  // a dimension CPPMPAS does not handle is an error
     for (const auto& kv : rv.attrs)
-      if (kv.first == "_FillValue") throw Error("history: numeric _FillValue attributes are not handled (" + n + ")");
+      if (kv.first == "_FillValue" && rv.type != "real" && rv.type != "integer")
+        throw Error("history: a _FillValue of a " + rv.type + " field is not handled (" + n + ")");
   }
   if (opt.nprocs < 1 || opt.nprocs > 9) throw Error("history: nprocs outside 1..9 is not handled");
   NcFile f = NcFile::create(path, NC_64BIT_DATA);
@@ -273,6 +274,11 @@ void write_history(MpasInput& in, const std::string& path, const std::vector<std
         // mpas_atm_core.F:271-274: Time's units are 'seconds since ' // initial_time with '_' -> ' ' (written trimmed)
         if (n == "Time" && k == "units") {
           f.put_att_text(n, k, time_units);
+        } else if (k == "_FillValue") {
+          // gen_inc.c:39-41, 55-58: missing_value becomes _FillValue, written as a number of the field's type
+          // (the Noah-MP fields: -9999 / -9999.)
+          if (rv.type == "integer") f.put_att_int(n, k, std::stoi(v));
+          else f.put_att_double(n, k, std::stod(v));
         } else {
           f.put_att_text(n, k, v);
         }

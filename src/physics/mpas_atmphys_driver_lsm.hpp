@@ -14,7 +14,9 @@
 //    (module_sf_noah_seaice_drv.F, :488-516), seaice_to_MPAS (:336-460);
 //  * atmphys_sfc_diagnostics (mpas_atmphys_sfc_diagnostics.F:27-121) for sf_noah,
 // in the order of physics_driver (mpas_atmphys_driver.F:283-315).
-// Refused (hard errors): config_lsm_scheme other than 'sf_noah' (sf_noahmp is not ported), more than
+// With config_lsm_scheme = 'sf_noahmp' (physics/mpas_atmphys_driver_lsm_noahmp.hpp) driver_seaice runs without
+// seaice_noah and atmphys_sfc_diagnostics takes Noah-MP's 2-m fields over land (:95-116).
+// Refused (hard errors): config_lsm_scheme other than 'sf_noah' / 'sf_noahmp', more than
 // noah::kMaxSoilLevels soil levels. With config_do_restart lsminit only reads the tables (:124); the Noah state then
 // comes from the restart stream, whose reading is not part of this port.
 #include <string>
@@ -52,6 +54,8 @@ struct LsmArrays {
       udrunoff, z0, znt, sr, rainncv, raincv, q2, t2m, th2m;
   // diag
   FView<real> surface_pressure;
+  // output_noahmp (sf_noahmp: atmphys_sfc_diagnostics)
+  FView<real> t2mxy, q2mxy;
 };
 struct LsmPools : LsmArrays {
   std::string mminlu;  // sfc_input
@@ -77,7 +81,7 @@ void driver_lsm(int itimestep, const LsmConfig& cfg, const noah::NoahTables& tab
                 int its, int ite);
 // mpas_atmphys_driver_seaice.F:463-557 (with allocate_seaice / deallocate_seaice, mpas_atmphys_driver.F:303-310)
 void driver_seaice(const LsmConfig& cfg, LsmPools& p, const LsmVars& v, int its, int ite);
-// mpas_atmphys_sfc_diagnostics.F:27-121
-void atmphys_sfc_diagnostics(const LsmConfig& cfg, LsmPools& p, int its, int ite);
+// mpas_atmphys_sfc_diagnostics.F:27-121 (xice_threshold: mpas_atmphys_vars', read for sf_noahmp)
+void atmphys_sfc_diagnostics(const LsmConfig& cfg, LsmPools& p, real xice_threshold, int its, int ite);
 
 }  // namespace cppmpas::phys
