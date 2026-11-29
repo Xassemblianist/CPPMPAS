@@ -1645,6 +1645,47 @@ set_tests_properties(gpu_dycore_run_RGKF_restart PROPERTIES TIMEOUT 3600)
 add_test(NAME gpu_dycore_RGKF_restart_all COMMAND ${GPU} -- ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
   ${REF_RGKF}/restart ${W}/gpu_dycore_RGKF_restart ${W}/gpu_dycore_RGKF_restart.json 9 1131)
 cppmpas_gpu_props(gpu_dycore_RGKF_restart_all FIXTURES_REQUIRED gpu_dycore_RGKF_restart LABELS long)
+# RGSST, RGOV and RGOFF on the GPU (the surface update, the physics alarms and buckets, the schemes switched off and
+# cld_incidence run in device kernels of the physics driver): the steps against the reference and the CPU build's,
+# the forecast and the restart run against the reference (label long)
+function(cppmpas_gpu_rg_case case ref steps_extra run_extra restart nf nv nrf nrv)
+  set(o "--scalars qv,qc,qr,qi,qs,qg --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
+  set(d ${W}/gpu_dycore_${case})
+  add_test(NAME gpu_dycore_run_${case} COMMAND ${GPU} --clean ${d} -- ${CMAKE_COMMAND} -E env sh -c
+    "rm -rf '${d}' && mkdir -p '${d}' && '${GEXE}' run '${ref}/init/x1.10242.init.nc' '${d}' --namelist '${ref}/steps/namelist.atmosphere' ${steps_extra} --steps 10 ${o}")
+  cppmpas_gpu_props(gpu_dycore_run_${case} FIXTURES_SETUP gpu_dycore_${case})
+  add_test(NAME gpu_dycore_${case}_steps COMMAND ${GPU} -- ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE} ${ref}/steps
+    ${d} ${d}_compare.json 165)
+  cppmpas_gpu_props(gpu_dycore_${case}_steps FIXTURES_REQUIRED gpu_dycore_${case})
+  add_test(NAME gpu_dycore_${case}_vs_cpu COMMAND ${GPU} -- ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE}
+    ${W}/dycore_${case} ${d} ${d}_vs_cpu.json 165)
+  cppmpas_gpu_props(gpu_dycore_${case}_vs_cpu FIXTURES_REQUIRED "gpu_dycore_${case};dycore_${case}")
+  foreach(phase streams restart)
+    if(phase STREQUAL "streams")
+      set(input ${ref}/init/x1.10242.init.nc)
+      set(dir forecast)
+      set(n ${nf})
+      set(v ${nv})
+    else()
+      set(input ${ref}/forecast/${restart})
+      set(dir restart)
+      set(n ${nrf})
+      set(v ${nrv})
+    endif()
+    add_test(NAME gpu_dycore_run_${case}_${phase} COMMAND ${GPU} --clean ${d}_${phase} -- ${CMAKE_COMMAND} -E env sh -c
+      "rm -rf '${d}_${phase}' && mkdir -p '${d}_${phase}' && '${GEXE}' run '${input}' '${d}_${phase}' --namelist '${ref}/${dir}/namelist.atmosphere' --streams '${ref}/${dir}/streams.atmosphere' ${run_extra} --every 0 ${o}")
+    cppmpas_gpu_props(gpu_dycore_run_${case}_${phase} FIXTURES_SETUP gpu_dycore_${case}_${phase} LABELS long)
+    set_tests_properties(gpu_dycore_run_${case}_${phase} PROPERTIES TIMEOUT 7200)
+    add_test(NAME gpu_dycore_${case}_${phase}_all COMMAND ${GPU} -- ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+      ${ref}/${dir} ${d}_${phase} ${d}_${phase}.json ${n} ${v})
+    cppmpas_gpu_props(gpu_dycore_${case}_${phase}_all FIXTURES_REQUIRED gpu_dycore_${case}_${phase} LABELS long)
+  endforeach()
+endfunction()
+cppmpas_gpu_rg_case(RGSST ${REF_RGSST}
+  "--sfc-streams '${REF_RGSST}/steps/streams.atmosphere' --sfc-dir '${REF_RGSST}/sfc'" "--sfc-dir '${REF_RGSST}/sfc'"
+  restart.2026-10-13_00.00.00.nc 28 3336 17 1960)
+cppmpas_gpu_rg_case(RGOV ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgov-001/RGOV "" "" restart.2026-10-12_12.00.00.nc 16 2068 9 1128)
+cppmpas_gpu_rg_case(RGOFF ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgoff-001/RGOFF "" "" restart.2026-10-12_12.00.00.nc 16 2022 9 1101)
 add_test(NAME gpu_dycore_run_long_RG24 COMMAND ${GPU} --clean ${W}/gpu_dycore_long_RG24 -- ${CMAKE_COMMAND} -E env sh -c
   "rm -rf '${W}/gpu_dycore_long_RG24' && mkdir -p '${W}/gpu_dycore_long_RG24' && '${GEXE}' run '${REF_RG24}/init/x1.10242.init.nc' '${W}/gpu_dycore_long_RG24' --namelist '${REF_RG24}/forecast/namelist.atmosphere' --streams '${REF_RG24}/forecast/streams.atmosphere' --scalars qv,qc,qr,qi,qs,qg --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
 cppmpas_gpu_props(gpu_dycore_run_long_RG24 FIXTURES_SETUP gpu_dycore_long_RG24 LABELS long)
