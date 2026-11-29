@@ -79,6 +79,8 @@ struct DycoreFields {
   FArray<real> u2, w2, theta_m2, rho_zz2, scalars2;
   // atm_compute_dyn_tend's table of the sines and cosines of angleEdge (atm_dycore.cpp coriolis_table), built once
   FArray<real> coriolis_tab;
+  // atm_advance_acoustic_step's rs / ts column arrays (TI:3978-4105) for every cell, allocated at the first call
+  FArray<real> acoustic_rs, acoustic_ts;
   std::string xtime2;
   real Time2 = 0.0;  // state Time (CF time, s) of time level 2; time level 1 is State::Time(1)
   // diag

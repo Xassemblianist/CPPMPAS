@@ -857,58 +857,65 @@ void atm_advance_acoustic_step(const Mesh& m, const State& s, const Diag& d, Dyc
                         [=] CPPMPAS_LAMBDA(int iCell, int k) { rtheta_pp_old(k, iCell) = rtheta_pp(k, iCell); });
   }
 
-  parallel_for(1, m.nCellsSolve(), [=, m = view(m)] CPPMPAS_LAMBDA(int iCell) {  // :3978-4105
-    Column<real> ts(nVertLevels + 1), rs(nVertLevels + 1);
-    if (small_step == 1) {
-      for (int k = 1; k <= nVertLevels; ++k) {
-        wwAvg(k, iCell) = 0.0;
+  // :3978-4105 in three kernels, the statements of a cell in MPAS's order. MPAS's rs / ts column arrays are rows of
+  // f.acoustic_rs / f.acoustic_ts (each element written once and read by the same cell's later statements).
+  //  1. (small_step 1) rho_pp, rtheta_pp, rw_p, wwAvg zeroed, by cell and level;
+  //  2. by cell and level: the specified zone's update (:4093-4103, levels independent) or, elsewhere, rs(k) / ts(k)
+  //     of :4001-4026 (the edge sums in MPAS's edge order, then the level's update; they read rho_pp, rtheta_pp,
+  //     rw_p of the step before, which this kernel does not write in a cell outside the specified zone);
+  //  3. by cell (outside the specified zone): :4030-4091, the vertical implicit solve, which carries from level to
+  //     level, reading rs / ts.
+  if (!f.acoustic_rs.allocated() || f.acoustic_rs.extent(1) != m.nCells + 1) {
+    f.acoustic_rs.allocate({nVertLevels + 1, m.nCells + 1}, 0.0);
+    f.acoustic_ts.allocate({nVertLevels + 1, m.nCells + 1}, 0.0);
+  }
+  const auto rs = f.acoustic_rs.view(), ts = f.acoustic_ts.view();
+  if (small_step == 1) {
+    parallel_for_levels(1, m.nCellsSolve(), nVertLevels + 1, [=] CPPMPAS_LAMBDA(int iCell, int k) {
+      wwAvg(k, iCell) = 0.0;
+      rw_p(k, iCell) = 0.0;
+      if (k <= nVertLevels) {
         rho_pp(k, iCell) = 0.0;
         rtheta_pp(k, iCell) = 0.0;
-        rw_p(k, iCell) = 0.0;
       }
-      wwAvg(nVertLevels + 1, iCell) = 0.0;
-      rw_p(nVertLevels + 1, iCell) = 0.0;
-    }
+    });
+  }
+  parallel_for_levels(1, m.nCellsSolve(), nVertLevels, [=, m = view(m)] CPPMPAS_LAMBDA(int iCell, int k) {
     if (!(m.specZoneMaskCell(iCell) == 0.0)) {  // :3992, :4093-4103 the specified zone
-      for (int k = 1; k <= nVertLevels; ++k) {
-        rho_pp(k, iCell) = rho_pp(k, iCell) + dts * tend_rho(k, iCell);
-        rtheta_pp(k, iCell) = rtheta_pp(k, iCell) + dts * tend_rt(k, iCell);
-        rw_p(k, iCell) = rw_p(k, iCell) + dts * tend_rw(k, iCell);
-        wwAvg(k, iCell) = wwAvg(k, iCell) + ewp(k) * rw_p(k, iCell);
-      }
+      rho_pp(k, iCell) = rho_pp(k, iCell) + dts * tend_rho(k, iCell);
+      rtheta_pp(k, iCell) = rtheta_pp(k, iCell) + dts * tend_rt(k, iCell);
+      rw_p(k, iCell) = rw_p(k, iCell) + dts * tend_rw(k, iCell);
+      wwAvg(k, iCell) = wwAvg(k, iCell) + ewp(k) * rw_p(k, iCell);
       return;
     }
-    for (int k = 1; k <= nVertLevels; ++k) {
-      ts[k] = 0.0;
-      rs[k] = 0.0;
-    }
+    real tsk = 0.0, rsk = 0.0;
     for (int i = 1; i <= m.nEdgesOnCell(iCell); ++i) {  // :4001-4012
       const int iEdge = m.edgesOnCell(i, iCell);
       const int cell1 = m.cellsOnEdge(1, iEdge);
       const int cell2 = m.cellsOnEdge(2, iEdge);
-      for (int k = 1; k <= nVertLevels; ++k) {
-        const real flux = m.edgesOnCell_sign(i, iCell) * dts * m.dvEdge(iEdge) * ru_p(k, iEdge) * m.invAreaCell(iCell);
-        rs[k] = rs[k] - flux;
-        ts[k] = ts[k] - flux * 0.5 * (theta_m(k, cell2) + theta_m(k, cell1));
-      }
+      const real flux = m.edgesOnCell_sign(i, iCell) * dts * m.dvEdge(iEdge) * ru_p(k, iEdge) * m.invAreaCell(iCell);
+      rsk = rsk - flux;
+      tsk = tsk - flux * 0.5 * (theta_m(k, cell2) + theta_m(k, cell1));
     }
-    for (int k = 1; k <= nVertLevels; ++k) {  // :4020-4026
-      rs[k] = rho_pp(k, iCell) + dts * tend_rho(k, iCell) + rs[k] -
-              dts * cofrz(k) * (ewm(k + 1) * rw_p(k + 1, iCell) - ewm(k) * rw_p(k, iCell));
-      ts[k] = rtheta_pp(k, iCell) + dts * tend_rt(k, iCell) + ts[k] -
-              dts * rdzw(k) * (ewm(k + 1) * coftz(k + 1, iCell) * rw_p(k + 1, iCell) - ewm(k) * coftz(k, iCell) * rw_p(k, iCell));
-    }
+    // :4020-4026
+    rs(k, iCell) = rho_pp(k, iCell) + dts * tend_rho(k, iCell) + rsk -
+                   dts * cofrz(k) * (ewm(k + 1) * rw_p(k + 1, iCell) - ewm(k) * rw_p(k, iCell));
+    ts(k, iCell) = rtheta_pp(k, iCell) + dts * tend_rt(k, iCell) + tsk -
+                   dts * rdzw(k) * (ewm(k + 1) * coftz(k + 1, iCell) * rw_p(k + 1, iCell) - ewm(k) * coftz(k, iCell) * rw_p(k, iCell));
+  });
+  parallel_for(1, m.nCellsSolve(), [=, m = view(m)] CPPMPAS_LAMBDA(int iCell) {
+    if (!(m.specZoneMaskCell(iCell) == 0.0)) return;  // done in the kernel above
     for (int k = 2; k <= nVertLevels; ++k) wwAvg(k, iCell) = wwAvg(k, iCell) + ewm(k) * rw_p(k, iCell);  // :4030-4032
     for (int k = 2; k <= nVertLevels; ++k) {  // :4036-4047
       rw_p(k, iCell) =
           rw_p(k, iCell) +
           dts * (tend_rw(k, iCell) -
-                 cofwz(k, iCell) * ((etp(k) * zz(k, iCell) * ts[k] - etp(k - 1) * zz(k - 1, iCell) * ts[k - 1]) +
+                 cofwz(k, iCell) * ((etp(k) * zz(k, iCell) * ts(k, iCell) - etp(k - 1) * zz(k - 1, iCell) * ts(k - 1, iCell)) +
                                     (etm(k) * zz(k, iCell) * rtheta_pp(k, iCell) - etm(k - 1) * zz(k - 1, iCell) * rtheta_pp(k - 1, iCell))) -
-                 cofwr(k, iCell) * ((etp(k) * rs[k] + etp(k - 1) * rs[k - 1]) +
+                 cofwr(k, iCell) * ((etp(k) * rs(k, iCell) + etp(k - 1) * rs(k - 1, iCell)) +
                                     (etm(k) * rho_pp(k, iCell) + etm(k - 1) * rho_pp(k - 1, iCell))) +
-                 cofwt(k, iCell) * (etp(k) * ts[k] + etm(k) * rtheta_pp(k, iCell)) +
-                 cofwt(k - 1, iCell) * (etp(k - 1) * ts[k - 1] + etm(k - 1) * rtheta_pp(k - 1, iCell)));
+                 cofwt(k, iCell) * (etp(k) * ts(k, iCell) + etm(k) * rtheta_pp(k, iCell)) +
+                 cofwt(k - 1, iCell) * (etp(k - 1) * ts(k - 1, iCell) + etm(k - 1) * rtheta_pp(k - 1, iCell)));
     }
     for (int k = 2; k <= nVertLevels; ++k)  // :4053-4055
       rw_p(k, iCell) = (rw_p(k, iCell) - (dts * dts) * a_tri(k, iCell) * rw_p(k - 1, iCell)) * alpha_tri(k, iCell);
@@ -923,9 +930,9 @@ void atm_advance_acoustic_step(const Mesh& m, const State& s, const Diag& d, Dyc
     }
     for (int k = 2; k <= nVertLevels; ++k) wwAvg(k, iCell) = wwAvg(k, iCell) + ewp(k) * rw_p(k, iCell);  // :4078-4080
     for (int k = 1; k <= nVertLevels; ++k) {  // :4086-4091
-      rho_pp(k, iCell) = rs[k] - dts * cofrz(k) * (ewp(k + 1) * rw_p(k + 1, iCell) - ewp(k) * rw_p(k, iCell));
-      rtheta_pp(k, iCell) = ts[k] - dts * rdzw(k) * (ewp(k + 1) * coftz(k + 1, iCell) * rw_p(k + 1, iCell) -
-                                                     ewp(k) * coftz(k, iCell) * rw_p(k, iCell));
+      rho_pp(k, iCell) = rs(k, iCell) - dts * cofrz(k) * (ewp(k + 1) * rw_p(k + 1, iCell) - ewp(k) * rw_p(k, iCell));
+      rtheta_pp(k, iCell) = ts(k, iCell) - dts * rdzw(k) * (ewp(k + 1) * coftz(k + 1, iCell) * rw_p(k + 1, iCell) -
+                                                            ewp(k) * coftz(k, iCell) * rw_p(k, iCell));
     }
   });
 }
