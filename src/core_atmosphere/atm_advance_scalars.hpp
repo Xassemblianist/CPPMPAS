@@ -15,7 +15,9 @@ namespace cppmpas {
 
 // Refuses (Error) the scalar-transport configurations and meshes whose path is not ported.
 void check_advance_scalars_supported(const DycoreConfig& cfg, const Mesh& m);
-// Error for more scalars than the per-thread work arrays hold (8: convection_permitting's list), on both builds
+// the capacity of the per-thread scalar work arrays (atm_advance_scalars.cpp): mp_thompson_aerosols' 11 scalars
+inline constexpr int kMaxScalars = 11;
+// Error for more scalars than the per-thread work arrays hold (kMaxScalars), on both builds
 void check_scalar_capacity(int num_scalars);
 
 // advance_scalars('scalars', ...) at TI:2504-2507 for rk_step 1..3: scalars of time level 1 (State::scalars) and 2

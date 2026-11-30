@@ -17,7 +17,7 @@
 //   seaice      config_frac_seaice = false is refused by check_physics_supported (MPAS 8.4.2 fails on it), and driver_seaice refuses unset
 //               open-water arrays
 //   capacity    the column, scalar and RBF capacities refused on this build as on the other (GPU work arrays): 257
-//               levels, 9 scalars, mpas_legs N = 19 and 17 RBF points (the latter two in a kernel)
+//               levels, kMaxScalars + 1 scalars, mpas_legs N = 19 and 17 RBF points (the latter two in a kernel)
 //   radius      RRTMG's ice and snow sizes outside MPAS's ranges (module_ra_rrtmg_sw.F:2260, 2283, 2332,
 //               module_ra_rrtmg_lw.F:2951, 2966, 2988) stop, as MPAS does; the range ends run
 //   prep        the standalone RRTMG prep stages refuse more than 128 layers
@@ -361,9 +361,11 @@ void check_capacity() {
   expect_error(error_of([] { fits_column(257, "test_hardening"); }), "is more than the 256 levels",
                std::string("capacity: 257 levels refused (") + kBuild + ")");
   check(error_of([] { fits_column(256, "test_hardening"); }).empty(), std::string("capacity: 256 levels accepted (") + kBuild + ")");
-  expect_error(error_of([] { check_scalar_capacity(9); }), "more than 8 scalars",
-               std::string("capacity: 9 scalars refused (") + kBuild + ")");
-  check(error_of([] { check_scalar_capacity(8); }).empty(), std::string("capacity: 8 scalars accepted (") + kBuild + ")");
+  expect_error(error_of([] { check_scalar_capacity(kMaxScalars + 1); }),
+               "more than " + std::to_string(kMaxScalars) + " scalars",
+               std::string("capacity: kMaxScalars + 1 scalars refused (") + kBuild + ")");
+  check(error_of([] { check_scalar_capacity(kMaxScalars); }).empty(),
+        std::string("capacity: kMaxScalars scalars accepted (") + kBuild + ")");
   FArray<real> a({19 * 19}, 0.0), b({19}, 0.0), x({19}, 0.0);
   FArray<int> ix({19}, 0);
   const std::string legs = error_of([&] {

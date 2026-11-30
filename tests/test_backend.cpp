@@ -2,8 +2,8 @@
 // The capacity limits of core/backend.hpp and operators/vector_operations.hpp on the CPU build, which refuses the
 // inputs the GPU's work arrays cannot hold, as the GPU build does (one range of inputs for both builds): a column of
 // 256 levels is accepted and one of 257 refused (fits_column), mpas_legs solves N = kMaxRbfPoints + 2 = 18 and
-// refuses 19, the RBF coefficients of kMaxRbfPoints = 16 points are computed and 17 points refused, 8 scalars are
-// accepted by advance_scalars and 9 refused. A kernel work array still grows past its GPU capacity on the CPU (the
+// refuses 19, the RBF coefficients of kMaxRbfPoints = 16 points are computed and 17 points refused, kMaxScalars scalars are
+// accepted by advance_scalars and kMaxScalars + 1 refused. A kernel work array still grows past its GPU capacity on the CPU (the
 // heap; no caller asks for that within the checked ranges).
 //
 // usage: test_backend    exit 0 ok, 1 failure
@@ -102,10 +102,11 @@ int main() {
         "RBF coefficients of 17 points refused");
 
   // scalars: 8 accepted, 9 refused
-  check(error_of([] { check_scalar_capacity(8); }).empty(), "advance_scalars: 8 scalars accepted");
-  check(error_of([] { check_scalar_capacity(9); }) ==
-            "advance_scalars: more than 8 scalars (the capacity of the per-thread work arrays)",
-        "advance_scalars: 9 scalars refused");
+  check(error_of([] { check_scalar_capacity(kMaxScalars); }).empty(), "advance_scalars: kMaxScalars scalars accepted");
+  check(error_of([] { check_scalar_capacity(kMaxScalars + 1); }) ==
+            "advance_scalars: more than " + std::to_string(kMaxScalars) +
+                " scalars (the capacity of the per-thread work arrays)",
+        "advance_scalars: kMaxScalars + 1 scalars refused");
 
   std::printf("%s\n", failures ? "FAILED" : "all checks passed");
   return failures ? 1 : 0;

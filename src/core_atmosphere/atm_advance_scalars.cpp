@@ -57,8 +57,9 @@ constexpr int SCALE_IN = 1, SCALE_OUT = 2;  // TI:5174
 // the scalar sets of the suites are {qv}, {qv, qc, qr}, mesoscale_reference's {qv, qc, qr, qi, qs, qg},
 // convection_permitting's {qv, qc, qr, qi, qs, qg, ni, nr} and mp_thompson_aerosols' {qv, qc, qr, qi, qs, qg, ni, nr,
 // nc, nifa, nwfa}. A larger count is refused on both builds (the CPU's work arrays would take it; one range for both
-// builds)
-constexpr int kMaxScalars = 11;
+// builds; core_atmosphere/atm_advance_scalars.hpp kMaxScalars = 11). kSuiteScalars: the capacity of the kernel for at
+// most 8 scalars (convection_permitting's list), which keeps the suites' local memory
+constexpr int kSuiteScalars = 8;
 
 // TI:4683-4939; edges 1..nEdges, cells 1..nCells. advance_density: config_split_dynamics_transport (TI:3049).
 // NS: the capacity of the per-thread work arrays (8, or kMaxScalars for more than 8 scalars: the kernel of the suites'
@@ -430,8 +431,8 @@ void advance_scalars(const DycoreConfig& cfg, const Mesh& m, State& s, DycoreFie
   check_scalar_capacity(num_scalars);
   if (rk_step < 3) {  // :3021-3029, 3044-3049
     FArray<real> horiz_flux_array({num_scalars, nVertLevels, nEdges + 1}, 0.0);
-    if (num_scalars <= 8)
-      atm_advance_scalars_work<8>(cfg, m, s, f, rk_timestep[rk_step], horiz_flux_array, rk_step,
+    if (num_scalars <= kSuiteScalars)
+      atm_advance_scalars_work<kSuiteScalars>(cfg, m, s, f, rk_timestep[rk_step], horiz_flux_array, rk_step,
                                   cfg.config_split_dynamics_transport);
     else
       atm_advance_scalars_work<kMaxScalars>(cfg, m, s, f, rk_timestep[rk_step], horiz_flux_array, rk_step,
