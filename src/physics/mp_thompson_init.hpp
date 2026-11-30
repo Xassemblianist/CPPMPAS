@@ -37,6 +37,7 @@ struct ThompsonTables {
   FStorage<double> tpi_ide, tps_iaus, tni_iaus;
   FStorage<double> t_Efrw, t_Efsw;
   FStorage<double> tpc_wev, tnc_wev;  // (nbc, ntb_c, nbc): read only by mp_thompson_aerosols
+  FStorage<float> tnccn_act;         // (ntb_arc, ntb_arw, ntb_art, ntb_arr, ntb_ark): table_ccnAct (aerosols only)
   double xDx[nbins + 1];                 // the last bin edges (cloud droplet number), a module array
   void point();                          // sets the view's table pointers to the vectors
 };
@@ -44,6 +45,12 @@ struct ThompsonTables {
 // thompson_init(l_mp_tables = .true.); dir: the directory of the four MP_THOMPSON_*_DATA.DBL files. Errors as
 // MPAS's physics_error_fatal ('failure opening ...') and a short or malformed record.
 void thompson_init(const std::string& dir, ThompsonTables& t);
+
+// table_ccnAct (mpas_atmphys_init_microphysics.F:256-312), which init_thompson_aerosols_forMPAS calls for
+// mp_thompson_aerosols on a cold start and a restart: tnccn_act from dir/CCN_ACTIVATE_DATA (MPAS-Data's file, the
+// reference build's tables/), one big-endian Fortran unformatted record of 7*9*7*5*4 REAL(4) values (35280 bytes).
+// MPAS stops with physics_error_fatal when it cannot open or read it.
+void table_ccnAct(const std::string& dir, ThompsonTables& t);
 
 // Every array and constant thompson_init leaves, in a fixed order (name, values), for the column check's
 // comparison with MPAS's own thompson_init. Tables over 100000 values are reduced to their FNV-1a hash.

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// driver_microphysics for config_microp_scheme = 'mp_thompson' (see mpas_atmphys_microphysics.hpp). MPAS v8.4.2:
+// driver_microphysics for config_microp_scheme = 'mp_thompson' and 'mp_thompson_aerosols' (m.aero: nc, nifa, nwfa,
+// nifa2d / nwfa2d and their tendencies, mp_gt_driver's aerosol copies and surface emissions; DRV:411-435,
+// PI:732-755, 801-813, 1031-1054, 1116-1127, MT:1168-1182, 1209-1221) (see mpas_atmphys_microphysics.hpp). MPAS v8.4.2:
 // DRV = physics/mpas_atmphys_driver_microphysics.F, PI = physics/mpas_atmphys_interface.F, MT =
 // physics/physics_wrf/module_mp_thompson.F, IM = physics/mpas_atmphys_init_microphysics.F. Statement by statement.
 //
@@ -16,6 +18,7 @@
 #include <cmath>
 #include <cstddef>
 #include <string>
+#include <vector>
 
 #include "core/backend.hpp"
 #include "core/column_work.hpp"
@@ -58,6 +61,73 @@ void init_thompson_clouddroplets_forMPAS(int nCellsSolve, FView<const int> landm
   });
 }
 
+void init_thompson_aerosols_forMPAS(int nCellsSolve, int nVertLevels, FView<const real> zgrid, FView<const real> zz,
+                                    FView<const real> areaCell, FView<const real> rho_zz, FView<real> scalars,
+                                    int index_nifa, int index_nwfa, FView<real> nwfa2d, FView<real> nifa2d,
+                                    std::vector<std::string>& log) {
+  using thompson::naCCN0;
+  using thompson::naCCN1;
+  using thompson::naIN0;
+  using thompson::naIN1;
+  if (index_nifa <= 0 || index_nwfa <= 0) throw Error("init_thompson_aerosols_forMPAS: nifa or nwfa is not a scalar");
+  if (nVertLevels < 2) throw Error("init_thompson_aerosols_forMPAS: nVertLevels < 2");
+  std::vector<real> hgt(std::size_t(nVertLevels) * nCellsSolve);  // IM:162-167
+  auto H = [&](int k, int iCell) -> real& { return hgt[std::size_t(iCell - 1) * nVertLevels + (k - 1)]; };
+  for (int iCell = 1; iCell <= nCellsSolve; ++iCell)
+    for (int k = 1; k <= nVertLevels; ++k) H(k, iCell) = 0.5 * (zgrid(k, iCell) + zgrid(k + 1, iCell));
+  // one aerosol: IM:169-199 (nwfa) or IM:200-230 (nifa)
+  auto profile = [&](int index, real na0, real na1, const char* name, const char* what) {
+    real mn = scalars(index, 1, 1), mx = mn;  // minval / maxval of (1:nVertLevels, 1:nCellsSolve)
+    for (int iCell = 1; iCell <= nCellsSolve; ++iCell)
+      for (int k = 1; k <= nVertLevels; ++k) {
+        const real x = scalars(index, k, iCell);
+        if (x < mn) mn = x;
+        if (x > mx) mx = x;
+      }
+    log.push_back(std::string("--- global_") + name + "_min = " + std::to_string(mn));
+    log.push_back(std::string("--- global_") + name + "_max = " + std::to_string(mx));
+    if (!(mn == 0. && mx == 0.)) {
+      log.push_back(std::string("--- initialize ") + name + " using the climatological GOCART data.");
+      return;
+    }
+    log.push_back(std::string("--- initialize ") + name + " using an exponential distribution of " + what +
+                  " as a function of height.");
+    // -1.0*ALOG(na1/na0), folded by gfortran (the object's constant; the same as the double log here)
+    const real c = -1.0 * libm::log(na1 / na0);
+    for (int iCell = 1; iCell <= nCellsSolve; ++iCell) {
+      real h_01;
+      if (H(1, iCell) <= 1000.0) {
+        h_01 = 0.8;
+      } else if (H(1, iCell) >= 2500.0) {
+        h_01 = 0.01;
+      } else {
+        h_01 = 0.8 * libm::cos(H(1, iCell) * 0.001 - 1.0);
+      }
+      const real ni3 = c / h_01;
+      // level 1 with hgt(2) (as MPAS writes it) and level 2: the scalar exp
+      const real e12 = libm::exp(-((H(2, iCell) - H(1, iCell)) / 1000.) * ni3);
+      scalars(index, 1, iCell) = na1 + na0 * e12;
+      scalars(index, 2, iCell) = na1 + na0 * e12;
+      const int n = nVertLevels - 2;  // k = 3 .. nVertLevels: _ZGVbN2v_exp pairs from k = 3, the odd last scalar
+      for (int k = 3; k <= nVertLevels; ++k) {
+        const int i = k - 3;
+        const bool lane = n > 1 && !((n & 1) && i == n - 1);
+        const real x = -((H(k, iCell) - H(1, iCell)) / 1000.) * ni3;
+        scalars(index, k, iCell) = na1 + na0 * (lane ? libm::mvec_exp(x) : libm::exp(x));
+      }
+    }
+  };
+  profile(index_nwfa, naCCN0, naCCN1, "nwfa", "CCN");
+  profile(index_nifa, naIN0, naIN1, "nifa", "IN");
+  const int k = 1;  // IM:239-247
+  for (int iCell = 1; iCell <= nCellsSolve; ++iCell) {
+    real airmass = rho_zz(k, iCell) * zz(k, iCell);
+    airmass = airmass * (zgrid(k + 1, iCell) - zgrid(k, iCell)) * areaCell(iCell);
+    nwfa2d(iCell) = scalars(index_nwfa, k, iCell) * 0.000196 * airmass * 0.5e-10;
+    nifa2d(iCell) = 0.;
+  }
+}
+
 void driver_microphysics_thompson(const thompson::ThompsonView& tv, MicrophysicsPools& mp, int its, int ite) {
   using namespace physics_constants;
   MicrophysicsPools m = mp;  // the kernels capture the pool views by value
@@ -69,6 +139,10 @@ void driver_microphysics_thompson(const thompson::ThompsonView& tv, Microphysics
   if (m.index_qv <= 0 || m.index_qc <= 0 || m.index_qr <= 0 || m.index_qi <= 0 || m.index_qs <= 0 ||
       m.index_qg <= 0 || m.index_ni <= 0 || m.index_nr <= 0)
     throw Error("driver_microphysics: mp_thompson needs qv, qc, qr, qi, qs, qg, ni and nr");
+  const bool aero = m.aero;
+  if (aero && (m.index_nc <= 0 || m.index_nifa <= 0 || m.index_nwfa <= 0 || tv.tnccn_act == nullptr ||
+               tv.tnc_wev == nullptr))
+    throw Error("driver_microphysics: mp_thompson_aerosols needs nc, nifa, nwfa and table_ccnAct's table");
   const int kts = 1, kte = m.nVertLevels;
   if (kte < 3 || kte > thompson::kMaxLevels) throw Error("mp_thompson: nVertLevels outside 3..128");
   if (m.mp_top_level < 1 || m.mp_top_level > kte) throw Error("driver_microphysics: mp_top_level outside 1..nVertLevels");
@@ -82,6 +156,11 @@ void driver_microphysics_thompson(const thompson::ThompsonView& tv, Microphysics
       reice_a(n3), resnow_a(n3);
   WorkArray rainnc_a(ldi), rainncv_a(ldi), sr_a(ldi), snownc_a(ldi), snowncv_a(ldi), graupelnc_a(ldi),
       graupelncv_a(ldi), ntc_a(ldi), muc_a(ldi);
+  // mp_thompson_aerosols (PI:132-135, 207-210 and allocate_microphysics): nc_p, nifa_p, nwfa_p, nifa2d_p, nwfa2d_p
+  WorkArray nc_a(aero ? n3 : 0), nifa_a(aero ? n3 : 0), nwfa_a(aero ? n3 : 0), nifa2d_a(aero ? ldi : 0),
+      nwfa2d_a(aero ? ldi : 0);
+  real *nc_p = nc_a.data(), *nifa_p = nifa_a.data(), *nwfa_p = nwfa_a.data(), *nifa2d_p = nifa2d_a.data(),
+       *nwfa2d_p = nwfa2d_a.data();
   real *rho_p = rho_a.data(), *th_p = th_a.data(), *pi_p = pi_a.data(), *pres_p = pres_a.data(), *z_p = z_a.data(),
        *dz_p = dz_a.data(), *w_p = w_a.data(), *qv_p = qv_a.data(), *qc_p = qc_a.data(), *qr_p = qr_a.data(),
        *qi_p = qi_a.data(), *qs_p = qs_a.data(), *qg_p = qg_a.data(), *ni_p = ni_a.data(), *nr_p = nr_a.data(),
@@ -101,6 +180,9 @@ void driver_microphysics_thompson(const thompson::ThompsonView& tv, Microphysics
 #define qg(k, i) m.scalars(m.index_qg, k, i)
 #define ni(k, i) m.scalars(m.index_ni, k, i)
 #define nr(k, i) m.scalars(m.index_nr, k, i)
+#define nc(k, i) m.scalars(m.index_nc, k, i)
+#define nifa(k, i) m.scalars(m.index_nifa, k, i)
+#define nwfa(k, i) m.scalars(m.index_nwfa, k, i)
 
   // precip_from_MPAS (DRV:530-562)
   parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {
@@ -147,6 +229,15 @@ void driver_microphysics_thompson(const thompson::ThompsonView& tv, Microphysics
       P(ni_p, i, k) = ni(k, i);
       P(nr_p, i, k) = nr(k, i);
     }
+    if (aero) {  // PI:732-755
+      nifa2d_p[i - 1] = m.nifa2d(i);
+      nwfa2d_p[i - 1] = m.nwfa2d(i);
+      for (int k = kts; k <= kte; ++k) {
+        P(nc_p, i, k) = nc(k, i);
+        P(nifa_p, i, k) = nifa(k, i);
+        P(nwfa_p, i, k) = nwfa(k, i);
+      }
+    }
     for (int k = kts; k <= kte; ++k) {  // PI:776-786
       m.rthmpten(k, i) = m.theta_m(k, i) / (1. + R_v / R_d * fmax0(qv(k, i)));
       m.rqvmpten(k, i) = qv(k, i);
@@ -160,6 +251,12 @@ void driver_microphysics_thompson(const thompson::ThompsonView& tv, Microphysics
       m.rnimpten(k, i) = ni(k, i);
       m.rnrmpten(k, i) = nr(k, i);
     }
+    if (aero)
+      for (int k = kts; k <= kte; ++k) {  // PI:801-813
+        m.rncmpten(k, i) = nc(k, i);
+        m.rnifampten(k, i) = nifa(k, i);
+        m.rnwfampten(k, i) = nwfa(k, i);
+      }
   });
 
   // DRV:378-398: n_microp calls of mp_gt_driver (MT:1001-1387) with dt_in = dt_microp
@@ -177,6 +274,8 @@ void driver_microphysics_thompson(const thompson::ThompsonView& tv, Microphysics
       CPPMPAS_COLUMN_LEVELS(double, ni1d, NK)
       CPPMPAS_COLUMN_LEVELS(double, nr1d, NK)
       CPPMPAS_COLUMN_LEVELS(double, nc1d, NK)
+      CPPMPAS_COLUMN_LEVELS(double, nwfa1d, NK)
+      CPPMPAS_COLUMN_LEVELS(double, nifa1d, NK)
       CPPMPAS_COLUMN_LEVELS(double, t1d, NK)
       CPPMPAS_COLUMN_LEVELS(double, p1d, NK)
       CPPMPAS_COLUMN_LEVELS(double, w1d, NK)
@@ -209,10 +308,23 @@ void driver_microphysics_thompson(const thompson::ThompsonView& tv, Microphysics
         nr1d[k] = P(nr_p, i, k);
         rho[k] = 0.622 * p1d[k] / (thompson::R * t1d[k] * (qv1d[k] + 0.622));
       }
-      for (int k = kts; k <= kte; ++k) nc1d[k] = Nt_c / rho[k];  // MT:1175-1179 (nwfa1d / nifa1d unused)
+      if (aero) {  // MT:1168-1174
+        for (int k = kts; k <= kte; ++k) {
+          nc1d[k] = P(nc_p, i, k);
+          nwfa1d[k] = P(nwfa_p, i, k);
+          nifa1d[k] = P(nifa_p, i, k);
+        }
+      } else {  // MT:1175-1182
+        for (int k = kts; k <= kte; ++k) {
+          nc1d[k] = Nt_c / rho[k];
+          nwfa1d[k] = 11.1E6 / rho[k];
+          nifa1d[k] = thompson::naIN1 * 0.01 / rho[k];
+        }
+      }
 
-      thompson::mp_thompson(*T, Nt_c, qv1d, qc1d, qi1d, qr1d, qs1d, qg1d, ni1d, nr1d, nc1d, t1d, p1d, w1d, dz1d,
-                            pptrain, pptsnow, pptgraul, pptice, rainprod1d, evapprod1d, kts, kte, dt_microp, cppmpas_cw_);
+      thompson::mp_thompson(*T, Nt_c, aero, qv1d, qc1d, qi1d, qr1d, qs1d, qg1d, ni1d, nr1d, nc1d, nwfa1d, nifa1d, t1d,
+                            p1d, w1d, dz1d, pptrain, pptsnow, pptgraul, pptice, rainprod1d, evapprod1d, kts, kte,
+                            dt_microp, cppmpas_cw_);
 
       rainncv_p[i - 1] = pptrain + pptsnow + pptgraul + pptice;  // MT:1192-1206
       rainnc_p[i - 1] = rainnc_p[i - 1] + pptrain + pptsnow + pptgraul + pptice;
@@ -221,6 +333,16 @@ void driver_microphysics_thompson(const thompson::ThompsonView& tv, Microphysics
       graupelncv_p[i - 1] = pptgraul;
       graupelnc_p[i - 1] = graupelnc_p[i - 1] + pptgraul;
       sr_p[i - 1] = (pptsnow + pptgraul + pptice) / (rainncv_p[i - 1] + 1.e-12);
+
+      if (aero) {  // MT:1209-1221: the surface emissions (number tendencies) of every sub-step, then the copies back
+        nwfa1d[kts] = nwfa1d[kts] + nwfa2d_p[i - 1] * dt_microp;
+        nifa1d[kts] = nifa1d[kts] + nifa2d_p[i - 1] * dt_microp;
+        for (int k = kts; k <= kte; ++k) {
+          P(nc_p, i, k) = nc1d[k];
+          P(nwfa_p, i, k) = nwfa1d[k];
+          P(nifa_p, i, k) = nifa1d[k];
+        }
+      }
 
       for (int k = kts; k <= kte; ++k) {  // MT:1226-1353 (the max / min trackers and the log messages are output only)
         P(qv_p, i, k) = qv1d[k];
@@ -382,6 +504,15 @@ void driver_microphysics_thompson(const thompson::ThompsonView& tv, Microphysics
       ni(k, i) = P(ni_p, i, k);
       nr(k, i) = P(nr_p, i, k);
     }
+    if (aero) {  // PI:1031-1054: nifa2d, nwfa2d, and nc, nifa, nwfa on every level
+      m.nifa2d(i) = nifa2d_p[i - 1];
+      m.nwfa2d(i) = nwfa2d_p[i - 1];
+      for (int k = kts; k <= kte; ++k) {
+        nc(k, i) = P(nc_p, i, k);
+        nifa(k, i) = P(nifa_p, i, k);
+        nwfa(k, i) = P(nwfa_p, i, k);
+      }
+    }
     for (int k = kts; k <= mp_top_level; ++k) {  // PI:1076-1086
       m.rthmpten(k, i) = (m.theta_m(k, i) / (1. + R_v / R_d * fmax0(qv(k, i))) - m.rthmpten(k, i)) / dt_dyn;
       m.rqvmpten(k, i) = (qv(k, i) - m.rqvmpten(k, i)) / dt_dyn;
@@ -405,6 +536,12 @@ void driver_microphysics_thompson(const thompson::ThompsonView& tv, Microphysics
       m.rnimpten(k, i) = (ni(k, i) - m.rnimpten(k, i)) / dt_dyn;
       m.rnrmpten(k, i) = (nr(k, i) - m.rnrmpten(k, i)) / dt_dyn;
     }
+    if (aero)
+      for (int k = kts; k <= kte; ++k) {  // PI:1116-1127
+        m.rncmpten(k, i) = (nc(k, i) - m.rncmpten(k, i)) / dt_dyn;
+        m.rnifampten(k, i) = (nifa(k, i) - m.rnifampten(k, i)) / dt_dyn;
+        m.rnwfampten(k, i) = (nwfa(k, i) - m.rnwfampten(k, i)) / dt_dyn;
+      }
   });
 #undef P
 #undef qv
@@ -415,6 +552,9 @@ void driver_microphysics_thompson(const thompson::ThompsonView& tv, Microphysics
 #undef qg
 #undef ni
 #undef nr
+#undef nc
+#undef nifa
+#undef nwfa
 }
 
 }  // namespace cppmpas::phys

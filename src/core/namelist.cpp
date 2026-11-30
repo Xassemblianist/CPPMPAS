@@ -406,6 +406,14 @@ void canonical_physics(std::map<std::string, std::string>& out, const std::strin
     cft[kCld] = "cld_fraction_thompson";
     verified.push_back({"mesoscale_reference with cld_fraction_thompson (RGCFT)", "mesoscale_reference", cft});
   }
+  // mesoscale_reference with the aerosol-aware Thompson microphysics (RGTHA): config_microp_scheme =
+  // 'mp_thompson_aerosols', every other selector the suite's (mpas_atmphys_packages.F:92-93: the package
+  // mp_thompson_aers_in; YSU does not mix the aerosols, mpas_atmphys_todynamics.F:405-423)
+  {
+    std::vector<std::string> tha(9, "suite");
+    tha[kMp] = "mp_thompson_aerosols";
+    verified.push_back({"mesoscale_reference with mp_thompson_aerosols (RGTHA)", "mesoscale_reference", tha});
+  }
   // mesoscale_reference with the original MM5 surface layer (RGSFC): config_sfclayer_scheme = 'sf_monin_obukhov', every
   // other selector the suite's (the same sfclayer package, mpas_atmphys_driver_sfclayer.F:823-824, 890-949)
   {
@@ -551,14 +559,16 @@ std::vector<std::string> active_scalars(const InitConfig& c) {
   // mp_kessler_in, mp_thompson_in or mp_wsm6_in; qi with bl_mynn_in, bl_ysu_in, cu_ntiedtke_in, mp_thompson_in or
   // mp_wsm6_in; qs with bl_mynn_in, mp_thompson_in or mp_wsm6_in; qg with mp_thompson_in or mp_wsm6_in; ni with
   // bl_mynn_in or mp_thompson_in; nr with mp_thompson_in (cu_grell_freitas_in and cu_kain_fritsch_in have no scalar;
-  // cu_tiedtke activates cu_ntiedtke_in, mpas_atmphys_packages.F:134-136)
+  // cu_tiedtke activates cu_ntiedtke_in, mpas_atmphys_packages.F:134-136). mp_thompson_aers_in has every scalar of
+  // mp_thompson_in and nc, nifa, nwfa after nr (Registry.xml:1704-1743)
   if (cu != "off" && cu != "cu_ntiedtke" && cu != "cu_tiedtke" && cu != "cu_grell_freitas" && cu != "cu_kain_fritsch")
     throw Error("active scalars: config_convection_scheme = '" + cu + "' is not handled");
   if (pbl != "off" && pbl != "bl_ysu" && pbl != "bl_mynn")
     throw Error("active scalars: config_pbl_scheme = '" + pbl + "' is not handled");
-  if (mp != "off" && mp != "mp_kessler" && mp != "mp_wsm6" && mp != "mp_thompson")
+  if (mp != "off" && mp != "mp_kessler" && mp != "mp_wsm6" && mp != "mp_thompson" && mp != "mp_thompson_aerosols")
     throw Error("active scalars: config_microp_scheme = '" + mp + "' is not handled");
-  const bool wsm6 = mp == "mp_wsm6", kessler = mp == "mp_kessler", thompson = mp == "mp_thompson";
+  const bool aers = mp == "mp_thompson_aerosols";
+  const bool wsm6 = mp == "mp_wsm6", kessler = mp == "mp_kessler", thompson = mp == "mp_thompson" || aers;
   const bool ntiedtke = cu == "cu_ntiedtke" || cu == "cu_tiedtke", ysu = pbl == "bl_ysu", mynn = pbl == "bl_mynn";
   std::vector<std::string> v = {"qv"};
   if (mynn || ysu || ntiedtke || kessler || thompson || wsm6) v.push_back("qc");
@@ -568,6 +578,11 @@ std::vector<std::string> active_scalars(const InitConfig& c) {
   if (thompson || wsm6) v.push_back("qg");
   if (mynn || thompson) v.push_back("ni");
   if (thompson) v.push_back("nr");
+  if (aers) {
+    v.push_back("nc");
+    v.push_back("nifa");
+    v.push_back("nwfa");
+  }
   return v;
 }
 

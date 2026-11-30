@@ -407,11 +407,19 @@ ASYNC2_GPU_MUTATIONS = [
     (BC, '  ck(cudaMemsetAsync(p, 0, bytes, 0), "cudaMemsetAsync");', "  (void)p;", ["gpu_backend"]),
 ]
 
+# mp_thompson_aerosols (RGTHA): the Thompson column given 149 rows per level (the driver's 18 and mp_thompson's 131
+# double arrays), fewer than its path takes with the aerosol arrays (18 + 131 + 5 bool rows; without the 12 aerosol
+# arrays the path would fit): the device's take_levels refuses the column (kernel_fail); the CPU build has no buffer
+THA_GPU_MUTATIONS = [
+    ("src/physics/mp_thompson.hpp", "std::size_t(kMaxLevels + 2) * (18 + 10 + 131 + 22 + 5 + 3);",
+     "std::size_t(kMaxLevels + 2) * (18 + 131);", ["gpu_dycore_run_RGTHA"]),
+]
+
 
 def mutants():
     return ([m for m in GPU_MUTATIONS] + [cpu_mutant(p) + (t,) for p, t in CPU_MUTANTS] + PHYSICS_MUTATIONS +
             HARDENING_MUTATIONS + [cpu_mutant(p) + (t,) for p, t in RESTART_MUTANTS] + CP_GPU_MUTATIONS +
-            PERF_GPU_MUTATIONS + ASYNC_GPU_MUTATIONS + ASYNC2_GPU_MUTATIONS)
+            PERF_GPU_MUTATIONS + ASYNC_GPU_MUTATIONS + ASYNC2_GPU_MUTATIONS + THA_GPU_MUTATIONS)
 
 
 def build(b):

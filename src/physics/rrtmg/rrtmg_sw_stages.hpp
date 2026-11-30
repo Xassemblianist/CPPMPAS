@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later AND LicenseRef-AER-RRTMG
 // Shared with CPPWRF (SHARED_WITH_CPPWRF.md): CPPWRF 7fac5bf src/phys/ra_rrtmg_sw/rrtmg_sw_stages.hpp, copied unchanged except the namespace
-// (cppmpas::phys::rrtmg), the CPPMPAS_ macro prefix, the include paths and the real type.
+// (cppmpas::phys::rrtmg), the CPPMPAS_ macro prefix, the include paths, the real type, and the optional aerosol
+// optics (SwLayout aer, SwViews taua / ssaa / asma: iaer = 10 with MPAS's aer_opt = 3; without them the constants
+// 0, 1, 0 as before).
 #pragma once
 // RRTMG_SWRAD (WRF module_ra_rrtmg_sw.F) for one column as independent stages on strided views
 // (src/phys/ra_rrtmg_common/strided.hpp), as rrtmg_lw_stages.hpp for the longwave:
@@ -63,12 +65,15 @@ struct SwViews {
   SI iscal;  // [0] day (coszen > 0), [1] laytrop, [2] inflag, [3] iceflag, [4] liqflag, [5] a cloudy subcolumn
   SI solfr;  // [14] taumol_sw_solfr: the layer that writes sfluxzen per band (-1: none)
   SD dscal;  // [0] prmu0, [1..4] asdir, asdif, aldir, aldif
+  SD2 taua, ssaa, asma;  // [nl][14] the aerosol optics of iaer = 10 (inatm_sw's taua / ssaa / asma); p == nullptr:
+                         // tau 0, ssa 1, asymmetry 0 (aer_opt = 0)
 };
 
 struct SwLayout {
   int nl;
+  bool aer = false;  // the aerosol optics taua / ssaa / asma are in the layout
   std::size_t nd = 0, ni = 0;
-  CPPMPAS_HD explicit SwLayout(int nl_) : nl(nl_) { views(nullptr, nullptr, 0, 1, &nd, &ni); }
+  CPPMPAS_HD explicit SwLayout(int nl_, bool aer_ = false) : nl(nl_), aer(aer_) { views(nullptr, nullptr, 0, 1, &nd, &ni); }
   CPPMPAS_FORCEINLINE SwViews views(rb* d, int* ip, int col, int ncol, std::size_t* nd_out = nullptr,
                                    std::size_t* ni_out = nullptr) const {
     SwViews v{};
@@ -101,6 +106,9 @@ struct SwLayout {
     v.swhr = v1(L1); v.swhrc = v1(L1);
     v.dscal = v1(5);
     v.jp = i1(L); v.jt = i1(L); v.jt1 = i1(L); v.indself = i1(L); v.indfor = i1(L); v.iscal = i1(6); v.solfr = i1(14);
+    if (aer) {
+      v.taua = v2(L, 14); v.ssaa = v2(L, 14); v.asma = v2(L, 14);
+    }
     if (nd_out) *nd_out = od;
     if (ni_out) *ni_out = oi;
     return v;
@@ -409,7 +417,7 @@ CPPMPAS_FORCEINLINE void rrtmg_sw_layer(int nlayers, int lay, const SwViews& v,
                    v.indfor, v.taug, v.taur, v.sfluxzen, v.solfr, tables, lay, lay + 1);
 }
 
-// ---- stage 2: per g-point (spcvmc_sw with icpr = 1, no aerosols) --------------------------------
+// ---- stage 2: per g-point (spcvmc_sw with icpr = 1; aerosols of iaer = 10 per layer and band, or none) ------------
 template <int ML>
 CPPMPAS_FORCEINLINE void rrtmg_sw_gpoint_impl(const RrtmgSwCallConfig& c, int iw, const SwViews& v,
                                              const RrtmgSwTables& CPPMPAS_RESTRICT tables) {
@@ -418,7 +426,8 @@ CPPMPAS_FORCEINLINE void rrtmg_sw_gpoint_impl(const RrtmgSwCallConfig& c, int iw
   constexpr rb od_lo = rb(0.06);
   constexpr rb pade = rb(0.278);
   constexpr rb bpade = rb(1.0) / pade;
-  constexpr rb ptaua = rb(0.0), pasya = rb(0.0), pomga = rb(1.0);  // aer_opt = 0
+  // spcvmc_sw's ptaua / pasya / pomga (ikl, ibm): the layer's aerosols, or 0, 0, 1 without them (aer_opt = 0)
+  const bool aer = v.taua.p != nullptr;
   const int klev = c.nlayers;
   const rb prmu0 = CSD(v.dscal)[0];
   const int inflag = CSI(v.iscal)[2], iceflag = CSI(v.iscal)[3], liqflag = CSI(v.iscal)[4];
@@ -451,6 +460,9 @@ CPPMPAS_FORCEINLINE void rrtmg_sw_gpoint_impl(const RrtmgSwCallConfig& c, int iw
     if (has_col_cld && CSD2(v.cldfmc)[ikl][iw] == rb(1.0)) any_cld = true;
     const rb taur_val = CSD2(v.taur)[ikl][iw];
     const rb taug_val = CSD2(v.taug)[ikl][iw];
+    const rb ptaua = aer ? CSD2(v.taua)[ikl][ibm] : rb(0.0);
+    const rb pasya = aer ? CSD2(v.asma)[ikl][ibm] : rb(0.0);
+    const rb pomga = aer ? CSD2(v.ssaa)[ikl][ibm] : rb(1.0);
     rb ztauc = taur_val + taug_val + ptaua;
     rb zomcc = taur_val * rb(1.0) + ptaua * pomga;
     rb zgcc = (zomcc != rb(0.0)) ? pasya * pomga * ptaua / zomcc : rb(0.0);
@@ -510,6 +522,9 @@ CPPMPAS_FORCEINLINE void rrtmg_sw_gpoint_impl(const RrtmgSwCallConfig& c, int iw
     const rb cf = CSD2(v.cldfmc)[ikl][iw];
     const rb taur_val = CSD2(v.taur)[ikl][iw];
     const rb taug_val = CSD2(v.taug)[ikl][iw];
+    const rb ptaua = aer ? CSD2(v.taua)[ikl][ibm] : rb(0.0);
+    const rb pasya = aer ? CSD2(v.asma)[ikl][ibm] : rb(0.0);
+    const rb pomga = aer ? CSD2(v.ssaa)[ikl][ibm] : rb(1.0);
     rb ztauc = taur_val + taug_val + ptaua;
 
     if (cf == rb(1.0)) {

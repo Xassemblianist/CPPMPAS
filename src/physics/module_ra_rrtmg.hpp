@@ -64,6 +64,10 @@ struct RrtmgRadIn {
   PCView tsk, xland, xice, snow, xlat;  // (i)
   int julday = 0, icloud = 1, cldovrlp = 2, idcor = 0, o3input = 0;
   int has_reqc = 0, has_reqi = 0, has_reqs = 0;
+  // the shortwave aerosols of mp_thompson_aerosols (aer_opt = 3): (i, (nb-1)*kte + k), nb = 1..14; aer = false:
+  // MPAS's tauaer3d = 0, ssaaer3d = 1, asyaer3d = 0 (radiation_sw_from_MPAS RS:484-492)
+  bool aer = false;
+  PCView tauaer, ssaaer, asyaer;
 };
 
 struct RrtmgLwradOut {
@@ -81,7 +85,8 @@ struct RrtmgSwradOut {
 };
 
 // SW 10025-10667 on columns its..ite (its = 1). aer_opt = 0 with MPAS's tauaer3d = 0, ssaaer3d = 1, asyaer3d = 0
-// (radiation_sw_from_MPAS, mpas_atmphys_driver_radiation_sw.F:480-488): the values CPPWRF's spcvmc_sw takes.
+// (radiation_sw_from_MPAS, mpas_atmphys_driver_radiation_sw.F:480-488): the values CPPWRF's spcvmc_sw takes; in.aer
+// (aer_opt = 3): the aerosols' layers 1..kte and (0, 1, 0) in the layer above the model top (SW 10562-10573).
 void rrtmg_swrad(const RrtmgRadIn& in, PCView albedo, PCView xlong, real xtime, real gmt, real radt, real degrad,
                  real declin, real solcon, const RrtmgSwradOut& out, const rrtmg::RrtmgSwTables* tables,
                  const RrtmgMpasConsts* k, int its, int ite);

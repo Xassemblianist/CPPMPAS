@@ -227,7 +227,9 @@ void check_physics_supported(const PhysicsConfig& c) {
     if (!cp && v == off) return;
     want(v, name, value);
   };
-  want(c.config_microp_scheme, "config_microp_scheme", cp ? "mp_thompson" : "mp_wsm6");
+  // mesoscale_reference with mp_thompson_aerosols: RGTHA (physics/mp_thompson.hpp aero, ra_rrtmg_sw_aerosols.hpp)
+  if (cp || c.config_microp_scheme != "mp_thompson_aerosols")
+    want(c.config_microp_scheme, "config_microp_scheme", cp ? "mp_thompson" : "mp_wsm6");
   // mesoscale_reference with cu_kain_fritsch: RGKF (physics/cu_kf.hpp); with cu_tiedtke: RGTDK (physics/cu_tiedtke.hpp)
   if (cp || (c.config_convection_scheme != "cu_kain_fritsch" && c.config_convection_scheme != "cu_tiedtke"))
     want_or_off(c.config_convection_scheme, "config_convection_scheme", cp ? "cu_grell_freitas" : "cu_ntiedtke", "off");
@@ -298,11 +300,13 @@ void check_physics_supported(const PhysicsConfig& c) {
   // (RGOFF); convection_permitting has no run with them
   if (cp && !c.config_sfc_albedo) no("config_sfc_albedo = false with convection_permitting");
   if (cp && !c.config_sfc_snowalbedo) no("config_sfc_snowalbedo = false with convection_permitting");
-  // Noah-MP (RGNMP), Kain-Fritsch (RGKF), the original Tiedtke (RGTDK), the Thompson cloud fraction (RGCFT) and the
-  // MM5 surface layer (RGSFC) are each proven only as the single change to mesoscale_reference: no run verifies two of
-  // them together, nor one with the overrides of RGSST, RGOV and RGOFF
+  // Noah-MP (RGNMP), Kain-Fritsch (RGKF), the original Tiedtke (RGTDK), the Thompson cloud fraction (RGCFT), the
+  // MM5 surface layer (RGSFC) and the aerosol-aware Thompson microphysics (RGTHA) are each proven only as the single
+  // change to mesoscale_reference: no run verifies two of them together, nor one with the overrides of RGSST, RGOV
+  // and RGOFF
   const bool nmp = c.config_lsm_scheme == "sf_noahmp", kf = c.config_convection_scheme == "cu_kain_fritsch";
   const bool tdk = c.config_convection_scheme == "cu_tiedtke";
+  const bool tha = c.config_microp_scheme == "mp_thompson_aerosols";
   if (nmp && kf) no("config_lsm_scheme = 'sf_noahmp' with config_convection_scheme = 'cu_kain_fritsch'");
   if (nmp && tdk) no("config_lsm_scheme = 'sf_noahmp' with config_convection_scheme = 'cu_tiedtke'");
   if (tdk) {
@@ -315,12 +319,9 @@ void check_physics_supported(const PhysicsConfig& c) {
   if (cft && (nmp || kf)) no("config_radt_cld_scheme = 'cld_fraction_thompson' with another single change");
   const bool sfc = c.config_sfclayer_scheme == "sf_monin_obukhov";
   if (sfc && (nmp || kf || cft)) no("config_sfclayer_scheme = 'sf_monin_obukhov' with another single change");
-  if (nmp || kf || tdk || cft || sfc) {
-    const std::string w = nmp   ? " with config_lsm_scheme = 'sf_noahmp'"
-                          : kf  ? " with config_convection_scheme = 'cu_kain_fritsch'"
-                          : tdk ? " with config_convection_scheme = 'cu_tiedtke'"
-                          : cft ? " with config_radt_cld_scheme = 'cld_fraction_thompson'"
-                                : " with config_sfclayer_scheme = 'sf_monin_obukhov'";
+  if (tha && (nmp || kf || tdk || cft || sfc))
+    no("config_microp_scheme = 'mp_thompson_aerosols' with another single change");
+  auto overrides = [&](const std::string& w) {  // the overrides of RGSST, RGOV and RGOFF with a single change w
     if (c.config_sst_update) no("config_sst_update = true" + w);
     if (c.config_sstdiurn_update) no("config_sstdiurn_update = true" + w);
     if (c.config_deepsoiltemp_update) no("config_deepsoiltemp_update = true" + w);
@@ -334,7 +335,16 @@ void check_physics_supported(const PhysicsConfig& c) {
     if (c.config_ysu_pblmix) no("config_ysu_pblmix = true" + w);
     if (c.config_gwdo_scheme == "off" || c.config_radt_cld_scheme == "cld_incidence") no("a scheme switched off" + w);
     if (!kf && c.config_convection_scheme == "off") no("config_convection_scheme = 'off'" + w);
+  };
+  if (nmp || kf || tdk || cft || sfc) {
+    const std::string w = nmp   ? " with config_lsm_scheme = 'sf_noahmp'"
+                          : kf  ? " with config_convection_scheme = 'cu_kain_fritsch'"
+                          : tdk ? " with config_convection_scheme = 'cu_tiedtke'"
+                          : cft ? " with config_radt_cld_scheme = 'cld_fraction_thompson'"
+                                : " with config_sfclayer_scheme = 'sf_monin_obukhov'";
+    overrides(w);
   }
+  if (tha) overrides(" with config_microp_scheme = 'mp_thompson_aerosols'");
   // RGSST, RGOV and RGOFF each prove one set of overrides of mesoscale_reference, all of it at once: a part of a set
   // (e.g. only the convection off) or two sets together have no run that verifies them
   if (!cp) {

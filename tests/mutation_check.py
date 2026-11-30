@@ -1043,8 +1043,8 @@ MUTATIONS += [
      "                                 1.0);\n    for (int k = 1; k <= nVertLevels; ++k)  // :4920-4928", SCQ([1])),
     (AS, "    weight_time_new = 1.;                     // :4750",
      "    weight_time_new = 0.5;                    // :4750", SCQ([1])),
-    (AS, "    atm_advance_scalars_work(cfg, m, s, f, rk_timestep[rk_step], horiz_flux_array, rk_step,",
-     "    atm_advance_scalars_work(cfg, m, s, f, rk_timestep[3], horiz_flux_array, rk_step,", SCQ([1])),
+    (AS, "      atm_advance_scalars_work<kSuiteScalars>(cfg, m, s, f, rk_timestep[rk_step], horiz_flux_array, rk_step,",
+     "      atm_advance_scalars_work<kSuiteScalars>(cfg, m, s, f, rk_timestep[3], horiz_flux_array, rk_step,", SCQ([1])),
     # atm_advance_scalars_mono_work (rk_step 3)
     (AS, "const bool pos = uhAvg(k, iEdge) > 0;", "const bool pos = !(uhAvg(k, iEdge) > 0);", SCQ([1])),
     (AS, "      for (int i = 1; i <= m.nEdgesOnCell(iCell); ++i) {\n        mx = vmax(mx, scalar_old(k, m.cellsOnCell(i, iCell)));", "      for (int i = 1; i <= m.nEdgesOnCell(iCell) - (m.nEdgesOnCell(iCell) == 6 ? 1 : 0); ++i) {\n        mx = vmax(mx, scalar_old(k, m.cellsOnCell(i, iCell)));", SCLIM),
@@ -1541,8 +1541,8 @@ MUTATIONS += [
     # the driver: n_microp sub-steps (DRV:380), nr back to the state (PI:1026)
     (THD, "  for (int istep = 1; istep <= m.n_microp; ++istep) {", "  for (int istep = 1; istep < m.n_microp; ++istep) {",
      ["thompson_column"]),
-    (THD, "      nr(k, i) = P(nr_p, i, k);\n    }\n    for (int k = kts; k <= mp_top_level; ++k) {  // PI:1076-1086",
-     "      nr(k, i) = P(ni_p, i, k);\n    }\n    for (int k = kts; k <= mp_top_level; ++k) {  // PI:1076-1086",
+    (THD, "      nr(k, i) = P(nr_p, i, k);\n    }\n    if (aero) {  // PI:1031-1054",
+     "      nr(k, i) = P(ni_p, i, k);\n    }\n    if (aero) {  // PI:1031-1054",
      ["thompson_column"]),
     # physics_run_init's 90 s microphysics sub-steps (mpas_atmphys_manager.F:690)
     (THD, "    dt_microp = 90.;", "    dt_microp = 100.;", ["thompson_column"]),
@@ -2257,6 +2257,29 @@ MUTATIONS += [
     (CTL, "  if (nmp || kf || tdk || cft || sfc) {", "  if (nmp || kf || cft || sfc) {", ["unit_namelist"]),
     # canonical_physics without RGTDK in the verified list
     ("src/core/namelist.cpp", '  tdk[kCu] = "cu_tiedtke";', '  tdk[kCu] = "cu_kain_fritsch";', ["namelist_free"]),
+]
+
+# --- the aerosol-aware Thompson (RGTHA, mpas842-dbl-rgtha-001): the single-change acceptance, the scalars, the
+# aerosol paths of mp_thompson, the -O3 exp lanes of the aerosol initialisation and of the shortwave optics
+THA_MP = "src/physics/mp_thompson.hpp"
+THA_SW = "src/physics/mpas_atmphys_radiation.cpp"
+MUTATIONS += [
+    # mp_thompson_aerosols accepted with another single change, and with the overrides of RGSST / RGOV / RGOFF
+    (CTL, "  if (tha && (nmp || kf || tdk || cft || sfc))", "  if (false)", ["unit_namelist"]),
+    (CTL, "  if (tha) overrides(", "  if (false) overrides(", ["unit_namelist"]),
+    # canonical_physics without RGTHA in the verified list
+    ("src/core/namelist.cpp", '    tha[kMp] = "mp_thompson_aerosols";', '    tha[kMp] = "mp_thompson";', ["namelist_free"]),
+    # nwfa missing from mp_thompson_aers_in's scalars
+    ("src/core/namelist.cpp", '    v.push_back("nwfa");', "", ["unit_namelist"]),
+    # the DeMott ice nuclei of the frozen-process IN index replaced by the 1 per Liter of mp_thompson (MT:2324-2330)
+    (THA_MP, "      if (dustyIce && aero) {\n        xni = ice_demott(", "      if (false) {\n        xni = ice_demott(",
+     ["dycore_RGTHA_steps"]),
+    # calc_relative_humidity with the scalar exp on every level (the reference: _ZGVbN2v_exp pairs from kts)
+    (THA_SW, "        const bool lane = nk > 1 && !((nk & 1) && lk == nk - 1);", "        const bool lane = false;",
+     ["dycore_RGTHA_steps"]),
+    # the aerosol emissions of a sub-step not added to the lowest level (MT:1213-1214)
+    ("src/physics/mpas_atmphys_microphysics_thompson.cpp",
+     "        nwfa1d[kts] = nwfa1d[kts] + nwfa2d_p[i - 1] * dt_microp;", "", ["dycore_RGTHA_steps"]),
 ]
 
 def ctest(build, regex):

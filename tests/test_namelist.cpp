@@ -438,6 +438,54 @@ int main(int argc, char** argv) {
       q.config_convection_scheme = "cu_tiedtke";
       expect(refuses_cp(q, "config_convection_scheme = 'cu_tiedtke' (convection_permitting: 'cu_grell_freitas')"),
              "check_physics_supported refuses cu_tiedtke with convection_permitting");
+      // the aerosol-aware Thompson microphysics (RGTHA) is proven only as the single change to mesoscale_reference
+      phys::PhysicsConfig th = m;
+      th.config_lsm_scheme = "sf_noah";
+      th.config_microp_scheme = "mp_thompson_aerosols";
+      bool tha_ok = true;
+      try {
+        phys::check_physics_supported(th);
+      } catch (const Error& e) {
+        tha_ok = false;
+        std::printf("  unexpected: %s\n", e.what());
+      }
+      expect(tha_ok, "check_physics_supported accepts RGTHA's mesoscale_reference with mp_thompson_aerosols");
+      const char* other_change = "config_microp_scheme = 'mp_thompson_aerosols' with another single change";
+      for (int s = 0; s < 5; ++s) {  // KF, Noah-MP, cu_tiedtke, RGCFT, RGSFC
+        q = th;
+        if (s == 0) q.config_convection_scheme = "cu_kain_fritsch";
+        if (s == 1) q.config_lsm_scheme = "sf_noahmp";
+        if (s == 2) q.config_convection_scheme = "cu_tiedtke";
+        if (s == 3) q.config_radt_cld_scheme = "cld_fraction_thompson";
+        if (s == 4) q.config_sfclayer_scheme = "sf_monin_obukhov";
+        expect(refuses_cp(q, s == 1 ? "config_lsm_scheme = 'sf_noahmp' with config_microp_scheme" : other_change) ||
+                   refuses_cp(q, other_change),
+               "check_physics_supported refuses mp_thompson_aerosols with another single change");
+      }
+      q = th;
+      q.config_sst_update = q.config_sstdiurn_update = q.config_deepsoiltemp_update = true;
+      expect(refuses_cp(q, "config_sst_update = true with config_microp_scheme = 'mp_thompson_aerosols'"),
+             "check_physics_supported refuses RGSST's surface updates with mp_thompson_aerosols");
+      q = th;
+      q.config_radtlw_interval = "01:00:00";
+      q.config_radtsw_interval = "00:20:00";
+      q.config_bucket_update = "00:50:00";
+      q.config_conv_interval = "00:30:00";
+      q.config_pbl_interval = "00:24:00";
+      expect(refuses_cp(q, "config_bucket_update = '00:50:00' with config_microp_scheme = 'mp_thompson_aerosols'"),
+             "check_physics_supported refuses RGOV's cadences with mp_thompson_aerosols");
+      q = th;
+      q.config_convection_scheme = "off";
+      q.config_gwdo_scheme = "off";
+      q.config_radt_cld_scheme = "cld_incidence";
+      q.config_sfc_albedo = q.config_sfc_snowalbedo = false;
+      q.config_ysu_pblmix = true;
+      expect(refuses_cp(q, "config_sfc_albedo = false with config_microp_scheme = 'mp_thompson_aerosols'"),
+             "check_physics_supported refuses RGOFF's switches with mp_thompson_aerosols");
+      q = p;
+      q.config_microp_scheme = "mp_thompson_aerosols";
+      expect(refuses_cp(q, "config_microp_scheme = 'mp_thompson_aerosols' (convection_permitting: 'mp_thompson')"),
+             "check_physics_supported refuses mp_thompson_aerosols with convection_permitting");
     }
     // each of the other physics choices is an error
     auto refuses = [&](InitConfig x, const std::string& text) {
@@ -470,9 +518,16 @@ int main(int argc, char** argv) {
     x.config_pbl_scheme = "bl_other";
     expect(refuses(x, "config_pbl_scheme = 'bl_other' is not handled"), "a PBL scheme is not handled");
     x = d;
+    x.config_microp_scheme = "mp_other";
+    expect(refuses(x, "config_microp_scheme = 'mp_other' is not handled"), "a microphysics scheme is not handled");
+    // mp_thompson_aers_in: mp_thompson_in's scalars and nc, nifa, nwfa (Registry.xml:1704-1743), with YSU and Tiedtke
+    x = d;
+    x.config_physics_suite = "mesoscale_reference";
     x.config_microp_scheme = "mp_thompson_aerosols";
-    expect(refuses(x, "config_microp_scheme = 'mp_thompson_aerosols' is not handled"),
-           "a microphysics scheme is not handled");
+    {
+      const std::vector<std::string> want = {"qv", "qc", "qr", "qi", "qs", "qg", "ni", "nr", "nc", "nifa", "nwfa"};
+      expect(active_scalars(x) == want, "active_scalars of mp_thompson_aerosols add nc, nifa, nwfa after nr");
+    }
   }
   }
   if (locale_only) {

@@ -16,6 +16,7 @@
 // With l_acrain (config_bucket_update, physics_timetracker MG:342-350) precip_to_MPAS rolls rainnc over
 // config_bucket_rainnc into i_rainnc (DRV:625-629). Refused: has_reqc / has_reqi / has_reqs = 1 (config_microp_re).
 #include <string>
+#include <vector>
 
 #include "core/field.hpp"
 #include "core/precision.hpp"
@@ -63,6 +64,11 @@ struct MicrophysicsPools {
   FView<const real> nt_c, mu_c;
   FView<real> rnimpten, rnrmpten;
   int n_microp = 1;
+  // mp_thompson_aerosols: the scalars nc, nifa, nwfa, diag_physics nifa2d / nwfa2d (nCells+1), tend_physics rncmpten,
+  // rnifampten, rnwfampten
+  bool aero = false;
+  int index_nc = 0, index_nifa = 0, index_nwfa = 0;
+  FView<real> nifa2d, nwfa2d, rncmpten, rnifampten, rnwfampten;
 };
 
 // physics/mpas_atmphys_functions.F:156-186 RSLF and :188-218 RSIF (liquid / ice saturation mixing ratio); the
@@ -87,6 +93,18 @@ void microp_timestep(const std::string& microp_scheme, real dt_dyn, real& dt_mic
 // init_thompson_clouddroplets_forMPAS (mpas_atmphys_init_microphysics.F:48-89): nt_c and mu_c of cells
 // 1..nCellsSolve from the land mask (nt_c keeps its value where landmask is neither 0 nor 1)
 void init_thompson_clouddroplets_forMPAS(int nCellsSolve, FView<const int> landmask, FView<real> nt_c, FView<real> mu_c);
+
+// init_thompson_aerosols_forMPAS (mpas_atmphys_init_microphysics.F:95-253) after table_ccnAct (physics/
+// mp_thompson_init.hpp), on a cold start: when nwfa (nifa) is 0 on every level of cells 1..nCellsSolve (an init file
+// without GOCART aerosols), MPAS's exponential profile of CCN (IN) with height; then nwfa2d from the lowest level's
+// nwfa and nifa2d = 0. scalars: the state's time level 1 (mpas_atm_core.F:594, after the time levels were
+// initialised). The reference object vectorises the k = 3 .. nVertLevels loops in _ZGVbN2v_exp pairs from k = 3 (the
+// odd last level scalar); level 1 takes the scalar exp of level 2's argument (MPAS's code writes hgt(2) there), which
+// gfortran evaluates once for levels 1 and 2.
+void init_thompson_aerosols_forMPAS(int nCellsSolve, int nVertLevels, FView<const real> zgrid, FView<const real> zz,
+                                    FView<const real> areaCell, FView<const real> rho_zz, FView<real> scalars,
+                                    int index_nifa, int index_nwfa, FView<real> nwfa2d, FView<real> nifa2d,
+                                    std::vector<std::string>& log);
 
 // DRV:317-500 for mp_wsm6 on cells its..ite. params: module_mp_wsm6::mpas_wsm6_params() (init_microphysics).
 void driver_microphysics_wsm6(const wsm6::Wsm6Params<real>& params, MicrophysicsPools& m, int its, int ite);

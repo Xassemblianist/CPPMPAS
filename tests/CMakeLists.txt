@@ -171,7 +171,8 @@ add_test(NAME unit_libm COMMAND test_libm 2000000)
 set(CPPMPAS_MESH_NAMELIST_CASES RG120/steps RG120/forecast RGV48/steps RGV48/forecast RGV48L/forecast
   RG120L/forecast RGL/steps RGL/forecast RGSST/steps RGSST/forecast RGSST/restart RGOV/steps RGOV/forecast
   RGOV/restart RGOFF/steps RGOFF/forecast RGOFF/restart RGKF/steps RGKF/forecast RGKF/restart RGNMP/steps RGNMP/forecast RGNMP/restart
-  RGCFT/steps RGCFT/forecast RGCFT/restart RGSFC/steps RGSFC/forecast RGSFC/restart RGTDK/steps RGTDK/forecast RGTDK/restart)
+  RGCFT/steps RGCFT/forecast RGCFT/restart RGSFC/steps RGSFC/forecast RGSFC/restart RGTDK/steps RGTDK/forecast RGTDK/restart
+  RGTHA/steps RGTHA/forecast RGTHA/restart)
 set(CPPMPAS_MESH_NAMELISTS)
 foreach(c IN LISTS CPPMPAS_MESH_NAMELIST_CASES)
   list(APPEND CPPMPAS_MESH_NAMELISTS "'${CMAKE_SOURCE_DIR}/tests/namelists/${c}/namelist.atmosphere'")
@@ -1041,19 +1042,30 @@ set_tests_properties(dycore_RGSST_restart_all PROPERTIES FIXTURES_REQUIRED dycor
 # false, config_ysu_pblmix true. The tests of each: steps 0-10, the 24 h forecast (history every 6 h, diag every 3 h,
 # restarts at 12:00 and 24:00) and the restart run from 12:00 to 24:00 (history and diag every 3 h, the checkpoint at
 # 24:00), every file of the reference's forecast/ and restart/ directories with restart_timestamp; the long runs have
-# the label long.
+# the label long. Optional: SCALARS <list> (the run's --scalars, default qv,qc,qr,qi,qs,qg), THOMPSON (--thompson with
+# the reference run's own Thompson tables, <ref>/tables), STEPVARS <n> (the variables of steps 0-10, default 165).
 function(cppmpas_rg_override case tag fvars rvars)
+  cmake_parse_arguments(O "THOMPSON" "SCALARS;STEPVARS" "" ${ARGN})
+  if(NOT O_SCALARS)
+    set(O_SCALARS qv,qc,qr,qi,qs,qg)
+  endif()
+  if(NOT O_STEPVARS)
+    set(O_STEPVARS 165)
+  endif()
   set(ref ${CPPMPAS_REFS_DIR}/${tag}/${case})
   set(nml ${CMAKE_SOURCE_DIR}/tests/namelists/${case})
   add_test(NAME namelist_copy_${case} COMMAND ${CMAKE_COMMAND} -E env sh -c
     "cmp '${nml}/steps/namelist.atmosphere' '${ref}/steps/namelist.atmosphere' && cmp '${nml}/forecast/namelist.atmosphere' '${ref}/forecast/namelist.atmosphere' && cmp '${nml}/restart/namelist.atmosphere' '${ref}/restart/namelist.atmosphere'")
   set(run "'${EXE}' run")
-  set(opts "--scalars qv,qc,qr,qi,qs,qg --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
+  set(opts "--scalars ${O_SCALARS} --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
+  if(O_THOMPSON)
+    string(APPEND opts " --thompson '${ref}/tables'")
+  endif()
   add_test(NAME dycore_run_${case} COMMAND ${CMAKE_COMMAND} -E env sh -c
     "rm -rf '${W}/dycore_${case}' && mkdir -p '${W}/dycore_${case}' && ${run} '${ref}/init/x1.10242.init.nc' '${W}/dycore_${case}' --namelist '${ref}/steps/namelist.atmosphere' --steps 10 ${opts}")
   set_tests_properties(dycore_run_${case} PROPERTIES FIXTURES_SETUP dycore_${case} TIMEOUT 3600)
   add_test(NAME dycore_${case}_steps COMMAND ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE} ${ref}/steps
-    ${W}/dycore_${case} ${W}/dycore_${case}_compare.json 165)
+    ${W}/dycore_${case} ${W}/dycore_${case}_compare.json ${O_STEPVARS})
   set_tests_properties(dycore_${case}_steps PROPERTIES FIXTURES_REQUIRED dycore_${case})
   set(ffiles restart.2026-10-12_12.00.00 restart.2026-10-13_00.00.00)
   foreach(h 00 06 12 18)
@@ -1158,6 +1170,12 @@ cppmpas_rg_override(RGSFC mpas842-dbl-rgsfc-001 2068 1128)
 # 'cu_tiedtke' (the original Tiedtke, physics/cu_tiedtke.hpp) on RGOV's set-up; the restart run's first step has
 # initflag = 0 (qvften and qvpblten read)
 cppmpas_rg_override(RGTDK mpas842-dbl-rgtdk-001 2068 1128)
+# RGTHA (mpas842-dbl-rgtha-001, cppmpas-data ci/rgtha): mesoscale_reference with config_microp_scheme =
+# 'mp_thompson_aerosols' (physics/mp_thompson.hpp aero, ra_rrtmg_sw_aerosols.hpp) on RGOV's set-up: the scalars ni, nr,
+# nc, nifa, nwfa after the moist group, the reference run's Thompson tables (RGTHA/tables), CCN_ACTIVATE_DATA from
+# the build's tables; RG's init has no aerosols, so the model sets MPAS's exponential profiles
+cppmpas_rg_override(RGTHA mpas842-dbl-rgtha-001 2121 1162 SCALARS qv,qc,qr,qi,qs,qg,ni,nr,nc,nifa,nwfa
+  THOMPSON STEPVARS 220)
 
 # cppmpas_mesh_long(case tag mesh restart files variables stamp...): the long forecast run (cppmpas run --streams)
 # and every file of the reference's forecast directory (history and diag at each stamp, the restart), label "long"
@@ -1987,6 +2005,41 @@ foreach(phase streams restart)
   add_test(NAME gpu_dycore_RGTDK_${phase}_all COMMAND ${GPU} -- ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
     ${REF_RGTDK}/${dir} ${W}/gpu_dycore_RGTDK_${phase} ${W}/gpu_dycore_RGTDK_${phase}.json ${nfiles} ${nvars})
   cppmpas_gpu_props(gpu_dycore_RGTDK_${phase}_all FIXTURES_REQUIRED gpu_dycore_RGTDK_${phase} LABELS long)
+endforeach()
+# RGTHA on the GPU (mp_thompson's aerosol paths in the column work buffer, the shortwave aerosol optics, the 11-scalar
+# transport): steps 0-10 against rgtha-001
+# and against the CPU build's (dycore_run_RGTHA), and (label long) the 24 h forecast and the restart run from 12:00,
+# every file
+set(REF_RGTHA ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgtha-001/RGTHA)
+add_test(NAME gpu_dycore_run_RGTHA COMMAND ${GPU} --clean ${W}/gpu_dycore_RGTHA -- ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/gpu_dycore_RGTHA' && mkdir -p '${W}/gpu_dycore_RGTHA' && '${GEXE}' run '${REF_RGTHA}/init/x1.10242.init.nc' '${W}/gpu_dycore_RGTHA' --namelist '${REF_RGTHA}/steps/namelist.atmosphere' --scalars qv,qc,qr,qi,qs,qg,ni,nr,nc,nifa,nwfa --steps 10 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' --thompson '${REF_RGTHA}/tables'")
+cppmpas_gpu_props(gpu_dycore_run_RGTHA FIXTURES_SETUP gpu_dycore_RGTHA)
+set_tests_properties(gpu_dycore_run_RGTHA PROPERTIES TIMEOUT 3600)
+add_test(NAME gpu_dycore_RGTHA_steps COMMAND ${GPU} -- ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE}
+  ${REF_RGTHA}/steps ${W}/gpu_dycore_RGTHA ${W}/gpu_dycore_RGTHA_compare.json 220)
+cppmpas_gpu_props(gpu_dycore_RGTHA_steps FIXTURES_REQUIRED gpu_dycore_RGTHA)
+add_test(NAME gpu_dycore_RGTHA_vs_cpu COMMAND ${GPU} -- ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE}
+  ${W}/dycore_RGTHA ${W}/gpu_dycore_RGTHA ${W}/gpu_dycore_RGTHA_vs_cpu.json 220)
+cppmpas_gpu_props(gpu_dycore_RGTHA_vs_cpu FIXTURES_REQUIRED "gpu_dycore_RGTHA;dycore_RGTHA")
+foreach(phase streams restart)
+  if(phase STREQUAL "streams")
+    set(input ${REF_RGTHA}/init/x1.10242.init.nc)
+    set(dir forecast)
+    set(nfiles 16)
+    set(nvars 2121)
+  else()
+    set(input ${REF_RGTHA}/forecast/restart.2026-10-12_12.00.00.nc)
+    set(dir restart)
+    set(nfiles 9)
+    set(nvars 1162)
+  endif()
+  add_test(NAME gpu_dycore_run_RGTHA_${phase} COMMAND ${GPU} --clean ${W}/gpu_dycore_RGTHA_${phase} -- ${CMAKE_COMMAND} -E env sh -c
+    "rm -rf '${W}/gpu_dycore_RGTHA_${phase}' && mkdir -p '${W}/gpu_dycore_RGTHA_${phase}' && '${GEXE}' run '${input}' '${W}/gpu_dycore_RGTHA_${phase}' --namelist '${REF_RGTHA}/${dir}/namelist.atmosphere' --streams '${REF_RGTHA}/${dir}/streams.atmosphere' --scalars qv,qc,qr,qi,qs,qg,ni,nr,nc,nifa,nwfa --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' --thompson '${REF_RGTHA}/tables'")
+  cppmpas_gpu_props(gpu_dycore_run_RGTHA_${phase} FIXTURES_SETUP gpu_dycore_RGTHA_${phase} LABELS long)
+  set_tests_properties(gpu_dycore_run_RGTHA_${phase} PROPERTIES TIMEOUT 7200)
+  add_test(NAME gpu_dycore_RGTHA_${phase}_all COMMAND ${GPU} -- ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+    ${REF_RGTHA}/${dir} ${W}/gpu_dycore_RGTHA_${phase} ${W}/gpu_dycore_RGTHA_${phase}.json ${nfiles} ${nvars})
+  cppmpas_gpu_props(gpu_dycore_RGTHA_${phase}_all FIXTURES_REQUIRED gpu_dycore_RGTHA_${phase} LABELS long)
 endforeach()
 # cppmpas_gpu_mesh_long(case tag mesh restart nfiles nvars stamp...): cppmpas_mesh_long's run and files on the GPU
 function(cppmpas_gpu_mesh_long case tag mesh restart nfiles nvars)
