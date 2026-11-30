@@ -16,12 +16,18 @@
 
 #include "core/error.hpp"
 #include "core/libm.hpp"
+#include "core/column_work.hpp"
 #include "core/minmax.hpp"
+#include "physics/mp_thompson_cldfra3.hpp"
 #include "physics/mpas_atmphys_constants.hpp"
 
 namespace cppmpas::phys {
 
 namespace {
+
+// CPPWRF's lane rule (CPPWRF 7fac5bf src/core/backend.hpp:197): a loop gfortran vectorises in pairs from its first
+// iteration, the last iteration of an odd count scalar
+CPPMPAS_HD inline bool cldfra_lane(int i, int n) { return n > 1 && !((n & 1) && i == n - 1); }
 
 // mpas_atmphys_constants.F:88-90
 constexpr real solcon_0 = 1370.;
@@ -260,8 +266,10 @@ void driver_cloudiness(RadiationPools& m, const PhysicsVars& v, RadiationVars& r
   if (its != 1) throw Error("driver_cloudiness: its /= 1");
   const int kts = 1, kte = m.nVertLevels, n = ite, kme = kte + 1;
   const bool incidence = m.radt_cld_scheme == "cld_incidence";
-  if (m.radt_cld_scheme != "cld_fraction" && !incidence)
+  const bool thompson = m.radt_cld_scheme == "cld_fraction_thompson";
+  if (m.radt_cld_scheme != "cld_fraction" && !incidence && !thompson)
     throw Error("driver_cloudiness: config_radt_cld_scheme = '" + m.radt_cld_scheme + "' has no verified port");
+  if (thompson && kte > cldfra3::kMaxLevels) throw Error("driver_cloudiness: cal_cldfra3 with more than 128 levels");
   // allocate_cloudiness (CL:64-75)
   for (PArray* a : {&r.cldfrac_p, &r.qvrad_p, &r.qcrad_p, &r.qirad_p, &r.qsrad_p}) a->allocate(n, kme);
   r.xland_cl.allocate(n, 1);
@@ -271,7 +279,7 @@ void driver_cloudiness(RadiationPools& m, const PhysicsVars& v, RadiationVars& r
                t_p = v.t_p.cview(), pres_p = v.pres_p.cview();
   const FView<const real> xland = m.xland;
   const FView<real> cldfrac = m.cldfrac;
-  // cloudiness_from_MPAS (CL:92-143); dx_p (CL:124-126) left out (mpas_atmphys_radiation.hpp)
+  // cloudiness_from_MPAS (CL:92-143); dx_p (CL:122-126) only for cld_fraction_thompson (mpas_atmphys_radiation.hpp)
   parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {
     xland_p(i) = xland(i);
     for (int k = kts; k <= kte; ++k) {
@@ -296,9 +304,56 @@ void driver_cloudiness(RadiationPools& m, const PhysicsVars& v, RadiationVars& r
       }
     });
   }
+  if (thompson) {
+    // cloudiness_from_MPAS's dx_p (CL:122-126): len_disp / meshDensity**0.25, vectorised over i (_ZGVbN2vv_pow
+    // lanes, mpas_atmphys_radiation.hpp), then *0.001 (m -> km); and cal_cldfra3 (CL:213-223) on qvrad_p,
+    // qcrad_p, qirad_p, qsrad_p, pres_hyd_p, t_p, rho_p, xland_p and dx_p, one column per thread
+    // (physics/mp_thompson_cldfra3.hpp), its 11 level arrays in the column work buffer (core/column_work.hpp)
+    constexpr std::size_t kBytes = column_bytes<real>(cldfra3::kColumnLevels) * 11;
+    const real len_disp = m.config_len_disp;
+    const FView<const real> meshDensity = m.meshDensity;
+    const PCView pres_hyd_p = v.pres_hyd_p.cview(), rho_p = v.rho_p.cview();
+    column_for(its, ite, kBytes, [=] CPPMPAS_LAMBDA(int i, const ColumnWork& work) {
+      CPPMPAS_COLUMN_SLOTS(work, i)
+      // kts as a local constant: nvcc's extended-lambda wrapper counts captures that the host compiler drops for a
+      // constant (a captured `kts = 1` fails with "unexpected number of captures" in this column_for)
+      constexpr int k1 = 1;
+      CPPMPAS_COLUMN_ARRAY(real, qvs1d, cldfra3::kColumnLevels)
+      CPPMPAS_COLUMN_ARRAY(real, cfr1d, cldfra3::kColumnLevels)
+      CPPMPAS_COLUMN_ARRAY(real, T1d, cldfra3::kColumnLevels)
+      CPPMPAS_COLUMN_ARRAY(real, P1d, cldfra3::kColumnLevels)
+      CPPMPAS_COLUMN_ARRAY(real, R1d, cldfra3::kColumnLevels)
+      CPPMPAS_COLUMN_ARRAY(real, qc1d, cldfra3::kColumnLevels)
+      CPPMPAS_COLUMN_ARRAY(real, qi1d, cldfra3::kColumnLevels)
+      CPPMPAS_COLUMN_ARRAY(real, qs1d, cldfra3::kColumnLevels)
+      CPPMPAS_COLUMN_ARRAY(real, qv1d, cldfra3::kColumnLevels)
+      CPPMPAS_COLUMN_ARRAY(real, theta, cldfra3::kColumnLevels)
+      CPPMPAS_COLUMN_ARRAY(real, dz, cldfra3::kColumnLevels)
+      real dx = len_disp / (cldfra_lane(i - its, ite - its + 1) ? libm::mvec_pow(meshDensity(i), 0.25)
+                                                                 : libm::pow(meshDensity(i), 0.25));
+      dx = dx * 0.001;
+      for (int k = k1; k <= kte; ++k) {  // CF3:157-166 (the copies; qvs1d and cfr1d from CF3:95-139)
+        qv1d[k] = qvrad_p(i, k);
+        T1d[k] = t_p(i, k);
+        P1d[k] = pres_hyd_p(i, k);
+        R1d[k] = rho_p(i, k);
+        qc1d[k] = qcrad_p(i, k);
+        qi1d[k] = qirad_p(i, k);
+        qs1d[k] = qsrad_p(i, k);
+      }
+      cldfra3::cldfra3_levels(k1, kte, qv1d, qc1d, qi1d, qs1d, P1d, T1d, xland_p(i), dx, cfr1d, qvs1d);
+      const real entrmnt = 0.5;  // CF3:154
+      cldfra3::find_cloudLayers(qvs1d, cfr1d, T1d, P1d, R1d, entrmnt, qc1d, qi1d, qs1d, k1, kte, theta, dz);
+      for (int k = k1; k <= kte; ++k) {  // CF3:176-180
+        cldfrac_p(i, k) = cfr1d[k];
+        qcrad_p(i, k) = qc1d[k];
+        qirad_p(i, k) = qi1d[k];
+      }
+    });
+  }
   // calc_cldfraction (CL:284-370): cldfrac_p, t_p, pres_p, qvrad_p, qcrad_p, qirad_p, qs_p
   const real ep_2 = physics_constants::ep_2;
-  if (!incidence) parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {
+  if (!incidence && !thompson) parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {
     const real alpha0 = 100., gamma = 0.49, qcldmin = 1.e-12, pexp = 0.25, rhgrid = 1.0;
     const real svp1 = 0.61078, svp2 = 17.2693882, svpi2 = 21.8745584, svp3 = 35.86, svpi3 = 7.66, svpt0 = 273.15;
     for (int k = kts; k <= kte; ++k) cldfrac_p(i, k) = 0.;

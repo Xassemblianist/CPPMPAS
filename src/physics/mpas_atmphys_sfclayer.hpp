@@ -4,15 +4,20 @@
 // statement by statement, on the arrays of the MPAS pools (Fortran layout, 1-based) and the module arrays of
 // mpas_atmphys_interface.hpp. One rank, one thread: its..ite = 1..nCellsSolve, jts = jte = 1.
 //
-// driver_sfclayer = SL:839-1088 with config_sfclayer_scheme = 'sf_monin_obukhov_rev' or 'sf_mynn': allocate_sfclayer
+// driver_sfclayer = SL:839-1088 with config_sfclayer_scheme = 'sf_monin_obukhov_rev', 'sf_monin_obukhov' or 'sf_mynn':
+// allocate_sfclayer
 // (SL:97-227), sfclayer_from_MPAS (SL:352-592), the one or two (config_frac_seaice) scheme calls, sfclayer_to_MPAS
 // (SL:595-796).
 //  * sf_monin_obukhov_rev: the sfclayrev calls (SL:951-1013, then physics_wrf/module_sf_sfclayrev.F and
 //    sf_sfclayrev_pre.F, the copies around sf_sfclayrev_run, and physics/sf_sfclayrev.hpp);
+//  * sf_monin_obukhov: the sfclay calls (SL:890-949, then physics_wrf/module_sf_sfclay.F's SFCLAY, the level-1 copies
+//    around SFCLAY1D, and physics/sf_sfclay.hpp); the driver differs from the revised scheme's only in the lake
+//    arrays it does not allocate (SL:204-213, 552-566);
 //  * sf_mynn: the sfclay_mynn calls (SL:1014-1077, then physics_wrf/module_sf_mynn.F, the copies around
 //    sf_mynn_pre_run and sf_mynn_run, and physics/sf_mynn.hpp) with itimestep = initflag (SL:885-886).
-// init_sfclayer (SL:799-836) is init_sfclayrev_tables_o3 for both (sf_mynn_init's psi_init builds the same tables
-// with the same vector code, sf_mynn.hpp). Refused: 'sf_monin_obukhov' (module_sf_sfclay).
+// init_sfclayer (SL:799-836) is init_sfclayrev_tables_o3 for sf_monin_obukhov_rev and sf_mynn (sf_mynn_init's psi_init
+// builds the same tables with the same vector code, sf_mynn.hpp) and sfclayinit for sf_monin_obukhov (sf_sfclay.hpp).
+// Reference object code of module_sf_sfclay.F's SFCLAY: copies only, no libm call.
 //
 // Reference object code (bin/atmosphere_model, sha256 524a1cf4...): driver_sfclayer and sfclayer_from_mpas.isra.0
 // (sfclayer_to_MPAS is inlined) have no FMA, no ymm register and no libmvec call; the one libm call is the scalar
@@ -28,6 +33,7 @@
 #include "core/field.hpp"
 #include "core/precision.hpp"
 #include "physics/mpas_atmphys_interface.hpp"
+#include "physics/sf_sfclay.hpp"
 #include "physics/sf_sfclayrev.hpp"
 
 namespace cppmpas::phys {
@@ -54,11 +60,14 @@ struct SfclayerArrays {
 };
 struct SfclayerPools : SfclayerArrays {
   std::string sfclayer_scheme;
+  const sfclay::SFClayTables* sfclay_tables = nullptr;  // sf_monin_obukhov: sfclayinit's PSIMTB / PSIHTB
 };
 
 // init_sfclayer (SL:799-836) for 'sf_monin_obukhov_rev' (sf_sfclayrev_init) and 'sf_mynn' (sf_mynn_init), as the MPAS
 // executable computes them: the same four psi tables
-void init_sfclayer(const std::string& sfclayer_scheme, sfclayrev::SFClayRevTables<real>& tables);
+// sf_monin_obukhov fills mm5 (sfclayinit), which it needs
+void init_sfclayer(const std::string& sfclayer_scheme, sfclayrev::SFClayRevTables<real>& tables,
+                   sfclay::SFClayTables* mm5 = nullptr);
 
 // The *_sea arrays of mpas_atmphys_vars (mpas_atmphys_vars.F:934-937) that outlive driver_sfclayer: allocate_sfclayer
 // allocates them, deallocate_sfclayer leaves them, driver_seaice reads them and deallocate_seaice frees them

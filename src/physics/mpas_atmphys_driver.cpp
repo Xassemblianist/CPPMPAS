@@ -94,6 +94,8 @@ RadiationPools radiation_pools(PhysicsRun& r, const Mesh& m, RegistryPools& p) {
   q.f_qi = r.f_qi;
   q.latCell = cv(m.latCell);
   q.lonCell = cv(m.lonCell);
+  q.meshDensity = cv(m.meshDensity);
+  q.config_len_disp = r.cfg.config_len_disp;
   q.skintemp = cv(p.R("skintemp"));
   q.snow = cv(p.R("snow"));
   q.xice = cv(p.R("xice"));
@@ -548,7 +550,7 @@ void physics_core_init(PhysicsRun& r, const Mesh& m, State& s, Diag& d, Registry
   }
   // IN:331 init_pbl (PB:727-754): nothing for bl_ysu; bl_mynn_init for bl_mynn
   if (c.config_pbl_scheme == "bl_mynn") r.mynn_const = mynn_init_pbl();
-  if (c.config_sfclayer_scheme != "off") init_sfclayer(c.config_sfclayer_scheme, r.sfclayrev_tables);  // IN:334
+  if (c.config_sfclayer_scheme != "off") init_sfclayer(c.config_sfclayer_scheme, r.sfclayrev_tables, &r.sfclay_tables);  // IN:334
   if (c.config_lsm_scheme == "sf_noah") {  // IN:337-345
     log.push_back("--- initialize NOAH LSM tables");
     LsmConfig lc = lsm_config(r);
@@ -700,6 +702,7 @@ void physics_driver(PhysicsRun& r, const Mesh& m, State& s, Diag& d, RegistryPoo
   if (c.config_sfclayer_scheme != "off") {  // DR:249-256
     SfclayerPools q;
     q.sfclayer_scheme = c.config_sfclayer_scheme;
+    q.sfclay_tables = &r.sfclay_tables;
     q.config_frac_seaice = c.config_frac_seaice;
     q.config_do_restart = c.config_do_restart;
     q.config_len_disp = c.config_len_disp;

@@ -16,7 +16,9 @@
 //    (OZ:228-325) with module_ra_cam_support.F's getfactors (physics_wrf/module_ra_cam_support.F:2528-2611);
 //  * physics/mpas_atmphys_manager.F (MG): the radiation time variables of physics_run_init (MG:457-461) and
 //    physics_timetracker (MG:199-206).
-// Refused (hard errors): 'cam_lw' / 'cam_sw' and any other scheme, 'cld_fraction_thompson',
+// 'cld_fraction_thompson': cal_cldfra3 (CL:213-223, physics/mp_thompson_cldfra3.hpp), which changes the radiation's
+// qcrad_p and qirad_p (never the model's qc / qi) before RRTMG reads them.
+// Refused (hard errors): 'cam_lw' / 'cam_sw' and any other scheme,
 // config_microp_re = true (has_reqc / has_reqi / has_reqs), 'mp_thompson_aerosols' (aer_opt = 3),
 // config_radt_cld_overlap = 'exponential' (a libmvec lane, module_ra_rrtmg.hpp).
 //
@@ -36,9 +38,9 @@
 // Reference object code (bin/atmosphere_model, sha256 524a1cf4...): no FMA, no ymm register. radconst calls asin,
 // sin and sincos (cos(rjul) / sin(rjul) and cos(2rjul) / sin(2rjul) as two sincos); driver_cloudiness (with
 // calc_cldfraction and cloudiness_from_MPAS inlined) calls exp three times and pow, scalar, and one _ZGVbN2vv_pow:
-// the dx_p loop of CL:122-127 (len_disp / meshDensity**0.25), vectorised over i. dx_p is used only by
-// 'cld_fraction_thompson' and deallocate_cloudiness frees it before any other scheme reads it (the surface layer
-// computes its own), so that loop is left out.
+// the dx_p loop of CL:122-127 (len_disp / meshDensity**0.25), vectorised over i (pairs from its, the last cell of an
+// odd count scalar). dx_p is used only by 'cld_fraction_thompson' and deallocate_cloudiness frees it before any
+// other scheme reads it (the surface layer computes its own), so it is computed only for that scheme, in its kernel.
 #include <string>
 #include <vector>
 
@@ -58,7 +60,8 @@ struct RadiationPools {
   bool config_o3climatology = true, config_microp_re = false;
   bool f_qc = false, f_qi = false;  // init_physics_flags (mpas_atmphys_init.F:484-545): calc_cldincidence's
   // mesh
-  FView<const real> latCell, lonCell;
+  FView<const real> latCell, lonCell, meshDensity;
+  real config_len_disp = 0;  // cloudiness_from_MPAS's len_disp (CL:114)
   // sfc_input
   FView<const real> skintemp, snow, xice, xland;
   // atm_input (filled by init_o3climatology)

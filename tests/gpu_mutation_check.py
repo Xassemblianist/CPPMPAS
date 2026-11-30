@@ -338,6 +338,9 @@ CP_GPU_MUTATIONS = [
     ("src/physics/mpas_atmphys_driver_lsm_noahmp.cpp",
      "constexpr std::size_t kNoahmpColumnBytes = column_bytes<nm::NoahmpType>(1);",
      "constexpr std::size_t kNoahmpColumnBytes = column_bytes<nm::NoahmpType>(1) - 8;", ["gpu_dycore_run_RGNMP"]),
+    # cal_cldfra3's column given 10 of its 11 level arrays in the work buffer: the device's take() refuses it
+    ("src/physics/mpas_atmphys_radiation.cpp", "    constexpr std::size_t kBytes = column_bytes<real>(cldfra3::kColumnLevels) * 11;",
+     "    constexpr std::size_t kBytes = column_bytes<real>(cldfra3::kColumnLevels) * 10;", ["gpu_dycore_run_RGCFT"]),
 ]
 
 

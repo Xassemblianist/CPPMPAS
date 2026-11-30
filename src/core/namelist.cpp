@@ -396,6 +396,20 @@ void canonical_physics(std::map<std::string, std::string>& out, const std::strin
     nmp[8] = "sf_noahmp";
     verified.push_back({"mesoscale_reference with sf_noahmp (RGNMP)", "mesoscale_reference", nmp});
   }
+  // mesoscale_reference with the Thompson cloud fraction (RGCFT): config_radt_cld_scheme = 'cld_fraction_thompson',
+  // every other selector the suite's (mpas_atmphys_driver_cloudiness.F:213-224)
+  {
+    std::vector<std::string> cft(9, "suite");
+    cft[kCld] = "cld_fraction_thompson";
+    verified.push_back({"mesoscale_reference with cld_fraction_thompson (RGCFT)", "mesoscale_reference", cft});
+  }
+  // mesoscale_reference with the original MM5 surface layer (RGSFC): config_sfclayer_scheme = 'sf_monin_obukhov', every
+  // other selector the suite's (the same sfclayer package, mpas_atmphys_driver_sfclayer.F:823-824, 890-949)
+  {
+    std::vector<std::string> sfc(9, "suite");
+    sfc[kSfc] = "sf_monin_obukhov";
+    verified.push_back({"mesoscale_reference with sf_monin_obukhov (RGSFC)", "mesoscale_reference", sfc});
+  }
   for (const auto& v : verified) {
     if (resolve(v.suite, v.schemes) != have) continue;
     out["config_physics_suite"] = v.suite;
