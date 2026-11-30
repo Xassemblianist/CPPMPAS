@@ -1202,7 +1202,7 @@ cppmpas_rg_override(RGTHA mpas842-dbl-rgtha-001 2121 1162 SCALARS qv,qc,qr,qi,qs
 # cadences and buckets and RGOFF's schemes off and table albedos (without config_ysu_pblmix, which only YSU reads)
 # with convection_permitting: Grell-Freitas when l_conv rings, MYNN with dt_pbl, Thompson's rainnc bucket
 # (precip_to_MPAS, DRV:625-629), the reference run's Thompson tables
-cppmpas_rg_override(RGCPOV mpas842-dbl-rgcpov-001 @RGCPOV_F@ @RGCPOV_R@ SCALARS qv,qc,qr,qi,qs,qg,ni,nr THOMPSON
+cppmpas_rg_override(RGCPOV mpas842-dbl-rgcpov-001 2160 1177 SCALARS qv,qc,qr,qi,qs,qg,ni,nr THOMPSON
   STEPVARS 187)
 cppmpas_rg_override(RGCPOFF mpas842-dbl-rgcpoff-001 2094 1140 SCALARS qv,qc,qr,qi,qs,qg,ni,nr THOMPSON
   STEPVARS 187)
@@ -1835,7 +1835,7 @@ cppmpas_gpu_rg_case(RGCPSST ${REF_RGCPSST}
   "--sfc-streams '${REF_RGCPSST}/steps/streams.atmosphere' --sfc-dir '${REF_RGCPSST}/sfc'" "--sfc-dir '${REF_RGCPSST}/sfc'"
   restart.2026-10-13_00.00.00.nc 28 @RGCPSST_F@ 17 @RGCPSST_R@ SCALARS ${RGCP_SCALARS} THOMPSON STEPVARS 187)
 cppmpas_gpu_rg_case(RGCPOV ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgcpov-001/RGCPOV "" "" restart.2026-10-12_12.00.00.nc 16
-  @RGCPOV_F@ 9 @RGCPOV_R@ SCALARS ${RGCP_SCALARS} THOMPSON STEPVARS 187)
+  2160 9 1177 SCALARS ${RGCP_SCALARS} THOMPSON STEPVARS 187)
 cppmpas_gpu_rg_case(RGCPOFF ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgcpoff-001/RGCPOFF "" "" restart.2026-10-12_12.00.00.nc 16
   2094 9 1140 SCALARS ${RGCP_SCALARS} THOMPSON STEPVARS 187)
 add_test(NAME gpu_dycore_run_long_RG24 COMMAND ${GPU} --clean ${W}/gpu_dycore_long_RG24 -- ${CMAKE_COMMAND} -E env sh -c
