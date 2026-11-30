@@ -695,6 +695,11 @@ void driver_radiation_lw(real xtime_s, RadiationPools& m, const PhysicsVars& v, 
   }
 
   if (const char* dir = std::getenv("CPPMPAS_RADIATION_DUMP")) {  // tests/radiation_replay
+    // the host reads the radiation's inputs and outputs, which the launches above wrote: physics_driver runs in an
+    // AsyncRegion (core/backend.hpp), whose launches the host would otherwise not wait for here
+#if defined(CPPMPAS_USE_CUDA)
+    gpu::synchronize("write_radiation_dump");
+#endif
     char name[64];
     std::snprintf(name, sizeof name, "/radiation.%lld.bin", static_cast<long long>(std::llround(xtime_s)));
     write_radiation_dump(std::string(dir) + name, xtime_s, m, v, r, ite);

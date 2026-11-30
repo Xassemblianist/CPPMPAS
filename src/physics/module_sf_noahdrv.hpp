@@ -28,7 +28,7 @@ struct LsmArgs {
        *snotime = nullptr, *snopcx = nullptr, *emiss = nullptr, *potevp = nullptr, *albedo = nullptr,
        *albbck = nullptr, *z0 = nullptr, *znt = nullptr, *lai = nullptr, *noahres = nullptr, *chklowq = nullptr;
   real *sh2o = nullptr, *smois = nullptr, *tslb = nullptr, *smcrel = nullptr;  // (ims:ime, 1:nsoil)
-  const real* dzs = nullptr;                                                    // (1:nsoil)
+  const real* dzs = nullptr;  // (1:nsoil); lsm reads it on the host: memory no launch queued before it writes
   int isurban = 0, isice = 0;
   real dt = 0;
   bool myj = false, frpcpn = false, rdlai2d = false, ua_phys = false, usemonalb = true;

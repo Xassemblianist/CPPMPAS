@@ -49,8 +49,9 @@ template <class T> struct FView {
 // - A trivial element type is set on the device: value-initialisation (T{}, all bytes zero for such a type) by a
 //   memset, a fill value by a kernel. A std::vector set the same values on the host, which moved every page to the
 //   host and back to the device on the kernels' first touch. The values are the same bytes; only where they are
-//   written changes. Both return synchronised, as a launch does (core/backend.hpp after_launch), so the host may read
-//   them next.
+//   written changes. Both are checked as a launch (core/backend.hpp after_launch): outside an AsyncRegion they return
+//   after the device wrote the values, so the host may read them next; inside one they are queued behind the region's
+//   launches, and the host reads or writes the array only after a synchronize.
 // - Any other element type is constructed on the host, as std::vector constructs it.
 // The interface is the part of std::vector the sources use.
 namespace detail {

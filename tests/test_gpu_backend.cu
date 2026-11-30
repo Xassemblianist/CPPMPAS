@@ -22,16 +22,27 @@
 //     as a KernelCopy of a scheme's tables) never gets the block another vector gave back in the region while a
 //     queued kernel still reads it (the kernel waits 50 ms, then copies the block: it must copy the values it was
 //     given); after the region the block is handed out again.
+// 14. value-initialisation in an AsyncRegion (cudaMemsetAsync) is queued behind the region's launches: the host does
+//     not wait for a queued 50 ms kernel there, and the zeroing of a block the region gave back runs after the
+//     kernel that writes it (the CPPMPAS_ASYNC_DELAY tests rely on the first: a memset that drained the stream hid a
+//     host read without its synchronize);
+// 15. an AsyncRegion leaves its launches queued exactly when the device has concurrent managed access
+//     (cudaDevAttrConcurrentManagedAccess); without it every launch waits, as outside a region;
+// 16. with the region timers on (CPPMPAS_TIMERS, set by the test), a kernel_fail inside a timed region of an
+//     AsyncRegion is still the Error of the region's end (the timer's wait at its end leaves it recorded).
+// Checks 13-15's queued expectations need concurrent managed access; without it they print a skip.
 //
 // usage: test_gpu_backend    exit 0 ok, 1 failure, 77 no CUDA device
 #include <cuda_runtime.h>
 
 #include <cstdio>
+#include <cstdlib>
 #include <string>
 
 #include "core/backend.hpp"
 #include "core/column_work.hpp"
 #include "core/field.hpp"
+#include "core/timers.hpp"
 
 using namespace cppmpas;
 
@@ -59,9 +70,23 @@ CPPMPAS_HD int fails_deep(int i) {
   return i;
 }
 
+// a one-thread kernel's wait of ms milliseconds (globaltimer)
+CPPMPAS_HD inline void spin_ms(long long ms) {
+#if defined(CPPMPAS_DEVICE_CODE)
+  long long t0, t1;
+  asm volatile("mov.u64 %0, %%globaltimer;" : "=l"(t0));
+  do {
+    asm volatile("mov.u64 %0, %%globaltimer;" : "=l"(t1));
+  } while (t1 - t0 < ms * 1000000LL);
+#else
+  (void)ms;
+#endif
+}
+
 }  // namespace
 
 int main() {
+  setenv("CPPMPAS_TIMERS", "1", 1);  // check 16 (read by the timers once, at their first use: none before it)
   int ndev = 0;
   // only a machine without a device skips (77); any other CUDA error (a driver older than the runtime, an
   // initialisation error) is a failure
@@ -239,8 +264,15 @@ int main() {
     check(cok, "column_for_levels: every column's level arrays are its own");
   }
 
+  int cma = 0;
+  if (cudaDeviceGetAttribute(&cma, cudaDevAttrConcurrentManagedAccess, 0) != cudaSuccess) {
+    std::printf("FAIL cudaDeviceGetAttribute(cudaDevAttrConcurrentManagedAccess)\n");
+    return 1;
+  }
   // 13. a block given back in an AsyncRegion while a queued kernel reads it, and a vector filled on the host after it
-  {
+  if (!cma) {
+    std::printf("skip 13: no concurrent managed access (no AsyncRegion opens)\n");
+  } else {
     constexpr int nd = 2048;  // 16 KiB: the size class of Tables below
     struct Tables {
       double v[nd];
@@ -279,6 +311,76 @@ int main() {
     for (int i = 1; i <= nd; ++i) hok = hok && out(i) == 1.5;
     check(hok && host_block != given,
           "a vector filled on the host in an AsyncRegion does not get a block a queued kernel still reads");
+  }
+
+  // 14. value-initialisation in an AsyncRegion: not waited for by the host, run after the launches queued before it
+  if (!cma) {
+    std::printf("skip 14: no concurrent managed access (no AsyncRegion opens)\n");
+  } else {
+    constexpr int nz = 4096;
+    FArray<int> flag({1}, 0);
+    const FView<int> fv = flag.view();
+    const double* given = nullptr;
+    bool queued = false, zok = true;
+    {
+      gpu::AsyncRegion region("test_gpu_backend zero");
+      {
+        FStorage<double> a(static_cast<std::size_t>(nz));
+        given = a.data();
+        double* ap = a.data();
+        serial([=] CPPMPAS_LAMBDA() {
+          spin_ms(50);
+          constexpr int n = 4096;  // nz (an extended lambda's captures, backend.hpp)
+          for (int i = 0; i < n; ++i) ap[i] = 7.0;
+          fv(1) = 1;
+        });
+      }  // a's block back to the cache, the kernel still queued
+      FStorage<double> z(static_cast<std::size_t>(nz));  // a's block (device-initialised), zeroed behind the kernel
+      queued = flag(1) == 0;  // the host did not wait for the kernel at the zeroing
+      region.end();
+      zok = z.data() == given;
+      for (int i = 0; i < nz; ++i) zok = zok && z[std::size_t(i)] == 0.0;
+    }
+    check(queued, "value-initialisation in an AsyncRegion does not wait for the region's queued launches");
+    check(zok && flag(1) == 1,
+          "value-initialisation in an AsyncRegion zeroes a block given back in it after the kernel that writes it");
+  }
+
+  // 15. an AsyncRegion queues its launches exactly with concurrent managed access
+  {
+    check(gpu::concurrent_managed_access() == (cma != 0), "concurrent_managed_access() is the device's attribute");
+    FArray<int> flag({1}, 0);
+    const FView<int> fv = flag.view();
+    bool done_at_once = false;
+    {
+      gpu::AsyncRegion region("test_gpu_backend cma");
+      serial([=] CPPMPAS_LAMBDA() {
+        spin_ms(50);
+        fv(1) = 1;
+      });
+      done_at_once = flag(1) == 1;  // (a host read while a launch runs: only with concurrent managed access)
+      region.end();
+    }
+    check(done_at_once == !cma, cma ? "with concurrent managed access an AsyncRegion leaves its launches queued"
+                                    : "without concurrent managed access every launch in an AsyncRegion waits");
+    check(flag(1) == 1, "the AsyncRegion's launch ran by its end");
+  }
+
+  // 16. the timers' wait at a timed region's end inside an AsyncRegion leaves a kernel_fail for the region's end
+  {
+    check(timers::enabled(), "CPPMPAS_TIMERS=1 turns the region timers on");
+    const std::string tmsg = error_of([=] {
+      gpu::AsyncRegion region("test_gpu_backend timers");
+      {
+        timers::Scope t("test_gpu_backend");
+        parallel_for(1, 8, [=] CPPMPAS_LAMBDA(int i) {
+          if (i == 3) kernel_fail("test_gpu_backend: timed element ", i, " failed");
+        });
+      }
+      region.end();
+    });
+    check(tmsg == "test_gpu_backend: timed element 3 failed",
+          "a kernel_fail in a timed region of an AsyncRegion is the Error of the region's end");
   }
 
   std::printf("%s\n", failures ? "FAILED" : "all checks passed");

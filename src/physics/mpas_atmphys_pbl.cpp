@@ -327,13 +327,13 @@ void driver_pbl_mynn(int itimestep, PblPools& mp, const PhysicsVars& vp, int its
       for (int k = kts; k <= kte; ++k) m.rniblten(k, i) = rniblten_p(i, k);
     });
   // PB:701-711 (f_nc .and. f_nifa .and. f_nwfa): refused above
-  if (m.diag_kbl_plume.p)  // the column check's copy of the plume diagnostics (not in MPAS)
-    for (int i = its; i <= ite; ++i) {
-      m.diag_kbl_plume(i) = kbl_plume_a[I(i)];
-      m.diag_maxwidthbl(i) = maxwidthbl_a[I(i)];
-      m.diag_maxmfbl(i) = maxmfbl_a[I(i)];
-      m.diag_zbl_plume(i) = zbl_plume_a[I(i)];
-    }
+  if (m.diag_kbl_plume.p)  // the column check's copy of the plume diagnostics (not in MPAS), a launch as the above
+    parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {
+      m.diag_kbl_plume(i) = kbl_plume_p[I(i)];
+      m.diag_maxwidthbl(i) = maxwidthbl_p[I(i)];
+      m.diag_maxmfbl(i) = maxmfbl_p[I(i)];
+      m.diag_zbl_plume(i) = zbl_plume_p[I(i)];
+    });
 }
 }  // namespace
 

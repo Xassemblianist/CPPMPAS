@@ -385,11 +385,33 @@ ASYNC_GPU_MUTATIONS = [
      ["gpu_backend"]),
 ]
 
+# the remaining host accesses in the AsyncRegions, the stream-ordered zeroing, the regions on a device without
+# concurrent managed access and the timers' wait at a region's end
+LSM, TM = "src/physics/mpas_atmphys_driver_lsm.cpp", "src/core/timers.cpp"
+ASYNC2_GPU_MUTATIONS = [
+    # Noah's soil thicknesses read on the host from dzs_p, which lsm_from_MPAS's queued kernel writes: the delayed run
+    # gives SFLX the block's earlier bytes as SLDPTH
+    (LSM, "  a.dzs = &p.dzs(1, its); a.isurban = v.isurban; a.isice = p.isice;",
+     "  a.dzs = L.dzs_p.data(); a.isurban = v.isurban; a.isice = p.isice;", ["gpu_dycore_RG_async_delay"]),
+    # value-initialisation by cudaMemset, which on the A100 returns only after the device ran the queued launches
+    # (gpu_backend check 14: the host waited for the region's kernel)
+    (BC, '  ck(cudaMemsetAsync(p, 0, bytes, 0), "cudaMemsetAsync");', '  ck(cudaMemset(p, 0, bytes), "cudaMemset");',
+     ["gpu_backend"]),
+    # the radiation dump reads the longwave outputs without waiting for their launches
+    (RDRV, '    gpu::synchronize("write_radiation_dump");\n', "", ["gpu_radiation_dump_RG_async_delay"]),
+    # an AsyncRegion opened exactly on the devices without concurrent managed access (check 15 on one with it)
+    (BC, "  if (!g_concurrent_managed) return;", "  if (g_concurrent_managed) return;", ["gpu_backend"]),
+    # the timers' wait at a region's end takes a kernel_fail's Error and drops it (check 16)
+    (TM, "  gpu::wait_idle();", '  try { gpu::synchronize("timers"); } catch (...) {}', ["gpu_backend"]),
+    # value-initialisation does not zero the block (PERF_GPU_MUTATIONS' memset mutant on the stream-ordered memset)
+    (BC, '  ck(cudaMemsetAsync(p, 0, bytes, 0), "cudaMemsetAsync");', "  (void)p;", ["gpu_backend"]),
+]
+
 
 def mutants():
     return ([m for m in GPU_MUTATIONS] + [cpu_mutant(p) + (t,) for p, t in CPU_MUTANTS] + PHYSICS_MUTATIONS +
             HARDENING_MUTATIONS + [cpu_mutant(p) + (t,) for p, t in RESTART_MUTANTS] + CP_GPU_MUTATIONS +
-            PERF_GPU_MUTATIONS + ASYNC_GPU_MUTATIONS)
+            PERF_GPU_MUTATIONS + ASYNC_GPU_MUTATIONS + ASYNC2_GPU_MUTATIONS)
 
 
 def build(b):

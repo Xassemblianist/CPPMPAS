@@ -77,6 +77,9 @@ struct PhysicsRun {
   real dt_dyn = 0, dt_microp = 0, dt_cu = 0, dt_pbl = 0, xice_threshold = 0;
   int month = 0, day = 0;  // MG:205 (mpas_atmphys_manager month, day: driver_lsm_noahmp)
   int n_cu = 1, n_microp = 1, mp_top_level = 0, isurban = 0;
+  // isice_lu(1) as physics_core_init leaves it (with a land surface scheme): read there, outside physics_driver's
+  // AsyncRegion, where the host would read it while launches run (and, the first time, before its fill kernel ran)
+  int isice = 0;
   int has_reqc = 0, has_reqi = 0, has_reqs = 0;
   bool l_radtlw = false, l_radtsw = false, l_conv = false, l_diags = false, l_acrain = false, l_acradt = false;
   bool f_qc = false, f_qr = false, f_qi = false, f_qs = false, f_qg = false;

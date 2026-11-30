@@ -39,6 +39,13 @@ void device_wait() {
   gpu::synchronize("timers");
 #endif
 }
+// at a region's end (a destructor): wait, but leave a failed launch's Error recorded for the next synchronize (an
+// AsyncRegion's end), which throws it; taking it here would drop it
+void device_wait_end() noexcept {
+#if defined(CPPMPAS_USE_CUDA)
+  gpu::wait_idle();
+#endif
+}
 
 }  // namespace
 
@@ -77,10 +84,7 @@ Scope::Scope(const char* name) : index_(-1), t0_(0.) {
 
 Scope::~Scope() {
   if (index_ >= 0) {
-    try {
-      device_wait();
-    } catch (...) {  // a failed launch is reported by the launch itself
-    }
+    device_wait_end();
     const double dt = now() - t0_;
     Region& r = regions()[std::size_t(index_)];
     if (r.calls == 0 || dt < r.min) r.min = dt;

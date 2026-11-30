@@ -451,7 +451,11 @@ void driver_lsm(int itimestep, const LsmConfig& cfg, const noah::NoahTables& tab
   a.albedo = L.sfc_albedo_p.data(); a.albbck = L.sfc_albbck_p.data(); a.z0 = L.z0_p.data(); a.znt = L.znt_p.data();
   a.lai = L.lai_p.data(); a.noahres = L.noahres_p.data(); a.chklowq = L.chklowq_p.data();
   a.sh2o = L.sh2o_p.data(); a.smois = L.smois_p.data(); a.tslb = L.tslb_p.data(); a.smcrel = L.smcrel_p.data();
-  a.dzs = L.dzs_p.data(); a.isurban = v.isurban; a.isice = p.isice;
+  // DZS = dzs_p, which lsm_from_MPAS's kernel copies from dzs(:, its) (:360-362): lsm reads the same values from
+  // dzs(:, its) itself, on the host. dzs is init data that no launch writes (physics_registry_init, the restart
+  // file); dzs_p is written by a launch the host has not waited for (physics_driver's AsyncRegion,
+  // core/backend.hpp), and a host read of it there could see the block before the copy
+  a.dzs = &p.dzs(1, its); a.isurban = v.isurban; a.isice = p.isice;
   a.dt = v.dt_pbl; a.myj = false; a.itimestep = itimestep; a.frpcpn = false; a.rdlai2d = false;  // :31-34
   a.opt_thcnd = 1; a.ua_phys = false; a.fasdas = 0;  // mpas_atmphys_vars.F:821-830
   a.num_soil_layers = v.num_soils; a.xice_threshold = v.xice_threshold; a.usemonalb = cfg.config_sfc_albedo;

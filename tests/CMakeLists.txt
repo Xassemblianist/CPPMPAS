@@ -1624,6 +1624,16 @@ add_test(NAME gpu_dycore_RG_async_delay COMMAND ${GPU} --clean ${W}/gpu_dycore_R
   "set -e; rm -rf '${W}/gpu_dycore_RG_delay' && mkdir -p '${W}/gpu_dycore_RG_delay' && '${GEXE}' run '${REF_RG}/init/x1.10242.init.nc' '${W}/gpu_dycore_RG_delay' --namelist '${REF_RG}/steps/namelist.atmosphere' --scalars qv,qc,qr,qi,qs,qg --steps 10 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' && ${Python3_EXECUTABLE} -I '${T}/dycore_compare.py' '${CPPMPAS_MPAS_COMPARE}' '${REF_RG}/steps' '${W}/gpu_dycore_RG_delay' '${W}/gpu_dycore_RG_delay.json' 165")
 cppmpas_gpu_props(gpu_dycore_RG_async_delay)
 set_tests_properties(gpu_dycore_RG_async_delay PROPERTIES TIMEOUT 1800)
+# The radiation-replay dump (CPPMPAS_RADIATION_DUMP) of RG's steps 1-4 from the GPU run with CPPMPAS_ASYNC_DELAY:
+# write_radiation_dump reads on the host the inputs and outputs the radiation's launches wrote in physics_driver's
+# AsyncRegion, after a synchronize; each dumped call (00:00, 00:30) replayed on the CPU (test_radiation_replay) must
+# give the dumped outputs at tolerance 0. Without the synchronize the dump holds the longwave outputs as they were
+# before the delayed launches ran.
+add_test(NAME gpu_radiation_dump_RG_async_delay COMMAND ${GPU} --clean ${W}/gpu_rdump_RG_delay -- ${CMAKE_COMMAND} -E env
+  CPPMPAS_ASYNC_DELAY=20000 sh -c
+  "set -e; rm -rf '${W}/gpu_rdump_RG_delay' && mkdir -p '${W}/gpu_rdump_RG_delay/run' && CPPMPAS_RADIATION_DUMP='${W}/gpu_rdump_RG_delay' '${GEXE}' run '${REF_RG}/init/x1.10242.init.nc' '${W}/gpu_rdump_RG_delay/run' --namelist '${REF_RG}/steps/namelist.atmosphere' --scalars qv,qc,qr,qi,qs,qg --steps 4 --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' && for t in 0 1800; do '$<TARGET_FILE:test_radiation_replay>' '${W}/gpu_rdump_RG_delay/radiation.'$t'.bin' '${CPPMPAS_CPPWRF_RRTMG}/rrtmg_lw_tables.bin' '${CPPMPAS_CPPWRF_RRTMG}/rrtmg_sw_tables.bin'; done")
+cppmpas_gpu_props(gpu_radiation_dump_RG_async_delay)
+set_tests_properties(gpu_radiation_dump_RG_async_delay PROPERTIES TIMEOUT 1800)
 add_test(NAME gpu_dycore_run_RG_streams COMMAND ${GPU} --clean ${W}/gpu_dycore_RG_streams -- ${CMAKE_COMMAND} -E env sh -c
   "rm -rf '${W}/gpu_dycore_RG_streams' && mkdir -p '${W}/gpu_dycore_RG_streams' && '${GEXE}' run '${REF_RG}/init/x1.10242.init.nc' '${W}/gpu_dycore_RG_streams' --namelist '${REF_RG}/forecast/namelist.atmosphere' --streams '${REF_RG}/forecast/streams.atmosphere' --scalars qv,qc,qr,qi,qs,qg --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
 cppmpas_gpu_props(gpu_dycore_run_RG_streams FIXTURES_SETUP gpu_dycore_RG_streams)

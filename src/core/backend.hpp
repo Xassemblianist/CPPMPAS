@@ -154,13 +154,17 @@ void managed_free(void* p) noexcept;
 // managed_alloc.
 // A block given back inside an AsyncRegion may still be read or written by a launch queued in the region. Until the
 // region ends, only managed_take hands it out again, for an array whose first values are written on the device
-// (cudaMemset, a fill kernel, cudaMemcpy: on the one stream, after those launches); managed_take_host, for an array
-// whose first values the host writes (core/field.hpp: an element type set on the host, a fill value larger than a
-// kernel parameter), takes a block given back before the region began, or a new one.
+// (cudaMemsetAsync, a fill kernel, cudaMemcpy: on the one stream, after those launches); managed_take_host, for an
+// array whose first values the host writes (core/field.hpp: an element type set on the host, a fill value larger than
+// a kernel parameter), takes a block given back before the region began, or a new one.
 void* managed_take(std::size_t bytes);
 void* managed_take_host(std::size_t bytes);
 void managed_give(void* p, std::size_t bytes) noexcept;
-// bytes zero on the device (cudaMemset), and a copy between managed blocks; both return synchronised
+// bytes zero on the device (cudaMemsetAsync on the one stream the launches use), and a copy between managed blocks
+// (cudaMemcpy). Each is checked as a launch (after_launch): outside an AsyncRegion it returns after the device ran
+// it, so the host may read the bytes next; inside one the zeroing is queued after the region's launches and the host
+// has not waited for it (it neither reads nor writes the block before a synchronize: a host write would be zeroed
+// after it). The copy may wait for the device or not, as the driver does it; the host treats it as the zeroing.
 void managed_zero(void* p, std::size_t bytes);
 void managed_copy(void* dst, const void* src, std::size_t bytes);
 // the device's free memory (cudaMemGetInfo) plus the managed cache's unused blocks; 0 when it cannot be read
@@ -173,6 +177,12 @@ void advise_read_mostly(const void* p, std::size_t bytes) noexcept;
 void after_launch(const char* what);
 // Wait for the device and throw Error for a failed launch or a kernel_fail (after_launch without the launch check).
 void synchronize(const char* what);
+// Wait for the device and throw nothing: a launch's failure or kernel_fail stays recorded for the next synchronize
+// (an AsyncRegion's end). For a destructor that waits (core/timers.cpp), which must not take that Error away.
+void wait_idle() noexcept;
+// true when the device has concurrent managed access (cudaDevAttrConcurrentManagedAccess): only then may the host
+// touch managed memory while a launch runs, and only then does an AsyncRegion leave its launches queued
+bool concurrent_managed_access();
 // A stretch of the host code in which nothing on the host reads or writes an array a launch may use: only launches,
 // allocations from the managed cache (core/field.hpp, set on the device) and host scalars. Inside it after_launch
 // checks the launch but does not wait for the device, so the launches queue on the one CUDA stream and run in the
@@ -187,6 +197,11 @@ void synchronize(const char* what);
 // after every wait for the device inside one, before the launches that follow, so such a host statement without its
 // synchronize reads the block before the launch, as on a shared GPU. 0 or unset: no wait. The order of the launches
 // and every value are unchanged.
+// On a device without concurrent managed access (concurrent_managed_access() false: Windows WDDM, WSL, GPUs before
+// Pascal) the host may not touch any managed array while any launch runs, also one no launch uses (the access
+// faults), and the host statements of a region (the drivers' arguments, mesh and init data, the managed cache's
+// lists) do. There a region is not opened: every launch in it waits for the device, as outside a region, and nothing
+// else changes (the same launches in the same order, the same values; the Error of a kernel_fail at its launch).
 class AsyncRegion {
  public:
   explicit AsyncRegion(const char* what);

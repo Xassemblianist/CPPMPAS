@@ -128,7 +128,8 @@ LsmConfig lsm_config(const PhysicsRun& r) {
   return c;
 }
 
-LsmPools lsm_pools(const Mesh& m, State& s, RegistryPools& p, bool convection) {
+// isice: isice_lu(1), which the caller read outside any AsyncRegion (PhysicsRun::isice)
+LsmPools lsm_pools(const Mesh& m, State& s, RegistryPools& p, bool convection, int isice) {
   LsmPools q;
   q.nCells = m.nCells;
   q.nCellsSolve = m.nCellsSolve();
@@ -136,7 +137,7 @@ LsmPools lsm_pools(const Mesh& m, State& s, RegistryPools& p, bool convection) {
   std::string lu = p.C("mminlu");
   while (!lu.empty() && lu.back() == ' ') lu.pop_back();
   q.mminlu = lu;
-  q.isice = p.I("isice_lu")(1);
+  q.isice = isice;
   q.isltyp = p.vi("isltyp");
   q.ivgtyp = p.vi("ivgtyp");
 #define CPPMPAS_P(x) q.x = p.v(#x);
@@ -527,6 +528,8 @@ void physics_core_init(PhysicsRun& r, const Mesh& m, State& s, Diag& d, Registry
     lc.xice_threshold = r.xice_threshold;
     r.isurban = landuse_init_forMPAS(r.table_dir, julday, lc, m, p, log);
   }
+  // lsm_pools' isice (PhysicsRun::isice): read here, before any AsyncRegion
+  if (c.config_lsm_scheme != "off") r.isice = p.I("isice_lu")(1);
   // IN:323-324 init_convection: nothing for cu_ntiedtke and cu_grell_freitas (CV:387-400: Kain-Fritsch only)
   if (c.config_convection_scheme == "cu_kain_fritsch") {
     r.kf_tables.s.resize(1);  // managed memory in the CUDA build (the kernel reads the tables there)
@@ -555,7 +558,7 @@ void physics_core_init(PhysicsRun& r, const Mesh& m, State& s, Diag& d, Registry
   if (c.config_lsm_scheme == "sf_noah") {  // IN:337-345
     log.push_back("--- initialize NOAH LSM tables");
     LsmConfig lc = lsm_config(r);
-    LsmPools lp = lsm_pools(m, s, p, c.config_convection_scheme != "off");
+    LsmPools lp = lsm_pools(m, s, p, c.config_convection_scheme != "off", r.isice);
     init_lsm(lc, lp, r.table_dir, r.noah_tables);
     log.push_back("--- end initialize NOAH LSM tables");
   } else if (c.config_lsm_scheme == "sf_noahmp") {  // IN:421-422 init_lsm_noahmp
@@ -744,7 +747,7 @@ void physics_driver(PhysicsRun& r, const Mesh& m, State& s, Diag& d, RegistryPoo
   // DR:259: config_oml1d = false
   if (c.config_lsm_scheme != "off") {  // DR:262-294
     LsmConfig lc = lsm_config(r);
-    LsmPools lp = lsm_pools(m, s, p, c.config_convection_scheme != "off");
+    LsmPools lp = lsm_pools(m, s, p, c.config_convection_scheme != "off", r.isice);
     LsmVars lv;
     lv.ims = 1;
     lv.ime = ite;

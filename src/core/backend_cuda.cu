@@ -30,6 +30,7 @@ static_assert(static_cast<int>(cudaSuccess) == kCudaSuccess && static_cast<int>(
 namespace {
 KernelError* g_err = nullptr;  // managed: written by the device, read by the host after the launch
 bool g_ready = false;
+bool g_concurrent_managed = false;  // cudaDevAttrConcurrentManagedAccess of device 0 (core/backend.hpp AsyncRegion)
 int g_async_depth = 0;  // open AsyncRegions
 
 [[noreturn]] void fail(const char* what, cudaError_t e) {
@@ -88,6 +89,8 @@ bool init(std::string& why_not) {
       fail("cudaGetDeviceCount", e);
   }
   ck(cudaSetDevice(0), "cudaSetDevice");
+  int cma = 0;
+  ck(cudaDeviceGetAttribute(&cma, cudaDevAttrConcurrentManagedAccess, 0), "cudaDeviceGetAttribute");
   void* p = nullptr;
   ck(cudaMallocManaged(&p, sizeof(KernelError)), "cudaMallocManaged (kernel error slot)");
   KernelError* slot = static_cast<KernelError*>(p);
@@ -100,6 +103,7 @@ bool init(std::string& why_not) {
     fail("setting the kernel error slot", e2);
   }
   g_err = slot;
+  g_concurrent_managed = cma != 0;
   g_ready = true;
   return true;
 }
@@ -294,9 +298,12 @@ void advise_read_mostly(const void* p, std::size_t bytes) noexcept {
 #endif
 }
 
+// Stream-ordered on the legacy stream of the launches: it runs after the launches queued before it and before those
+// queued after it, and in an AsyncRegion the host does not wait for it. (cudaMemset of managed memory returned only
+// after the device had run it, on the A100 with driver 590.48.01: in a region it drained every queued launch, and the
+// CPPMPAS_ASYNC_DELAY test then missed a host read that only a launch queued before the memset made right.)
 void managed_zero(void* p, std::size_t bytes) {
-  ck(cudaMemset(p, 0, bytes), "cudaMemset");
-  device_delay();  // cudaMemset of managed memory returns after the device ran it (CPPMPAS_ASYNC_DELAY)
+  ck(cudaMemsetAsync(p, 0, bytes, 0), "cudaMemsetAsync");
   after_launch("cudaMemset");
 }
 
@@ -366,8 +373,12 @@ std::size_t column_chunk_limit() {
   return n;
 }
 
-AsyncRegion::AsyncRegion(const char* what) : what_(what), uncaught_(std::uncaught_exceptions()), open_(true) {
+AsyncRegion::AsyncRegion(const char* what) : what_(what), uncaught_(std::uncaught_exceptions()), open_(false) {
   (void)async_delay_ns();  // CPPMPAS_ASYNC_DELAY read (and refused when malformed) before the region opens
+  ensure_ready();
+  // no concurrent managed access: not opened, every launch waits (core/backend.hpp)
+  if (!g_concurrent_managed) return;
+  open_ = true;
   if (++g_async_depth == 1) device_delay();
   nvtxRangePushA("async");
 }
@@ -416,12 +427,22 @@ void after_launch(const char* what) {
 void synchronize(const char* what) {
   const cudaError_t e = cudaDeviceSynchronize();
   if (e != cudaSuccess) fail(what, e);
-  device_delay();  // inside a region: the launches after this wait start late again (CPPMPAS_ASYNC_DELAY)
   if (g_err && g_err->set) {
     const KernelError k = *g_err;
     *g_err = KernelError{};
     detail::throw_kernel_error(k.head, k.has_value != 0, k.value, k.tail);
   }
+  device_delay();  // inside a region: the launches after this wait start late again (CPPMPAS_ASYNC_DELAY)
+}
+
+void wait_idle() noexcept {
+  (void)cudaDeviceSynchronize();  // an asynchronous error is sticky: the next synchronize returns it again
+  device_delay();
+}
+
+bool concurrent_managed_access() {
+  ensure_ready();
+  return g_concurrent_managed;
 }
 
 void range_push(const char* name) noexcept { nvtxRangePushA(name); }
