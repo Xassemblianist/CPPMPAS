@@ -486,6 +486,59 @@ int main(int argc, char** argv) {
       q.config_microp_scheme = "mp_thompson_aerosols";
       expect(refuses_cp(q, "config_microp_scheme = 'mp_thompson_aerosols' (convection_permitting: 'mp_thompson')"),
              "check_physics_supported refuses mp_thompson_aerosols with convection_permitting");
+      // config_microp_re = true is proven as the single change to mesoscale_reference (RGRE) and to
+      // convection_permitting (RGCPRE, no restart)
+      phys::PhysicsConfig re = th;
+      re.config_microp_scheme = "mp_wsm6";
+      re.config_microp_re = true;
+      expect(accepts(re), "check_physics_supported accepts RGRE's mesoscale_reference with config_microp_re");
+      q = re;
+      q.config_do_restart = true;
+      expect(accepts(q), "check_physics_supported accepts RGRE's restart with config_microp_re");
+      q = p;
+      q.config_microp_re = true;
+      expect(accepts(q), "check_physics_supported accepts RGCPRE's convection_permitting with config_microp_re");
+      q.config_do_restart = true;
+      expect(refuses_cp(q, "config_do_restart = true with convection_permitting"),
+             "check_physics_supported refuses a convection_permitting restart with config_microp_re");
+      const char* re_other = "config_microp_re = true with another single change";
+      for (int s = 0; s < 6; ++s) {  // KF, Noah-MP, cu_tiedtke, RGCFT, RGSFC, RGTHA
+        q = re;
+        if (s == 0) q.config_convection_scheme = "cu_kain_fritsch";
+        if (s == 1) q.config_lsm_scheme = "sf_noahmp";
+        if (s == 2) q.config_convection_scheme = "cu_tiedtke";
+        if (s == 3) q.config_radt_cld_scheme = "cld_fraction_thompson";
+        if (s == 4) q.config_sfclayer_scheme = "sf_monin_obukhov";
+        if (s == 5) q.config_microp_scheme = "mp_thompson_aerosols";
+        bool refused = false;
+        try {
+          phys::check_physics_supported(q);
+        } catch (const Error& e) {
+          refused = true;
+          if (s == 5) refused = std::string(e.what()).find(re_other) != std::string::npos;
+        }
+        expect(refused, "check_physics_supported refuses config_microp_re with another single change");
+      }
+      q = re;
+      q.config_sst_update = q.config_sstdiurn_update = q.config_deepsoiltemp_update = true;
+      expect(refuses_cp(q, "config_sst_update = true with config_microp_re = true"),
+             "check_physics_supported refuses RGSST's surface updates with config_microp_re");
+      q = re;
+      q.config_radtlw_interval = "01:00:00";
+      q.config_radtsw_interval = "00:20:00";
+      q.config_bucket_update = "00:50:00";
+      q.config_conv_interval = "00:30:00";
+      q.config_pbl_interval = "00:24:00";
+      expect(refuses_cp(q, "config_bucket_update = '00:50:00' with config_microp_re = true"),
+             "check_physics_supported refuses RGOV's cadences with config_microp_re");
+      q = re;
+      q.config_convection_scheme = "off";
+      q.config_gwdo_scheme = "off";
+      q.config_radt_cld_scheme = "cld_incidence";
+      q.config_sfc_albedo = q.config_sfc_snowalbedo = false;
+      q.config_ysu_pblmix = true;
+      expect(refuses_cp(q, "config_sfc_albedo = false with config_microp_re = true"),
+             "check_physics_supported refuses RGOFF's switches with config_microp_re");
     }
     // each of the other physics choices is an error
     auto refuses = [&](InitConfig x, const std::string& text) {

@@ -22,11 +22,13 @@ struct Wsm6Columns {
   const real *den = nullptr, *pii = nullptr, *p = nullptr, *delz = nullptr;
   real *rain = nullptr, *rainncv = nullptr, *snow = nullptr, *snowncv = nullptr, *graupel = nullptr,
        *graupelncv = nullptr, *sr = nullptr;
+  real *re_cloud = nullptr, *re_ice = nullptr, *re_snow = nullptr;  // inout; read only with do_microp_re
 };
 
-// module_mp_wsm6.F:18-235 for its..ite (1-based, ims = 1) and kts = 1..kte. has_reqc / has_reqi / has_reqs = 1 (the
-// effective radii of mp_wsm6_effectRad_run, config_microp_re) are refused: with 0 mp_wsm6_effectRad_run returns at
-// once (mp_wsm6_effectRad.F90:113) and re_cloud / re_ice / re_snow are left as they are.
+// module_mp_wsm6.F:18-235 for its..ite (1-based, ims = 1) and kts = 1..kte. With has_reqc = has_reqi = has_reqs = 1
+// (config_microp_re, MW:209-210 do_microp_re) the wrapper's mp_wsm6_effectRad_run (MMM-physics a4baf7f
+// mp_wsm6_effectRad.F90:59-193) sets re_cloud / re_ice / re_snow of every column from the updated column
+// (effect_rad_column); otherwise it returns at once (mp_wsm6_effectRad.F90:115) and they are left as they are.
 void wsm6(const phys::wsm6::Wsm6Params<real>& params, real delt, int has_reqc, int has_reqi, int has_reqs, int its, int ite,
           int kts, int kte, const Wsm6Columns& a);
 

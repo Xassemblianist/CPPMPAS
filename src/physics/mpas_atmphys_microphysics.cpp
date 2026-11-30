@@ -147,8 +147,8 @@ void driver_microphysics_wsm6(const wsm6::Wsm6Params<real>& params, Microphysics
     }
   });
 
-  // DRV:437-461: wsm6 (rainprod_p / evapprod_p are untouched without WRF_CHEM; re_* are untouched with
-  // has_reqc = 0, module_mp_wsm6.hpp)
+  // DRV:437-461: wsm6 (rainprod_p / evapprod_p are untouched without WRF_CHEM; recloud_p / reice_p / resnow_p are
+  // mp_wsm6_effectRad_run's with has_reqc = has_reqi = has_reqs = 1 and untouched otherwise, module_mp_wsm6.hpp)
   {
     module_mp_wsm6::Wsm6Columns a;
     a.ldi = ldi;
@@ -170,6 +170,9 @@ void driver_microphysics_wsm6(const wsm6::Wsm6Params<real>& params, Microphysics
     a.graupel = graupelnc_p;
     a.graupelncv = graupelncv_p;
     a.sr = sr_p;
+    a.re_cloud = recloud_p;
+    a.re_ice = reice_p;
+    a.re_snow = resnow_p;
     module_mp_wsm6::wsm6(params, m.dt_microp, m.has_reqc, m.has_reqi, m.has_reqs, its, ite, kts, kte, a);
   }
 

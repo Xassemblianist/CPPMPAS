@@ -32,7 +32,7 @@
 // own in the reference object (scalar exp / log / pow: Eff_aero 4 pow, 1 exp, 1 log; iceDeMott 2 pow; iceKoop 2 exp,
 // 1 log, 1 pow; activ_ncloud 6 log, 1 lround; the counts above include them); their folded constants
 // (ar_volume 0x1.2dd58a7788152p-54, rho_not0 0x1.4ad31a4390880p+0) are the plain double arithmetic below.
-// Not ported (refused): calc_effectRad (has_reqc = 0: config_microp_re is refused), iiwarm = .false. (a PARAMETER).
+// calc_effectRad (MT:4809-4913, config_microp_re) is ported below. Not ported: iiwarm = .false. (a PARAMETER).
 #include <cmath>
 #include <cstdint>
 
@@ -202,6 +202,87 @@ CPPMPAS_HD inline double snow_moment(double tc0, double c, double smo2) {
   const double b_ = sb[1] + sb[2] * tc0 + sb[3] * c + sb[4] * tc0 * c + sb[5] * tc0 * tc0 + sb[6] * c * c +
                     sb[7] * tc0 * tc0 * c + sb[8] * tc0 * c * c + sb[9] * tc0 * tc0 * tc0 + sb[10] * c * c * c;
   return a_ * ::cppmpas::libm::pow(smo2, b_);
+}
+
+// calc_effectRad (MT:4809-4913) for one column, as mp_gt_driver calls it after mp_thompson when has_reqc, has_reqi and
+// has_reqs are all non-zero (config_microp_re, MT:1353-1366): out(k, re_qc1d(k), re_qi1d(k), re_qs1d(k)) for k =
+// kts..kte, starting from the caller's 2.49E-6 / 4.99E-6 / 9.99E-6 (MT:1354-1358). Nt_c is mp_gt_driver's module
+// value (ntc of the column, MT:1144). The local arrays rho, rc, nc, ri, ni, rs of MT:4834-4845 are recomputed per
+// level in the second pass (the same operations on the same values); the first pass sets has_qc / has_qi / has_qs.
+// The reference object (__module_mp_thompson_MOD_calc_effectrad, a call of its own from mp_gt_driver): four scalar
+// pow (lamc, lami, 10.0**loga_ and smo2**b_ of the snow moment), one lround (NINT), no FMA, no single rounding
+// (SNGL / DBLE are doubles); bm_s = 2 is a PARAMETER, so smo2 = smob (MT:4881-4882) and the bm_s branch is gone.
+template <class Out>
+CPPMPAS_HD inline void calc_effectRad(const ThompsonView& P, double Nt_c, bool aero, ColRef<const double> t1d,
+                                      ColRef<const double> p1d, ColRef<const double> qv1d,
+                                      ColRef<const double> qc1d, ColRef<const double> nc1d,
+                                      ColRef<const double> qi1d, ColRef<const double> ni1d,
+                                      ColRef<const double> qs1d, int kts, int kte, Out out) {
+  using ::cppmpas::libm::pow;
+  using detail::c_max;
+  using detail::c_min;
+  // g_ratio (MT:4827-4828)
+  constexpr double g_ratio[15] = {24, 60, 120, 210, 336, 504, 720, 990, 1320, 1716, 2184, 2730, 3360, 4080, 4896};
+  auto rho_of = [&](int k) { return 0.622 * p1d[k] / (R * t1d[k] * (qv1d[k] + 0.622)); };  // MT:4835
+  auto nc_of = [&](int k, double rho) {  // MT:4837-4838
+    double nc = c_max(2., c_min(nc1d[k] * rho, Nt_c_max));
+    if (!aero) nc = Nt_c;
+    return nc;
+  };
+  bool has_qc = false, has_qi = false, has_qs = false;  // MT:4830-4832
+  for (int k = kts; k <= kte; ++k) {                    // MT:4834-4845
+    const double rho = rho_of(k);
+    const double rc = c_max(R1, qc1d[k] * rho);
+    const double nc = nc_of(k, rho);
+    if (rc > R1 && nc > R2) has_qc = true;
+    const double ri = c_max(R1, qi1d[k] * rho);
+    const double ni = c_max(R2, ni1d[k] * rho);
+    if (ri > R1 && ni > R2) has_qi = true;
+    const double rs = c_max(R1, qs1d[k] * rho);
+    if (rs > R1) has_qs = true;
+  }
+  for (int k = kts; k <= kte; ++k) {
+    const double rho = rho_of(k);
+    double re_qc = 2.49E-6, re_qi = 4.99E-6, re_qs = 9.99E-6;  // the caller's (MT:1354-1358)
+    if (has_qc) {                                               // MT:4847-4861
+      re_qc = 2.49E-6;
+      const double rc = c_max(R1, qc1d[k] * rho);
+      const double nc = nc_of(k, rho);
+      if (!(rc <= R1 || nc <= R2)) {
+        int inu_c;
+        if (nc < 100) {
+          inu_c = 15;
+        } else if (nc > 1.E10) {
+          inu_c = 2;
+        } else {
+          inu_c = detail::i_min(15, detail::nint(1000.E6 / nc) + 2);
+        }
+        const double lamc = pow(nc * am_r * g_ratio[inu_c - 1] / rc, P.obmr);
+        re_qc = c_max(2.51E-6, c_min(0.5 * (3. + inu_c) / lamc, 50.E-6));
+      }
+    }
+    if (has_qi) {  // MT:4863-4870
+      re_qi = 2.49E-6;
+      const double ri = c_max(R1, qi1d[k] * rho);
+      const double ni = c_max(R2, ni1d[k] * rho);
+      if (!(ri <= R1 || ni <= R2)) {
+        const double lami = pow(am_i * P.cig[1] * P.oig1 * ni / ri, P.obmi);
+        re_qi = c_max(2.51E-6, c_min(0.5 * (3. + mu_i) / lami, 125.E-6));
+      }
+    }
+    if (has_qs) {  // MT:4872-4911
+      re_qs = 4.99E-6;
+      const double rs = c_max(R1, qs1d[k] * rho);
+      if (!(rs <= R1)) {
+        const double tc0 = c_min(-0.1, t1d[k] - 273.15);
+        const double smob = rs * P.oams;
+        const double smo2 = smob;                            // bm_s = 2 (MT:4881-4882)
+        const double smoc = snow_moment(tc0, P.cse[0], smo2);  // the bm_s+1 moment (MT:4898-4908)
+        re_qs = c_max(5.01E-6, c_min(0.5 * (smoc / smob), 999.E-6));
+      }
+    }
+    out(k, re_qc, re_qi, re_qs);
+  }
 }
 
 // Eff_aero (MT:4176-4212): the collision efficiency of rain ('r'), snow ('s') or graupel ('g') of diameter D with

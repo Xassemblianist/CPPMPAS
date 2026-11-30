@@ -64,6 +64,9 @@ struct RrtmgRadIn {
   PCView tsk, xland, xice, snow, xlat;  // (i)
   int julday = 0, icloud = 1, cldovrlp = 2, idcor = 0, o3input = 0;
   int has_reqc = 0, has_reqi = 0, has_reqs = 0;
+  // the microphysics' effective radii (m), (i, k): read where has_reqc / has_reqi / has_reqs /= 0 (config_microp_re:
+  // LW 12049-12121, SW 10416-10485)
+  PCView re_cloud, re_ice, re_snow;
   // the shortwave aerosols of mp_thompson_aerosols (aer_opt = 3): (i, (nb-1)*kte + k), nb = 1..14; aer = false:
   // MPAS's tauaer3d = 0, ssaaer3d = 1, asyaer3d = 0 (radiation_sw_from_MPAS RS:484-492)
   bool aer = false;

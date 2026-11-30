@@ -84,6 +84,15 @@ in the RG reference cross-check. See [docs/REFERENCES.md](docs/REFERENCES.md).
   `aer_opt = 3` (`gt_aod`, `calc_aerosol_rrtmg_sw`, `src/physics/ra_rrtmg_sw_aerosols.hpp`). Against
   `mpas842-dbl-rgtha-001`: steps 0 through 10 (220 variables), the 24 h forecast (16 files, 2121 variables) and the
   restart run from the 12:00 checkpoint (9 files, 1162 variables).
+- **RGRE, RGCPRE (the microphysics' effective radii).** `config_microp_re = true`: the microphysics computes
+  `re_cloud`, `re_ice` and `re_snow` (WSM6's `mp_wsm6_effectRad_run`, `src/physics/module_mp_wsm6.cpp`; Thompson's
+  `calc_effectRad`, `src/physics/mp_thompson.hpp`) and RRTMG LW and SW use them instead of their own radii, with the
+  snow in the cloud optics (`inflg = iceflg = 5`, `src/physics/module_ra_rrtmg.cpp`). RGRE is RG's mesh with MPAS's
+  generated default namelist and streams (WSM6); against `mpas842-dbl-rgre-001`: steps 0 through 10 (165
+  variables), the 24 h forecast (16 files, 2068 variables) and the restart run from the 12:00 checkpoint (9 files,
+  1128 variables). RGCPRE is RGCP24 with the same option (Thompson); against `mpas842-dbl-rgcpre-001`: steps 0
+  through 10 (187 variables) and the 24 h forecast (19 files, 2227 variables). A convection_permitting restart with it
+  is refused, as without it.
 - **RGR (restart with physics).** A restart run with `mesoscale_reference` physics from the 01:10 checkpoint
   matches `mpas842-dbl-rgr-001` in all 712 variables of its 5 stream files (history and diagnostics at 02:00 and
   02:50, restart at 02:10) on the CPU and the GPU. RGR24, the long restart from RG24's 12:10 checkpoint to 24:00,

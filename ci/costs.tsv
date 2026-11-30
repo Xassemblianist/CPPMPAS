@@ -98,3 +98,11 @@ dycore_run_RGTHA_streams	2400
 dycore_run_RGTHA_restart	1300
 dycore_RGTHA_streams_all	200
 dycore_RGTHA_restart_all	130
+dycore_run_RGRE	80
+dycore_run_RGRE_streams	1500
+dycore_run_RGRE_restart	800
+dycore_RGRE_streams_all	150
+dycore_RGRE_restart_all	100
+dycore_run_RGCPRE	150
+dycore_run_long_RGCPRE	3000
+dycore_RGCPRE_all	45

@@ -48,5 +48,8 @@ constexpr real psat = 610.78;             // :76
 constexpr real re_qc_bg = 2.49e-6;        // :78
 constexpr real re_qi_bg = 4.99e-6;        // :79
 constexpr real re_qs_bg = 9.99e-6;        // :80
+constexpr real re_qc_max = 50.e-6;        // :82
+constexpr real re_qi_max = 125.e-6;       // :83
+constexpr real re_qs_max = 999.e-6;       // :84
 
 }  // namespace cppmpas::physics_constants
