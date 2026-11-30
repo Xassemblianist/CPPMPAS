@@ -271,14 +271,14 @@ int main() {
       FStorage<Tables> tables(1, t);  // filled on the host
       host_block = reinterpret_cast<const double*>(tables.data());
       region.end();
+      FStorage<Tables> later(1, t);  // tables still live: the cache's last block of the class is a's
+      check(reinterpret_cast<const double*>(later.data()) == given,
+            "after the AsyncRegion the cache hands out the block given back in it");
     }
     bool hok = true;
     for (int i = 1; i <= nd; ++i) hok = hok && out(i) == 1.5;
     check(hok && host_block != given,
           "a vector filled on the host in an AsyncRegion does not get a block a queued kernel still reads");
-    FStorage<Tables> later(1, t);
-    check(reinterpret_cast<const double*>(later.data()) == given,
-          "after the AsyncRegion the cache hands out the block given back in it");
   }
 
   std::printf("%s\n", failures ? "FAILED" : "all checks passed");

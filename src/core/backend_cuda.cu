@@ -296,6 +296,7 @@ void advise_read_mostly(const void* p, std::size_t bytes) noexcept {
 
 void managed_zero(void* p, std::size_t bytes) {
   ck(cudaMemset(p, 0, bytes), "cudaMemset");
+  device_delay();  // cudaMemset of managed memory returns after the device ran it (CPPMPAS_ASYNC_DELAY)
   after_launch("cudaMemset");
 }
 
