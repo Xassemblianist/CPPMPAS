@@ -1643,7 +1643,8 @@ cppmpas_gpu_props(gpu_dycore_run_RGL_streams FIXTURES_SETUP gpu_dycore_RGL_strea
 add_test(NAME gpu_dycore_RGL_streams_all COMMAND ${GPU} -- ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
   ${REF_RGL}/forecast ${W}/gpu_dycore_RGL_streams ${W}/gpu_dycore_RGL_streams.json 15 1772)
 cppmpas_gpu_props(gpu_dycore_RGL_streams_all FIXTURES_REQUIRED gpu_dycore_RGL_streams)
-# RGKF on the GPU (Kain-Fritsch's column kernel, one thread per column with its arrays in the column work buffer):
+# RGKF on the GPU (Kain-Fritsch's column kernel, one thread per column with its arrays in the column work buffer,
+# the launch's columns interleaved):
 # the steps run against mpas842-dbl-rgkf-001 and the CPU build's, the 24 h forecast and the restart run from 12:00
 add_test(NAME gpu_dycore_run_RGKF COMMAND ${GPU} --clean ${W}/gpu_dycore_RGKF -- ${CMAKE_COMMAND} -E env sh -c
   "rm -rf '${W}/gpu_dycore_RGKF' && mkdir -p '${W}/gpu_dycore_RGKF' && '${GEXE}' run '${REF_RGKF}/init/x1.10242.init.nc' '${W}/gpu_dycore_RGKF' --namelist '${REF_RGKF}/steps/namelist.atmosphere' --scalars qv,qc,qr,qi,qs,qg --steps 10 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")

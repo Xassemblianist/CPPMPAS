@@ -49,6 +49,8 @@ inline constexpr int kMaxLevels = 128;
 // double, 5 bool) and calc_refl10cm (22 double, 3 bool), a bound of either kernel's call path.
 inline constexpr std::size_t kWorkBytes = column_bytes<double>(kMaxLevels + 2) * (16 + 10 + 121 + 22) +
                                           column_bytes<bool>(kMaxLevels + 2) * (5 + 3);
+// The same arrays as level arrays of interleaved columns (column_for_levels): one 8-byte row per element
+inline constexpr std::size_t kWorkRows = std::size_t(kMaxLevels + 2) * (16 + 10 + 121 + 22 + 5 + 3);
 
 // ---- module parameters (MT:84-363) ----
 inline constexpr double T_0 = 273.15;
@@ -179,11 +181,11 @@ CPPMPAS_HD inline double snow_moment(double tc0, double c, double smo2) {
 // mp_thompson (MT:1400-3642) for one column, arrays 1-based (index 0 unused, 1..kte). Nt_c / mu_c: the module
 // variables mp_gt_driver sets from ntc / muc before the call (MT:1144-1147; mu_c is not read by mp_thompson).
 // Returns the precipitation pptrain .. pptice (added to, as MT's INOUT arguments).
-CPPMPAS_HD inline void mp_thompson(const ThompsonView& P, double Nt_c, double* qv1d, double* qc1d, double* qi1d,
-                                   double* qr1d, double* qs1d, double* qg1d, double* ni1d, double* nr1d,
-                                   double* nc1d, double* t1d, const double* p1d,
-                                   const double* w1d, const double* dzq, double& pptrain, double& pptsnow,
-                                   double& pptgraul, double& pptice, double* rainprod, double* evapprod, int kts,
+CPPMPAS_HD inline void mp_thompson(const ThompsonView& P, double Nt_c, ColRef<double> qv1d, ColRef<double> qc1d, ColRef<double> qi1d,
+                                   ColRef<double> qr1d, ColRef<double> qs1d, ColRef<double> qg1d, ColRef<double> ni1d, ColRef<double> nr1d,
+                                   ColRef<double> nc1d, ColRef<double> t1d, ColRef<const double> p1d,
+                                   ColRef<const double> w1d, ColRef<const double> dzq, double& pptrain, double& pptsnow,
+                                   double& pptgraul, double& pptice, ColRef<double> rainprod, ColRef<double> evapprod, int kts,
                                    int kte, double dt,
     CPPMPAS_COLUMN_CURSOR) {
   using namespace detail;
@@ -194,133 +196,133 @@ CPPMPAS_HD inline void mp_thompson(const ThompsonView& P, double Nt_c, double* q
   using std::fabs;
   using std::sqrt;
   constexpr int NK = kMaxLevels + 2;
-  CPPMPAS_COLUMN_ARRAY(double, tten, NK)
-  CPPMPAS_COLUMN_ARRAY(double, qvten, NK)
-  CPPMPAS_COLUMN_ARRAY(double, qcten, NK)
-  CPPMPAS_COLUMN_ARRAY(double, qiten, NK)
-  CPPMPAS_COLUMN_ARRAY(double, qrten, NK)
-  CPPMPAS_COLUMN_ARRAY(double, qsten, NK)
-  CPPMPAS_COLUMN_ARRAY(double, qgten, NK)
-  CPPMPAS_COLUMN_ARRAY(double, niten, NK)
-  CPPMPAS_COLUMN_ARRAY(double, nrten, NK)
-  CPPMPAS_COLUMN_ARRAY(double, ncten, NK)
-  CPPMPAS_COLUMN_ARRAY(double, prw_vcd, NK)
-  CPPMPAS_COLUMN_ARRAY(double, pnc_wcd, NK)
-  CPPMPAS_COLUMN_ARRAY(double, pnc_wau, NK)
-  CPPMPAS_COLUMN_ARRAY(double, pnc_rcw, NK)
-  CPPMPAS_COLUMN_ARRAY(double, pnc_scw, NK)
-  CPPMPAS_COLUMN_ARRAY(double, pnc_gcw, NK)
-  CPPMPAS_COLUMN_ARRAY(double, prr_wau, NK)
-  CPPMPAS_COLUMN_ARRAY(double, prr_rcw, NK)
-  CPPMPAS_COLUMN_ARRAY(double, prr_rcs, NK)
-  CPPMPAS_COLUMN_ARRAY(double, prr_rcg, NK)
-  CPPMPAS_COLUMN_ARRAY(double, prr_sml, NK)
-  CPPMPAS_COLUMN_ARRAY(double, prr_gml, NK)
-  CPPMPAS_COLUMN_ARRAY(double, prr_rci, NK)
-  CPPMPAS_COLUMN_ARRAY(double, prv_rev, NK)
-  CPPMPAS_COLUMN_ARRAY(double, pnr_wau, NK)
-  CPPMPAS_COLUMN_ARRAY(double, pnr_rcs, NK)
-  CPPMPAS_COLUMN_ARRAY(double, pnr_rcg, NK)
-  CPPMPAS_COLUMN_ARRAY(double, pnr_rci, NK)
-  CPPMPAS_COLUMN_ARRAY(double, pnr_sml, NK)
-  CPPMPAS_COLUMN_ARRAY(double, pnr_gml, NK)
-  CPPMPAS_COLUMN_ARRAY(double, pnr_rev, NK)
-  CPPMPAS_COLUMN_ARRAY(double, pnr_rcr, NK)
-  CPPMPAS_COLUMN_ARRAY(double, pnr_rfz, NK)
-  CPPMPAS_COLUMN_ARRAY(double, pri_inu, NK)
-  CPPMPAS_COLUMN_ARRAY(double, pni_inu, NK)
-  CPPMPAS_COLUMN_ARRAY(double, pri_ihm, NK)
-  CPPMPAS_COLUMN_ARRAY(double, pni_ihm, NK)
-  CPPMPAS_COLUMN_ARRAY(double, pri_wfz, NK)
-  CPPMPAS_COLUMN_ARRAY(double, pni_wfz, NK)
-  CPPMPAS_COLUMN_ARRAY(double, pri_rfz, NK)
-  CPPMPAS_COLUMN_ARRAY(double, pni_rfz, NK)
-  CPPMPAS_COLUMN_ARRAY(double, pri_ide, NK)
-  CPPMPAS_COLUMN_ARRAY(double, pni_ide, NK)
-  CPPMPAS_COLUMN_ARRAY(double, pri_rci, NK)
-  CPPMPAS_COLUMN_ARRAY(double, pni_rci, NK)
-  CPPMPAS_COLUMN_ARRAY(double, pni_sci, NK)
-  CPPMPAS_COLUMN_ARRAY(double, pni_iau, NK)
-  CPPMPAS_COLUMN_ARRAY(double, pri_iha, NK)
-  CPPMPAS_COLUMN_ARRAY(double, pni_iha, NK)
-  CPPMPAS_COLUMN_ARRAY(double, prs_iau, NK)
-  CPPMPAS_COLUMN_ARRAY(double, prs_sci, NK)
-  CPPMPAS_COLUMN_ARRAY(double, prs_rcs, NK)
-  CPPMPAS_COLUMN_ARRAY(double, prs_scw, NK)
-  CPPMPAS_COLUMN_ARRAY(double, prs_sde, NK)
-  CPPMPAS_COLUMN_ARRAY(double, prs_ihm, NK)
-  CPPMPAS_COLUMN_ARRAY(double, prs_ide, NK)
-  CPPMPAS_COLUMN_ARRAY(double, prg_scw, NK)
-  CPPMPAS_COLUMN_ARRAY(double, prg_rfz, NK)
-  CPPMPAS_COLUMN_ARRAY(double, prg_gde, NK)
-  CPPMPAS_COLUMN_ARRAY(double, prg_gcw, NK)
-  CPPMPAS_COLUMN_ARRAY(double, prg_rci, NK)
-  CPPMPAS_COLUMN_ARRAY(double, prg_rcs, NK)
-  CPPMPAS_COLUMN_ARRAY(double, prg_rcg, NK)
-  CPPMPAS_COLUMN_ARRAY(double, prg_ihm, NK)
+  CPPMPAS_COLUMN_LEVELS(double, tten, NK)
+  CPPMPAS_COLUMN_LEVELS(double, qvten, NK)
+  CPPMPAS_COLUMN_LEVELS(double, qcten, NK)
+  CPPMPAS_COLUMN_LEVELS(double, qiten, NK)
+  CPPMPAS_COLUMN_LEVELS(double, qrten, NK)
+  CPPMPAS_COLUMN_LEVELS(double, qsten, NK)
+  CPPMPAS_COLUMN_LEVELS(double, qgten, NK)
+  CPPMPAS_COLUMN_LEVELS(double, niten, NK)
+  CPPMPAS_COLUMN_LEVELS(double, nrten, NK)
+  CPPMPAS_COLUMN_LEVELS(double, ncten, NK)
+  CPPMPAS_COLUMN_LEVELS(double, prw_vcd, NK)
+  CPPMPAS_COLUMN_LEVELS(double, pnc_wcd, NK)
+  CPPMPAS_COLUMN_LEVELS(double, pnc_wau, NK)
+  CPPMPAS_COLUMN_LEVELS(double, pnc_rcw, NK)
+  CPPMPAS_COLUMN_LEVELS(double, pnc_scw, NK)
+  CPPMPAS_COLUMN_LEVELS(double, pnc_gcw, NK)
+  CPPMPAS_COLUMN_LEVELS(double, prr_wau, NK)
+  CPPMPAS_COLUMN_LEVELS(double, prr_rcw, NK)
+  CPPMPAS_COLUMN_LEVELS(double, prr_rcs, NK)
+  CPPMPAS_COLUMN_LEVELS(double, prr_rcg, NK)
+  CPPMPAS_COLUMN_LEVELS(double, prr_sml, NK)
+  CPPMPAS_COLUMN_LEVELS(double, prr_gml, NK)
+  CPPMPAS_COLUMN_LEVELS(double, prr_rci, NK)
+  CPPMPAS_COLUMN_LEVELS(double, prv_rev, NK)
+  CPPMPAS_COLUMN_LEVELS(double, pnr_wau, NK)
+  CPPMPAS_COLUMN_LEVELS(double, pnr_rcs, NK)
+  CPPMPAS_COLUMN_LEVELS(double, pnr_rcg, NK)
+  CPPMPAS_COLUMN_LEVELS(double, pnr_rci, NK)
+  CPPMPAS_COLUMN_LEVELS(double, pnr_sml, NK)
+  CPPMPAS_COLUMN_LEVELS(double, pnr_gml, NK)
+  CPPMPAS_COLUMN_LEVELS(double, pnr_rev, NK)
+  CPPMPAS_COLUMN_LEVELS(double, pnr_rcr, NK)
+  CPPMPAS_COLUMN_LEVELS(double, pnr_rfz, NK)
+  CPPMPAS_COLUMN_LEVELS(double, pri_inu, NK)
+  CPPMPAS_COLUMN_LEVELS(double, pni_inu, NK)
+  CPPMPAS_COLUMN_LEVELS(double, pri_ihm, NK)
+  CPPMPAS_COLUMN_LEVELS(double, pni_ihm, NK)
+  CPPMPAS_COLUMN_LEVELS(double, pri_wfz, NK)
+  CPPMPAS_COLUMN_LEVELS(double, pni_wfz, NK)
+  CPPMPAS_COLUMN_LEVELS(double, pri_rfz, NK)
+  CPPMPAS_COLUMN_LEVELS(double, pni_rfz, NK)
+  CPPMPAS_COLUMN_LEVELS(double, pri_ide, NK)
+  CPPMPAS_COLUMN_LEVELS(double, pni_ide, NK)
+  CPPMPAS_COLUMN_LEVELS(double, pri_rci, NK)
+  CPPMPAS_COLUMN_LEVELS(double, pni_rci, NK)
+  CPPMPAS_COLUMN_LEVELS(double, pni_sci, NK)
+  CPPMPAS_COLUMN_LEVELS(double, pni_iau, NK)
+  CPPMPAS_COLUMN_LEVELS(double, pri_iha, NK)
+  CPPMPAS_COLUMN_LEVELS(double, pni_iha, NK)
+  CPPMPAS_COLUMN_LEVELS(double, prs_iau, NK)
+  CPPMPAS_COLUMN_LEVELS(double, prs_sci, NK)
+  CPPMPAS_COLUMN_LEVELS(double, prs_rcs, NK)
+  CPPMPAS_COLUMN_LEVELS(double, prs_scw, NK)
+  CPPMPAS_COLUMN_LEVELS(double, prs_sde, NK)
+  CPPMPAS_COLUMN_LEVELS(double, prs_ihm, NK)
+  CPPMPAS_COLUMN_LEVELS(double, prs_ide, NK)
+  CPPMPAS_COLUMN_LEVELS(double, prg_scw, NK)
+  CPPMPAS_COLUMN_LEVELS(double, prg_rfz, NK)
+  CPPMPAS_COLUMN_LEVELS(double, prg_gde, NK)
+  CPPMPAS_COLUMN_LEVELS(double, prg_gcw, NK)
+  CPPMPAS_COLUMN_LEVELS(double, prg_rci, NK)
+  CPPMPAS_COLUMN_LEVELS(double, prg_rcs, NK)
+  CPPMPAS_COLUMN_LEVELS(double, prg_rcg, NK)
+  CPPMPAS_COLUMN_LEVELS(double, prg_ihm, NK)
   constexpr double zeroD0 = 0.0;
-  CPPMPAS_COLUMN_ARRAY(double, temp, NK)
-  CPPMPAS_COLUMN_ARRAY(double, pres, NK)
-  CPPMPAS_COLUMN_ARRAY(double, qv, NK)
-  CPPMPAS_COLUMN_ARRAY(double, rc, NK)
-  CPPMPAS_COLUMN_ARRAY(double, ri, NK)
-  CPPMPAS_COLUMN_ARRAY(double, rr, NK)
-  CPPMPAS_COLUMN_ARRAY(double, rs, NK)
-  CPPMPAS_COLUMN_ARRAY(double, rg, NK)
-  CPPMPAS_COLUMN_ARRAY(double, ni, NK)
-  CPPMPAS_COLUMN_ARRAY(double, nr, NK)
-  CPPMPAS_COLUMN_ARRAY(double, nc, NK)
-  CPPMPAS_COLUMN_ARRAY(double, rho, NK)
-  CPPMPAS_COLUMN_ARRAY(double, rhof, NK)
-  CPPMPAS_COLUMN_ARRAY(double, rhof2, NK)
-  CPPMPAS_COLUMN_ARRAY(double, qvs, NK)
-  CPPMPAS_COLUMN_ARRAY(double, qvsi, NK)
-  CPPMPAS_COLUMN_ARRAY(double, delQvs, NK)
-  CPPMPAS_COLUMN_ARRAY(double, satw, NK)
-  CPPMPAS_COLUMN_ARRAY(double, sati, NK)
-  CPPMPAS_COLUMN_ARRAY(double, ssatw, NK)
-  CPPMPAS_COLUMN_ARRAY(double, ssati, NK)
-  CPPMPAS_COLUMN_ARRAY(double, diffu, NK)
-  CPPMPAS_COLUMN_ARRAY(double, visco, NK)
-  CPPMPAS_COLUMN_ARRAY(double, vsc2, NK)
-  CPPMPAS_COLUMN_ARRAY(double, tcond, NK)
-  CPPMPAS_COLUMN_ARRAY(double, lvap, NK)
-  CPPMPAS_COLUMN_ARRAY(double, ocp, NK)
-  CPPMPAS_COLUMN_ARRAY(double, lvt2, NK)
-  CPPMPAS_COLUMN_ARRAY(double, ilamr, NK)
-  CPPMPAS_COLUMN_ARRAY(double, ilamg, NK)
-  CPPMPAS_COLUMN_ARRAY(double, N0_r, NK)
-  CPPMPAS_COLUMN_ARRAY(double, N0_g, NK)
-  CPPMPAS_COLUMN_ARRAY(double, mvd_r, NK)
-  CPPMPAS_COLUMN_ARRAY(double, mvd_c, NK)
-  CPPMPAS_COLUMN_ARRAY(double, smob, NK)
-  CPPMPAS_COLUMN_ARRAY(double, smo2, NK)
-  CPPMPAS_COLUMN_ARRAY(double, smo1, NK)
-  CPPMPAS_COLUMN_ARRAY(double, smo0, NK)
-  CPPMPAS_COLUMN_ARRAY(double, smoc, NK)
-  CPPMPAS_COLUMN_ARRAY(double, smod, NK)
-  CPPMPAS_COLUMN_ARRAY(double, smoe, NK)
-  CPPMPAS_COLUMN_ARRAY(double, smof, NK)
-  CPPMPAS_COLUMN_ARRAY(double, sed_r, NK)
-  CPPMPAS_COLUMN_ARRAY(double, sed_s, NK)
-  CPPMPAS_COLUMN_ARRAY(double, sed_g, NK)
-  CPPMPAS_COLUMN_ARRAY(double, sed_i, NK)
-  CPPMPAS_COLUMN_ARRAY(double, sed_n, NK)
-  CPPMPAS_COLUMN_ARRAY(double, sed_c, NK)
-  CPPMPAS_COLUMN_ARRAY(double, vtik, NK)
-  CPPMPAS_COLUMN_ARRAY(double, vtnik, NK)
-  CPPMPAS_COLUMN_ARRAY(double, vtrk, NK)
-  CPPMPAS_COLUMN_ARRAY(double, vtnrk, NK)
-  CPPMPAS_COLUMN_ARRAY(double, vtsk, NK)
-  CPPMPAS_COLUMN_ARRAY(double, vtgk, NK)
-  CPPMPAS_COLUMN_ARRAY(double, vtck, NK)
-  CPPMPAS_COLUMN_ARRAY(double, vtnck, NK)
-  CPPMPAS_COLUMN_ARRAY(double, vts_boost, NK)
-  CPPMPAS_COLUMN_ARRAY(bool, L_qc, NK)
-  CPPMPAS_COLUMN_ARRAY(bool, L_qi, NK)
-  CPPMPAS_COLUMN_ARRAY(bool, L_qr, NK)
-  CPPMPAS_COLUMN_ARRAY(bool, L_qs, NK)
-  CPPMPAS_COLUMN_ARRAY(bool, L_qg, NK)
+  CPPMPAS_COLUMN_LEVELS(double, temp, NK)
+  CPPMPAS_COLUMN_LEVELS(double, pres, NK)
+  CPPMPAS_COLUMN_LEVELS(double, qv, NK)
+  CPPMPAS_COLUMN_LEVELS(double, rc, NK)
+  CPPMPAS_COLUMN_LEVELS(double, ri, NK)
+  CPPMPAS_COLUMN_LEVELS(double, rr, NK)
+  CPPMPAS_COLUMN_LEVELS(double, rs, NK)
+  CPPMPAS_COLUMN_LEVELS(double, rg, NK)
+  CPPMPAS_COLUMN_LEVELS(double, ni, NK)
+  CPPMPAS_COLUMN_LEVELS(double, nr, NK)
+  CPPMPAS_COLUMN_LEVELS(double, nc, NK)
+  CPPMPAS_COLUMN_LEVELS(double, rho, NK)
+  CPPMPAS_COLUMN_LEVELS(double, rhof, NK)
+  CPPMPAS_COLUMN_LEVELS(double, rhof2, NK)
+  CPPMPAS_COLUMN_LEVELS(double, qvs, NK)
+  CPPMPAS_COLUMN_LEVELS(double, qvsi, NK)
+  CPPMPAS_COLUMN_LEVELS(double, delQvs, NK)
+  CPPMPAS_COLUMN_LEVELS(double, satw, NK)
+  CPPMPAS_COLUMN_LEVELS(double, sati, NK)
+  CPPMPAS_COLUMN_LEVELS(double, ssatw, NK)
+  CPPMPAS_COLUMN_LEVELS(double, ssati, NK)
+  CPPMPAS_COLUMN_LEVELS(double, diffu, NK)
+  CPPMPAS_COLUMN_LEVELS(double, visco, NK)
+  CPPMPAS_COLUMN_LEVELS(double, vsc2, NK)
+  CPPMPAS_COLUMN_LEVELS(double, tcond, NK)
+  CPPMPAS_COLUMN_LEVELS(double, lvap, NK)
+  CPPMPAS_COLUMN_LEVELS(double, ocp, NK)
+  CPPMPAS_COLUMN_LEVELS(double, lvt2, NK)
+  CPPMPAS_COLUMN_LEVELS(double, ilamr, NK)
+  CPPMPAS_COLUMN_LEVELS(double, ilamg, NK)
+  CPPMPAS_COLUMN_LEVELS(double, N0_r, NK)
+  CPPMPAS_COLUMN_LEVELS(double, N0_g, NK)
+  CPPMPAS_COLUMN_LEVELS(double, mvd_r, NK)
+  CPPMPAS_COLUMN_LEVELS(double, mvd_c, NK)
+  CPPMPAS_COLUMN_LEVELS(double, smob, NK)
+  CPPMPAS_COLUMN_LEVELS(double, smo2, NK)
+  CPPMPAS_COLUMN_LEVELS(double, smo1, NK)
+  CPPMPAS_COLUMN_LEVELS(double, smo0, NK)
+  CPPMPAS_COLUMN_LEVELS(double, smoc, NK)
+  CPPMPAS_COLUMN_LEVELS(double, smod, NK)
+  CPPMPAS_COLUMN_LEVELS(double, smoe, NK)
+  CPPMPAS_COLUMN_LEVELS(double, smof, NK)
+  CPPMPAS_COLUMN_LEVELS(double, sed_r, NK)
+  CPPMPAS_COLUMN_LEVELS(double, sed_s, NK)
+  CPPMPAS_COLUMN_LEVELS(double, sed_g, NK)
+  CPPMPAS_COLUMN_LEVELS(double, sed_i, NK)
+  CPPMPAS_COLUMN_LEVELS(double, sed_n, NK)
+  CPPMPAS_COLUMN_LEVELS(double, sed_c, NK)
+  CPPMPAS_COLUMN_LEVELS(double, vtik, NK)
+  CPPMPAS_COLUMN_LEVELS(double, vtnik, NK)
+  CPPMPAS_COLUMN_LEVELS(double, vtrk, NK)
+  CPPMPAS_COLUMN_LEVELS(double, vtnrk, NK)
+  CPPMPAS_COLUMN_LEVELS(double, vtsk, NK)
+  CPPMPAS_COLUMN_LEVELS(double, vtgk, NK)
+  CPPMPAS_COLUMN_LEVELS(double, vtck, NK)
+  CPPMPAS_COLUMN_LEVELS(double, vtnck, NK)
+  CPPMPAS_COLUMN_LEVELS(double, vts_boost, NK)
+  CPPMPAS_COLUMN_LEVELS(bool, L_qc, NK)
+  CPPMPAS_COLUMN_LEVELS(bool, L_qi, NK)
+  CPPMPAS_COLUMN_LEVELS(bool, L_qr, NK)
+  CPPMPAS_COLUMN_LEVELS(bool, L_qs, NK)
+  CPPMPAS_COLUMN_LEVELS(bool, L_qg, NK)
   double onstep[6];
   int ksed1[6];
   double rgvm, delta_tp, orho, lfus2;
@@ -1394,7 +1396,7 @@ CPPMPAS_HD inline void mp_thompson(const ThompsonView& P, double Nt_c, double* q
     vtnck[k] = 0.;
   }
 
-  auto any = [&](const bool* L) {
+  auto any = [&](const ::cppmpas::ColRef<bool>& L) {
     for (int kk = kts; kk <= kte; ++kk)
       if (L[kk]) return true;
     return false;
@@ -1734,9 +1736,9 @@ CPPMPAS_HD inline void mp_thompson(const ThompsonView& P, double Nt_c, double* q
 // calc_refl10cm (MT:4924-5235) for one column, arrays 1-based (1..kte); dBZ out. Lanes: the dBZ loop (MT:5186-5188,
 // k = kte .. kts) is vectorised, _ZGVbN2v_log10 on the pairs from kte, an odd last k = kts and a 1-trip loop with
 // log10@plt (the reference's one _ZGVbN2v_log10 is at MT:5187). Every other libm call is scalar.
-CPPMPAS_HD inline void calc_refl10cm(const ThompsonView& P, const double* qv1d, const double* qc1d, const double* qr1d,
-                                     const double* nr1d, const double* qs1d, const double* qg1d, const double* t1d,
-                                     const double* p1d, double* dBZ, int kts, int kte,
+CPPMPAS_HD inline void calc_refl10cm(const ThompsonView& P, ColRef<const double> qv1d, ColRef<const double> qc1d, ColRef<const double> qr1d,
+                                     ColRef<const double> nr1d, ColRef<const double> qs1d, ColRef<const double> qg1d, ColRef<const double> t1d,
+                                     ColRef<const double> p1d, ColRef<double> dBZ, int kts, int kte,
     CPPMPAS_COLUMN_CURSOR) {
   using namespace detail;
   using ::cppmpas::libm::exp;
@@ -1746,37 +1748,37 @@ CPPMPAS_HD inline void calc_refl10cm(const ThompsonView& P, const double* qv1d, 
   (void)qc1d;
   const radar::RadarTables& T = P.radar;
   constexpr int NK = kMaxLevels + 2;
-  CPPMPAS_COLUMN_ARRAY(double, temp, NK)
-  CPPMPAS_COLUMN_ARRAY(double, pres, NK)
-  CPPMPAS_COLUMN_ARRAY(double, qv, NK)
-  CPPMPAS_COLUMN_ARRAY(double, rho, NK)
-  CPPMPAS_COLUMN_ARRAY(double, rhof, NK)
-  CPPMPAS_COLUMN_ARRAY(double, rc, NK)
-  CPPMPAS_COLUMN_ARRAY(double, rr, NK)
-  CPPMPAS_COLUMN_ARRAY(double, nr, NK)
-  CPPMPAS_COLUMN_ARRAY(double, rs, NK)
-  CPPMPAS_COLUMN_ARRAY(double, rg, NK)
-  CPPMPAS_COLUMN_ARRAY(double, ilamr, NK)
-  CPPMPAS_COLUMN_ARRAY(double, ilamg, NK)
-  CPPMPAS_COLUMN_ARRAY(double, N0_r, NK)
-  CPPMPAS_COLUMN_ARRAY(double, N0_g, NK)
-  CPPMPAS_COLUMN_ARRAY(double, mvd_r, NK)
-  CPPMPAS_COLUMN_ARRAY(double, smob, NK)
-  CPPMPAS_COLUMN_ARRAY(double, smo2, NK)
-  CPPMPAS_COLUMN_ARRAY(double, smoc, NK)
-  CPPMPAS_COLUMN_ARRAY(double, smoz, NK)
+  CPPMPAS_COLUMN_LEVELS(double, temp, NK)
+  CPPMPAS_COLUMN_LEVELS(double, pres, NK)
+  CPPMPAS_COLUMN_LEVELS(double, qv, NK)
+  CPPMPAS_COLUMN_LEVELS(double, rho, NK)
+  CPPMPAS_COLUMN_LEVELS(double, rhof, NK)
+  CPPMPAS_COLUMN_LEVELS(double, rc, NK)
+  CPPMPAS_COLUMN_LEVELS(double, rr, NK)
+  CPPMPAS_COLUMN_LEVELS(double, nr, NK)
+  CPPMPAS_COLUMN_LEVELS(double, rs, NK)
+  CPPMPAS_COLUMN_LEVELS(double, rg, NK)
+  CPPMPAS_COLUMN_LEVELS(double, ilamr, NK)
+  CPPMPAS_COLUMN_LEVELS(double, ilamg, NK)
+  CPPMPAS_COLUMN_LEVELS(double, N0_r, NK)
+  CPPMPAS_COLUMN_LEVELS(double, N0_g, NK)
+  CPPMPAS_COLUMN_LEVELS(double, mvd_r, NK)
+  CPPMPAS_COLUMN_LEVELS(double, smob, NK)
+  CPPMPAS_COLUMN_LEVELS(double, smo2, NK)
+  CPPMPAS_COLUMN_LEVELS(double, smoc, NK)
+  CPPMPAS_COLUMN_LEVELS(double, smoz, NK)
   double oM3, M0, Mrat, slam1, slam2;
-  CPPMPAS_COLUMN_ARRAY(double, ze_rain, NK)
-  CPPMPAS_COLUMN_ARRAY(double, ze_snow, NK)
-  CPPMPAS_COLUMN_ARRAY(double, ze_graupel, NK)
+  CPPMPAS_COLUMN_LEVELS(double, ze_rain, NK)
+  CPPMPAS_COLUMN_LEVELS(double, ze_snow, NK)
+  CPPMPAS_COLUMN_LEVELS(double, ze_graupel, NK)
   double N0_exp, N0_min, lam_exp, lamr, lamg;
   double tc0;
   double fmelt_s, fmelt_g;
   int k, k_0, n;
   bool melti;
-  CPPMPAS_COLUMN_ARRAY(bool, L_qr, NK)
-  CPPMPAS_COLUMN_ARRAY(bool, L_qs, NK)
-  CPPMPAS_COLUMN_ARRAY(bool, L_qg, NK)
+  CPPMPAS_COLUMN_LEVELS(bool, L_qr, NK)
+  CPPMPAS_COLUMN_LEVELS(bool, L_qs, NK)
+  CPPMPAS_COLUMN_LEVELS(bool, L_qg, NK)
   double cback, x, eta, f_d;
   double xslw1, ygra1, zans1;
 
@@ -1819,7 +1821,7 @@ CPPMPAS_HD inline void calc_refl10cm(const ThompsonView& P, const double* qv1d, 
     }
   }
 
-  auto any = [&](const bool* L) {
+  auto any = [&](const ::cppmpas::ColRef<bool>& L) {
     for (int kk = kts; kk <= kte; ++kk)
       if (L[kk]) return true;
     return false;

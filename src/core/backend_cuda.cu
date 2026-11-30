@@ -4,12 +4,15 @@
 // src/core/backend.cpp (gpu_check_launch, reserve_local_memory; SHARED_WITH_CPPWRF.md).
 #include <cuda_runtime.h>
 #include <cxxabi.h>
+#include <nvtx3/nvToolsExt.h>
 
 #include <cstdio>
 #include <cstdlib>
+#include <exception>
 #include <map>
 #include <mutex>
 #include <string>
+#include <vector>
 
 #include "core/backend.hpp"
 #include "core/column_work.hpp"
@@ -118,6 +121,116 @@ void managed_free(void* p) noexcept {
   if (p && cudaFree(p) != cudaSuccess) (void)cudaGetLastError();
 }
 
+// The cache of managed blocks. Sizes are rounded up to a class (512 B below 1 MiB, 64 KiB above), and a block is
+// reused only for its own class. Before a new block is allocated, the cache is freed when the live and cached bytes
+// and the new block would pass the device's memory (managed memory would then page). A failed allocation frees the
+// cache and tries once more.
+// The cache is never destroyed: arrays with static storage give their blocks back during the process's exit.
+namespace {
+struct Pool {
+  std::mutex m;
+  std::map<std::size_t, std::vector<void*>> free;
+  std::size_t cached = 0, live = 0, device_total = 0;
+};
+Pool& pool() {
+  static Pool* p = new Pool;
+  return *p;
+}
+std::size_t size_class(std::size_t bytes) {
+  if (bytes == 0) bytes = 1;
+  const std::size_t q = bytes <= (std::size_t(1) << 20) ? 512 : 65536;
+  return (bytes + q - 1) / q * q;
+}
+void pool_flush_locked(Pool& P) {
+  for (auto& [sz, v] : P.free)
+    for (void* p : v) managed_free(p);
+  P.free.clear();
+  P.cached = 0;
+}
+}  // namespace
+
+void* managed_take(std::size_t bytes) {
+  const std::size_t c = size_class(bytes);
+  Pool& P = pool();
+  std::lock_guard<std::mutex> lk(P.m);
+  auto it = P.free.find(c);
+  if (it != P.free.end() && !it->second.empty()) {
+    void* p = it->second.back();
+    it->second.pop_back();
+    P.cached -= c;
+    P.live += c;
+    return p;
+  }
+  if (P.device_total == 0) {
+    ensure_ready();
+    std::size_t free_b = 0, total_b = 0;
+    if (cudaMemGetInfo(&free_b, &total_b) == cudaSuccess)
+      P.device_total = total_b;
+    else
+      (void)cudaGetLastError();
+  }
+  if (P.cached > 0 && P.device_total > 0 && P.live + P.cached + c > P.device_total / 10 * 9) pool_flush_locked(P);
+  void* p = nullptr;
+  try {
+    p = managed_alloc(c);
+  } catch (const Error&) {
+    if (P.cached == 0) throw;
+    pool_flush_locked(P);
+    p = managed_alloc(c);
+  }
+  P.live += c;
+  return p;
+}
+
+void managed_give(void* p, std::size_t bytes) noexcept {
+  if (!p) return;
+  const std::size_t c = size_class(bytes);
+  Pool& P = pool();
+  std::lock_guard<std::mutex> lk(P.m);
+  P.live -= c;
+  try {
+    P.free[c].push_back(p);
+  } catch (...) {  // no memory for the list: free the block instead
+    managed_free(p);
+    return;
+  }
+  P.cached += c;
+}
+
+std::size_t device_free_bytes() {
+  ensure_ready();
+  std::size_t free_b = 0, total_b = 0;
+  if (cudaMemGetInfo(&free_b, &total_b) != cudaSuccess) {
+    (void)cudaGetLastError();
+    return 0;
+  }
+  Pool& P = pool();
+  std::lock_guard<std::mutex> lk(P.m);
+  return free_b + P.cached;
+}
+
+void advise_read_mostly(const void* p, std::size_t bytes) noexcept {
+  if (!p || bytes == 0) return;
+#if CUDART_VERSION >= 13000
+  cudaMemLocation loc{};
+  loc.type = cudaMemLocationTypeDevice;
+  loc.id = 0;
+  if (cudaMemAdvise(p, bytes, cudaMemAdviseSetReadMostly, loc) != cudaSuccess) (void)cudaGetLastError();
+#else
+  if (cudaMemAdvise(p, bytes, cudaMemAdviseSetReadMostly, 0) != cudaSuccess) (void)cudaGetLastError();
+#endif
+}
+
+void managed_zero(void* p, std::size_t bytes) {
+  ck(cudaMemset(p, 0, bytes), "cudaMemset");
+  after_launch("cudaMemset");
+}
+
+void managed_copy(void* dst, const void* src, std::size_t bytes) {
+  ck(cudaMemcpy(dst, src, bytes, cudaMemcpyDefault), "cudaMemcpy");
+  after_launch("cudaMemcpy");
+}
+
 // core/column_work.hpp: one buffer for the process (the launches run one after another and synchronise). It grows
 // to the request while that leaves half of the free device memory free, and otherwise to what does (at least
 // min_bytes: one column); a failed allocation halves the request down to min_bytes.
@@ -177,9 +290,39 @@ std::size_t column_chunk_limit() {
   return n;
 }
 
+namespace {
+int g_async_depth = 0;  // open AsyncRegions
+}  // namespace
+
+AsyncRegion::AsyncRegion(const char* what) : what_(what), uncaught_(std::uncaught_exceptions()), open_(true) {
+  ++g_async_depth;
+  nvtxRangePushA("async");
+}
+void AsyncRegion::end() {
+  if (!open_) return;
+  open_ = false;
+  nvtxRangePop();
+  if (--g_async_depth == 0) synchronize(what_);
+}
+AsyncRegion::~AsyncRegion() noexcept(false) {
+  if (!open_) return;
+  if (std::uncaught_exceptions() > uncaught_) {  // unwinding: wait for the device, the first Error is on its way
+    open_ = false;
+    nvtxRangePop();
+    if (--g_async_depth == 0) {
+      (void)cudaDeviceSynchronize();
+      (void)cudaGetLastError();
+      if (g_err) *g_err = KernelError{};
+    }
+    return;
+  }
+  end();
+}
+
 void after_launch(const char* what) {
   cudaError_t e = cudaGetLastError();
   if (e != cudaSuccess) fail(what, e);
+  if (g_async_depth > 0) return;  // an AsyncRegion waits at its end
   e = cudaDeviceSynchronize();
   if (e != cudaSuccess) fail(what, e);
   if (g_err && g_err->set) {
@@ -188,6 +331,19 @@ void after_launch(const char* what) {
     detail::throw_kernel_error(k.head, k.has_value != 0, k.value, k.tail);
   }
 }
+
+void synchronize(const char* what) {
+  const cudaError_t e = cudaDeviceSynchronize();
+  if (e != cudaSuccess) fail(what, e);
+  if (g_err && g_err->set) {
+    const KernelError k = *g_err;
+    *g_err = KernelError{};
+    detail::throw_kernel_error(k.head, k.has_value != 0, k.value, k.tail);
+  }
+}
+
+void range_push(const char* name) noexcept { nvtxRangePushA(name); }
+void range_pop() noexcept { nvtxRangePop(); }
 
 // CPPWRF 7fac5bf src/core/backend.cpp:384-428, without its stream capture (every launch here synchronises)
 void reserve_local_memory(const void* kernel, const char* kernel_type) {

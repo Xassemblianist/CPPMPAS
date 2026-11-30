@@ -10,6 +10,7 @@
 
 #include "core/error.hpp"
 #include "core/libm.hpp"
+#include "core/timers.hpp"
 #include "physics/module_mp_wsm6.hpp"
 #include "physics/mpas_atmphys_constants.hpp"
 #include "physics/mpas_atmphys_convection.hpp"
@@ -652,6 +653,7 @@ void physics_driver(PhysicsRun& r, const Mesh& m, State& s, Diag& d, RegistryPoo
   if (c.config_convection_scheme == "off" && c.config_lsm_scheme == "off" && c.config_pbl_scheme == "off" &&
       c.config_radt_lw_scheme == "off" && c.config_radt_sw_scheme == "off" && c.config_sfclayer_scheme == "off")
     return;  // DR:170-176
+  timers::Scope t_driver_("physics driver");
   const int its = 1, ite = m.nCellsSolve(), nV = m.nVertLevels;
   // DR:200 allocate_forall_physics, DR:203-207 MPAS_to_physics (time_lev = 1)
   PhysicsVars v;
@@ -692,9 +694,18 @@ void physics_driver(PhysicsRun& r, const Mesh& m, State& s, Diag& d, RegistryPoo
     // return synchronised (GPU_RADIATION_INTERFACE: physics/mpas_atmphys_radiation.hpp)
     RadiationPools q = radiation_pools(r, m, p);
     r.rad.sw_ran = false;
-    driver_cloudiness(q, v, r.rad, its, ite);
-    if (r.l_radtsw) driver_radiation_sw(itimestep, q, v, r.rad, r.rrtmg, xtime_s, its, ite);
-    if (r.l_radtlw) driver_radiation_lw(xtime_s, q, v, r.rad, r.rrtmg, its, ite);
+    {
+      timers::Scope t_("calc_cldfraction");
+      driver_cloudiness(q, v, r.rad, its, ite);
+    }
+    if (r.l_radtsw) {
+      timers::Scope t_("rrtmg_swrad");
+      driver_radiation_sw(itimestep, q, v, r.rad, r.rrtmg, xtime_s, its, ite);
+    }
+    if (r.l_radtlw) {
+      timers::Scope t_("rrtmg_lwrad");
+      driver_radiation_lw(xtime_s, q, v, r.rad, r.rrtmg, its, ite);
+    }
   }
   if (c.config_bucket_update != "none" && c.config_bucket_radt > 0.)  // DR:251-258
     update_radiation_diagnostics(p, c.config_bucket_radt, r.dt_dyn, r.l_acradt, its, ite);
@@ -727,6 +738,7 @@ void physics_driver(PhysicsRun& r, const Mesh& m, State& s, Diag& d, RegistryPoo
       q.ch = p.v("ch");
     }
     q.xice_threshold = r.xice_threshold;
+    timers::Scope t_(c.config_sfclayer_scheme == "sf_mynn" ? "sf_mynn" : "sf_monin_obukhov_rev");
     driver_sfclayer(itimestep, r.sfclayrev_tables, q, v, its, ite, &sea);
   }
   // DR:259: config_oml1d = false
@@ -758,8 +770,9 @@ void physics_driver(PhysicsRun& r, const Mesh& m, State& s, Diag& d, RegistryPoo
       lv.lh_sea = sv(sea.lh);
     }
     if (c.config_lsm_scheme == "sf_noah") {  // DR:284-292
+      timers::Scope t_("sf_noah");  // physics/mpas_atmphys_driver_lsm.F:704
       driver_lsm(itimestep, lc, r.noah_tables, lp, lv, its, ite);
-    } else if (c.config_lsm_scheme == "sf_noahmp") {  // DR:294-299
+    } else if (c.config_lsm_scheme == "sf_noahmp") {  // DR:294-299 (MPAS times no Noah-MP region)
       NoahmpPools q = noahmp_pools(r, m, s, d, p);
       driver_lsm_noahmp(itimestep, r.rad.year, r.month, r.day, r.rad.curr_julday, r.xice_threshold, q, r.noahmp_io,
                         its, ite);
@@ -816,6 +829,7 @@ void physics_driver(PhysicsRun& r, const Mesh& m, State& s, Diag& d, RegistryPoo
 #undef CPPMPAS_C
 #undef CPPMPAS_P
     }
+    timers::Scope t_(c.config_pbl_scheme == "bl_mynn" ? "bl_mynn" : "bl_ysu");
     driver_pbl(itimestep, q, v, its, ite);
   }
   if (c.config_gwdo_scheme != "off") {  // DR:308-316
@@ -835,12 +849,19 @@ void physics_driver(PhysicsRun& r, const Mesh& m, State& s, Diag& d, RegistryPoo
 #undef CPPMPAS_P
     q.kpbl = cv(p.I("kpbl"));
     q.dt_pbl = r.dt_pbl;
+    timers::Scope t_("bl_gwdo");
     driver_gwdo(itimestep, q, v, its, ite);
   }
   if (c.config_convection_scheme != "off") {  // DR:319-341
     ConvectionPools q = convection_pools(r, m, p, a);
     update_convection_step1(q, its, ite);
-    if (r.l_conv) driver_convection(itimestep, q, v, its, ite);
+    if (r.l_conv) {
+      // MPAS's timer names: physics/mpas_atmphys_driver_convection.F:483, 523, 581
+      timers::Scope t_(c.config_convection_scheme == "cu_grell_freitas"  ? "Grell-Freitas"
+                       : c.config_convection_scheme == "cu_kain_fritsch" ? "Kain-Fritsch"
+                                                                          : c.config_convection_scheme.c_str());
+      driver_convection(itimestep, q, v, its, ite);
+    }
     update_convection_step2(q, its, ite);
   }
 }
@@ -994,8 +1015,10 @@ void microphysics_for_dynamics(PhysicsRun& r, const Mesh& m, State& s, Diag& d, 
     q.rnimpten = p.v("rnimpten");
     q.rnrmpten = p.v("rnrmpten");
     q.n_microp = r.n_microp;
+    timers::Scope t_("mp_thompson");
     driver_microphysics_thompson(r.thompson.v, q, 1, m.nCellsSolve());
   } else {
+    timers::Scope t_("mp_wsm6");
     driver_microphysics_wsm6(r.wsm6, q, 1, m.nCellsSolve());
   }
 }

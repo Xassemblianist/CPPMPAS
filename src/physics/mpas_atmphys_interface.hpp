@@ -122,6 +122,24 @@ template <class T> const T* kernel_ptr(const T& x, KernelCopy<T>& keep) {
 #endif
 }
 
+// kernel_ptr with keep's block kept from call to call (CUDA build): a copy made by an earlier call is written over in
+// place, so no block is taken from the managed cache (core/field.hpp ManagedVector). For an object a driver copies at
+// every call inside an AsyncRegion (core/backend.hpp): the host never writes a block that a launch still queued in
+// the region may read (a block another array gave back to the cache in the region), and the earlier call's launches
+// have finished when its region ended. The CPU build reads x itself.
+template <class T> const T* kernel_ptr_kept(const T& x, KernelCopy<T>& keep) {
+#if defined(CPPMPAS_USE_CUDA)
+  if (keep.s.size() == 1)
+    keep.s[0] = x;
+  else
+    keep.set(x);
+  return keep.get();
+#else
+  (void)keep;
+  return &x;
+#endif
+}
+
 // A 0-based work array of a driver (a (ims:ime) std::vector of MPAS's allocate_* before) where kernels can write it
 using WorkArray = FStorage<real>;
 using WorkArrayInt = FStorage<int>;

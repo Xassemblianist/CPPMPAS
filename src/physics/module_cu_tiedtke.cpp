@@ -103,6 +103,11 @@ void run_cu_tiedtke(const TiedtkeArgs& a, int its, int ite) {
     const real evap = a.qfx(i);                          // TK:428-430
     icum1(i) = td::tiedtke_first_ascent<real>(c, kx, in, evap, slimsk, delt, lane(i - its, im), cppmpas_cw_);
   });
+  // the host reads the first pass's icum: physics_driver runs in an AsyncRegion (core/backend.hpp), whose launches
+  // the host would otherwise not wait for here
+#if defined(CPPMPAS_USE_CUDA)
+  gpu::synchronize("cu_tiedtke first ascent");
+#endif
   int row_icum = 0;
   for (int i = its; i <= ite; ++i) row_icum = row_icum || icum1_a(i) != 0;
 

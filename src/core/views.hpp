@@ -91,6 +91,19 @@ template <class M> auto view_mesh(M& m) {
 #undef CPPMPAS_X
   return v;
 }
+// CUDA build: every mesh array read-mostly (core/backend.hpp advise_read_mostly) once the mesh is complete: the
+// host-side checks that read mesh arrays at every call (kiteForCell in atm_compute_solve_diagnostics, ...) then do
+// not move their pages to the host and back. Nothing in a run writes the mesh after its setup.
+inline void advise_mesh_read_mostly(const Mesh& m) {
+#if defined(CPPMPAS_USE_CUDA)
+#define CPPMPAS_X(n) gpu::advise_read_mostly(m.n.data(), m.n.size() * sizeof(*m.n.data()));
+  CPPMPAS_MESH_INT_ARRAYS(CPPMPAS_X)
+  CPPMPAS_MESH_REAL_ARRAYS(CPPMPAS_X)
+#undef CPPMPAS_X
+#else
+  (void)m;
+#endif
+}
 inline MeshViewT<true> view(const Mesh& m) { return view_mesh(m); }
 inline MeshViewT<false> view(Mesh& m) { return view_mesh(m); }
 

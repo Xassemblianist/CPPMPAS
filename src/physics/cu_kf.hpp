@@ -39,7 +39,8 @@
 //  * NINT is lround@plt (KF:1324, 1703, 2247): std::round.
 // The kernel is CPPWRF's, copied unchanged except the MPAS parameters, CPPWRF_HD spelled CPPMPAS_HD, the column-work
 // macros CPPWRF_KF_* / CPPWRF_COLUMN_* spelled CPPMPAS_* (core/column_work.hpp: a column's arrays in the GPU's column
-// work buffer, local arrays on the CPU) with the buffer passed to compute, and the shims below for CPPWRF's names:
+// work buffer, local arrays on the CPU; CPPMPAS_KF_ARRAY is CPPMPAS_COLUMN_LEVELS, the launch's columns interleaved)
+// with the buffer passed to compute, and the shims below for CPPWRF's names:
 // View3 / View2 are MPAS's (ims:ime, kms:kme) physics arrays (mpas_atmphys_interface.hpp PArray: i 1-based, the
 // level k 0-based as CPPWRF's kernel indexes it), vm::exp / vm::pow are CPPWRF's lane rule on libm.hpp, raise_fatal
 // is kernel_fail, and the floating-point MIN / MAX selections are core/minmax.hpp's sel_lt / sel_gt (the same
@@ -125,9 +126,11 @@ CPPMPAS_HD inline void raise_fatal(int code) {
 
 inline constexpr int kMaxLevels = 128;
 
-// kf_eta_cps's column arrays (KFKernel::compute): in the column work buffer on the GPU (core/column_work.hpp),
-// local arrays on the CPU
-#define CPPMPAS_KF_ARRAY CPPMPAS_COLUMN_ARRAY
+// kf_eta_cps's column arrays (KFKernel::compute): level arrays of the column work buffer with the launch's columns
+// interleaved on the GPU (core/column_work.hpp CPPMPAS_COLUMN_LEVELS, column_for_levels: element k of every column in
+// one row, so a warp's columns read one row together), local arrays on the CPU. compute indexes them only as a[k] (and
+// copies the handle for its aliases), so the statements are CPPWRF's; only where element k is stored differs.
+#define CPPMPAS_KF_ARRAY CPPMPAS_COLUMN_LEVELS
 #define CPPMPAS_KF_SLOTS(work, i, j) CPPMPAS_COLUMN_SLOTS(work, i)
 // the input column
 #define CPPMPAS_KF_COLUMN_IN(X) \
@@ -157,10 +160,10 @@ inline constexpr int kMaxLevels = 128;
     X(T, tgu, MaxLevels) X(T, qgu, MaxLevels) X(T, thteeg, MaxLevels) X(T, omg, MaxLevels + 1) \
     X(int, kcheck, MaxLevels)
 
-// the bytes of one column's arrays
+// the rows of one column's arrays (column_for_levels): one row of 8 bytes per element
+#define CPPMPAS_KF_ROWS(T, name, n) +std::size_t(n)
 template <typename T, int MaxLevels>
-inline constexpr std::size_t kColumnBytes =
-    0 CPPMPAS_KF_COLUMN_IN(CPPMPAS_COLUMN_BYTES) CPPMPAS_KF_COLUMN(CPPMPAS_COLUMN_BYTES);
+inline constexpr std::size_t kColumnRows = 0 CPPMPAS_KF_COLUMN_IN(CPPMPAS_KF_ROWS) CPPMPAS_KF_COLUMN(CPPMPAS_KF_ROWS);
 
 
 template <typename T>

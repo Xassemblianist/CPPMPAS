@@ -165,25 +165,25 @@ void driver_microphysics_thompson(const thompson::ThompsonView& tv, Microphysics
   // DRV:378-398: n_microp calls of mp_gt_driver (MT:1001-1387) with dt_in = dt_microp
   const real dt_microp = m.dt_microp;
   for (int istep = 1; istep <= m.n_microp; ++istep) {
-    column_for(its, ite, thompson::kWorkBytes, [=] CPPMPAS_LAMBDA(int i, const ColumnWork& work) {
+    column_for_levels(its, ite, thompson::kWorkRows, [=] CPPMPAS_LAMBDA(int i, const ColumnWork& work) {
       CPPMPAS_COLUMN_SLOTS(work, i)
       constexpr int NK = thompson::kMaxLevels + 2;
-      CPPMPAS_COLUMN_ARRAY(double, qv1d, NK)
-      CPPMPAS_COLUMN_ARRAY(double, qc1d, NK)
-      CPPMPAS_COLUMN_ARRAY(double, qi1d, NK)
-      CPPMPAS_COLUMN_ARRAY(double, qr1d, NK)
-      CPPMPAS_COLUMN_ARRAY(double, qs1d, NK)
-      CPPMPAS_COLUMN_ARRAY(double, qg1d, NK)
-      CPPMPAS_COLUMN_ARRAY(double, ni1d, NK)
-      CPPMPAS_COLUMN_ARRAY(double, nr1d, NK)
-      CPPMPAS_COLUMN_ARRAY(double, nc1d, NK)
-      CPPMPAS_COLUMN_ARRAY(double, t1d, NK)
-      CPPMPAS_COLUMN_ARRAY(double, p1d, NK)
-      CPPMPAS_COLUMN_ARRAY(double, w1d, NK)
-      CPPMPAS_COLUMN_ARRAY(double, dz1d, NK)
-      CPPMPAS_COLUMN_ARRAY(double, rho, NK)
-      CPPMPAS_COLUMN_ARRAY(double, rainprod1d, NK)
-      CPPMPAS_COLUMN_ARRAY(double, evapprod1d, NK)
+      CPPMPAS_COLUMN_LEVELS(double, qv1d, NK)
+      CPPMPAS_COLUMN_LEVELS(double, qc1d, NK)
+      CPPMPAS_COLUMN_LEVELS(double, qi1d, NK)
+      CPPMPAS_COLUMN_LEVELS(double, qr1d, NK)
+      CPPMPAS_COLUMN_LEVELS(double, qs1d, NK)
+      CPPMPAS_COLUMN_LEVELS(double, qg1d, NK)
+      CPPMPAS_COLUMN_LEVELS(double, ni1d, NK)
+      CPPMPAS_COLUMN_LEVELS(double, nr1d, NK)
+      CPPMPAS_COLUMN_LEVELS(double, nc1d, NK)
+      CPPMPAS_COLUMN_LEVELS(double, t1d, NK)
+      CPPMPAS_COLUMN_LEVELS(double, p1d, NK)
+      CPPMPAS_COLUMN_LEVELS(double, w1d, NK)
+      CPPMPAS_COLUMN_LEVELS(double, dz1d, NK)
+      CPPMPAS_COLUMN_LEVELS(double, rho, NK)
+      CPPMPAS_COLUMN_LEVELS(double, rainprod1d, NK)
+      CPPMPAS_COLUMN_LEVELS(double, evapprod1d, NK)
       double pptrain = 0., pptsnow = 0., pptgraul = 0., pptice = 0.;  // MT:1133-1143
       rainncv_p[i - 1] = 0.;
       snowncv_p[i - 1] = 0.;
@@ -248,19 +248,19 @@ void driver_microphysics_thompson(const thompson::ThompsonView& tv, Microphysics
 
   if (m.l_diags) {  // DRV:467-482
     // compute_radar_reflectivity, mp_thompson (DRV:738-791)
-    column_for(its, ite, thompson::kWorkBytes, [=] CPPMPAS_LAMBDA(int i, const ColumnWork& work) {
+    column_for_levels(its, ite, thompson::kWorkRows, [=] CPPMPAS_LAMBDA(int i, const ColumnWork& work) {
       CPPMPAS_COLUMN_SLOTS(work, i)
       constexpr int NK = thompson::kMaxLevels + 2;
-      CPPMPAS_COLUMN_ARRAY(double, p1d, NK)
-      CPPMPAS_COLUMN_ARRAY(double, t1d, NK)
-      CPPMPAS_COLUMN_ARRAY(double, qv1d, NK)
-      CPPMPAS_COLUMN_ARRAY(double, qc1d, NK)
-      CPPMPAS_COLUMN_ARRAY(double, qr1d, NK)
-      CPPMPAS_COLUMN_ARRAY(double, qs1d, NK)
-      CPPMPAS_COLUMN_ARRAY(double, qg1d, NK)
-      CPPMPAS_COLUMN_ARRAY(double, nr1d, NK)
-      CPPMPAS_COLUMN_ARRAY(double, dBZ1d, NK)
-      CPPMPAS_COLUMN_ARRAY(double, zp, NK)
+      CPPMPAS_COLUMN_LEVELS(double, p1d, NK)
+      CPPMPAS_COLUMN_LEVELS(double, t1d, NK)
+      CPPMPAS_COLUMN_LEVELS(double, qv1d, NK)
+      CPPMPAS_COLUMN_LEVELS(double, qc1d, NK)
+      CPPMPAS_COLUMN_LEVELS(double, qr1d, NK)
+      CPPMPAS_COLUMN_LEVELS(double, qs1d, NK)
+      CPPMPAS_COLUMN_LEVELS(double, qg1d, NK)
+      CPPMPAS_COLUMN_LEVELS(double, nr1d, NK)
+      CPPMPAS_COLUMN_LEVELS(double, dBZ1d, NK)
+      CPPMPAS_COLUMN_LEVELS(double, zp, NK)
       for (int k = kts; k <= kte; ++k) {
         p1d[k] = P(pres_p, i, k);
         t1d[k] = P(th_p, i, k) * P(pi_p, i, k);
