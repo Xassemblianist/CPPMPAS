@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""A restart test (RGR, RGR24) runs from the forecast checkpoint of its restart reference (mpas842-dbl-rgr-001,
+"""A restart test (RGR, RGR24, RGCPR) runs from the forecast checkpoint of its restart reference (mpas842-dbl-rgr-001,
 mpas842-dbl-rgr24-001) with that reference's restart/ namelist and streams. That reference is its base case's recipe
 (RG of mpas842-dbl-rg-004, RG24 of mpas842-dbl-rg24-001) only if its forecast is the base case's: the init file by
 tools/mpas_compare.py (the random file_id init_atmosphere writes excepted), the forecast namelist and streams byte for

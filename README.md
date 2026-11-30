@@ -37,6 +37,10 @@ glibc's vector `log` uses `rcpps`, whose result differs between the two vendors.
   (RGCP's steps, forecast checkpoint, histories and streams, and RGCP24's 19 files and 2227 variables, on a Tesla T4),
   with the schemes' level arrays in a device work buffer (`src/core/column_work.hpp`). Both builds also match the
   checked steps and 24 h forecast of RGCP120 on x1.40962 against `mpas842-dbl-rgcp120-001`.
+- **RGCPR (restart with `convection_permitting`).** RGCP24's forecast restarted from its 12:10 checkpoint to
+  24:00 with the trial's Thompson tables. The CPU build matches `mpas842-dbl-rgcpr-001` in all 967
+  variables of its 7 stream files (history and diagnostics at 15:10, 18:10 and 21:10, restart at 24:00). A
+  `convection_permitting` restart is accepted with RGCP24's options only; the overrides stay refused.
 - **RGKF (Kain-Fritsch).** RG's mesh with MPAS's generated default namelist and streams and
   `config_convection_scheme = 'cu_kain_fritsch'` (CPPWRF's Kain-Fritsch kernel with MPAS's parameters,
   `src/physics/cu_kf.hpp`). Against `mpas842-dbl-rgkf-001`: steps 0 through 10 (165 variables), the 24 h forecast
@@ -118,12 +122,12 @@ glibc's vector `log` uses `rcpps`, whose result differs between the two vendors.
   only as a complete set, one set at a time. RGKF, RGNMP, RGCFT, RGSFC and RGTDK each change one scheme in that suite.
   The port refuses combinations of these scheme changes with one another or with the RGSST, RGOV or RGOFF
   sets. Both real-data suites refuse switching off microphysics, PBL, the land surface or the surface layer.
-  `convection_permitting` also refuses restart runs, DA cycling, the surface updates, non-default physics intervals,
+  `convection_permitting` also refuses DA cycling, the surface updates, non-default physics intervals,
   bucket rollover and fixed albedos.
 - **CPU suites.** With the Intel `libmvec` preload, run `ctest -LE long` and `ctest -L long` for the short and
   long suites, respectively. The CPU build skips the GPU tests.
 
-Open work includes restart runs with the `convection_permitting` physics, MPI and multi-GPU runs, and performance work.
+Open work includes MPI and multi-GPU runs, and performance work.
 
 ## Build and tests
 

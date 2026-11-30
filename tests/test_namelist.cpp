@@ -234,14 +234,28 @@ int main(int argc, char** argv) {
         std::printf("  unexpected: %s\n", e.what());
       }
       expect(ok, "check_physics_supported accepts RGCP's convection_permitting options");
+      // a restart run with RGCP's options: RGCPR (mpas842-dbl-rgcpr-001)
       p.config_do_restart = true;
-      bool refused = false;
+      ok = true;
       try {
         phys::check_physics_supported(p);
       } catch (const Error& e) {
-        refused = std::string(e.what()).find("config_do_restart = true with convection_permitting") != std::string::npos;
+        ok = false;
+        std::printf("  unexpected: %s\n", e.what());
       }
-      expect(refused, "check_physics_supported refuses a convection_permitting restart");
+      expect(ok, "check_physics_supported accepts a convection_permitting restart with RGCP's options");
+      {  // the overrides stay refused in a restart run as well
+        phys::PhysicsConfig q = p;
+        q.config_conv_interval = "00:30:00";
+        bool refused = false;
+        try {
+          phys::check_physics_supported(q);
+        } catch (const Error& e) {
+          refused = std::string(e.what()).find("config_conv_interval = '00:30:00' with convection_permitting") !=
+                    std::string::npos;
+        }
+        expect(refused, "check_physics_supported refuses config_conv_interval in a convection_permitting restart");
+      }
       p.config_do_restart = false;
       // the overrides proven with mesoscale_reference only (RGOV, RGOFF) stay refused with convection_permitting
       auto refuses_cp = [&](phys::PhysicsConfig q, const std::string& text) {
