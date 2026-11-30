@@ -244,20 +244,18 @@ int main(int argc, char** argv) {
         std::printf("  unexpected: %s\n", e.what());
       }
       expect(ok, "check_physics_supported accepts a convection_permitting restart with RGCP's options");
-      {  // the overrides stay refused in a restart run as well
+      {  // a part of an override set stays refused in a restart run as well
         phys::PhysicsConfig q = p;
         q.config_conv_interval = "00:30:00";
         bool refused = false;
         try {
           phys::check_physics_supported(q);
         } catch (const Error& e) {
-          refused = std::string(e.what()).find("config_conv_interval = '00:30:00' with convection_permitting") !=
-                    std::string::npos;
+          refused = std::string(e.what()).find("a part of RGOV's cadences") != std::string::npos;
         }
-        expect(refused, "check_physics_supported refuses config_conv_interval in a convection_permitting restart");
+        expect(refused, "check_physics_supported refuses config_conv_interval alone in a convection_permitting restart");
       }
       p.config_do_restart = false;
-      // the overrides proven with mesoscale_reference only (RGOV, RGOFF) stay refused with convection_permitting
       auto refuses_cp = [&](phys::PhysicsConfig q, const std::string& text) {
         try {
           phys::check_physics_supported(q);
@@ -266,26 +264,66 @@ int main(int argc, char** argv) {
         }
         return false;
       };
+      auto accepts_cp = [&](const phys::PhysicsConfig& x) {
+        try {
+          phys::check_physics_supported(x);
+        } catch (const Error& e) {
+          std::printf("  unexpected: %s\n", e.what());
+          return false;
+        }
+        return true;
+      };
+      // RGCPSST, RGCPOV and RGCPOFF: RGSST's, RGOV's and RGOFF's overrides with convection_permitting, each accepted
+      // whole and alone, in a forecast and in a restart run; RGCPOFF's set has no config_ysu_pblmix (YSU's only)
+      phys::PhysicsConfig cpsst = p, cpov = p, cpoff = p;
+      cpsst.config_sst_update = cpsst.config_sstdiurn_update = cpsst.config_deepsoiltemp_update = true;
+      cpov.config_radtlw_interval = "01:00:00";
+      cpov.config_radtsw_interval = "00:20:00";
+      cpov.config_bucket_update = "00:50:00";
+      cpov.config_conv_interval = "00:30:00";
+      cpov.config_pbl_interval = "00:24:00";
+      cpoff.config_convection_scheme = cpoff.config_gwdo_scheme = "off";
+      cpoff.config_radt_cld_scheme = "cld_incidence";
+      cpoff.config_sfc_albedo = cpoff.config_sfc_snowalbedo = false;
+      bool cp_sets = accepts_cp(cpsst) && accepts_cp(cpov) && accepts_cp(cpoff);
+      for (phys::PhysicsConfig* x : {&cpsst, &cpov, &cpoff}) x->config_do_restart = true;
+      cp_sets = cp_sets && accepts_cp(cpsst) && accepts_cp(cpov) && accepts_cp(cpoff);
+      for (phys::PhysicsConfig* x : {&cpsst, &cpov, &cpoff}) x->config_do_restart = false;
+      expect(cp_sets, "check_physics_supported accepts RGCPSST's, RGCPOV's and RGCPOFF's overrides each, also restarted");
       phys::PhysicsConfig q = p;
-      q.config_conv_interval = "00:30:00";
-      expect(refuses_cp(q, "config_conv_interval = '00:30:00' with convection_permitting"),
-             "check_physics_supported refuses config_conv_interval with convection_permitting");
-      q = p;
       q.config_bucket_update = "00:50:00";
-      expect(refuses_cp(q, "config_bucket_update = '00:50:00' with convection_permitting"),
-             "check_physics_supported refuses config_bucket_update with convection_permitting");
-      q = p;
-      q.config_radtsw_interval = "00:20:00";
-      expect(refuses_cp(q, "radiation intervals other than '00:30:00' with convection_permitting"),
-             "check_physics_supported refuses other radiation intervals with convection_permitting");
+      expect(refuses_cp(q, "a part of RGOV's cadences"),
+             "check_physics_supported refuses config_bucket_update alone with convection_permitting");
+      q = cpov;
+      q.config_radtsw_interval = "00:30:00";
+      expect(refuses_cp(q, "a part of RGOV's cadences"),
+             "check_physics_supported refuses RGCPOV without its SW interval");
+      q = cpsst;
+      q.config_sstdiurn_update = false;
+      expect(refuses_cp(q, "a part of RGSST's surface updates"),
+             "check_physics_supported refuses a part of RGCPSST");
       q = p;
       q.config_convection_scheme = "off";
-      expect(refuses_cp(q, "config_convection_scheme = 'off'"),
-             "check_physics_supported refuses convection 'off' with convection_permitting");
+      expect(refuses_cp(q, "a part of RGCPOFF's switches"),
+             "check_physics_supported refuses only the convection off with convection_permitting");
+      q = cpoff;
+      q.config_sfc_snowalbedo = true;
+      expect(refuses_cp(q, "a part of RGCPOFF's switches"),
+             "check_physics_supported refuses RGCPOFF without config_sfc_snowalbedo = false");
       q = p;
       q.config_sfc_albedo = false;
-      expect(refuses_cp(q, "config_sfc_albedo = false with convection_permitting"),
-             "check_physics_supported refuses config_sfc_albedo = false with convection_permitting");
+      expect(refuses_cp(q, "a part of RGCPOFF's switches"),
+             "check_physics_supported refuses config_sfc_albedo = false alone with convection_permitting");
+      q = cpoff;
+      q.config_sst_update = q.config_sstdiurn_update = q.config_deepsoiltemp_update = true;
+      expect(refuses_cp(q, "the overrides of RGSST, RGOV and RGOFF together"),
+             "check_physics_supported refuses RGCPOFF with RGCPSST");
+      q = cpov;
+      q.config_convection_scheme = q.config_gwdo_scheme = "off";
+      q.config_radt_cld_scheme = "cld_incidence";
+      q.config_sfc_albedo = q.config_sfc_snowalbedo = false;
+      expect(refuses_cp(q, "the overrides of RGSST, RGOV and RGOFF together"),
+             "check_physics_supported refuses RGCPOV with RGCPOFF");
       // Noah-MP is proven with mesoscale_reference only (RGNMP)
       q = p;
       q.config_lsm_scheme = "sf_noahmp";

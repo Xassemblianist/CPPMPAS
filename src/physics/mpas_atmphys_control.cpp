@@ -220,11 +220,12 @@ void check_physics_supported(const PhysicsConfig& c) {
   auto want = [&](const std::string& v, const char* name, const char* value) {
     if (v != value) no(std::string(name) + " = '" + v + "' (" + suite + ": '" + value + "')");
   };
-  // mesoscale_reference with single schemes off (RGOFF, mpas842-dbl-rgoff-001): the convection and the GWDO
-  // 'off', and config_radt_cld_scheme 'off', which physics_namelist_check turns into 'cld_incidence' for the
-  // radiation (CT:279-289); each one is a gate of its own (DR:319-341, DR:308-316, CL:202-232)
+  // single schemes off (RGOFF, mpas842-dbl-rgoff-001, with mesoscale_reference; RGCPOFF, mpas842-dbl-rgcpoff-001,
+  // with convection_permitting): the convection and the GWDO 'off', and config_radt_cld_scheme 'off', which
+  // physics_namelist_check turns into 'cld_incidence' for the radiation (CT:279-289); each one is a gate of its own
+  // (DR:319-341, DR:308-316, CL:202-232)
   auto want_or_off = [&](const std::string& v, const char* name, const char* value, const char* off) {
-    if (!cp && v == off) return;
+    if (v == off) return;
     want(v, name, value);
   };
   // mesoscale_reference with mp_thompson_aerosols: RGTHA (physics/mp_thompson.hpp aero, ra_rrtmg_sw_aerosols.hpp)
@@ -268,22 +269,15 @@ void check_physics_supported(const PhysicsConfig& c) {
     if (c.config_mynn_mixqt != 0) no("config_mynn_mixqt /= 0");
     if (c.config_do_DAcycling) no("config_do_DAcycling = true in the model run");
     // a restart run (config_do_restart = true) is proven with RGCP24's options: RGCPR (mpas842-dbl-rgcpr-001), the
-    // restart of RGCP24 from its 12:10 checkpoint; the overrides below stay refused with or without it
+    // restart of RGCP24 from its 12:10 checkpoint; and with each set of overrides below: the restart runs of RGCPSST,
+    // RGCPOV and RGCPOFF
   }
   if (c.config_les_model != "none") no("config_les_model = '" + c.config_les_model + "'");
-  // the time-dependent surface updates (physics/mpas_atmphys_update_surface.hpp): proven with mesoscale_reference
-  // (RGSST); with convection_permitting no run verifies them
-  if (cp && c.config_sst_update) no("config_sst_update = true with convection_permitting");
-  if (cp && c.config_sstdiurn_update) no("config_sstdiurn_update = true with convection_permitting");
-  if (cp && c.config_deepsoiltemp_update) no("config_deepsoiltemp_update = true with convection_permitting");
-  // the physics cadences and the bucket rollover (MG:467-546, 593-613, 342-361; DR:250-257; CV:1089-1097;
-  // DRV:625-629): proven with mesoscale_reference (RGOV, mpas842-dbl-rgov-001); with convection_permitting no run
-  // verifies them (Grell-Freitas has no stepcu, Thompson's precip_to_MPAS bucket is not ported)
-  if (cp && c.config_bucket_update != "none") no("config_bucket_update = '" + c.config_bucket_update + "' with convection_permitting");
-  if (cp && c.config_conv_interval != "none") no("config_conv_interval = '" + c.config_conv_interval + "' with convection_permitting");
-  if (cp && c.config_pbl_interval != "none") no("config_pbl_interval = '" + c.config_pbl_interval + "' with convection_permitting");
-  if (cp && (c.config_radtlw_interval != "00:30:00" || c.config_radtsw_interval != "00:30:00"))
-    no("radiation intervals other than '00:30:00' with convection_permitting");
+  // the time-dependent surface updates (physics/mpas_atmphys_update_surface.hpp): proven by RGSST
+  // (mesoscale_reference) and RGCPSST (convection_permitting, mpas842-dbl-rgcpsst-001). The physics cadences and the
+  // bucket rollover (MG:467-546, 593-613, 342-361; DR:250-257; CV:1089-1097; DRV:625-629, Thompson's too): proven by
+  // RGOV and RGCPOV (mpas842-dbl-rgcpov-001; Grell-Freitas runs when l_conv rings, DR:351-361, and has no stepcu).
+  // Each set is accepted only whole and alone (below)
   if (c.config_microp_re) no("config_microp_re = true (the WSM6 / Thompson effective radii)");
   if (c.config_oml1d) no("config_oml1d = true");
   if (c.config_ngw_scheme) no("config_ngw_scheme = true");
@@ -296,10 +290,8 @@ void check_physics_supported(const PhysicsConfig& c) {
   // is no reference to port it against; namelist_table.inc refuses it too
   if (!c.config_frac_seaice) no("config_frac_seaice = false (MPAS 8.4.2 itself fails on it with Noah and sea ice)");
   // false: the table background albedo and Noah's table snow albedo (mpas_atmphys_landuse.F:273-283,
-  // mpas_atmphys_lsm_noahinit.F:146, USEMONALB in module_sf_noahlsm.F:451-490): proven with mesoscale_reference
-  // (RGOFF); convection_permitting has no run with them
-  if (cp && !c.config_sfc_albedo) no("config_sfc_albedo = false with convection_permitting");
-  if (cp && !c.config_sfc_snowalbedo) no("config_sfc_snowalbedo = false with convection_permitting");
+  // mpas_atmphys_lsm_noahinit.F:146, USEMONALB in module_sf_noahlsm.F:451-490): proven by RGOFF and RGCPOFF
+  // (mpas842-dbl-rgcpoff-001), each only within its whole set (below)
   // Noah-MP (RGNMP), Kain-Fritsch (RGKF), the original Tiedtke (RGTDK), the Thompson cloud fraction (RGCFT), the
   // MM5 surface layer (RGSFC) and the aerosol-aware Thompson microphysics (RGTHA) are each proven only as the single
   // change to mesoscale_reference: no run verifies two of them together, nor one with the overrides of RGSST, RGOV
@@ -345,9 +337,11 @@ void check_physics_supported(const PhysicsConfig& c) {
     overrides(w);
   }
   if (tha) overrides(" with config_microp_scheme = 'mp_thompson_aerosols'");
-  // RGSST, RGOV and RGOFF each prove one set of overrides of mesoscale_reference, all of it at once: a part of a set
-  // (e.g. only the convection off) or two sets together have no run that verifies them
-  if (!cp) {
+  // RGSST, RGOV and RGOFF each prove one set of overrides of mesoscale_reference, and RGCPSST, RGCPOV and RGCPOFF the
+  // same sets with convection_permitting, all of it at once: a part of a set (e.g. only the convection off) or two
+  // sets together have no run that verifies them. RGCPOFF has no config_ysu_pblmix, which MPAS reads only for YSU
+  // (mpas_atmphys_driver_pbl.F:382-393): with convection_permitting its set is the other five switches
+  {
     const bool s1 = c.config_sst_update, s2 = c.config_sstdiurn_update, s3 = c.config_deepsoiltemp_update;
     const bool sst = s1 || s2 || s3;
     if (sst && !(s1 && s2 && s3))
@@ -362,11 +356,13 @@ void check_physics_supported(const PhysicsConfig& c) {
          "config_pbl_interval are proven together)");
     const bool f1 = c.config_convection_scheme == "off", f2 = c.config_gwdo_scheme == "off",
                f3 = c.config_radt_cld_scheme == "cld_incidence", f4 = !c.config_sfc_albedo,
-               f5 = !c.config_sfc_snowalbedo, f6 = c.config_ysu_pblmix;
-    const bool off = f1 || f2 || f3 || f4 || f5 || f6;
+               f5 = !c.config_sfc_snowalbedo, f6 = cp || c.config_ysu_pblmix;
+    const bool off = f1 || f2 || f3 || f4 || f5 || (!cp && f6);
     if (off && !(f1 && f2 && f3 && f4 && f5 && f6))
-      no("a part of RGOFF's switches (the convection, the GWDO and the cloud fraction off, config_sfc_albedo and "
-         "config_sfc_snowalbedo false, config_ysu_pblmix true are proven together)");
+      no(cp ? "a part of RGCPOFF's switches (the convection, the GWDO and the cloud fraction off, config_sfc_albedo and "
+              "config_sfc_snowalbedo false are proven together with convection_permitting)"
+            : "a part of RGOFF's switches (the convection, the GWDO and the cloud fraction off, config_sfc_albedo and "
+              "config_sfc_snowalbedo false, config_ysu_pblmix true are proven together)");
     if (int(sst) + int(ov) + int(off) > 1) no("the overrides of RGSST, RGOV and RGOFF together");
   }
   if (c.config_sounding_interval != "none") no("config_sounding_interval = '" + c.config_sounding_interval + "'");

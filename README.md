@@ -72,6 +72,11 @@ glibc's vector `log` uses `rcpps`, whose result differs between the two vendors.
   resolves to `cld_incidence` with radiation active), `config_sfc_albedo` and `config_sfc_snowalbedo` are false,
   and `config_ysu_pblmix` is true. Both builds match `mpas842-dbl-rgoff-001` at steps 0 through 10, in the 24 h
   forecast and in the restart run from 12:00.
+- **RGCPSST, RGCPOV, RGCPOFF (the override sets with `convection_permitting`).** RGSST's surface updates, RGOV's
+  intervals and buckets (Grell-Freitas runs when the convection alarm rings; Thompson's `rainnc` rolls over as WSM6's)
+  and RGOFF's switches without `config_ysu_pblmix`, each with `config_physics_suite = 'convection_permitting'` on
+  the same packages. The CPU build matches `mpas842-dbl-rgcpsst-001`, `rgcpov-001` and `rgcpoff-001` at steps 0
+  through 10, in the forecast and in the restart run.
 - **RGTHA (aerosol-aware Thompson).** RG's mesh with MPAS's generated default namelist and streams and
   `config_microp_scheme = 'mp_thompson_aerosols'`: MPAS's Thompson scheme with its aerosol-aware paths (droplet
   activation from `CCN_ACTIVATE_DATA`, DeMott and Koop ice nucleation, wet scavenging, `src/physics/mp_thompson.hpp`),
@@ -122,8 +127,8 @@ glibc's vector `log` uses `rcpps`, whose result differs between the two vendors.
   only as a complete set, one set at a time. RGKF, RGNMP, RGCFT, RGSFC and RGTDK each change one scheme in that suite.
   The port refuses combinations of these scheme changes with one another or with the RGSST, RGOV or RGOFF
   sets. Both real-data suites refuse switching off microphysics, PBL, the land surface or the surface layer.
-  `convection_permitting` also refuses DA cycling, the surface updates, non-default physics intervals,
-  bucket rollover and fixed albedos.
+  With `convection_permitting` the same three sets are accepted the same way (RGCPSST, RGCPOV, RGCPOFF; RGCPOFF's
+  set has no `config_ysu_pblmix`, which only YSU reads). `convection_permitting` also refuses DA cycling.
 - **CPU suites.** With the Intel `libmvec` preload, run `ctest -LE long` and `ctest -L long` for the short and
   long suites, respectively. The CPU build skips the GPU tests.
 
