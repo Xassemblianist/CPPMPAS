@@ -270,6 +270,51 @@ CPPMPAS_HD inline int lw_nlayers(const RrtmgRadIn& in, int i) {
   return in.kte + std::max(static_cast<int>(nint(pw1d_top / deltap)), 1);
 }
 
+// The microphysics' effective radius of cloud water in RRTMG (LW 12049-12062 = SW 10416-10429, has_reqc /= 0): in
+// microns, at least 2.5, and 10.5 over ocean / 7.5 over land where that bound applies in a cloudy layer
+CPPMPAS_HD inline void reliq_from_microphysics(const RrtmgRadIn& in, int i, SD cldfrac, SD reliq) {
+  for (int k = 1; k <= in.kte; ++k) {
+    reliq[k - 1] = sel_max(2.5, in.re_cloud(i, k) * 1.e6);
+    if (reliq[k - 1] <= 2.5 && cldfrac[k - 1] > 0. && (in.xland(i) - 1.5) > 0.) {  // ocean
+      reliq[k - 1] = 10.5;
+    } else if (reliq[k - 1] <= 2.5 && cldfrac[k - 1] > 0. && (in.xland(i) - 1.5) < 0.) {  // land
+      reliq[k - 1] = 7.5;
+    }
+  }
+}
+
+// The microphysics' effective radius of cloud ice in RRTMG (LW 12077-12091 = SW 10444-10458, has_reqi /= 0): in
+// microns, at least 5, and retab's re(T) of t3d (at least 5) where that bound applies in a cloudy layer. INT of t3d
+// truncates (cvttsd2si).
+CPPMPAS_HD inline void reice_from_microphysics(const RrtmgRadIn& in, int i, SD cldfrac, SD reice, const real* retab) {
+  for (int k = 1; k <= in.kte; ++k) {
+    reice[k - 1] = sel_max(5., in.re_ice(i, k) * 1.e6);
+    if (reice[k - 1] <= 5. && cldfrac[k - 1] > 0.) {
+      const real t = in.t3d(i, k);
+      int idx_rei = static_cast<int>(t - 179.);
+      idx_rei = idx_rei > 1 ? idx_rei : 1;  // min(max(idx_rei, 1), 75)
+      idx_rei = idx_rei < 75 ? idx_rei : 75;
+      const real corr = t - static_cast<real>(static_cast<int>(t));
+      reice[k - 1] = retab[idx_rei - 1] * (1. - corr) + retab[idx_rei] * corr;
+      reice[k - 1] = sel_max(reice[k - 1], 5.0);
+    }
+  }
+}
+
+// The snow path with iceflg = 5 (LW 12142-12153 = SW 10509-10520): resnow capped at 130 um with the mass factor
+// (130/resnow)**2 written as MPAS's product
+CPPMPAS_HD inline void snow_path(int kte, SD qs1d, SD pdel, SD cldfrac, SD resnow, SD csnowp, real gravmks) {
+  for (int k = 1; k <= kte; ++k) {
+    real snow_mass_factor = 1.0;
+    if (resnow[k - 1] > 130.) {
+      snow_mass_factor = (130.0 / resnow[k - 1]) * (130.0 / resnow[k - 1]);
+      resnow[k - 1] = 130.0;
+    }
+    const real gsnowp = qs1d[k - 1] * pdel[k - 1] * 100.0 / gravmks * 1000.0;
+    csnowp[k - 1] = snow_mass_factor * gsnowp / sel_max(0.01, cldfrac[k - 1]);
+  }
+}
+
 // Column i of rrtmg_lwrad's column loop (LW 11766-11768) up to rrtmg_lw's inatm and the McICA subcolumns
 // (LW 11771-12191), then inatm (LW 11197-11533) and the diffusivity angles; setcoef is left to the per-layer stage
 // (iscal[0] = laytrop counted there).
@@ -407,22 +452,37 @@ CPPMPAS_HD void rrtmg_lwrad_column(const RrtmgRadIn& in, PCView emiss, int i, in
   // cloud optical properties (LW 12032-12176); inflglw = 2 > 0
   for (int k = kts; k <= kte; ++k) v.cldfrac[K(k)] = w.cldfra1d[K(k)];
   const real gravmks = gravity;  // LW 12048
-  {  // has_reqc = 0: relcalc below the model top (LW 12069-12074)
+  if (in.has_reqc != 0) {        // LW 12049-12062: the microphysics' radius of cloud water
+    inflglw = 3;
+    reliq_from_microphysics(in, i, v.cldfrac, w.reliq);
+  } else {  // LW 12064-12075: relcalc below the model top
     const real landfrac = 2. - in.xland(i);
     const real landm = landfrac;
     const real snowh = 0.001 * in.snow(i);
     const real icefrac = in.xice(i);
     relcalc(kte - kts + 1, v.tavel, landfrac, landm, icefrac, w.reliq, snowh);
   }
-  reicalc(kte - kts + 1, v.tavel, w.reice, kc.retab);  // has_reqi = 0 (LW 12099-12105)
-  if (iceflglw == 3) {
-    for (int k = kts; k <= kte; ++k) {
-      w.reice[K(k)] = w.reice[K(k)] * 1.0315;
-      w.reice[K(k)] = sel_min(140.0, w.reice[K(k)]);
+  if (in.has_reqi != 0) {  // LW 12077-12091: the microphysics' radius of cloud ice
+    inflglw = 4;
+    iceflglw = 4;
+    reice_from_microphysics(in, i, v.cldfrac, w.reice, kc.retab);
+  } else {
+    reicalc(kte - kts + 1, v.tavel, w.reice, kc.retab);  // LW 12093-12107
+    if (iceflglw == 3) {
+      for (int k = kts; k <= kte; ++k) {
+        w.reice[K(k)] = w.reice[K(k)] * 1.0315;
+        w.reice[K(k)] = sel_min(140.0, w.reice[K(k)]);
+      }
     }
   }
-  for (int k = kts; k <= kte; ++k) w.resnow[K(k)] = 10.;  // has_reqs = 0 (LW 12117-12121)
-  for (int k = kts; k <= kte; ++k) {                       // LW 12124-12127
+  if (in.has_reqs != 0) {  // LW 12109-12116: the microphysics' radius of snow
+    inflglw = 5;
+    iceflglw = 5;
+    for (int k = kts; k <= kte; ++k) w.resnow[K(k)] = sel_max(10., in.re_snow(i, k) * 1.e6);
+  } else {
+    for (int k = kts; k <= kte; ++k) w.resnow[K(k)] = 10.;  // LW 12117-12121
+  }
+  for (int k = kts; k <= kte; ++k) {  // LW 12124-12127
     const real gliqwp = w.qc1d[K(k)] * w.pdel[K(k)] * 100.0 / gravmks * 1000.0;
     w.cliqwp[K(k)] = gliqwp / sel_max(0.01, v.cldfrac[K(k)]);
   }
@@ -431,7 +491,13 @@ CPPMPAS_HD void rrtmg_lwrad_column(const RrtmgRadIn& in, PCView emiss, int i, in
       const real gicewp = (w.qi1d[K(k)] + w.qs1d[K(k)]) * w.pdel[K(k)] * 100.0 / gravmks * 1000.0;
       w.cicewp[K(k)] = gicewp / sel_max(0.01, v.cldfrac[K(k)]);
     }
+  } else if (iceflglw >= 4) {  // LW 12136-12140
+    for (int k = kts; k <= kte; ++k) {
+      const real gicewp = w.qi1d[K(k)] * w.pdel[K(k)] * 100.0 / gravmks * 1000.0;
+      w.cicewp[K(k)] = gicewp / sel_max(0.01, v.cldfrac[K(k)]);
+    }
   }
+  if (iceflglw == 5) snow_path(kte, w.qs1d, w.pdel, v.cldfrac, w.resnow, w.csnowp, gravmks);  // LW 12142-12153
   for (int k = kts; k <= kte; ++k) {  // LW 12157-12164
     v.clwpth[K(k)] = w.cliqwp[K(k)];
     v.ciwpth[K(k)] = w.cicewp[K(k)];
@@ -640,22 +706,37 @@ CPPMPAS_HD void rrtmg_swrad_column(const RrtmgRadIn& in, PCView albedo, PCView x
   // cloud optical properties (SW 10400-10535)
   for (int k = kts; k <= kte; ++k) v.cldfrac[K(k)] = w.cldfra1d[K(k)];
   const real gravmks = gravity;
-  {  // has_reqc = 0 (SW 10434-10443)
+  if (in.has_reqc != 0) {  // SW 10416-10429: the microphysics' radius of cloud water
+    inflgsw = 3;
+    reliq_from_microphysics(in, i, v.cldfrac, w.reliq);
+  } else {  // SW 10431-10442: relcalc below the model top
     const real landfrac = 2. - in.xland(i);
     const real landm = landfrac;
     const real snowh = 0.001 * in.snow(i);
     const real icefrac = in.xice(i);
     relcalc(kte - kts + 1, v.tavel, landfrac, landm, icefrac, w.reliq, snowh);
   }
-  reicalc(kte - kts + 1, v.tavel, w.reice, kc.retab);  // has_reqi = 0 (SW 10463-10471)
-  if (iceflgsw == 3) {
-    for (int k = kts; k <= kte; ++k) {
-      w.reice[K(k)] = w.reice[K(k)] * 1.0315;
-      w.reice[K(k)] = sel_min(140.0, w.reice[K(k)]);
+  if (in.has_reqi != 0) {  // SW 10444-10458: the microphysics' radius of cloud ice
+    inflgsw = 4;
+    iceflgsw = 4;
+    reice_from_microphysics(in, i, v.cldfrac, w.reice, kc.retab);
+  } else {
+    reicalc(kte - kts + 1, v.tavel, w.reice, kc.retab);  // SW 10460-10474
+    if (iceflgsw == 3) {
+      for (int k = kts; k <= kte; ++k) {
+        w.reice[K(k)] = w.reice[K(k)] * 1.0315;
+        w.reice[K(k)] = sel_min(140.0, w.reice[K(k)]);
+      }
     }
   }
-  for (int k = kts; k <= kte; ++k) w.resnow[K(k)] = 10.;  // has_reqs = 0 (SW 10481-10485)
-  for (int k = kts; k <= kte; ++k) {                       // SW 10488-10491
+  if (in.has_reqs != 0) {  // SW 10476-10483: the microphysics' radius of snow
+    inflgsw = 5;
+    iceflgsw = 5;
+    for (int k = kts; k <= kte; ++k) w.resnow[K(k)] = sel_max(10., in.re_snow(i, k) * 1.e6);
+  } else {
+    for (int k = kts; k <= kte; ++k) w.resnow[K(k)] = 10.;  // SW 10484-10488
+  }
+  for (int k = kts; k <= kte; ++k) {  // SW 10488-10491
     const real gliqwp = w.qc1d[K(k)] * w.pdel[K(k)] * 100.0 / gravmks * 1000.0;
     w.cliqwp[K(k)] = gliqwp / sel_max(0.01, v.cldfrac[K(k)]);
   }
@@ -664,7 +745,13 @@ CPPMPAS_HD void rrtmg_swrad_column(const RrtmgRadIn& in, PCView albedo, PCView x
       const real gicewp = (w.qi1d[K(k)] + w.qs1d[K(k)]) * w.pdel[K(k)] * 100.0 / gravmks * 1000.0;
       w.cicewp[K(k)] = gicewp / sel_max(0.01, v.cldfrac[K(k)]);
     }
+  } else if (iceflgsw >= 4) {  // SW 10502-10507
+    for (int k = kts; k <= kte; ++k) {
+      const real gicewp = w.qi1d[K(k)] * w.pdel[K(k)] * 100.0 / gravmks * 1000.0;
+      w.cicewp[K(k)] = gicewp / sel_max(0.01, v.cldfrac[K(k)]);
+    }
   }
+  if (iceflgsw == 5) snow_path(kte, w.qs1d, w.pdel, v.cldfrac, w.resnow, w.csnowp, gravmks);  // SW 10510-10520
   for (int k = kts; k <= kte; ++k) {  // SW 10521-10528
     v.clwpth[K(k)] = w.cliqwp[K(k)];
     v.ciwpth[K(k)] = w.cicewp[K(k)];
@@ -747,9 +834,9 @@ CPPMPAS_HD void rrtmg_swrad_finish(const RrtmgRadIn& in, const RrtmgSwradOut& ou
 }
 
 void check_effective_radii(const RrtmgRadIn& in, const char* who) {
-  if (in.has_reqc != 0 || in.has_reqi != 0 || in.has_reqs != 0)
-    throw Error(std::string(who) + ": the microphysics' effective radii (has_reqc / has_reqi / has_reqs = 1, "
-                                   "config_microp_re = true) have no verified port");
+  if ((in.has_reqc != 0 && in.re_cloud.p == nullptr) || (in.has_reqi != 0 && in.re_ice.p == nullptr) ||
+      (in.has_reqs != 0 && in.re_snow.p == nullptr))
+    throw Error(std::string(who) + ": has_reqc / has_reqi / has_reqs without the microphysics' effective radii");
   if (in.cldovrlp == 4)  // mcica_subcol, called for every column (LW 12181, SW 10540)
     throw Error("config_radt_cld_overlap = 'exponential' has no verified port (MPAS's -O3 runs its alpha loop in "
                 "_ZGVbN2v_exp lanes, module_ra_rrtmg_lw.F:2552)");

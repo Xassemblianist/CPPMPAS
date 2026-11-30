@@ -2282,6 +2282,35 @@ MUTATIONS += [
      "        nwfa1d[kts] = nwfa1d[kts] + nwfa2d_p[i - 1] * dt_microp;", "", ["dycore_RGTHA_steps"]),
 ]
 
+# --- the microphysics' effective radii in RRTMG (config_microp_re; RGRE mpas842-dbl-rgre-001, RGCPRE
+# mpas842-dbl-rgcpre-001): the single-change acceptance, WSM6's and Thompson's radii, RRTMG's use of them
+RE_W, RE_R = "src/physics/module_mp_wsm6.cpp", "src/physics/module_ra_rrtmg.cpp"
+RE_T, RE_D = "src/physics/mp_thompson.hpp", "src/physics/mpas_atmphys_driver.cpp"
+MUTATIONS += [
+    # config_microp_re accepted with another single change, and with the overrides of RGSST / RGOV / RGOFF
+    (CTL, '    if (nmp || kf || tdk || cft || sfc || tha) no("config_microp_re = true with another single change");',
+     "", ["unit_namelist"]),
+    (CTL, '    overrides(" with config_microp_re = true");', "", ["unit_namelist"]),
+    # physics_run_init leaves has_reqc at 0 (MG:755)
+    (RE_D, "        r.has_reqc = 1;", "        r.has_reqc = 0;", ["dycore_RGRE_steps"]),
+    # WSM6's cloud-water radius 1.5/lamdac (mp_wsm6_effectRad.F90:154)
+    (RE_W, "    rc = sel_max(2.51E-6, sel_min(1.5 * (1.0 / lamdac), c::re_qc_max));",
+     "    rc = sel_max(2.51E-6, sel_min(1.4 * (1.0 / lamdac), c::re_qc_max));", ["dycore_RGRE_steps"]),
+    # the ice path of iceflg >= 4 with the snow in it, as iceflg = 3 (LW 12135-12139)
+    (RE_R, "  } else if (iceflglw >= 4) {  // LW 12136-12140\n    for (int k = kts; k <= kte; ++k) {\n      const real gicewp = w.qi1d[K(k)] * w.pdel",
+     "  } else if (iceflglw >= 4) {  // LW 12136-12140\n    for (int k = kts; k <= kte; ++k) {\n      const real gicewp = (w.qi1d[K(k)] + w.qs1d[K(k)]) * w.pdel",
+     ["dycore_RGRE_steps"]),
+    # the snow mass factor of a radius above 130 um (LW 12146-12147, SW 10513-10514)
+    (RE_R, "      snow_mass_factor = (130.0 / resnow[k - 1]) * (130.0 / resnow[k - 1]);", "",
+     ["dycore_RGRE_steps"]),
+    # Thompson's droplet shape parameter (MT:4856)
+    (RE_T, "          inu_c = detail::i_min(15, detail::nint(1000.E6 / nc) + 2);",
+     "          inu_c = detail::i_min(15, detail::nint(1000.E6 / nc) + 3);", ["dycore_RGCPRE_steps"]),
+    # Thompson's snow radius 0.5*smoc/smob (MT:4909)
+    (RE_T, "        re_qs = c_max(5.01E-6, c_min(0.5 * (smoc / smob), 999.E-6));",
+     "        re_qs = c_max(5.01E-6, c_min(0.51 * (smoc / smob), 999.E-6));", ["dycore_RGCPRE_steps"]),
+]
+
 def ctest(build, regex):
     """CTest on the tests the regex selects, one at a time (-j 1 overrides CTEST_PARALLEL_LEVEL)"""
     # without CTEST_OUTPUT_ON_FAILURE: a failing test's own output could hold a line that reads as another test's status

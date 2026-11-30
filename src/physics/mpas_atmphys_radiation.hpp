@@ -20,8 +20,11 @@
 // qcrad_p and qirad_p (never the model's qc / qi) before RRTMG reads them.
 // 'mp_thompson_aerosols' (aer_opt = 3, RS:532-586): gt_aod, the sum taod5502d and calc_aerosol_rrtmg_sw
 // (physics/ra_rrtmg_sw_aerosols.hpp) give rrtmg_swrad the aerosols' tauaer / ssaaer / asyaer (iaer = 10).
+// config_microp_re = true (RL:416-428, RS:497-509, RL:691-699): the microphysics' re_cloud / re_ice / re_snow go to
+// RRTMG (has_reqc = has_reqi = has_reqs = 1, inflg = iceflg = 5, module_ra_rrtmg.cpp) and RRTMG's radii of the
+// cloudy layers come back as rre_cloud / rre_ice / rre_snow.
 // Refused (hard errors): 'cam_lw' / 'cam_sw' and any other scheme,
-// config_microp_re = true (has_reqc / has_reqi / has_reqs), config_radt_cld_overlap = 'exponential' (a libmvec lane, module_ra_rrtmg.hpp).
+// config_radt_cld_overlap = 'exponential' (a libmvec lane, module_ra_rrtmg.hpp).
 //
 // One source for the CPU and the GPU (core/backend.hpp): each loop of the drivers over the columns its..ite is a
 // parallel_for with one thread per column, MPAS's statements for that column in MPAS's order inside (the loops of
@@ -70,6 +73,7 @@ struct RadiationPools {
   // diag_physics
   FView<const real> sfc_albedo, sfc_emiss;
   FView<real> cldfrac, o3clim, o3vmr, rre_cloud, rre_ice, rre_snow;
+  FView<const real> re_cloud, re_ice, re_snow;  // the microphysics' radii (read with config_microp_re)
   FView<real> glw, lwcf, lwdnb, lwdnbc, lwdnt, lwdntc, lwupb, lwupbc, lwupt, lwuptc, olrtoa;
   FView<real> coszr, gsw, swcf, swdnb, swdnbc, swdnt, swdntc, swupb, swupbc, swupt, swuptc, swddir, swddni, swddif;
   // tend_physics
@@ -87,7 +91,7 @@ struct RadiationVars {
   real gmt = 0, curr_julday = 0;       // MG:457-461 (gmt from the start time only), MG:203-206
   real dt_radtlw = 0, dt_radtsw = 0;   // MG:466-490 (config_radt*_interval in seconds)
   real declin = 0, solcon = 0;         // radconst
-  int has_reqc = 0, has_reqi = 0, has_reqs = 0;  // MG:747-760 (config_microp_re = false)
+  int has_reqc = 0, has_reqi = 0, has_reqs = 0;  // MG:746-760
   int icloud = 1;                      // mpas_atmphys_vars.F:807
   bool sw_ran = false;                 // xlat_p set by this step's radiation_sw_from_MPAS
   // cloudiness (CL:64-75)

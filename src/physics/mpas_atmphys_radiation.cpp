@@ -55,9 +55,13 @@ void cloud_overlap(const RadiationPools& m, int& cldovrlp, int& idcor) {
   }
 }
 
+// config_microp_re with a microphysics of re_cloud / re_ice / re_snow (RL:414-416, RS:495-497): the pools must hold them
 void check_microp(const RadiationPools& m) {
-  if (m.config_microp_re)
-    throw Error("config_microp_re = true (the microphysics' effective radii in RRTMG) has no verified port");
+  const bool re_scheme =
+      m.microp_scheme == "mp_thompson" || m.microp_scheme == "mp_thompson_aerosols" || m.microp_scheme == "mp_wsm6";
+  if (m.config_microp_re && re_scheme &&
+      (m.re_cloud.data() == nullptr || m.re_ice.data() == nullptr || m.re_snow.data() == nullptr))
+    throw Error("config_microp_re = true: the radiation has no re_cloud / re_ice / re_snow");
 }
 
 // list-directed READ of one real per record (gfortran's list-directed real input is correctly rounded, as strtod)
@@ -405,6 +409,7 @@ RrtmgRadIn rrtmg_arguments(const RadiationPools& m, const PhysicsVars& v, const 
   in.xlat = r.xlat_p.cview(); in.julday = r.julday; in.icloud = r.icloud; in.noznlevels = m.nOznLevels;
   in.pin = r.pin_p.cview(); in.o3clim = r.o3clim_p.cview();
   in.has_reqc = r.has_reqc; in.has_reqi = r.has_reqi; in.has_reqs = r.has_reqs;
+  in.re_cloud = r.recloud_p.cview(); in.re_ice = r.reice_p.cview(); in.re_snow = r.resnow_p.cview();
   return in;
 }
 
@@ -447,6 +452,8 @@ void driver_radiation_sw(int itimestep, RadiationPools& m, const PhysicsVars& v,
                 resnow_p = r.resnow_p.view(), o3clim_p = r.o3clim_p.view();
     const bool re_scheme = m.microp_scheme == "mp_thompson" || m.microp_scheme == "mp_thompson_aerosols" ||
                            m.microp_scheme == "mp_wsm6";
+    const bool microp_re = m.config_microp_re;
+    const FView<const real> re_cloud = m.re_cloud, re_ice = m.re_ice, re_snow = m.re_snow;
     const bool o3c = m.config_o3climatology;
     const real dg = degrad;
     parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {
@@ -468,11 +475,19 @@ void driver_radiation_sw(int itimestep, RadiationPools& m, const PhysicsVars& v,
       for (int k = kts; k <= kte; ++k) rthratensw_p(i, k) = 0.;
       // aer_opt = 0 (RS:471); swddir_p, swddni_p, swddif_p = 0 (RS:476-482, assigned above); tauaer_p = 0,
       // ssaaer_p = 1, asyaer_p = 0 (RS:484-492): the aerosol values of CPPWRF's spcvmc_sw (module_ra_rrtmg.hpp)
-      if (re_scheme) {  // RS:494-531, config_microp_re false
-        for (int k = kts; k <= kte; ++k) {
-          recloud_p(i, k) = 0.;
-          reice_p(i, k) = 0.;
-          resnow_p(i, k) = 0.;
+      if (re_scheme) {  // RS:496-529
+        if (microp_re) {
+          for (int k = kts; k <= kte; ++k) {
+            recloud_p(i, k) = re_cloud(k, i);
+            reice_p(i, k) = re_ice(k, i);
+            resnow_p(i, k) = re_snow(k, i);
+          }
+        } else {
+          for (int k = kts; k <= kte; ++k) {
+            recloud_p(i, k) = 0.;
+            reice_p(i, k) = 0.;
+            resnow_p(i, k) = 0.;
+          }
         }
       }
       // swdnflx_p ... = 0 (RS:588-597): not passed to rrtmg_swrad, never copied to MPAS
@@ -604,6 +619,7 @@ void driver_radiation_lw(real xtime_s, RadiationPools& m, const PhysicsVars& v, 
 
   const bool microp_re_scheme =
       m.microp_scheme == "mp_thompson" || m.microp_scheme == "mp_thompson_aerosols" || m.microp_scheme == "mp_wsm6";
+  const bool microp_re = m.config_microp_re;
   const bool o3c = m.config_o3climatology;
   // radiation_lw_from_MPAS (RL:297-610)
   {
@@ -619,6 +635,7 @@ void driver_radiation_lw(real xtime_s, RadiationPools& m, const PhysicsVars& v, 
                 rthratenlw_p = r.rthratenlw_p.view(), recloud_p = r.recloud_p.view(), reice_p = r.reice_p.view(),
                 resnow_p = r.resnow_p.view(), rrecloud_p = r.rrecloud_p.view(), rreice_p = r.rreice_p.view(),
                 rresnow_p = r.rresnow_p.view(), o3clim_p = r.o3clim_p.view();
+    const FView<const real> re_cloud = m.re_cloud, re_ice = m.re_ice, re_snow = m.re_snow;
     parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {
       sfc_emiss_p(i) = sfc_emiss(i);  // RL:364-372
       tsk_p(i) = skintemp(i);
@@ -634,11 +651,19 @@ void driver_radiation_lw(real xtime_s, RadiationPools& m, const PhysicsVars& v, 
       lwdntc_p(i) = lwupb_p(i) = lwupbc_p(i) = lwupt_p(i) = lwuptc_p(i) = 0.;
       olrtoa_p(i) = 0.;
       for (int k = kts; k <= kte; ++k) rthratenlw_p(i, k) = 0.;  // RL:405-409
-      if (microp_re_scheme) {  // RL:416-458 (config_microp_re false)
-        for (int k = kts; k <= kte; ++k) {
-          recloud_p(i, k) = 0.;
-          reice_p(i, k) = 0.;
-          resnow_p(i, k) = 0.;
+      if (microp_re_scheme) {  // RL:414-454
+        if (microp_re) {
+          for (int k = kts; k <= kte; ++k) {
+            recloud_p(i, k) = re_cloud(k, i);
+            reice_p(i, k) = re_ice(k, i);
+            resnow_p(i, k) = re_snow(k, i);
+          }
+        } else {
+          for (int k = kts; k <= kte; ++k) {
+            recloud_p(i, k) = 0.;
+            reice_p(i, k) = 0.;
+            resnow_p(i, k) = 0.;
+          }
         }
         for (int k = kts; k <= kte; ++k) {
           rrecloud_p(i, k) = 0.;
@@ -715,7 +740,8 @@ void driver_radiation_lw(real xtime_s, RadiationPools& m, const PhysicsVars& v, 
                  lwdnbc_p = r.lwdnbc_p.cview(), lwdnt_p = r.lwdnt_p.cview(), lwdntc_p = r.lwdntc_p.cview(),
                  lwupb_p = r.lwupb_p.cview(), lwupbc_p = r.lwupbc_p.cview(), lwupt_p = r.lwupt_p.cview(),
                  lwuptc_p = r.lwuptc_p.cview(), olrtoa_p = r.olrtoa_p.cview(),
-                 rthratenlw_p = r.rthratenlw_p.cview();
+                 rthratenlw_p = r.rthratenlw_p.cview(), rrecloud_p = r.rrecloud_p.cview(),
+                 rreice_p = r.rreice_p.cview(), rresnow_p = r.rresnow_p.cview();
     const FView<real> glw = m.glw, lwcf = m.lwcf, lwdnb = m.lwdnb, lwdnbc = m.lwdnbc, lwdnt = m.lwdnt,
                       lwdntc = m.lwdntc, lwupb = m.lwupb, lwupbc = m.lwupbc, lwupt = m.lwupt, lwuptc = m.lwuptc,
                       olrtoa = m.olrtoa, rthratenlw = m.rthratenlw, rre_cloud = m.rre_cloud, rre_ice = m.rre_ice,
@@ -733,11 +759,19 @@ void driver_radiation_lw(real xtime_s, RadiationPools& m, const PhysicsVars& v, 
       lwuptc(i) = lwuptc_p(i);
       olrtoa(i) = olrtoa_p(i);
       for (int k = kts; k <= kte; ++k) rthratenlw(k, i) = rthratenlw_p(i, k);
-      if (microp_re_scheme) {  // RL:684-714: config_microp_re false
-        for (int k = kts; k <= kte; ++k) {
-          rre_cloud(k, i) = 0.;
-          rre_ice(k, i) = 0.;
-          rre_snow(k, i) = 0.;
+      if (microp_re_scheme) {  // RL:684-714
+        if (microp_re) {
+          for (int k = kts; k <= kte; ++k) {
+            rre_cloud(k, i) = rrecloud_p(i, k);
+            rre_ice(k, i) = rreice_p(i, k);
+            rre_snow(k, i) = rresnow_p(i, k);
+          }
+        } else {
+          for (int k = kts; k <= kte; ++k) {
+            rre_cloud(k, i) = 0.;
+            rre_ice(k, i) = 0.;
+            rre_snow(k, i) = 0.;
+          }
         }
       }
     });

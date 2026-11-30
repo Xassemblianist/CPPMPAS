@@ -132,8 +132,6 @@ void driver_microphysics_thompson(const thompson::ThompsonView& tv, Microphysics
   using namespace physics_constants;
   MicrophysicsPools m = mp;  // the kernels capture the pool views by value
   if (m.l_acrain) throw Error("driver_microphysics: l_acrain (config_bucket_update) has no verified port");
-  if (m.has_reqc != 0 || m.has_reqi != 0 || m.has_reqs != 0)
-    throw Error("mp_gt_driver: has_reqc / has_reqi / has_reqs (config_microp_re, calc_effectRad) has no verified port");
   if (its != 1) throw Error("driver_microphysics: its /= 1");
   // an inactive constituent has MPAS's index -1 (scalar_index)
   if (m.index_qv <= 0 || m.index_qc <= 0 || m.index_qr <= 0 || m.index_qi <= 0 || m.index_qs <= 0 ||
@@ -261,6 +259,7 @@ void driver_microphysics_thompson(const thompson::ThompsonView& tv, Microphysics
 
   // DRV:378-398: n_microp calls of mp_gt_driver (MT:1001-1387) with dt_in = dt_microp
   const real dt_microp = m.dt_microp;
+  const bool effect_rad = m.has_reqc != 0 && m.has_reqi != 0 && m.has_reqs != 0;  // MT:1353
   for (int istep = 1; istep <= m.n_microp; ++istep) {
     column_for_levels(its, ite, thompson::kWorkRows, [=] CPPMPAS_LAMBDA(int i, const ColumnWork& work) {
       CPPMPAS_COLUMN_SLOTS(work, i)
@@ -364,6 +363,14 @@ void driver_microphysics_thompson(const thompson::ThompsonView& tv, Microphysics
             P(qv_p, i, k) = 1.E-7;
           }
         }
+      }
+      if (effect_rad) {  // MT:1353-1366: the radii of every substep, from the column mp_thompson left
+        thompson::calc_effectRad(*T, Nt_c, aero, t1d, p1d, qv1d, qc1d, nc1d, qi1d, ni1d, qs1d, kts, kte,
+                                 [&](int k, double re_qc1d, double re_qi1d, double re_qs1d) {
+                                   P(recloud_p, i, k) = thompson::detail::c_max(2.49E-6, thompson::detail::c_min(re_qc1d, 50.E-6));
+                                   P(reice_p, i, k) = thompson::detail::c_max(4.99E-6, thompson::detail::c_min(re_qi1d, 125.E-6));
+                                   P(resnow_p, i, k) = thompson::detail::c_max(9.99E-6, thompson::detail::c_min(re_qs1d, 999.E-6));
+                                 });
       }
     });
   }

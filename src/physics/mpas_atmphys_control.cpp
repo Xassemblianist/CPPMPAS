@@ -284,7 +284,6 @@ void check_physics_supported(const PhysicsConfig& c) {
   if (cp && c.config_pbl_interval != "none") no("config_pbl_interval = '" + c.config_pbl_interval + "' with convection_permitting");
   if (cp && (c.config_radtlw_interval != "00:30:00" || c.config_radtsw_interval != "00:30:00"))
     no("radiation intervals other than '00:30:00' with convection_permitting");
-  if (c.config_microp_re) no("config_microp_re = true (the WSM6 / Thompson effective radii)");
   if (c.config_oml1d) no("config_oml1d = true");
   if (c.config_ngw_scheme) no("config_ngw_scheme = true");
   if (c.config_urban_physics) no("config_urban_physics = true");
@@ -345,6 +344,13 @@ void check_physics_supported(const PhysicsConfig& c) {
     overrides(w);
   }
   if (tha) overrides(" with config_microp_scheme = 'mp_thompson_aerosols'");
+  // config_microp_re = true (the microphysics' effective radii in RRTMG): proven as the single change to
+  // mesoscale_reference (RGRE: WSM6, mpas842-dbl-rgre-001, with its restart) and to convection_permitting (RGCPRE:
+  // Thompson, mpas842-dbl-rgcpre-001, a forecast), not together with another single change or an override
+  if (c.config_microp_re) {
+    if (nmp || kf || tdk || cft || sfc || tha) no("config_microp_re = true with another single change");
+    overrides(" with config_microp_re = true");
+  }
   // RGSST, RGOV and RGOFF each prove one set of overrides of mesoscale_reference, all of it at once: a part of a set
   // (e.g. only the convection off) or two sets together have no run that verifies them
   if (!cp) {

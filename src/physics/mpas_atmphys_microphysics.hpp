@@ -14,7 +14,8 @@
 // (DRV:798-850, with RSLF / RSIF of physics/mpas_atmphys_functions.F:156-217, the functions the reference
 // executable calls: __mpas_atmphys_functions_MOD_rslf / _rsif from driver_microphysics), DRV:467-482.
 // With l_acrain (config_bucket_update, physics_timetracker MG:342-350) precip_to_MPAS rolls rainnc over
-// config_bucket_rainnc into i_rainnc (DRV:625-629). Refused: has_reqc / has_reqi / has_reqs = 1 (config_microp_re).
+// config_bucket_rainnc into i_rainnc (DRV:625-629). With has_reqc = has_reqi = has_reqs = 1 (config_microp_re) the
+// wrapper sets re_cloud / re_ice / re_snow (mp_wsm6_effectRad_run, physics/module_mp_wsm6.hpp).
 #include <string>
 #include <vector>
 
@@ -82,7 +83,8 @@ CPPMPAS_HD real rsif(real p, real t);
 // rnimpten / rnrmpten), n_microp calls of mp_gt_driver (DRV:378-398; module_mp_thompson.F:1001-1387), with l_diags
 // compute_radar_reflectivity (DRV:738-791, calc_refl10cm) and compute_relhum (DRV:798-850), precip_to_MPAS
 // (DRV:567-653), microphysics_to_MPAS (PI:826-1138 with ni, nr and their tendencies). tv: thompson_init's tables
-// (physics/mp_thompson_init.hpp). Refused: l_acrain, has_reqc / has_reqi / has_reqs = 1 (calc_effectRad).
+// (physics/mp_thompson_init.hpp). With has_reqc = has_reqi = has_reqs = 1 (config_microp_re) mp_gt_driver sets
+// re_cloud / re_ice / re_snow after each substep (thompson::calc_effectRad). Refused: l_acrain.
 void driver_microphysics_thompson(const thompson::ThompsonView& tv, MicrophysicsPools& m, int its, int ite);
 
 // physics_run_init's cloud microphysics time step (mpas_atmphys_manager.F:685-694): dt_microp = dt_dyn and

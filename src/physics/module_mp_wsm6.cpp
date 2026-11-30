@@ -2,9 +2,13 @@
 // See module_mp_wsm6.hpp. MW = physics/physics_wrf/module_mp_wsm6.F, DRV = physics/mpas_atmphys_driver_microphysics.F.
 #include "physics/module_mp_wsm6.hpp"
 
+#include <cmath>
+
 #include "core/backend.hpp"
 
 #include "core/error.hpp"
+#include "core/libm.hpp"
+#include "core/minmax.hpp"
 #include "physics/mpas_atmphys_constants.hpp"
 
 namespace cppmpas::phys::module_mp_wsm6 {
@@ -34,12 +38,56 @@ phys::wsm6::Wsm6Params<real> mpas_wsm6_params() {
   return w;
 }
 
+namespace {
+
+// mp_wsm6_effectRad_run (MMM-physics a4baf7f mp_wsm6_effectRad.F90:59-193; MW:212-224 pass t_hv = th*pii, the
+// updated qc_hv / qi_hv / qs_hv, den_hv, qmin = epsilon, t0c = svpt0, re_q*_bg and re_q*_max of
+// mpas_atmphys_constants.F:78-84) for one cell. CPPWRF b60770c2 src/phys/mp_wsm6/wsm6.hpp:2484-2523
+// (Wsm6EffRadKernel), with CPPWRF_STD_MIN / CPPWRF_STD_MAX as sel_min / sel_max (core/minmax.hpp) and the cell's
+// values as arguments (SHARED_WITH_CPPWRF.md). The flags has_qc / has_qi / has_qs (:127-147) only skip the loops
+// over the cells whose test (:152, 162, 172) fails anyway, so each cell's own test gives the same values. Reference
+// object (__mp_wsm6_effectrad_MOD_mp_wsm6_effectrad_run): one scalar pow (lamdac, :153), one scalar exp
+// (n0sfac, :174), four sqrtsd, no FMA, no vector libm call.
+CPPMPAS_HD inline void effect_rad_cell(const phys::wsm6::Wsm6Params<real>& p, real t, real qc, real qi, real qs,
+                                       real rho, real& re_qc, real& re_qi, real& re_qs) {
+  namespace c = physics_constants;
+  const real R1 = 1.e-12, R2 = 1.e-6, obmr = 1.0 / 3.0, nc0 = 3.e8;  // :106-111 (bm_r = 3.0)
+  real rc = c::re_qc_bg, ri = c::re_qi_bg, rs = c::re_qs_bg;           // :117-124
+  const real rqc = sel_max(R1, qc * rho);                              // :134
+  const real rqi = sel_max(R1, qi * rho);                              // :137
+  real temp = rho * sel_max(qi, p.qmin);                               // :138-141
+  temp = std::sqrt(std::sqrt(temp * temp * temp));
+  const real ni = sel_min(sel_max(5.38e7 * temp, 1.e3), 1.e6);
+  const real rni = sel_max(R2, ni * rho);
+  const real rqs = sel_max(R1, qs * rho);  // :144
+  if (rqc > R1) {                          // :149-157
+    const real lamdac = libm::pow(p.pidnc * nc0 / rqc, obmr);
+    rc = sel_max(2.51E-6, sel_min(1.5 * (1.0 / lamdac), c::re_qc_max));
+  }
+  if (rqi > R1 && rni > R2) {  // :159-167
+    const real diai = 11.9 * std::sqrt(rqi / ni);
+    ri = sel_max(10.01E-6, sel_min(0.75 * 0.163 * diai, c::re_qi_max));
+  }
+  if (rqs > R1) {  // :169-179
+    const real supcol = p.t0c - t;
+    const real n0sfac = sel_max(sel_min(libm::exp(p.alpha * supcol), p.n0smax / p.n0s), 1.);
+    const real lamdas = std::sqrt(std::sqrt(p.pidn0s * n0sfac / rqs));
+    rs = sel_max(25.E-6, sel_min(0.5 * (1. / lamdas), c::re_qs_max));
+  }
+  re_qc = sel_max(c::re_qc_bg, sel_min(rc, c::re_qc_max));  // :181-188
+  re_qi = sel_max(c::re_qi_bg, sel_min(ri, c::re_qi_max));
+  re_qs = sel_max(c::re_qs_bg, sel_min(rs, c::re_qs_max));
+}
+
+}  // namespace
+
 void wsm6(const phys::wsm6::Wsm6Params<real>& params, real delt, int has_reqc, int has_reqi, int has_reqs, int its, int ite,
           int kts, int kte, const Wsm6Columns& a) {
   if (kts != 1) throw Error("wsm6: kts /= 1");
   if (kte > phys::wsm6::kMaxLevels) throw Error("wsm6: more than 128 levels");
-  if (has_reqc == 1 && has_reqi == 1 && has_reqs == 1)  // MW:209-210: do_microp_re
-    throw Error("wsm6: the effective radii of mp_wsm6_effectRad_run (config_microp_re) have no verified port");
+  const bool do_microp_re = has_reqc == 1 && has_reqi == 1 && has_reqs == 1;  // MW:209-210
+  if (do_microp_re && (a.re_cloud == nullptr || a.re_ice == nullptr || a.re_snow == nullptr))
+    throw Error("wsm6: do_microp_re without the re_cloud / re_ice / re_snow arrays");
   const int nz = kte;
   const phys::wsm6::Wsm6Params<real> pk = params;  // the kernel's copy (trivially copyable)
   // one thread per column i: the columns of mp_wsm6_run are independent; the column arrays are the thread's own
@@ -86,8 +134,20 @@ void wsm6(const phys::wsm6::Wsm6Params<real>& params, real delt, int has_reqc, i
     a.snowncv[i - 1] = snowncv;
     a.graupel[i - 1] = graupel;
     a.graupelncv[i - 1] = graupelncv;
+    // MW:208-231: mp_wsm6_effectRad_run, which returns at once with do_microp_re = .false.
+    // (mp_wsm6_effectRad.F90:115); t_hv = th*pii of the updated th, qc_hv / qi_hv / qs_hv the updated column,
+    // den_hv = den; re_qc_hv .. (the copies of re_cloud ..) are all overwritten with the background values first
+    if (do_microp_re) {
+      for (int k = 1; k <= nz; ++k) {
+        real re_qc, re_qi, re_qs;
+        effect_rad_cell(params, th[k - 1] * pii[k - 1], qc[k - 1], qi[k - 1], qs[k - 1], den[k - 1], re_qc, re_qi,
+                        re_qs);
+        a.re_cloud[at(i, k)] = re_qc;
+        a.re_ice[at(i, k)] = re_qi;
+        a.re_snow[at(i, k)] = re_qs;
+      }
+    }
   });
-  // MW:208-231: mp_wsm6_effectRad_run with do_microp_re = .false. returns at once (refused above otherwise)
 }
 
 }  // namespace cppmpas::phys::module_mp_wsm6

@@ -91,6 +91,12 @@ RadiationPools radiation_pools(PhysicsRun& r, const Mesh& m, RegistryPools& p) {
   q.microp_scheme = r.cfg.config_microp_scheme;
   q.config_o3climatology = r.cfg.config_o3climatology;
   q.config_microp_re = r.cfg.config_microp_re;
+  if (q.config_microp_re && (q.microp_scheme == "mp_thompson" || q.microp_scheme == "mp_thompson_aerosols" ||
+                             q.microp_scheme == "mp_wsm6")) {  // RL:417-420, RS:499-501
+    q.re_cloud = cv(p.R("re_cloud"));
+    q.re_ice = cv(p.R("re_ice"));
+    q.re_snow = cv(p.R("re_snow"));
+  }
   q.f_qc = r.f_qc;
   q.f_qi = r.f_qi;
   q.latCell = cv(m.latCell);
@@ -416,7 +422,24 @@ void physics_core_init(PhysicsRun& r, const Mesh& m, State& s, Diag& d, Registry
   r.n_cu = std::max(static_cast<int>(std::lround(r.dt_cu / r.dt_dyn)), 1);  // MG:701-702 (nint)
   r.l_conv = r.l_radtlw = r.l_radtsw = r.l_diags = r.l_acrain = r.l_acradt = false;
   r.xice_threshold = c.config_frac_seaice ? 0.02 : 0.5;  // MG:740-744
-  r.has_reqc = r.has_reqi = r.has_reqs = 0;            // MG:746-760 (config_microp_re = false)
+  r.has_reqc = r.has_reqi = r.has_reqs = 0;  // MG:746-760
+  if (c.config_microp_re) {
+    if (c.config_microp_scheme == "mp_thompson" || c.config_microp_scheme == "mp_thompson_aerosols" ||
+        c.config_microp_scheme == "mp_wsm6") {
+      if (c.config_radt_lw_scheme == "rrtmg_lw" && c.config_radt_sw_scheme == "rrtmg_sw") {
+        r.has_reqc = 1;
+        r.has_reqi = 1;
+        r.has_reqs = 1;
+      }
+    }
+  }
+  r.rad.has_reqc = r.has_reqc;  // the radiation drivers' copy of the module variables
+  r.rad.has_reqi = r.has_reqi;
+  r.rad.has_reqs = r.has_reqs;
+  log.push_back("--- has_reqc  = " + std::to_string(r.has_reqc));  // MG:761-764
+  log.push_back("--- has_reqi  = " + std::to_string(r.has_reqi));
+  log.push_back("--- has_reqs  = " + std::to_string(r.has_reqs));
+  log.push_back(" ");
 
   // ---- IN:83-481 physics_init
   const int julday = day_of_year(clock_now);  // IN:180-181
