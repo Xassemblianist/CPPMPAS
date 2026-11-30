@@ -1,0 +1,85 @@
+# Run and verify the RG forecast
+
+RG is a two-hour real-data forecast on the global 240 km `x1.10242` mesh with the `mesoscale_reference` physics
+suite. This guide uses the CPU FP64 build and the published MPAS-Atmosphere v8.4.2 inputs and outputs.
+[RG reference release](https://github.com/Xassemblianist/cppmpas-data/releases/tag/mpas842-dbl-rg-004)
+
+## Get the inputs
+
+Run the commands from the CPPMPAS repository root in Bash. You need a C++20 compiler, CMake 3.24 or later,
+NetCDF-C development files, and Python 3 with `netCDF4` and `numpy`. The download script uses GitHub CLI (`gh`),
+`curl`, `tar`, `zstd` and `sha256sum`. Authenticate GitHub CLI before fetching the releases.
+
+```bash
+data="$PWD/../cppmpas-test-data"
+tag=mpas842-dbl-rg-004
+ci/data.sh fetch common "$data/download-common"
+ci/data.sh extract common "$data/download-common" "$data"
+ci/data.sh fetch "$tag" "$data/download-$tag"
+ci/data.sh extract "$tag" "$data/download-$tag" "$data"
+ref="$data/refs/$tag/RG"
+```
+
+`ci/data.sh` verifies the downloads against `ci/data.tsv` and checks the extracted reference against its own
+checksums. RG supplies the starting state, namelist, stream definitions and reference outputs. The common inputs
+provide `mpasbuild/tables` for `--tables` and `rrtmg` for `--rrtmg`. The latter contains `rrtmg_lw_tables.bin`
+and `rrtmg_sw_tables.bin`. [Download manifest](../ci/data.tsv)
+
+## Build and run
+
+The CMake paths also let CTest find RG if you run the step check below.
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
+  -DCPPMPAS_REFS_DIR="$data/refs" \
+  -DCPPMPAS_MPAS_TABLES="$data/mpasbuild/tables" \
+  -DCPPMPAS_CPPWRF_RRTMG="$data/rrtmg"
+cmake --build build --parallel
+```
+
+Use a fresh output directory. The command uses the same model arguments as `dycore_run_RG_streams`, with shell
+paths substituted for the CMake variables. Keep the stream lists beside `streams.atmosphere`. With `--streams`,
+the namelist supplies the run duration. The ordered scalar names come from the namelist's active packages.
+`--every 0` disables the extra per-step files. [CTest recipes](../tests/CMakeLists.txt) · [CLI usage](../tools/cppmpas.cpp)
+
+```bash
+out="$PWD/build/test_work/dycore_RG_streams"
+mkdir -p "$out"
+build/cppmpas run "$ref/init/x1.10242.init.nc" "$out" \
+  --namelist "$ref/forecast/namelist.atmosphere" \
+  --streams "$ref/forecast/streams.atmosphere" \
+  --scalars qv,qc,qr,qi,qs,qg --every 0 \
+  --tables "$data/mpasbuild/tables" --rrtmg "$data/rrtmg"
+```
+
+RG uses WSM6. For a case with either Thompson scheme, pass `--thompson` with that reference run's Thompson table
+directory. For limited-area or surface-update runs, use `--lbc-dir` or `--sfc-dir` when the files are stored outside
+the streams file's directory. [CLI usage](../tools/cppmpas.cpp)
+
+## Compare with MPAS
+
+The comparison pairs NetCDF files by name and compares values and metadata at tolerance 0, skipping only the
+value of the random `file_id` attribute. Expect `SAME 5 file(s), 702 variable(s)`. Check `restart_timestamp`
+separately. A matching `cmp` produces no output.
+
+```bash
+python3 -I tools/mpas_compare.py "$ref/forecast" "$out"
+cmp "$ref/forecast/restart_timestamp" "$out/restart_timestamp"
+```
+
+## Run the step check
+
+`dycore_run_RG` tests the same case with a separate steps namelist. Its model command is quoted below.
+`DYCORE_RG_LONG_LIST` is assembled in CMake from the fields checked in the forecast and restart snapshots.
+[CTest step recipe](../tests/CMakeLists.txt)
+
+```cmake
+'${EXE}' run '${REF_RG}/init/x1.10242.init.nc' '${W}/dycore_RG' --namelist '${REF_RG}/steps/namelist.atmosphere' --scalars qv,qc,qr,qi,qs,qg --steps 12 --write-at 6,7,12 --write-fields ${DYCORE_RG_LONG_LIST} --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'
+```
+
+CTest expands those paths and the field list. `dycore_RG_mpas_compare` uses `tools/mpas_compare.py` to compare
+the 11 reference step files, steps 0 through 10. It expects 165 compared variables across those files.
+
+```bash
+ctest --test-dir build --output-on-failure -R '^(dycore_run_RG|dycore_RG_mpas_compare)$'
+```
