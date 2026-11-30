@@ -883,6 +883,28 @@ endforeach()
 add_test(NAME dycore_RGCP24_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
   ${REF_RGCP24}/forecast ${W}/dycore_long_RGCP24 ${W}/dycore_long_RGCP24.json 19 2227)
 set_tests_properties(dycore_RGCP24_all PROPERTIES FIXTURES_REQUIRED dycore_long_RGCP24 LABELS long)
+# RGCPR (mpas842-dbl-rgcpr-001, cppmpas-data ci/rgcp; label "long"): the restart of RGCP24 as the reference's
+# restart/ run writes it: RGCP24's forecast (the same as rgcp24-001's, restart_recipe_RGCPR, its 12:10 checkpoint too)
+# restarted from its 12:10 checkpoint to 24:00 (71 steps) with the trial's Thompson tables, history and diagnostics
+# every 3 h from the restart (15:10, 18:10, 21:10) and its checkpoint at the end (24:00); every file of the reference's
+# restart/ directory, every variable and attribute, and restart_timestamp
+set(REF_RGCPR ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgcpr-001/RGCPR)
+set(RGCPR_VARIABLES 967)  # the variables of the 7 files of rgcpr-001 restart/
+add_test(NAME restart_recipe_RGCPR COMMAND ${PY} ${T}/check_restart_recipe.py
+  ${REF_RGCP24} ${REF_RGCPR} ${CMAKE_SOURCE_DIR}/tests/namelists/RGCPR_restart/namelist.atmosphere
+  forecast/restart.2026-10-12_12.10.00.nc)
+set_tests_properties(restart_recipe_RGCPR PROPERTIES LABELS long)
+add_test(NAME dycore_run_long_RGCPR COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/dycore_long_RGCPR' && mkdir -p '${W}/dycore_long_RGCPR' && '${EXE}' run '${REF_RGCPR}/forecast/restart.2026-10-12_12.10.00.nc' '${W}/dycore_long_RGCPR' --namelist '${REF_RGCPR}/restart/namelist.atmosphere' --streams '${REF_RGCPR}/restart/streams.atmosphere' --scalars ${RGCP_SCALARS} --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' --thompson '${REF_RGCPR}/tables'")
+set_tests_properties(dycore_run_long_RGCPR PROPERTIES FIXTURES_SETUP dycore_long_RGCPR TIMEOUT 7200 LABELS long)
+foreach(file IN LISTS RGR24_STREAM_FILES)
+  add_test(NAME dycore_RGCPR_restart_${file} COMMAND ${PY} ${CPPMPAS_MPAS_COMPARE}
+    ${REF_RGCPR}/restart/${file}.nc ${W}/dycore_long_RGCPR/${file}.nc)
+  set_tests_properties(dycore_RGCPR_restart_${file} PROPERTIES FIXTURES_REQUIRED dycore_long_RGCPR LABELS long)
+endforeach()
+add_test(NAME dycore_RGCPR_restart_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+  ${REF_RGCPR}/restart ${W}/dycore_long_RGCPR ${W}/dycore_long_RGCPR.json 7 ${RGCPR_VARIABLES})
+set_tests_properties(dycore_RGCPR_restart_all PROPERTIES FIXTURES_REQUIRED dycore_long_RGCPR LABELS long)
 # The RG recipe on larger meshes (cppmpas-data ci/rg120, ci/rgv48: the same GFS start 2026-10-12 00 UTC and the same
 # mesoscale_reference suite, the namelist changes of each case's README):
 # - RG120 (mpas842-dbl-rg120-001): the 120-km quasi-uniform mesh x1.40962, config_dt = 720 s (it does not divide
@@ -1896,6 +1918,23 @@ endforeach()
 add_test(NAME gpu_dycore_RGCP24_all COMMAND ${GPU} -- ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
   ${REF_RGCP24}/forecast ${W}/gpu_dycore_long_RGCP24 ${W}/gpu_dycore_long_RGCP24.json 19 2227)
 cppmpas_gpu_props(gpu_dycore_RGCP24_all FIXTURES_REQUIRED gpu_dycore_long_RGCP24 LABELS long)
+# RGCPR on the GPU (label long): dycore_run_long_RGCPR with cppmpas_gpu, against mpas842-dbl-rgcpr-001 and the CPU
+# build's files
+add_test(NAME gpu_dycore_run_long_RGCPR COMMAND ${GPU} --clean ${W}/gpu_dycore_long_RGCPR -- ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/gpu_dycore_long_RGCPR' && mkdir -p '${W}/gpu_dycore_long_RGCPR' && '${GEXE}' run '${REF_RGCPR}/forecast/restart.2026-10-12_12.10.00.nc' '${W}/gpu_dycore_long_RGCPR' --namelist '${REF_RGCPR}/restart/namelist.atmosphere' --streams '${REF_RGCPR}/restart/streams.atmosphere' --scalars ${RGCP_SCALARS} --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' --thompson '${REF_RGCPR}/tables'")
+cppmpas_gpu_props(gpu_dycore_run_long_RGCPR FIXTURES_SETUP gpu_dycore_long_RGCPR LABELS long)
+set_tests_properties(gpu_dycore_run_long_RGCPR PROPERTIES TIMEOUT 7200)
+foreach(file IN LISTS RGR24_STREAM_FILES)
+  add_test(NAME gpu_dycore_RGCPR_restart_${file} COMMAND ${GPU} -- ${PY} ${CPPMPAS_MPAS_COMPARE}
+    ${REF_RGCPR}/restart/${file}.nc ${W}/gpu_dycore_long_RGCPR/${file}.nc)
+  cppmpas_gpu_props(gpu_dycore_RGCPR_restart_${file} FIXTURES_REQUIRED gpu_dycore_long_RGCPR LABELS long)
+endforeach()
+add_test(NAME gpu_dycore_RGCPR_restart_all COMMAND ${GPU} -- ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+  ${REF_RGCPR}/restart ${W}/gpu_dycore_long_RGCPR ${W}/gpu_dycore_long_RGCPR.json 7 ${RGCPR_VARIABLES})
+cppmpas_gpu_props(gpu_dycore_RGCPR_restart_all FIXTURES_REQUIRED gpu_dycore_long_RGCPR LABELS long)
+add_test(NAME gpu_dycore_RGCPR_vs_cpu COMMAND ${GPU} -- ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+  ${W}/dycore_long_RGCPR ${W}/gpu_dycore_long_RGCPR ${W}/gpu_dycore_RGCPR_vs_cpu.json 7 ${RGCPR_VARIABLES})
+cppmpas_gpu_props(gpu_dycore_RGCPR_vs_cpu FIXTURES_REQUIRED "gpu_dycore_long_RGCPR;dycore_long_RGCPR" LABELS long)
 
 # The larger meshes on the GPU: the tests of cppmpas_mesh_case / cppmpas_mesh_long and of RGDT, RGDEF and RGCP120
 # above, on the CUDA build's runs. x1.40962 (40962 cells, 122880 edges) and x5.30210 (30210 cells, the meshScaling*

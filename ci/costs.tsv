@@ -4,6 +4,7 @@ dycore_run_long_SC	3000
 dycore_run_long_RG24	1500
 dycore_run_long_RGR24	800
 dycore_run_long_RGCP24	3000
+dycore_run_long_RGCPR	2400
 dycore_run_long_JW	700
 dycore_run_long_MW	350
 dycore_restart_run_long_MW	200

@@ -2311,6 +2311,22 @@ MUTATIONS += [
      "        re_qs = c_max(5.01E-6, c_min(0.51 * (smoc / smob), 999.E-6));", ["dycore_RGCPRE_steps"]),
 ]
 
+# --- the convection_permitting restart (RGCPR, mpas842-dbl-rgcpr-001): the acceptance, and the restart initflag of the
+# MYNN surface layer and PBL drivers (SL:886, PB:821, 935), which only a convection_permitting restart reads
+RGCPR = ["dycore_RGCPR_restart_all"]
+MUTATIONS += [
+    # a convection_permitting restart refused again
+    (CTL, "    // a restart run (config_do_restart = true) is proven with RGCP24's options",
+     "    if (c.config_do_restart) no(\"a restart\");\n    //", ["unit_namelist"]),
+    # sf_mynn's first step of a restart run as a cold start (initflag = 1)
+    ("src/physics/mpas_atmphys_sfclayer.cpp", "  if (m.config_do_restart || itimestep > 1) initflag = 0;",
+     "  if (itimestep > 1) initflag = 0;", RGCPR),
+    # bl_mynn's first step of a restart run as a cold start: the PBL driver without config_do_restart (initflag = 1
+    # and do_restart = false, PB:821, 935; initflag = 1 alone changes nothing, BM:703 tests do_restart too)
+    (DRV, "    q.config_do_restart = c.config_do_restart;  // PB:814, 821, 935",
+     "    q.config_do_restart = false;  // PB:814, 821, 935", RGCPR),
+]
+
 def ctest(build, regex):
     """CTest on the tests the regex selects, one at a time (-j 1 overrides CTEST_PARALLEL_LEVEL)"""
     # without CTEST_OUTPUT_ON_FAILURE: a failing test's own output could hold a line that reads as another test's status
