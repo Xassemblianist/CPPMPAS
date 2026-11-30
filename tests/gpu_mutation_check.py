@@ -356,9 +356,16 @@ PERF_GPU_MUTATIONS = [
     (BC, '  ck(cudaMemset(p, 0, bytes), "cudaMemset");', "  (void)p;", ["gpu_backend"]),
     # a block given back twice to the cache: two live vectors share it
     (BC, "    P.free[c].push_back(p);", "    P.free[c].push_back(p);\n    P.free[c].push_back(p);", ["gpu_backend"]),
-    # interleaved column work arrays: every column on the slots of the first (Thompson's layout, gpu_backend check 12)
+    # interleaved column work arrays: every column on the slots of the first (Thompson's layout, gpu_backend check 12;
+    # the RGCP run stops in sf_mynn's psih_unstable table check, so its comparisons do not run)
     ("src/core/column_work.hpp", "      p_ = w.base + std::size_t(i - w.first) * 8;", "      p_ = w.base;",
-     ["gpu_backend", "gpu_dycore_RGCP_mpas_compare"]),
+     ["gpu_backend", "gpu_dycore_run_RGCP"]),
+    # Kain-Fritsch's interleaved column (cu_kf.hpp CPPMPAS_KF_ARRAY) given one row too few: the device's take_levels
+    # refuses its last array (kernel_fail); the CPU build has no buffer
+    ("src/physics/cu_kf.hpp",
+     "inline constexpr std::size_t kColumnRows = 0 CPPMPAS_KF_COLUMN_IN(CPPMPAS_KF_ROWS) CPPMPAS_KF_COLUMN(CPPMPAS_KF_ROWS);",
+     "inline constexpr std::size_t kColumnRows = 0 CPPMPAS_KF_COLUMN_IN(CPPMPAS_KF_ROWS) CPPMPAS_KF_COLUMN(CPPMPAS_KF_ROWS) - 1;",
+     ["gpu_dycore_run_RGKF"]),
 ]
 
 
