@@ -11,6 +11,7 @@ CTest runs one test at a time (-j 1, whatever CTEST_PARALLEL_LEVEL says): tests 
 the check of the unmutated source. A test that times out or is skipped does not kill a mutant. After the last mutant
 the source is rebuilt and every test that killed one must pass again, else no kill of the run is trusted.
 """
+import os
 import re
 import subprocess
 import sys
@@ -2179,10 +2180,35 @@ MUTATIONS += [
     (CTL, "  if (nmp && kf) no(", "  if (false) no(", ["unit_namelist"]),
 ]
 
+# the harness review of ab2cbde: a comparison, a generator or a mutant run that could pass without checking anything
+MUTATIONS += [
+    ("tools/mpas_compare.py", "    if compared == 0:\n        out.append({\"variable\": None, \"what\": f\"{Path(ref_path).name}",
+     "    if False:\n        out.append({\"variable\": None, \"what\": f\"{Path(ref_path).name}", ["compare_unit"]),
+    ("tools/mpas_compare.py", "            if x.size == 0:", "            if False:", ["compare_unit"]),
+    ("tools/mpas_compare.py", "            if same_file(a, b):", "            if False:", ["compare_unit"]),
+    ("tools/mpas_compare.py", "    if same_file(ref, cand):", "    if False:", ["compare_unit"]),
+    ("tools/gen_namelist_table.py", "            if not g or rec is not None:", "            if not g:", ["namelist_gen_errors"]),
+    ("tools/gen_namelist_table.py", "    if rec is not None:\n        sys.exit(", "    if False:\n        sys.exit(",
+     ["namelist_gen_errors"]),
+    ("tests/mutation_check.py", "        if not tests:\n", "        if False:\n", ["mutation_check_unit"]),
+    ("tests/mutation_check.py", "            if path.endswith(\".py\"):", "            if False:", ["mutation_check_unit"]),
+    ("ci/plan.py", "            if not any(re.search(b, n) and not prop(by_name[n], \"FIXTURES_SETUP\") for n in chosen):",
+     "            if not any(re.search(b, n) for n in chosen):", ["ci_plan_cases"]),
+    ("ci/plan.py", "        elif ch == \"|\" and depth == 0:", "        elif ch == \"|\":", ["ci_plan_cases"]),
+    # RGSST, RGOV and RGOFF: each set of overrides whole and alone (check_physics_supported)
+    (CTL, "    if (sst && !(s1 && s2 && s3))", "    if (false)", ["unit_namelist"]),
+    (CTL, "    if (ov && !(o1 && o2 && o3 && o4 && o5))", "    if (false)", ["unit_namelist"]),
+    (CTL, "    if (off && !(f1 && f2 && f3 && f4 && f5 && f6))", "    if (false)", ["unit_namelist"]),
+    (CTL, "    if (int(sst) + int(ov) + int(off) > 1)", "    if (int(sst) + int(off) > 1)", ["unit_namelist"]),
+]
+
+
 def ctest(build, regex):
     """CTest on the tests the regex selects, one at a time (-j 1 overrides CTEST_PARALLEL_LEVEL)"""
+    # without CTEST_OUTPUT_ON_FAILURE: a failing test's own output could hold a line that reads as another test's status
+    env = {k: v for k, v in os.environ.items() if k not in ("CTEST_OUTPUT_ON_FAILURE", "CLICOLOR_FORCE")}
     return subprocess.run(["ctest", "--test-dir", str(build), "-j", "1", "-R", regex, "-FA", "inputs"],
-                          capture_output=True, text=True)
+                          capture_output=True, text=True, env=env)
 
 
 def any_of(tests):
@@ -2195,6 +2221,12 @@ def main():
     src, build = Path(sys.argv[1]), Path(sys.argv[2])
     chosen = [MUTATIONS[i] for i in parse_selection(sys.argv[3] if len(sys.argv) > 3 else "0", len(MUTATIONS))]
     covered, bad = set(), []
+    for path, _, new, tests in chosen:
+        if not tests:
+            bad.append(f"{path}: mutant names no test: {new.strip()[:70]}")
+    chosen = [m for m in chosen if m[3]]
+    if not chosen:
+        bad.append("no mutant with a test to break was selected")
     # every test a mutant must break has to pass first, on the unmutated source
     subprocess.run(["cmake", "--build", str(build), "-j4"], capture_output=True, text=True, check=True)
     needed = sorted({t for _, _, _, ts in chosen for t in ts})
@@ -2214,6 +2246,13 @@ def main():
             if b.returncode != 0:
                 bad.append(f"{path}: mutant does not build")
                 continue
+            if path.endswith(".py"):
+                # a Python mutant that does not even compile fails its test without the mutated value being checked
+                try:
+                    compile(p.read_text(), str(p), "exec")
+                except SyntaxError:
+                    bad.append(f"{path}: mutant does not compile as Python")
+                    continue
             # one CTest run for all the tests the mutant must break: a fixture they share runs once
             r = ctest(build, any_of(tests)) if tests else None
             for t in tests:

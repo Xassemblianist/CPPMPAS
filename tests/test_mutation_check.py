@@ -199,6 +199,32 @@ class Main(unittest.TestCase):
         self.assertEqual(rc, 0, out)
         self.assertIn("KILLED t+a", out)
 
+    def test_mutant_without_test_is_a_problem(self):
+        rc, out, _ = self.run_main([("f.cpp", "x = 1", "x = 2", [])], ["t_a"], lambda t, body, n, par: False)
+        self.assertEqual(rc, 1)
+        self.assertIn("mutant names no test", out)
+
+    def test_python_mutant_that_does_not_compile_is_no_kill(self):
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "g.py").write_text("x = 1\n")
+            m = [("g.py", "x = 1", "x = (", ["t_a"])]
+            buf = io.StringIO()
+
+            def run(cmd, **kw):
+                if cmd[0] == "cmake":
+                    return subprocess.CompletedProcess(cmd, 0, "", "")
+                bad = "(" in (Path(d) / "g.py").read_text()
+                line = f"1/1 Test #1: t_a {'.' * 30} {'***Failed ' if bad else '  Passed'}    0.01 sec"
+                return subprocess.CompletedProcess(cmd, 8 if bad else 0, line + "\n", "")
+            with mock.patch.object(mutation_check, "MUTATIONS", m), \
+                    mock.patch.object(mutation_check.subprocess, "run", run), \
+                    mock.patch.object(sys, "argv", ["mutation_check.py", d, d + "/build", "0"]), \
+                    contextlib.redirect_stdout(buf):
+                rc = mutation_check.main()
+            self.assertEqual(rc, 1)
+            self.assertIn("does not compile as Python", buf.getvalue())
+            self.assertNotIn("KILLED", buf.getvalue())
+
     def test_bad_selection_runs_nothing(self):
         with self.assertRaises(SystemExit) as e:
             self.run_main(self.M * 3, ["t_a"], lambda t, body, n, par: False, sel="1,2,")

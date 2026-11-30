@@ -88,8 +88,11 @@ def main():
     if rc != 0:
         print(f"cppmpas_gpu device failed with status {rc}")
         return 1
+    if "backend cuda:" not in out or "kernels run on the GPU, sm_" not in out:
+        print("cppmpas_gpu device did not confirm CUDA kernels on a GPU: FAIL")
+        return 1
     if mode == "device":
-        return 0 if "backend cuda:" in out and "kernels run on the GPU, sm_" in out else 1
+        return 0
     if mode != "--" or len(args) < 2:
         print(__doc__)
         return 2

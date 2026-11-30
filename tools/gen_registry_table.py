@@ -31,17 +31,19 @@ def preprocess(path):
     with open(path, encoding="utf-8") as f:
         for line in f:
             s = line.strip()
-            m = re.match(r"#\s*(ifdef|ifndef)\s+(\w+)", s)
+            m = re.fullmatch(r"#\s*(ifdef|ifndef)\s+(\w+)", s)
             if m:
                 cond = (m.group(2) in DEFINED) == (m.group(1) == "ifdef")
                 stack.append(cond)
                 continue
-            if re.match(r"#\s*else", s):
+            if re.fullmatch(r"#\s*else", s) and stack:
                 stack[-1] = not stack[-1]
                 continue
-            if re.match(r"#\s*endif", s):
+            if re.fullmatch(r"#\s*endif", s) and stack:
                 stack.pop()
                 continue
+            if s.startswith("#") and not re.match(r'#\s*include\s+"[^"]+"\s*$', s):
+                sys.exit(f"{path}: preprocessor line not understood: {s}")
             if not all(stack):
                 continue
             m = re.match(r'#\s*include\s+"([^"]+)"', s)
@@ -51,6 +53,8 @@ def preprocess(path):
                 out.append(inc)
                 continue
             out.append(line)
+    if stack:
+        sys.exit(f"{path}: #ifdef not closed by #endif")
     return "".join(out)
 
 

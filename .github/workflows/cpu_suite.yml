@@ -353,6 +353,33 @@ jobs:
           ncpu = sum(not gpu for gpu in chosen.values())
           if ncpu == 0:
               bad.append("no CPU test selected")
+          # each top-level alternative of the cases must select a test that is not only a fixture setup
+          def alternatives(rx):
+              out, cur, depth, cls, esc = [], "", 0, False, False
+              for ch in rx:
+                  if esc:
+                      esc = False
+                  elif ch == "\\":
+                      esc = True
+                  elif cls:
+                      cls = ch != "]"
+                  elif ch == "[":
+                      cls = True
+                  elif ch == "(":
+                      depth += 1
+                  elif ch == ")":
+                      depth -= 1
+                  elif ch == "|" and depth == 0:
+                      out.append(cur)
+                      cur = ""
+                      continue
+                  cur += ch
+              return out + [cur]
+          setups = {t["name"] for t in tests if any(p["name"] == "FIXTURES_SETUP" for p in t.get("properties", []))}
+          if sys.argv[2]:
+              for b in alternatives(sys.argv[2]):
+                  if not any(re.search(b, n) and n not in setups for n in chosen):
+                      bad.append(f"cases alternative {b!r} selects no test beyond fixture setups")
           print(f"guard: {ncpu} CPU tests passed, {len(chosen) - ncpu} GPU tests skipped" if not bad else
                 f"guard: FAILED, {len(bad)} problem(s):\n" + "\n".join(bad[:100]))
           sys.exit(1 if bad else 0)
@@ -366,7 +393,8 @@ jobs:
           mkdir -p summary && cp guard.txt summary/
           [ -s summary/summary.json ] || echo '{}' > summary/summary.json
           ok=false; [ $st = 0 ] && ok=true
-          jq --arg c "$COMMIT" --argjson ok $ok '.commit = $c | .passed = (.passed == true and $ok)' \
+          jq --arg c "$COMMIT" --arg l "$LABELS" --arg x "$CASES" --argjson ok $ok \
+            '.commit = $c | .labels = $l | .cases = $x | .passed = (.passed == true and $ok)' \
             summary/summary.json > summary.json.new ||
             jq -n --arg c "$COMMIT" '{commit: $c, passed: false, problems: ["summary.json is not JSON"]}' > summary.json.new
           mv summary.json.new summary/summary.json

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """tools/gen_namelist_table.py on variants of a reference namelist.atmosphere: a value it cannot read as MPAS's
 namelist read does (set twice, a quoted number, a 32-bit integer overflow, a real that overflows, a second group of
-the same name) stops it with a message; a '!' inside a quoted value is part of the value, not a comment.
+the same name, a group on one line or one left open) stops it with a message; a '!' inside a quoted value is part of the value, not a comment.
 
 usage: check_gen_namelist.py <gen_namelist_table.py> <Registry.xml> <reference namelist.atmosphere> <scratch dir>
 """
@@ -32,6 +32,9 @@ CASES = [
      "is outside a 32-bit integer", None),
     ("real_overflow", sub(r"config_xnutr = 0.1", "config_xnutr = 1e999"), "overflows a double", None),
     ("group_twice", sub(r"^(\s*config_xnutr = 0.1)$", r"/\n&damping\n\1"), "group &damping appears twice", None),
+    ("group_on_one_line", sub(r"^&damping$", "&damping config_zd = 10500.0 /"), "not read: &damping", None),
+    ("group_inside_group", sub(r"^/\n\s*\n(&damping)$", r"\1"), "not read: &damping", None),
+    ("group_not_closed", lambda t: re.sub(r"^/\s*\Z", "", t, flags=re.M), "is not closed by '/'", None),
 ]
 
 

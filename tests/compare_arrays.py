@@ -60,6 +60,9 @@ def main(argv=None):
     if a.reference.resolve() == a.candidate.resolve():
         print(f"ERROR {a.reference}: the reference and the candidate are the same file")
         return 2
+    if mpas_compare.same_file(a.reference, a.candidate):
+        print(f"ERROR {a.reference}: the reference and the candidate are the same file (a link)")
+        return 2
     try:
         hr, hc = mpas_compare.classic_header(a.reference), mpas_compare.classic_header(a.candidate)
     except mpas_compare.InputError as exc:

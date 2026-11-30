@@ -133,4 +133,11 @@ echo "[ci_submit] summary in $OUT/summary; run conclusion: ${st#completed }; $UR
 passed=$(jq -r .passed "$OUT/summary/summary.json")
 tested=$(jq -r '.commit // ""' "$OUT/summary/summary.json")
 [ "$tested" = "$SHA" ] || { echo "[ci_submit] the run tested ${tested:-an unknown commit}, not $SHA"; exit 1; }
+# a run of a workflow that records its selection: it must be the one asked for (a filtered run is not the full suite)
+if jq -e 'has("cases")' "$OUT/summary/summary.json" > /dev/null; then
+  [ "$(jq -r .cases "$OUT/summary/summary.json")" = "${CASES:-}" ] &&
+    [ "$(jq -r .labels "$OUT/summary/summary.json")" = "$LABELS" ] ||
+    { echo "[ci_submit] the run's labels/cases are not the ones asked for"; exit 1; }
+fi
+[ -z "${CASES:-}" ] || echo "[ci_submit] cases $CASES: a filtered run, not the full suite"
 [ "${st#completed }" = success ] && [ "$passed" = true ]
