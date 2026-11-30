@@ -350,6 +350,8 @@ void check_physics_supported(const PhysicsConfig& c) {
   if (c.config_microp_re) {
     if (nmp || kf || tdk || cft || sfc || tha) no("config_microp_re = true with another single change");
     overrides(" with config_microp_re = true");
+    // RGCPRE is a forecast: no reference verifies a convection_permitting restart with the effective radii
+    if (cp && c.config_do_restart) no("config_do_restart = true with convection_permitting and config_microp_re = true");
   }
   // RGSST, RGOV and RGOFF each prove one set of overrides of mesoscale_reference, all of it at once: a part of a set
   // (e.g. only the convection off) or two sets together have no run that verifies them

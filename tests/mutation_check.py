@@ -2327,6 +2327,10 @@ MUTATIONS += [
      "    q.config_do_restart = false;  // PB:814, 821, 935", RGCPR),
 ]
 
+# the convection_permitting restart with the effective radii (no reference: RGCPRE is a forecast) stays refused
+MUTATIONS += [(CTL, "    if (cp && c.config_do_restart) no(\"config_do_restart = true with convection_permitting and config_microp_re",
+               "    if (false) no(\"config_do_restart = true with convection_permitting and config_microp_re", ["unit_namelist"])]
+
 def ctest(build, regex):
     """CTest on the tests the regex selects, one at a time (-j 1 overrides CTEST_PARALLEL_LEVEL)"""
     # without CTEST_OUTPUT_ON_FAILURE: a failing test's own output could hold a line that reads as another test's status
