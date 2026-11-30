@@ -6,9 +6,11 @@
 #include "core/libm.hpp"
 #include "physics/cu_kf.hpp"
 #include "physics/cu_ntiedtke.hpp"
+#include "physics/cu_tiedtke.hpp"
 #include "physics/module_cu_gf.hpp"
 #include "physics/module_cu_kfeta.hpp"
 #include "physics/module_cu_ntiedtke.hpp"
+#include "physics/module_cu_tiedtke.hpp"
 #include "physics/mpas_atmphys_constants.hpp"
 
 namespace cppmpas::phys {
@@ -18,7 +20,7 @@ namespace {
 CPPMPAS_HD inline bool lane(int i, int n) { return n > 1 && !((n & 1) && i == n - 1); }
 
 void check_scheme(const std::string& s, const char* where) {
-  if (s != "cu_ntiedtke" && s != "cu_grell_freitas" && s != "cu_kain_fritsch")
+  if (s != "cu_ntiedtke" && s != "cu_grell_freitas" && s != "cu_kain_fritsch" && s != "cu_tiedtke")
     throw Error(std::string(where) + ": config_convection_scheme = '" + s + "' has no verified port");
 }
 }  // namespace
@@ -349,6 +351,122 @@ void driver_convection_kf(int itimestep, ConvectionPools& mp, const PhysicsVars&
     }
   });
 }
+// CV:405-621 for config_convection_scheme = 'cu_tiedtke'. One kernel per loop of CV (one thread per cell i, the k
+// loops inside the thread).
+void driver_convection_td(int itimestep, ConvectionPools& mp, const PhysicsVars& vp, int its, int ite) {
+  using namespace physics_constants;
+  const int kts = 1, kte = mp.nVertLevels;
+  const int n = ite, kme = kte + 1;
+  const ConvectionArrays m = mp;
+  const PhysicsVarsView v = vp.view();
+  // allocate_convection (CV:103-145, 204-241) for cu_tiedtke: (ims:ime, jms:jme) and (ims:ime, kms:kme, jms:jme),
+  // zeroed; every element of its..ite is set again below
+  PArray pratec_a, raincv_a, hfx_a, qfx_a, xland_a;
+  PArray rthcuten_a, rqvcuten_a, rqccuten_a, rqicuten_a, rucuten_a, rvcuten_a, rqvdynten_a, rqvdynblten_a;
+  for (PArray* x : {&pratec_a, &raincv_a, &hfx_a, &qfx_a, &xland_a}) x->allocate(n, 1);
+  for (PArray* x : {&rthcuten_a, &rqvcuten_a, &rqccuten_a, &rqicuten_a, &rucuten_a, &rvcuten_a, &rqvdynten_a,
+                    &rqvdynblten_a})
+    x->allocate(n, kme);
+  const PView pratec_p = pratec_a.view(), raincv_p = raincv_a.view(), hfx_p = hfx_a.view(), qfx_p = qfx_a.view(),
+              xland_p = xland_a.view();
+  const PView rthcuten_p = rthcuten_a.view(), rqvcuten_p = rqvcuten_a.view(), rqccuten_p = rqccuten_a.view(),
+              rqicuten_p = rqicuten_a.view(), rucuten_p = rucuten_a.view(), rvcuten_p = rvcuten_a.view(),
+              rqvdynten_p = rqvdynten_a.view(), rqvdynblten_p = rqvdynblten_a.view();
+
+  // convection_from_MPAS (CV:624-860), called with dt_dyn (CV:461)
+  parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {  // CV:668-679
+    raincv_p(i) = m.raincv(i);
+    pratec_p(i) = m.cuprec(i);
+    for (int k = kts; k <= kte; ++k) {
+      rthcuten_p(i, k) = m.rthcuten(k, i);
+      rqvcuten_p(i, k) = m.rqvcuten(k, i);
+      rqccuten_p(i, k) = m.rqccuten(k, i);
+      rqicuten_p(i, k) = m.rqicuten(k, i);
+    }
+  });
+  parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {  // CV:800-805 (hfx_p: not an argument of cu_tiedtke)
+    xland_p(i) = m.xland(i);
+    hfx_p(i) = m.hfx(i);
+    qfx_p(i) = m.qfx(i);
+  });
+  parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {  // CV:807-812
+    for (int k = kts; k <= kte; ++k) {
+      rucuten_p(i, k) = m.rucuten(k, i);
+      rvcuten_p(i, k) = m.rvcuten(k, i);
+    }
+  });
+  parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {  // CV:817-825
+    for (int k = kts; k <= kte; ++k) {
+      rqvdynblten_p(i, k) = m.rqvblten(k, i);
+      rqvdynten_p(i, k) = m.rqvdynten(k, i);
+    }
+  });
+
+  // CV:476-478
+  int initflag = 1;
+  if (m.config_do_restart || itimestep > 1) initflag = 0;
+
+  // CV:557-577
+  TiedtkeArgs a;
+  a.pcps = v.pres_hyd_p.cview();
+  a.p8w = v.pres2_hyd_p.cview();
+  a.znu = v.znu_hyd_p.cview();
+  a.t3d = v.t_p.cview();
+  a.dt = m.dt_dyn;
+  a.itimestep = initflag;
+  a.stepcu = m.n_cu;
+  a.raincv = raincv_p;
+  a.pratec = pratec_p;
+  a.qfx = qfx_a.cview();
+  a.u3d = v.u_p.cview();
+  a.v3d = v.v_p.cview();
+  a.w = v.w_p.cview();
+  a.qv3d = v.qv_p.cview();
+  a.qc3d = v.qc_p.cview();
+  a.qi3d = v.qi_p.cview();
+  a.pi3d = v.pi_p.cview();
+  a.rho3d = v.rho_p.cview();
+  a.qvften = rqvdynten_a.cview();
+  a.qvpblten = rqvdynblten_a.cview();
+  a.dz8w = v.dz_p.cview();
+  a.xland = xland_a.cview();
+  a.f_qc = m.f_qc;
+  a.f_qi = m.f_qi;
+  a.rthcuten = rthcuten_p;
+  a.rqvcuten = rqvcuten_p;
+  a.rqccuten = rqccuten_p;
+  a.rqicuten = rqicuten_p;
+  a.rucuten = rucuten_p;
+  a.rvcuten = rvcuten_p;
+  a.rd = R_d;  // TK:26-34 (-Dmpas): mpas_atmphys_constants
+  a.rv = R_v;
+  a.cp = cp;
+  a.xlv = xlv;
+  a.xls = xls;
+  a.xlf = xlf;
+  a.g = gravity;
+  a.kts = kts;
+  a.kte = kte;
+  run_cu_tiedtke(a, its, ite);
+
+  // convection_to_MPAS (CV:863-988)
+  parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {  // CV:899-910
+    m.raincv(i) = raincv_p(i);
+    m.cuprec(i) = pratec_p(i);
+    for (int k = kts; k <= kte; ++k) {
+      m.rthcuten(k, i) = rthcuten_p(i, k);
+      m.rqvcuten(k, i) = rqvcuten_p(i, k);
+      m.rqccuten(k, i) = rqccuten_p(i, k);
+      m.rqicuten(k, i) = rqicuten_p(i, k);
+    }
+  });
+  parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {  // CV:975-982
+    for (int k = kts; k <= kte; ++k) {
+      m.rucuten(k, i) = rucuten_p(i, k);
+      m.rvcuten(k, i) = rvcuten_p(i, k);
+    }
+  });
+}
 }  // namespace
 
 // One kernel per loop of CV (one thread per cell i, the k loops inside the thread).
@@ -380,6 +498,16 @@ void driver_convection(int itimestep, ConvectionPools& mp, const PhysicsVars& vp
     if (mp.n_cu != 1) throw Error("driver_convection: cu_kain_fritsch with n_cu /= 1 has no verified port");
     if (!mp.kf_tables) throw Error("driver_convection: init_convection's KF_LUTAB tables are not set");
     driver_convection_kf(itimestep, mp, vp, its, ite);
+    return;
+  }
+  if (mp.convection_scheme == "cu_tiedtke") {
+    if (its != 1) throw Error("driver_convection: its /= 1");
+    if (mp.nVertLevels > cu_tiedtke::kMaxLevels) throw Error("driver_convection: more than 100 levels");
+    if (vp.ime < ite || vp.kme != mp.nVertLevels + 1)
+      throw Error("driver_convection: MPAS_to_physics has not filled its..ite");
+    if (!mp.rqvdynten.p || !mp.rucuten.p || !mp.rvcuten.p)
+      throw Error("driver_convection: the cu_ntiedtke_in package arrays are not set");
+    driver_convection_td(itimestep, mp, vp, its, ite);
     return;
   }
   if (its != 1) throw Error("driver_convection: its /= 1");

@@ -77,3 +77,9 @@ dycore_run_RGNMP_streams	1300
 dycore_run_RGNMP_restart	700
 dycore_RGNMP_streams_all	130
 dycore_RGNMP_restart_all	90
+tiedtke_column	40
+dycore_run_RGTDK	80
+dycore_run_RGTDK_streams	1500
+dycore_run_RGTDK_restart	800
+dycore_RGTDK_streams_all	150
+dycore_RGTDK_restart_all	100

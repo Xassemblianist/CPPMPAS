@@ -2179,6 +2179,25 @@ MUTATIONS += [
     (CTL, "  if (nmp && kf) no(", "  if (false) no(", ["unit_namelist"]),
 ]
 
+# --- the original Tiedtke (RGTDK, mpas842-dbl-rgtdk-001): MPAS's cu_tiedtke wrapper around CPPWRF's column kernel, the
+# row's icum, the -O3 exp lanes, and the single-change acceptance
+TDK = "src/physics/module_cu_tiedtke.cpp"
+MUTATIONS += [
+    # tiecnv's conversion loop with the scalar exp in every column (MPAS's -O3: _ZGVbN2v_exp for the column pairs)
+    (TDK, "delt, lane(i - its, im), row_icum,", "delt, false, row_icum,", ["tiedtke_column", "dycore_RGTDK_steps"]),
+    # the column's own icum in place of the row's (cumastr_new's "if (icum == 0) return" is the row's)
+    (TDK, "delt, lane(i - its, im), row_icum,", "delt, lane(i - its, im), icum1(i),", ["dycore_RGTDK_steps"]),
+    # WRF's sig1 (one profile for the row) in place of MPAS's znu of every column (TK:410-416)
+    (TDK, "    in.sig1[zz] = a.znu(i, k);", "    in.sig1[zz] = a.znu(1, k);", ["tiedtke_column", "dycore_RGTDK_steps"]),
+    # q1b / q1bl read on the first step of a cold start (driver_convection's initflag = 1 zeroes them, TK:384-390)
+    (TDK, "    if (a.itimestep == 1) {", "    if (a.itimestep == 2) {", ["tiedtke_column", "dycore_RGTDK_steps"]),
+    # cu_tiedtke accepted with Noah-MP, and with the overrides of RGSST / RGOV / RGOFF
+    (CTL, "  if (nmp && tdk) no(", "  if (false) no(", ["unit_namelist"]),
+    (CTL, "  if (nmp || kf || tdk) {", "  if (nmp || kf) {", ["unit_namelist"]),
+    # canonical_physics without RGTDK in the verified list
+    ("src/core/namelist.cpp", '  tdk[kCu] = "cu_tiedtke";', '  tdk[kCu] = "cu_kain_fritsch";', ["namelist_free"]),
+]
+
 def ctest(build, regex):
     """CTest on the tests the regex selects, one at a time (-j 1 overrides CTEST_PARALLEL_LEVEL)"""
     return subprocess.run(["ctest", "--test-dir", str(build), "-j", "1", "-R", regex, "-FA", "inputs"],

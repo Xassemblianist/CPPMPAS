@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
-// MPAS-Atmosphere's convection driver for New Tiedtke and Grell-Freitas (physics/mpas_atmphys_driver_convection.F,
-// CV), statement by statement, on the arrays of the MPAS pools (Fortran layout, 1-based) and the module arrays of
-// mpas_atmphys_interface.hpp. One rank, one thread: its..ite = 1..nCellsSolve, kts..kte = 1..nVertLevels, jts = jte = 1.
+// MPAS-Atmosphere's convection driver for New Tiedtke, Grell-Freitas, Kain-Fritsch and the original Tiedtke
+// (physics/mpas_atmphys_driver_convection.F, CV), statement by statement, on the arrays of the MPAS pools (Fortran
+// layout, 1-based) and the module arrays of mpas_atmphys_interface.hpp. One rank, one thread: its..ite = 1..nCellsSolve, kts..kte = 1..nVertLevels, jts = jte = 1.
 //
 // driver_convection = CV:405-621 with config_convection_scheme = 'cu_ntiedtke': allocate_convection (CV:103-265),
 // convection_from_MPAS (CV:624-860), initflag (CV:476-478), the cu_ntiedtke_driver call (CV:580-608;
@@ -19,8 +19,12 @@
 // are reset once it is below 0.5 dt_dyn), allocate_convection's KF arrays (CV:178-200), convection_from_MPAS
 // (CV:668-679, 752-785), ktau (CV:517-521), the kf_eta_cps call (CV:523-553; module_cu_kfeta.hpp, with dt = dt_dyn,
 // cudt = dt_cu / 60 and stepcu = n_cu) and convection_to_MPAS (CV:899-910, 949-971).
-// Refused: every other config_convection_scheme ('cu_tiedtke'), its /= 1, more than 100 levels (128 with
-// cu_kain_fritsch), cu_kain_fritsch with n_cu /= 1 (config_conv_interval: no reference).
+// With config_convection_scheme = 'cu_tiedtke': allocate_convection's Tiedtke arrays (CV:204-241), convection_from_MPAS
+// (CV:790-813, 817-825: rqvdynblten_p = rqvblten, rqvdynten_p = rqvdynten, which MPAS never computes for cu_tiedtke:
+// mpas_atm_time_integration.F:2767-2768), the cu_tiedtke call (CV:557-577; module_cu_tiedtke.hpp, with dt = dt_dyn,
+// itimestep = initflag, stepcu = n_cu) and convection_to_MPAS (CV:899-910, 971-983); nothing else acts for it.
+// Refused: every other config_convection_scheme, its /= 1, more than 100 levels (128 with cu_kain_fritsch),
+// cu_kain_fritsch with n_cu /= 1 (config_conv_interval: no reference).
 //
 // Reference object code (bin/atmosphere_model, sha256 524a1cf4...): driver_convection (convection_from_MPAS and
 // convection_to_MPAS inlined), update_convection_step1 and update_convection_step2 have no FMA and no ymm register;

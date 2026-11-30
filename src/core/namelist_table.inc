@@ -39,6 +39,9 @@
 //   namelists/RGNMP/steps/namelist.atmosphere
 //   namelists/RGNMP/forecast/namelist.atmosphere
 //   namelists/RGNMP/restart/namelist.atmosphere
+//   namelists/RGTDK/steps/namelist.atmosphere
+//   namelists/RGTDK/forecast/namelist.atmosphere
+//   namelists/RGTDK/restart/namelist.atmosphere
 // Do not edit by hand. Columns: record, option, type, Registry default, accepted values (normalised, one
 // per line: reals as the shortest round-trip decimal, logicals true / false; "*": any value that
 // src/core/namelist.cpp free_option_error accepts).
@@ -144,7 +147,7 @@ CPPMPAS_NML_OPTION("physics", "config_greeness_update", "character", "24:00:00",
 CPPMPAS_NML_OPTION("physics", "config_bucket_update", "character", "none", "none\n00:50:00")
 CPPMPAS_NML_OPTION("physics", "config_physics_suite", "character", "mesoscale_reference", "none\nmesoscale_reference\nconvection_permitting")
 CPPMPAS_NML_OPTION("physics", "config_microp_scheme", "character", "suite", "suite\nmp_kessler\noff\nmp_wsm6\nmp_thompson")
-CPPMPAS_NML_OPTION("physics", "config_convection_scheme", "character", "suite", "suite\noff\ncu_kain_fritsch\ncu_ntiedtke\ncu_grell_freitas")
+CPPMPAS_NML_OPTION("physics", "config_convection_scheme", "character", "suite", "suite\noff\ncu_kain_fritsch\ncu_tiedtke\ncu_ntiedtke\ncu_grell_freitas")
 CPPMPAS_NML_OPTION("physics", "config_lsm_scheme", "character", "suite", "suite\nsf_noahmp\noff\nsf_noah")
 CPPMPAS_NML_OPTION("physics", "config_pbl_scheme", "character", "suite", "suite\noff\nbl_ysu\nbl_mynn")
 CPPMPAS_NML_OPTION("physics", "config_gwdo_scheme", "character", "suite", "suite\noff\nbl_ysu_gwdo")

@@ -121,6 +121,11 @@ int main(int argc, char** argv) {
          c.config_physics_suite = "mesoscale_reference";
          c.config_lsm_scheme = "sf_noahmp";
        }},
+      // cu_tiedtke with mesoscale_reference only (RGTDK)
+      {"a scheme other than 'suite' with config_physics_suite = 'convection_permitting'", [](DycoreConfig& c) {
+         c.config_physics_suite = "convection_permitting";
+         c.config_convection_scheme = "cu_tiedtke";
+       }},
       {"config_sfclayer_scheme = 'sf_mynn'", [](DycoreConfig& c) { c.config_sfclayer_scheme = "sf_mynn"; }},
       {"config_gwdo_scheme = 'bl_ysu_gwdo'", [](DycoreConfig& c) { c.config_gwdo_scheme = "bl_ysu_gwdo"; }},
       {"radiation schemes", [](DycoreConfig& c) { c.config_radt_cld_scheme = "cld_fraction"; }},

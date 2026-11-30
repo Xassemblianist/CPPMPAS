@@ -309,6 +309,38 @@ int main(int argc, char** argv) {
       q.config_sfc_albedo = false;
       expect(refuses_cp(q, "config_sfc_albedo = false with config_convection_scheme = 'cu_kain_fritsch'"),
              "check_physics_supported refuses config_sfc_albedo = false with cu_kain_fritsch");
+      // the original Tiedtke (RGTDK) is proven only as the single change to mesoscale_reference
+      phys::PhysicsConfig t = m;
+      t.config_lsm_scheme = "sf_noah";
+      t.config_convection_scheme = "cu_tiedtke";
+      bool tdk_ok = true;
+      try {
+        phys::check_physics_supported(t);
+      } catch (const Error& e) {
+        tdk_ok = false;
+        std::printf("  unexpected: %s\n", e.what());
+      }
+      expect(tdk_ok, "check_physics_supported accepts RGTDK's mesoscale_reference with cu_tiedtke");
+      q = t;
+      q.config_lsm_scheme = "sf_noahmp";
+      expect(refuses_cp(q, "config_lsm_scheme = 'sf_noahmp' with config_convection_scheme = 'cu_tiedtke'"),
+             "check_physics_supported refuses sf_noahmp with cu_tiedtke");
+      q = t;
+      q.config_conv_interval = "00:30:00";
+      expect(refuses_cp(q, "config_conv_interval = '00:30:00' with config_convection_scheme = 'cu_tiedtke'"),
+             "check_physics_supported refuses an RGOV cadence with cu_tiedtke");
+      q = t;
+      q.config_sst_update = true;
+      expect(refuses_cp(q, "config_sst_update = true with config_convection_scheme = 'cu_tiedtke'"),
+             "check_physics_supported refuses config_sst_update (RGSST) with cu_tiedtke");
+      q = t;
+      q.config_gwdo_scheme = "off";
+      expect(refuses_cp(q, "a scheme switched off with config_convection_scheme = 'cu_tiedtke'"),
+             "check_physics_supported refuses an RGOFF switch with cu_tiedtke");
+      q = p;
+      q.config_convection_scheme = "cu_tiedtke";
+      expect(refuses_cp(q, "config_convection_scheme = 'cu_tiedtke' (convection_permitting: 'cu_grell_freitas')"),
+             "check_physics_supported refuses cu_tiedtke with convection_permitting");
     }
     // each of the other physics choices is an error
     auto refuses = [&](InitConfig x, const std::string& text) {
@@ -328,8 +360,15 @@ int main(int argc, char** argv) {
     x.config_les_model = "3d_smagorinsky";
     expect(refuses(x, "config_les_model = '3d_smagorinsky' is not handled"), "an LES model is not handled");
     x = d;
+    x.config_convection_scheme = "cu_other";
+    expect(refuses(x, "config_convection_scheme = 'cu_other' is not handled"), "a convection scheme is not handled");
+    // cu_tiedtke activates cu_ntiedtke_in (mpas_atmphys_packages.F:134-136): qc and qi, as cu_ntiedtke
+    x = d;
     x.config_convection_scheme = "cu_tiedtke";
-    expect(refuses(x, "config_convection_scheme = 'cu_tiedtke' is not handled"), "a convection scheme is not handled");
+    {
+      const std::vector<std::string> want = {"qv", "qc", "qi"};
+      expect(active_scalars(x) == want, "active_scalars of cu_tiedtke are qv, qc, qi (cu_ntiedtke_in)");
+    }
     x = d;
     x.config_pbl_scheme = "bl_other";
     expect(refuses(x, "config_pbl_scheme = 'bl_other' is not handled"), "a PBL scheme is not handled");

@@ -338,6 +338,10 @@ CP_GPU_MUTATIONS = [
     ("src/physics/mpas_atmphys_driver_lsm_noahmp.cpp",
      "constexpr std::size_t kNoahmpColumnBytes = column_bytes<nm::NoahmpType>(1);",
      "constexpr std::size_t kNoahmpColumnBytes = column_bytes<nm::NoahmpType>(1) - 8;", ["gpu_dycore_run_RGNMP"]),
+    # the Tiedtke column given half of its kernel's arrays in the work buffer: the device's take() refuses the
+    # column (kernel_fail); the CPU build has no buffer
+    ("src/physics/module_cu_tiedtke.cpp", "                                 td::kWorkBytes<real>;",
+     "                                 td::kWorkBytes<real> / 2;", ["gpu_dycore_run_RGTDK"]),
 ]
 
 

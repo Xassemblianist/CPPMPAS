@@ -110,6 +110,12 @@ CASES = [
      ("refused", "config_convection_scheme = off")),
     ("cp_noahmp", physics("convection_permitting", lsm="sf_noahmp"),
      ("refused", "config_microp_scheme = mp_thompson, config_convection_scheme = cu_grell_freitas")),
+    # mesoscale_reference with the original Tiedtke (RGTDK): cu_tiedtke alone is the verified combination
+    ("mr_tiedtke", physics("mesoscale_reference", convection="cu_tiedtke"), {"config_convection_scheme": "cu_tiedtke"}),
+    ("mr_tiedtke_noahmp", physics("mesoscale_reference", convection="cu_tiedtke", lsm="sf_noahmp"),
+     ("refused", "config_convection_scheme = cu_tiedtke")),
+    ("cp_tiedtke", physics("convection_permitting", convection="cu_tiedtke"),
+     ("refused", "config_microp_scheme = mp_thompson, config_convection_scheme = cu_tiedtke")),
 ]
 
 

@@ -362,10 +362,13 @@ void canonical_physics(std::map<std::string, std::string>& out, const std::strin
   kessler[kMp] = "mp_kessler";
   std::vector<std::string> kf(9, "suite");
   kf[kCu] = "cu_kain_fritsch";
+  std::vector<std::string> tdk(9, "suite");
+  tdk[kCu] = "cu_tiedtke";
   std::vector<Verified> verified = {{"mesoscale_reference (RG)", "mesoscale_reference", std::vector<std::string>(9, "suite")},
                                     {"convection_permitting (RGCP)", "convection_permitting",
                                      std::vector<std::string>(9, "suite")},
                                     {"mesoscale_reference with cu_kain_fritsch (RGKF)", "mesoscale_reference", kf},
+                                    {"mesoscale_reference with cu_tiedtke (RGTDK)", "mesoscale_reference", tdk},
                                     {"none (MW, JW)", "none", std::vector<std::string>(9, "suite")},
                                     {"none with mp_kessler (SC)", "none", kessler}};
   // mesoscale_reference with any of the convection, the GWDO and the cloud fraction 'off' (RGOFF has all three off):
@@ -533,15 +536,16 @@ std::vector<std::string> active_scalars(const InitConfig& c) {
   // qv always; qc with bl_mynn_in, bl_ysu_in, cu_ntiedtke_in, mp_kessler_in, mp_thompson_in or mp_wsm6_in; qr with
   // mp_kessler_in, mp_thompson_in or mp_wsm6_in; qi with bl_mynn_in, bl_ysu_in, cu_ntiedtke_in, mp_thompson_in or
   // mp_wsm6_in; qs with bl_mynn_in, mp_thompson_in or mp_wsm6_in; qg with mp_thompson_in or mp_wsm6_in; ni with
-  // bl_mynn_in or mp_thompson_in; nr with mp_thompson_in (cu_grell_freitas_in and cu_kain_fritsch_in have no scalar)
-  if (cu != "off" && cu != "cu_ntiedtke" && cu != "cu_grell_freitas" && cu != "cu_kain_fritsch")
+  // bl_mynn_in or mp_thompson_in; nr with mp_thompson_in (cu_grell_freitas_in and cu_kain_fritsch_in have no scalar;
+  // cu_tiedtke activates cu_ntiedtke_in, mpas_atmphys_packages.F:134-136)
+  if (cu != "off" && cu != "cu_ntiedtke" && cu != "cu_tiedtke" && cu != "cu_grell_freitas" && cu != "cu_kain_fritsch")
     throw Error("active scalars: config_convection_scheme = '" + cu + "' is not handled");
   if (pbl != "off" && pbl != "bl_ysu" && pbl != "bl_mynn")
     throw Error("active scalars: config_pbl_scheme = '" + pbl + "' is not handled");
   if (mp != "off" && mp != "mp_kessler" && mp != "mp_wsm6" && mp != "mp_thompson")
     throw Error("active scalars: config_microp_scheme = '" + mp + "' is not handled");
   const bool wsm6 = mp == "mp_wsm6", kessler = mp == "mp_kessler", thompson = mp == "mp_thompson";
-  const bool ntiedtke = cu == "cu_ntiedtke", ysu = pbl == "bl_ysu", mynn = pbl == "bl_mynn";
+  const bool ntiedtke = cu == "cu_ntiedtke" || cu == "cu_tiedtke", ysu = pbl == "bl_ysu", mynn = pbl == "bl_mynn";
   std::vector<std::string> v = {"qv"};
   if (mynn || ysu || ntiedtke || kessler || thompson || wsm6) v.push_back("qc");
   if (kessler || thompson || wsm6) v.push_back("qr");

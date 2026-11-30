@@ -159,6 +159,7 @@ set(CPPMPAS_SOURCES
   src/physics/module_cu_ntiedtke.cpp
   src/physics/module_cu_gf.cpp
   src/physics/module_cu_kfeta.cpp
+  src/physics/module_cu_tiedtke.cpp
   src/physics/cu_kf_tables.cpp
   src/physics/module_mp_wsm6.cpp
   src/physics/mpas_atmphys_microphysics.cpp
