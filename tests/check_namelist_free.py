@@ -128,6 +128,13 @@ CASES = [
      ("refused", "config_convection_scheme = cu_tiedtke")),
     ("cp_tiedtke", physics("convection_permitting", convection="cu_tiedtke"),
      ("refused", "config_microp_scheme = mp_thompson, config_convection_scheme = cu_tiedtke")),
+    # mesoscale_reference with the aerosol-aware Thompson (RGTHA): mp_thompson_aerosols alone
+    ("mr_thompson_aerosols", physics("mesoscale_reference", microp="mp_thompson_aerosols"),
+     {"config_microp_scheme": "mp_thompson_aerosols"}),
+    ("mr_thompson_aerosols_kf", physics("mesoscale_reference", microp="mp_thompson_aerosols", convection="cu_kain_fritsch"),
+     ("refused", "config_microp_scheme = mp_thompson_aerosols, config_convection_scheme = cu_kain_fritsch")),
+    ("cp_thompson_aerosols", physics("convection_permitting", microp="mp_thompson_aerosols"),
+     ("refused", "config_microp_scheme = mp_thompson_aerosols, config_convection_scheme = cu_grell_freitas")),
 ]
 
 

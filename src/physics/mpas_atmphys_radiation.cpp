@@ -20,6 +20,7 @@
 #include "core/minmax.hpp"
 #include "physics/mp_thompson_cldfra3.hpp"
 #include "physics/mpas_atmphys_constants.hpp"
+#include "physics/ra_rrtmg_sw_aerosols.hpp"
 
 namespace cppmpas::phys {
 
@@ -57,8 +58,6 @@ void cloud_overlap(const RadiationPools& m, int& cldovrlp, int& idcor) {
 void check_microp(const RadiationPools& m) {
   if (m.config_microp_re)
     throw Error("config_microp_re = true (the microphysics' effective radii in RRTMG) has no verified port");
-  if (m.microp_scheme == "mp_thompson_aerosols")
-    throw Error("radiation with 'mp_thompson_aerosols' (aer_opt = 3, calc_aerosol_rrtmg_sw) has no verified port");
 }
 
 // list-directed READ of one real per record (gfortran's list-directed real input is correctly rounded, as strtod)
@@ -446,7 +445,8 @@ void driver_radiation_sw(int itimestep, RadiationPools& m, const PhysicsVars& v,
                 swupbc_p = r.swupbc_p.view(), swupt_p = r.swupt_p.view(), swuptc_p = r.swuptc_p.view(),
                 rthratensw_p = r.rthratensw_p.view(), recloud_p = r.recloud_p.view(), reice_p = r.reice_p.view(),
                 resnow_p = r.resnow_p.view(), o3clim_p = r.o3clim_p.view();
-    const bool re_scheme = m.microp_scheme == "mp_thompson" || m.microp_scheme == "mp_wsm6";
+    const bool re_scheme = m.microp_scheme == "mp_thompson" || m.microp_scheme == "mp_thompson_aerosols" ||
+                           m.microp_scheme == "mp_wsm6";
     const bool o3c = m.config_o3climatology;
     const real dg = degrad;
     parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {
@@ -486,11 +486,60 @@ void driver_radiation_sw(int itimestep, RadiationPools& m, const PhysicsVars& v,
     const PView pin_p = r.pin_p.view();
     parallel_for(1, nozn, [=] CPPMPAS_LAMBDA(int k) { pin_p(k) = o3c ? pin(k) : 0.0; });  // RS:600-623
   }
+  const bool aero = m.microp_scheme == "mp_thompson_aerosols";
+  if (aero) {  // RS:532-586: aer_opt = 3
+    if (!v.nwfa_p.data() || !m.taod5502d.data() || !m.taod5503d.data())
+      throw Error("driver_radiation_sw: mp_thompson_aerosols without nifa_p / nwfa_p or taod5502d / taod5503d");
+    for (PArray* a : {&r.tauaer_p, &r.ssaaer_p, &r.asyaer_p}) a->allocate(n, kte * aerosols::kBands);
+    const PCView pres_hyd_p = v.pres_hyd_p.cview(), dz_p = v.dz_p.cview(), t_p = v.t_p.cview(),
+                 qv_p = v.qv_p.cview(), nwfa_p = v.nwfa_p.cview(), nifa_p = v.nifa_p.cview(),
+                 xland_p = r.xland_p.cview();
+    const PView tauaer_p = r.tauaer_p.view(), ssaaer_p = r.ssaaer_p.view(), asyaer_p = r.asyaer_p.view();
+    const FView<real> taod5502d = m.taod5502d, taod5503d = m.taod5503d;
+    parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {
+      // RS:540-546: taer_type_p (ht_p feeds only aod_profiler, which aod5503d makes unused)
+      int taer_type = 0;
+      if (xland_p(i) == 1.) {
+        taer_type = 1;
+      } else if (xland_p(i) == 2.) {
+        taer_type = 3;
+      } else {
+        kernel_fail("radiation_sw_from_MPAS: xland neither 1 nor 2 (taer_type_p is undefined, RS:541-545)");
+      }
+      // gt_aod (RS:549-554) and RS:557-566: taod5502d sums the layers from kts
+      real taod5502d_p = 0.;
+      for (int k = kts; k <= kte; ++k) {
+        const real taod5503d_p =
+            aerosols::gt_aod_layer(pres_hyd_p(i, k), dz_p(i, k), t_p(i, k), qv_p(i, k), nwfa_p(i, k), nifa_p(i, k));
+        taod5502d_p = taod5502d_p + taod5503d_p;
+        taod5503d(k, i) = taod5503d_p;
+      }
+      taod5502d(i) = taod5502d_p;
+      // calc_aerosol_rrtmg_sw (RS:570-584); SA:117-121: a negative AOD stops MPAS
+      if (taod5502d_p < 0) kernel_fail("calc_aerosol_rrtmg_sw: AOD@550 must be positive");
+      for (int k = kts; k <= kte; ++k) {
+        const int lk = k - kts, nk = kte - kts + 1;  // calc_relative_humidity's k loop: _ZGVbN2v_exp pairs from kts
+        const bool lane = nk > 1 && !((nk & 1) && lk == nk - 1);
+        const real rh = aerosols::relative_humidity(pres_hyd_p(i, k), t_p(i, k), qv_p(i, k), lane);
+        aerosols::spectral_layer(rh, taer_type, taod5503d(k, i), [&](int nb, real tau, real ssa, real asy) {
+          tauaer_p(i, (nb - 1) * kte + k) = tau;
+          ssaaer_p(i, (nb - 1) * kte + k) = ssa;
+          asyaer_p(i, (nb - 1) * kte + k) = asy;
+        });
+      }
+    });
+  }
   r.sw_ran = true;
 
   radconst(r.declin, r.solcon, r.curr_julday, degrad, dpd);  // RS:884
   const real radt = r.dt_radtsw / 60.;                         // RS:896
-  const RrtmgRadIn in = rrtmg_arguments(m, v, r);
+  RrtmgRadIn in = rrtmg_arguments(m, v, r);
+  if (aero) {  // RS:937-941: tauaer3d, ssaaer3d, asyaer3d
+    in.aer = true;
+    in.tauaer = r.tauaer_p.cview();
+    in.ssaaer = r.ssaaer_p.cview();
+    in.asyaer = r.asyaer_p.cview();
+  }
   RrtmgSwradOut out;
   out.coszr = r.coszr_p.view(); out.gsw = r.gsw_p.view(); out.swcf = r.swcf_p.view(); out.swupt = r.swupt_p.view();
   out.swuptc = r.swuptc_p.view(); out.swdnt = r.swdnt_p.view(); out.swdntc = r.swdntc_p.view();

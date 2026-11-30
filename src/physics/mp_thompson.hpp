@@ -22,10 +22,17 @@
 // PRECISION, literal and SNGL / DBLE is a double. x**2.0 (REAL constant 2) is x*x (GCC folds pow(x, 2.0)); x**0.0 is
 // 1; the other REAL powers stay pow calls. MAX / MIN: c_max / c_min with the Fortran operand order.
 //
-// Not ported (dead or refused): the aerosol-aware branches (is_aerosol_aware = .false. for mp_thompson; the
-// aerosol scavenging rates pna_* / pnd_* with Eff_aero and the nwfa / nifa tendencies feed only nwfa1d / nifa1d,
-// which mp_gt_driver writes back only when aerosol-aware), calc_effectRad (has_reqc = 0: config_microp_re is
-// refused), iiwarm = .false. (a PARAMETER).
+// The aerosol-aware branches (is_aerosol_aware, `aero` below: .true. for mp_thompson_aerosols, set by
+// init_thompson_aerosols_forMPAS, mpas_atmphys_init_microphysics.F:133) are ported: the cloud droplet number nc
+// predicted, droplet activation (activ_ncloud, MT:4391-4466, with the CCN_ACTIVATE_DATA table tnccn_act) and
+// evaporation (tnc_wev), DeMott ice nucleation (iceDeMott, MT:4662-4729), Koop freezing of aqueous aerosols
+// (iceKoop, MT:4736-4761), wet scavenging (Eff_aero, MT:4176-4212) and the nwfa / nifa tendencies. MPAS computes
+// the scavenging rates pna_* / pnd_* also when not aerosol-aware; they feed only nwfa / nifa, so only `aero` runs them
+// here. L_nifa / L_nwfa (MT:1627-1694, 3108) are set and never read. The four aerosol functions are calls of their
+// own in the reference object (scalar exp / log / pow: Eff_aero 4 pow, 1 exp, 1 log; iceDeMott 2 pow; iceKoop 2 exp,
+// 1 log, 1 pow; activ_ncloud 6 log, 1 lround; the counts above include them); their folded constants
+// (ar_volume 0x1.2dd58a7788152p-54, rho_not0 0x1.4ad31a4390880p+0) are the plain double arithmetic below.
+// Not ported (refused): calc_effectRad (has_reqc = 0: config_microp_re is refused), iiwarm = .false. (a PARAMETER).
 #include <cmath>
 #include <cstdint>
 
@@ -45,12 +52,12 @@ namespace cppmpas::phys::thompson {
 
 inline constexpr int kMaxLevels = 128;
 // A column's bytes in the GPU's work buffer (core/column_work.hpp): the level arrays (kMaxLevels + 2 elements) of
-// the driver's two column kernels (mpas_atmphys_microphysics_thompson.cpp: 16 and 10) and of mp_thompson (121
+// the driver's two column kernels (mpas_atmphys_microphysics_thompson.cpp: 18 and 10) and of mp_thompson (131
 // double, 5 bool) and calc_refl10cm (22 double, 3 bool), a bound of either kernel's call path.
-inline constexpr std::size_t kWorkBytes = column_bytes<double>(kMaxLevels + 2) * (16 + 10 + 121 + 22) +
+inline constexpr std::size_t kWorkBytes = column_bytes<double>(kMaxLevels + 2) * (18 + 10 + 131 + 22) +
                                           column_bytes<bool>(kMaxLevels + 2) * (5 + 3);
 // The same arrays as level arrays of interleaved columns (column_for_levels): one 8-byte row per element
-inline constexpr std::size_t kWorkRows = std::size_t(kMaxLevels + 2) * (16 + 10 + 121 + 22 + 5 + 3);
+inline constexpr std::size_t kWorkRows = std::size_t(kMaxLevels + 2) * (18 + 10 + 131 + 22 + 5 + 3);
 
 // ---- module parameters (MT:84-363) ----
 inline constexpr double T_0 = 273.15;
@@ -80,6 +87,12 @@ inline constexpr double HGFR = 235.16;
 inline constexpr double Rv = 461.5, oRv = 1. / Rv, R = 287.04, Cp = 1004.0;
 inline constexpr double lsub = 2.834E6, lvap0 = 2.5E6, lfus = lsub - lvap0, olfus = 1. / lfus;
 inline constexpr double xm0i = 1.E-12, D0c = 1.E-6, D0r = 50.E-6, D0s = 200.E-6, D0g = 250.E-6;
+inline constexpr double R_uni = 8.314;                          // MT:216
+inline constexpr double ar_volume = 4. / 3. * PI * (2.5e-6 * 2.5e-6 * 2.5e-6);  // MT:223 (= gfortran's folded value)
+inline constexpr bool dustyIce = true, homogIce = true;        // MT:88-89
+// the CCN activation table (MT:257-261, 342-351): tnccn_act(ntb_arc, ntb_arw, ntb_art, ntb_arr, ntb_ark), REAL(4)
+inline constexpr int ntb_arc = 7, ntb_arw = 9, ntb_art = 7, ntb_arr = 5, ntb_ark = 4;
+inline constexpr double ta_Tk1 = 243.15;  // ta_Tk(1); ta_Na and ta_Ww are activ_ncloud's local copies (device code)
 inline constexpr int nbins = 100, nbc = nbins, nbi = nbins, nbr = nbins, nbs = nbins, nbg = nbins;
 inline constexpr int ntb_c = 37, ntb_i = 64, ntb_r = 37, ntb_s = 28, ntb_g = 28, ntb_g1 = 28, ntb_r1 = 37,
                      ntb_i1 = 55, ntb_t = 9, ntb_IN = 55;
@@ -115,6 +128,9 @@ struct ThompsonView {
   const double *tpi_qrfz, *tni_qrfz, *tpg_qrfz, *tnr_qrfz, *tpi_qcfz, *tni_qcfz;
   const double *tpi_ide, *tps_iaus, *tni_iaus;
   const double *t_Efrw, *t_Efsw;
+  const double* tnc_wev;    // (nbc, ntb_c, nbc): the aerosol-aware droplet evaporation (MT:3101-3105)
+  const float* tnccn_act;   // (ntb_arc, ntb_arw, ntb_art, ntb_arr, ntb_ark), REAL(KIND=R4SIZE) (MT:383); null until
+                            // table_ccnAct read it (mp_thompson_aerosols)
   // the radar values thompson_init's radar_init call leaves (MT:978-988, mp_radar's module variables)
   radar::RadarTables radar;
 
@@ -129,6 +145,16 @@ struct ThompsonView {
   CPPMPAS_HD std::size_t rfz(int i, int j, int k, int m) const { return i4(i, j, k, m, ntb_r, ntb_r1, 45); }
   CPPMPAS_HD std::size_t cfz(int i, int j, int k, int m) const { return i4(i, j, k, m, ntb_c, nbc, 45); }
   CPPMPAS_HD std::size_t ia(int i, int j) const { return std::size_t(i - 1) + std::size_t(ntb_i) * (j - 1); }
+  CPPMPAS_HD std::size_t ev(int i, int j, int k) const {
+    return std::size_t(i - 1) + std::size_t(nbc) * (std::size_t(j - 1) + std::size_t(ntb_c) * (k - 1));
+  }
+  CPPMPAS_HD std::size_t ccn(int i, int j, int k, int l, int m) const {
+    return std::size_t(i - 1) +
+           std::size_t(ntb_arc) *
+               (std::size_t(j - 1) +
+                std::size_t(ntb_arw) * (std::size_t(k - 1) + std::size_t(ntb_art) * (std::size_t(l - 1) +
+                                                                                     std::size_t(ntb_arr) * (m - 1))));
+  }
 };
 
 namespace detail {
@@ -178,12 +204,114 @@ CPPMPAS_HD inline double snow_moment(double tc0, double c, double smo2) {
   return a_ * ::cppmpas::libm::pow(smo2, b_);
 }
 
+// Eff_aero (MT:4176-4212): the collision efficiency of rain ('r'), snow ('s') or graupel ('g') of diameter D with
+// aerosols of diameter Da (Wang et al. 2010). A call of its own in the reference: scalar exp, log and pow.
+CPPMPAS_HD inline double eff_aero(double D, double Da, double visc, double rhoa, double Temp, char species) {
+  using ::cppmpas::libm::exp;
+  using ::cppmpas::libm::log;
+  using ::cppmpas::libm::pow;
+  constexpr double boltzman = 1.3806503E-23, meanPath = 0.0256E-6;
+  double vt = 1.;
+  if (species == 'r') {
+    vt = -0.1021 + 4.932E3 * D - 0.9551E6 * D * D + 0.07934E9 * D * D * D - 0.002362E12 * D * D * D * D;
+  } else if (species == 's') {
+    vt = av_s * pow(D, bv_s);
+  } else if (species == 'g') {
+    vt = av_g * pow(D, bv_g);
+  }
+  const double Cc = 1. + 2. * meanPath / Da * (1.257 + 0.4 * exp(-(0.55 * Da / meanPath)));
+  const double diff = boltzman * Temp * Cc / (3. * PI * visc * Da);
+  const double Re = 0.5 * rhoa * D * vt / visc;
+  const double Sc_ = visc / (rhoa * diff);
+  const double St = Da * Da * vt * 1000. / (9. * visc * D);
+  const double aval = 1. + log(1. + Re);
+  const double St2 = (1.2 + 1. / 12. * aval) / (1. + aval);
+  double Eff = 4. / (Re * Sc_) * (1. + 0.4 * std::sqrt(Re) * pow(Sc_, 0.3333) + 0.16 * std::sqrt(Re) * std::sqrt(Sc_)) +
+               4. * Da / D * (0.02 + Da / D * (1. + 2. * std::sqrt(Re)));
+  if (St > St2) Eff = Eff + pow((St - St2) / (St - St2 + 0.666667), 1.5);
+  return detail::c_max(1.E-5, detail::c_min(Eff, 1.0));
+}
+
+// iceDeMott (MT:4662-4729): the DeMott et al. (2010) branch, the only one MPAS's code keeps. maxsd with the variable
+// as destination, as the reference.
+CPPMPAS_HD inline double ice_demott(double tempc, double rho, double nifa) {
+  constexpr double rho_not0 = 101325. / (287.05 * 273.15);
+  const double nifa_cc = sel_gt(nifa * rho_not0 * 1.E-6 / rho, 0.5);
+  double xni = (5.94e-5 * ::cppmpas::libm::pow(-tempc, 3.33)) *
+               ::cppmpas::libm::pow(nifa_cc, (-(0.0264 * tempc)) + 0.0033);
+  xni = xni * rho / rho_not0 * 1000.;
+  return sel_gt(xni, 0.);
+}
+
+// iceKoop (MT:4736-4761): homogeneous freezing of deliquesced aerosols (Koop et al. 2001)
+CPPMPAS_HD inline double ice_koop(double temp, double qv, double qvs, double naero, double dt) {
+  using ::cppmpas::libm::exp;
+  double xni = 0.0;
+  const double satw = qv / qvs;
+  const double mu_diff =
+      210368.0 + (131.438 * temp) - (3.32373E6 / temp) - (41729.1 * ::cppmpas::libm::log(temp));
+  const double a_w_i = exp(mu_diff / (R_uni * temp));
+  const double delta_aw = satw - a_w_i;
+  double log_J_rate = -906.7 + (8502.0 * delta_aw) - (26924.0 * delta_aw * delta_aw) +
+                      (29180.0 * delta_aw * delta_aw * delta_aw);
+  log_J_rate = sel_lt(log_J_rate, 20.0);  // MIN(20.0, log_J_rate): minsd with log_J_rate as destination
+  const double J_rate = ::cppmpas::libm::pow(10., log_J_rate);
+  const double prob_h = sel_lt(1. - exp(-(J_rate * ar_volume * dt)), 1.);
+  if (prob_h > 0.) xni = sel_lt(prob_h * naero, 1000.E3);
+  return sel_gt(xni, 0.0);
+}
+
+// activ_ncloud (MT:4391-4466): the activated CCN from the table of activated fractions (l = 3, m = 2)
+CPPMPAS_HD inline double activ_ncloud(const ThompsonView& P, double Tt, double Ww, double NCCN) {
+  using ::cppmpas::libm::log;
+  constexpr double ta_Na[ntb_arc] = {10.0, 31.6, 100.0, 316.0, 1000.0, 3160.0, 10000.0};
+  constexpr double ta_Ww[ntb_arw] = {0.01, 0.0316, 0.1, 0.316, 1.0, 3.16, 10.0, 31.6, 100.0};
+  double n_local = NCCN * 1.E-6;
+  double w_local = Ww;
+  if (n_local >= ta_Na[ntb_arc - 1]) {
+    n_local = ta_Na[ntb_arc - 1] - 1.0;
+  } else if (n_local <= ta_Na[0]) {
+    n_local = ta_Na[0] + 1.0;
+  }
+  int n;
+  for (n = 2; n <= ntb_arc; ++n)
+    if (n_local >= ta_Na[n - 2] && n_local < ta_Na[n - 1]) break;
+  const int i = n;
+  const double x1 = log(ta_Na[i - 2]);
+  const double x2 = log(ta_Na[i - 1]);
+  if (w_local >= ta_Ww[ntb_arw - 1]) {
+    w_local = ta_Ww[ntb_arw - 1] - 1.0;
+  } else if (w_local <= ta_Ww[0]) {
+    w_local = ta_Ww[0] + 0.001;
+  }
+  for (n = 2; n <= ntb_arw; ++n)
+    if (w_local >= ta_Ww[n - 2] && w_local < ta_Ww[n - 1]) break;
+  const int j = n;
+  const double y1 = log(ta_Ww[j - 2]);
+  const double y2 = log(ta_Ww[j - 1]);
+  const int k = detail::i_max(1, detail::i_min(detail::nint((Tt - ta_Tk1) * 0.1) + 1, ntb_art));
+  const int l = 3, m = 2;
+  if (i > ntb_arc || j > ntb_arw) ::cppmpas::kernel_fail("activ_ncloud: no table interval (MT:4410-4430)");
+  const double A = P.tnccn_act[P.ccn(i - 1, j - 1, k, l, m)];
+  const double B = P.tnccn_act[P.ccn(i, j - 1, k, l, m)];
+  const double C = P.tnccn_act[P.ccn(i, j, k, l, m)];
+  const double D = P.tnccn_act[P.ccn(i - 1, j, k, l, m)];
+  const double nx = log(n_local);
+  const double wy = log(w_local);
+  const double t = (nx - x1) / (x2 - x1);
+  const double u = (wy - y1) / (y2 - y1);
+  const double fraction = (1.0 - t) * (1.0 - u) * A + t * (1.0 - u) * B + t * u * C + (1.0 - t) * u * D;
+  return NCCN * fraction;
+}
+
 // mp_thompson (MT:1400-3642) for one column, arrays 1-based (index 0 unused, 1..kte). Nt_c / mu_c: the module
 // variables mp_gt_driver sets from ntc / muc before the call (MT:1144-1147; mu_c is not read by mp_thompson).
-// Returns the precipitation pptrain .. pptice (added to, as MT's INOUT arguments).
-CPPMPAS_HD inline void mp_thompson(const ThompsonView& P, double Nt_c, ColRef<double> qv1d, ColRef<double> qc1d, ColRef<double> qi1d,
+// aero: is_aerosol_aware (nwfa1d / nifa1d read and updated). Returns the precipitation pptrain .. pptice (added to,
+// as MT's INOUT arguments).
+CPPMPAS_HD inline void mp_thompson(const ThompsonView& P, double Nt_c, bool aero, ColRef<double> qv1d, ColRef<double> qc1d, ColRef<double> qi1d,
                                    ColRef<double> qr1d, ColRef<double> qs1d, ColRef<double> qg1d, ColRef<double> ni1d, ColRef<double> nr1d,
-                                   ColRef<double> nc1d, ColRef<double> t1d, ColRef<const double> p1d,
+                                   ColRef<double> nc1d, ColRef<double> nwfa1d, ColRef<double> nifa1d,
+                                   ColRef<double> t1d, ColRef<const double> p1d,
                                    ColRef<const double> w1d, ColRef<const double> dzq, double& pptrain, double& pptsnow,
                                    double& pptgraul, double& pptice, ColRef<double> rainprod, ColRef<double> evapprod, int kts,
                                    int kte, double dt,
@@ -260,6 +388,16 @@ CPPMPAS_HD inline void mp_thompson(const ThompsonView& P, double Nt_c, ColRef<do
   CPPMPAS_COLUMN_LEVELS(double, prg_rcs, NK)
   CPPMPAS_COLUMN_LEVELS(double, prg_rcg, NK)
   CPPMPAS_COLUMN_LEVELS(double, prg_ihm, NK)
+  CPPMPAS_COLUMN_LEVELS(double, nwfaten, NK)
+  CPPMPAS_COLUMN_LEVELS(double, nifaten, NK)
+  CPPMPAS_COLUMN_LEVELS(double, pna_rca, NK)
+  CPPMPAS_COLUMN_LEVELS(double, pna_sca, NK)
+  CPPMPAS_COLUMN_LEVELS(double, pna_gca, NK)
+  CPPMPAS_COLUMN_LEVELS(double, pnd_rcd, NK)
+  CPPMPAS_COLUMN_LEVELS(double, pnd_scd, NK)
+  CPPMPAS_COLUMN_LEVELS(double, pnd_gcd, NK)
+  CPPMPAS_COLUMN_LEVELS(double, nwfa, NK)
+  CPPMPAS_COLUMN_LEVELS(double, nifa, NK)
   constexpr double zeroD0 = 0.0;
   CPPMPAS_COLUMN_LEVELS(double, temp, NK)
   CPPMPAS_COLUMN_LEVELS(double, pres, NK)
@@ -339,7 +477,9 @@ CPPMPAS_HD inline void mp_thompson(const ThompsonView& P, double Nt_c, ColRef<do
   double clap, fcd, dfcd;
   double otemp, rvs, rvs_p, rvs_pp, gamsc, alphsc, t1_evap, t1_subl;
   double r_frac, g_frac;
-  double Ef_rw, Ef_sw, Ef_gw, Ef_rr;
+  double Ef_rw, Ef_sw, Ef_gw, Ef_rr, Ef_ra, Ef_sa, Ef_ga;
+  double Dc_star;
+  int idx_d;
   double dtsave, odts, odt, odzq, hgt_agl, SR;
   double xslw1, ygra1, zans1, eva_factor;
   int k, n, nstep, k_0;
@@ -347,8 +487,6 @@ CPPMPAS_HD inline void mp_thompson(const ThompsonView& P, double Nt_c, ColRef<do
   bool no_micro;
   int nu_c = 0;
   (void)rgvm;
-  (void)idx_c;
-  (void)idx_n;
   (void)Nt_IN1;
 
   no_micro = true;  // MT:1519-1523
@@ -371,6 +509,8 @@ CPPMPAS_HD inline void mp_thompson(const ThompsonView& P, double Nt_c, ColRef<do
     prs_ide[k] = 0.;
     prg_scw[k] = 0.; prg_rfz[k] = 0.; prg_gde[k] = 0.; prg_gcw[k] = 0.; prg_rci[k] = 0.; prg_rcs[k] = 0.;
     prg_rcg[k] = 0.; prg_ihm[k] = 0.;
+    nwfaten[k] = 0.; nifaten[k] = 0.;
+    pna_rca[k] = 0.; pna_sca[k] = 0.; pna_gca[k] = 0.; pnd_rcd[k] = 0.; pnd_scd[k] = 0.; pnd_gcd[k] = 0.;
   }
   for (k = kts; k <= kte; ++k) {  // MT:1618-1621
     rainprod[k] = 0.;
@@ -387,6 +527,8 @@ CPPMPAS_HD inline void mp_thompson(const ThompsonView& P, double Nt_c, ColRef<do
     qv[k] = c_max(1.E-10, qv1d[k]);
     pres[k] = p1d[k];
     rho[k] = 0.622 * pres[k] / (R * temp[k] * (qv[k] + 0.622));
+    nwfa[k] = c_max(11.1E6, c_min(9999.E6, nwfa1d[k] * rho[k]));  // MT:1659-1660
+    nifa[k] = c_max(naIN1 * 0.01, c_min(9999.E6, nifa1d[k] * rho[k]));
 
     if (qc1d[k] > R1) {
       no_micro = false;
@@ -402,7 +544,7 @@ CPPMPAS_HD inline void mp_thompson(const ThompsonView& P, double Nt_c, ColRef<do
         lamc = P.CCE(2, nu_c) / (D0r * 2.);
       }
       nc[k] = c_min(Nt_c_max, P.CCG(1, nu_c) * P.ocg2[nu_c - 1] * rc[k] / am_r * pow(lamc, bm_r));
-      nc[k] = Nt_c;  // .NOT. is_aerosol_aware
+      if (!aero) nc[k] = Nt_c;
     } else {
       qc1d[k] = 0.0;
       nc1d[k] = 0.0;
@@ -614,7 +756,16 @@ CPPMPAS_HD inline void mp_thompson(const ThompsonView& P, double Nt_c, ColRef<do
       pnc_rcw[k] = rhof[k] * P.t1_qr_qc * Ef_rw * nc[k] * N0_r[k] * (pow(lamr + fv_r, -P.cre[8]));
       pnc_rcw[k] = c_min(nc[k] * odts, pnc_rcw[k]);
     }
-    // MT:2003-2014: rain collecting aerosols (pna_rca, pnd_rcd): aerosol-aware only
+    // Rain collecting aerosols, wet scavenging (MT:2003-2014)
+    if (aero && L_qr[k] && mvd_r[k] > D0r) {
+      Ef_ra = eff_aero(mvd_r[k], 0.04E-6, visco[k], rho[k], temp[k], 'r');
+      lamr = 1. / ilamr[k];
+      pna_rca[k] = rhof[k] * P.t1_qr_qc * Ef_ra * nwfa[k] * N0_r[k] * (pow(lamr + fv_r, -P.cre[8]));
+      pna_rca[k] = c_min(nwfa[k] * odts, pna_rca[k]);
+      Ef_ra = eff_aero(mvd_r[k], 0.8E-6, visco[k], rho[k], temp[k], 'r');
+      pnd_rcd[k] = rhof[k] * P.t1_qr_qc * Ef_ra * nifa[k] * N0_r[k] * (pow(lamr + fv_r, -P.cre[8]));
+      pnd_rcd[k] = c_min(nifa[k] * odts, pnd_rcd[k]);
+    }
   }
 
   // Frozen species process terms (MT:2021-2551)
@@ -725,7 +876,24 @@ CPPMPAS_HD inline void mp_thompson(const ThompsonView& P, double Nt_c, ColRef<do
         }
       }
     }
-    // MT:2212-2233: snow and graupel collecting aerosols: aerosol-aware only
+    // Snow and graupel collecting aerosols, wet scavenging (MT:2212-2233)
+    if (aero && rs[k] > r_s1) {
+      Ef_sa = eff_aero(xDs, 0.04E-6, visco[k], rho[k], temp[k], 's');
+      pna_sca[k] = rhof[k] * P.t1_qs_qc * Ef_sa * nwfa[k] * smoe[k];
+      pna_sca[k] = c_min(nwfa[k] * odts, pna_sca[k]);
+      Ef_sa = eff_aero(xDs, 0.8E-6, visco[k], rho[k], temp[k], 's');
+      pnd_scd[k] = rhof[k] * P.t1_qs_qc * Ef_sa * nifa[k] * smoe[k];
+      pnd_scd[k] = c_min(nifa[k] * odts, pnd_scd[k]);
+    }
+    if (aero && rg[k] > r_g1) {
+      xDg = (bm_g + mu_g + 1.) * ilamg[k];
+      Ef_ga = eff_aero(xDg, 0.04E-6, visco[k], rho[k], temp[k], 'g');
+      pna_gca[k] = rhof[k] * P.t1_qg_qc * Ef_ga * nwfa[k] * N0_g[k] * pow(ilamg[k], P.cge[8]);
+      pna_gca[k] = c_min(nwfa[k] * odts, pna_gca[k]);
+      Ef_ga = eff_aero(xDg, 0.8E-6, visco[k], rho[k], temp[k], 'g');
+      pnd_gcd[k] = rhof[k] * P.t1_qg_qc * Ef_ga * nifa[k] * N0_g[k] * pow(ilamg[k], P.cge[8]);
+      pnd_gcd[k] = c_min(nifa[k] * odts, pnd_gcd[k]);
+    }
 
     // Rain collecting snow (MT:2238-2270)
     const std::size_t is = P.sr(idx_s, idx_t, idx_r1, idx_r);
@@ -770,8 +938,12 @@ CPPMPAS_HD inline void mp_thompson(const ThompsonView& P, double Nt_c, ColRef<do
       vts_boost[k] = 1.0;
       rate_max = (qv[k] - qvsi[k]) * rho[k] * odts * 0.999;
 
-      // xni = 1.0 * 1000. (MT:2329, dustyIce without aerosols): the IN index of 1000 per m3
-      xni = 1.0 * 1000.;
+      // MT:2324-2330: DeMott dust nuclei when aerosol-aware, else 1.0 per Liter
+      if (dustyIce && aero) {
+        xni = ice_demott(tempc, rho[k], nifa[k]);
+      } else {
+        xni = 1.0 * 1000.;
+      }
       if (xni > Nt_IN1) {
         idx_IN = i_max(1, i_min(table_index(xni, P.niIN2), ntb_IN));
       } else {
@@ -804,13 +976,24 @@ CPPMPAS_HD inline void mp_thompson(const ThompsonView& P, double Nt_c, ColRef<do
 
       // Deposition nucleation (MT:2372-2383)
       if ((ssati[k] >= 0.25) || (ssatw[k] > eps && temp[k] < 253.15)) {
-        xnc = c_min(250.E3, TNO * exp(ATO * (T_0 - temp[k])));
+        if (dustyIce && aero) {
+          xnc = ice_demott(tempc, rho[k], nifa[k]);
+        } else {
+          xnc = c_min(250.E3, TNO * exp(ATO * (T_0 - temp[k])));
+        }
         xni = ni[k] + (pni_rfz[k] + pni_wfz[k]) * dtsave;
         pni_inu[k] = 0.5 * (xnc - xni + fabs(xnc - xni)) * odts;
         pri_inu[k] = c_min(rate_max, xm0i * pni_inu[k]);
         pni_inu[k] = pri_inu[k] / xm0i;
       }
-      // MT:2386-2393: Koop freezing of aqueous aerosols: aerosol-aware only
+      // Freezing of aqueous aerosols, Koop et al. (2001) (MT:2384-2391)
+      xni = smo0[k] + ni[k] + (pni_rfz[k] + pni_wfz[k] + pni_inu[k]) * dtsave;
+      if (aero && homogIce && (xni <= 999.E3) && (temp[k] < 238) && (ssati[k] >= 0.4)) {
+        xnc = ice_koop(temp[k], qv[k], qvs[k], nwfa[k], dtsave);
+        pni_iha[k] = xnc * odts;
+        pri_iha[k] = c_min(rate_max, xm0i * 0.1 * pni_iha[k]);
+        pni_iha[k] = pri_iha[k] / (xm0i * 0.1);
+      }
 
       // Deposition/sublimation of cloud ice (MT:2398-2433)
       if (L_qi[k]) {
@@ -1038,6 +1221,16 @@ CPPMPAS_HD inline void mp_thompson(const ThompsonView& P, double Nt_c, ColRef<do
     orho = 1. / rho[k];
     lfus2 = lsub - lvap[k];
 
+    if (aero) {  // MT:2678-2689
+      nwfaten[k] = nwfaten[k] - (pna_rca[k] + pna_sca[k] + pna_gca[k] + pni_iha[k]) * orho;
+      nifaten[k] = nifaten[k] - (pnd_rcd[k] + pnd_scd[k] + pnd_gcd[k]) * orho;
+      if (dustyIce) {
+        nifaten[k] = nifaten[k] - pni_inu[k] * orho;
+      } else {
+        nifaten[k] = 0.;
+      }
+    }
+
     qvten[k] = qvten[k] + (-pri_inu[k] - pri_iha[k] - pri_ide[k] - prs_ide[k] - prs_sde[k] - prg_gde[k]) * orho;
 
     qcten[k] = qcten[k] + (-prr_wau[k] - pri_wfz[k] - prr_rcw[k] - prs_scw[k] - prg_scw[k] - prg_gcw[k]) * orho;
@@ -1168,14 +1361,14 @@ CPPMPAS_HD inline void mp_thompson(const ThompsonView& P, double Nt_c, ColRef<do
     tcond[k] = (5.69 + 0.0168 * tempc) * 1.0E-5 * 418.936;
     ocp[k] = 1. / (Cp * (1. + 0.887 * qv[k]));
     lvt2[k] = lvap[k] * lvap[k] * ocp[k] * oRv * otemp * otemp;
-    // MT:2870: nwfa(k), aerosol-aware only
+    nwfa[k] = c_max(11.1E6, (nwfa1d[k] + nwfaten[k] * dt) * rho[k]);  // MT:2864 (read by activ_ncloud only)
   }
 
   for (k = kts; k <= kte; ++k) {  // MT:2873-2935
     if ((qc1d[k] + qcten[k] * dt) > R1) {
       rc[k] = (qc1d[k] + qcten[k] * dt) * rho[k];
       nc[k] = c_max(2., c_min((nc1d[k] + ncten[k] * dt) * rho[k], Nt_c_max));
-      nc[k] = Nt_c;
+      if (!aero) nc[k] = Nt_c;
       L_qc[k] = true;
     } else {
       rc[k] = R1;
@@ -1292,10 +1485,40 @@ CPPMPAS_HD inline void mp_thompson(const ThompsonView& P, double Nt_c, ColRef<do
       if (xrc > R1) {
         prw_vcd[k] = clap * odt;
         if (clap > eps) {
-          xnc = Nt_c;
+          if (aero) {
+            xnc = c_max(2., activ_ncloud(P, temp[k], w1d[k], nwfa[k]));
+          } else {
+            xnc = Nt_c;
+          }
           pnc_wcd[k] = 0.5 * (xnc - nc[k] + fabs(xnc - nc[k])) * odts * orho;
+        } else if (clap < -eps && ssatw[k] < -1.E-6 && aero) {  // MT:3058-3105
+          tempc = temp[k] - 273.15;
+          otemp = 1. / temp[k];
+          rvs = rho[k] * qvs[k];
+          rvs_p = rvs * otemp * (lvap[k] * otemp * oRv - 1.);
+          rvs_pp = rvs * (otemp * (lvap[k] * otemp * oRv - 1.) * otemp * (lvap[k] * otemp * oRv - 1.) +
+                          (-2. * lvap[k] * otemp * otemp * otemp * oRv) + otemp * otemp);
+          gamsc = lvap[k] * diffu[k] / tcond[k] * rvs_p;
+          alphsc = 0.5 * (gamsc / (1. + gamsc)) * (gamsc / (1. + gamsc)) * rvs_pp / rvs_p * rvs / rvs_p;
+          alphsc = c_max(1.E-9, alphsc);
+          xsat = ssatw[k];
+          if (fabs(xsat) < 1.E-9) xsat = 0.;
+          t1_evap = 2. * PI *
+                    (1.0 - alphsc * xsat + 2. * alphsc * alphsc * xsat * xsat -
+                     5. * alphsc * alphsc * alphsc * xsat * xsat * xsat) /
+                    (1. + gamsc);
+          Dc_star = sqrt(-(2.0 * dt * t1_evap / (2. * PI) * 4. * diffu[k] * ssatw[k] * rvs / rho_w));
+          idx_d = i_max(1, i_min(static_cast<int>(1.E6 * Dc_star), nbc));
+          idx_n = nint(1.0 + double(nbc) * log(nc[k] / P.t_Nc[0]) / P.nic1);
+          idx_n = i_max(1, i_min(idx_n, nbc));
+          if (rc[k] > r_c1) {
+            idx_c = i_max(1, i_min(table_index(rc[k], P.nic2), ntb_c));
+          } else {
+            idx_c = 1;
+          }
+          prw_vcd[k] = c_max(-rc[k] * 0.99 * orho * odt, prw_vcd[k]);
+          pnc_wcd[k] = c_max(-nc[k] * 0.99 * orho * odt, -P.tnc_wev[P.ev(idx_d, idx_c, idx_n)] * orho * odt);
         }
-        // MT:3057-3109: the evaporation branch needs is_aerosol_aware
       } else {
         prw_vcd[k] = -rc[k] * orho * odt;
         pnc_wcd[k] = -nc[k] * orho * odt;
@@ -1304,11 +1527,12 @@ CPPMPAS_HD inline void mp_thompson(const ThompsonView& P, double Nt_c, ColRef<do
       qvten[k] = qvten[k] - prw_vcd[k];
       qcten[k] = qcten[k] + prw_vcd[k];
       ncten[k] = ncten[k] + pnc_wcd[k];
+      nwfaten[k] = nwfaten[k] - pnc_wcd[k];
       tten[k] = tten[k] + lvap[k] * ocp[k] * prw_vcd[k] * (1 - IFDRY);
       rc[k] = c_max(R1, (qc1d[k] + dt * qcten[k]) * rho[k]);
       if (rc[k] == R1) L_qc[k] = false;
       nc[k] = c_max(2., c_min((nc1d[k] + ncten[k] * dt) * rho[k], Nt_c_max));
-      nc[k] = Nt_c;
+      if (!aero) nc[k] = Nt_c;
       qv[k] = c_max(1.E-10, qv1d[k] + dt * qvten[k]);
       temp[k] = t1d[k] + dt * tten[k];
       rho[k] = 0.622 * pres[k] / (R * temp[k] * (qv[k] + 0.622));
@@ -1370,6 +1594,7 @@ CPPMPAS_HD inline void mp_thompson(const ThompsonView& P, double Nt_c, ColRef<do
       qrten[k] = qrten[k] - prv_rev[k];
       qvten[k] = qvten[k] + prv_rev[k];
       nrten[k] = nrten[k] - pnr_rev[k];
+      nwfaten[k] = nwfaten[k] + pnr_rev[k];
       tten[k] = tten[k] - lvap[k] * ocp[k] * prv_rev[k] * (1 - IFDRY);
 
       rr[k] = c_max(R1, (qr1d[k] + dt * qrten[k]) * rho[k]);
@@ -1677,7 +1902,8 @@ CPPMPAS_HD inline void mp_thompson(const ThompsonView& P, double Nt_c, ColRef<do
     qv1d[k] = c_max(1.E-10, qv1d[k] + qvten[k] * dt);
     qc1d[k] = qc1d[k] + qcten[k] * dt;
     nc1d[k] = c_max(2. / rho[k], c_min(nc1d[k] + ncten[k] * dt, Nt_c_max));
-    // MT:3577-3580: nwfa1d / nifa1d, written back by mp_gt_driver only when aerosol-aware
+    nwfa1d[k] = c_max(11.1E6, c_min(9999.E6, (nwfa1d[k] + nwfaten[k] * dt)));  // MT:3582-3585
+    nifa1d[k] = c_max(naIN1 * 0.01, c_min(9999.E6, (nifa1d[k] + nifaten[k] * dt)));
 
     if (qc1d[k] <= R1) {
       qc1d[k] = 0.0;

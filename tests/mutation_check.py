@@ -2259,6 +2259,29 @@ MUTATIONS += [
     ("src/core/namelist.cpp", '  tdk[kCu] = "cu_tiedtke";', '  tdk[kCu] = "cu_kain_fritsch";', ["namelist_free"]),
 ]
 
+# --- the aerosol-aware Thompson (RGTHA, mpas842-dbl-rgtha-001): the single-change acceptance, the scalars, the
+# aerosol paths of mp_thompson, the -O3 exp lanes of the aerosol initialisation and of the shortwave optics
+THA_MP = "src/physics/mp_thompson.hpp"
+THA_SW = "src/physics/mpas_atmphys_radiation.cpp"
+MUTATIONS += [
+    # mp_thompson_aerosols accepted with another single change, and with the overrides of RGSST / RGOV / RGOFF
+    (CTL, "  if (tha && (nmp || kf || tdk || cft || sfc))", "  if (false)", ["unit_namelist"]),
+    (CTL, "  if (tha) overrides(", "  if (false) overrides(", ["unit_namelist"]),
+    # canonical_physics without RGTHA in the verified list
+    ("src/core/namelist.cpp", '    tha[kMp] = "mp_thompson_aerosols";', '    tha[kMp] = "mp_thompson";', ["namelist_free"]),
+    # nwfa missing from mp_thompson_aers_in's scalars
+    ("src/core/namelist.cpp", '    v.push_back("nwfa");', "", ["unit_namelist"]),
+    # the DeMott ice nuclei of the frozen-process IN index replaced by the 1 per Liter of mp_thompson (MT:2324-2330)
+    (THA_MP, "      if (dustyIce && aero) {\n        xni = ice_demott(", "      if (false) {\n        xni = ice_demott(",
+     ["dycore_RGTHA_steps"]),
+    # calc_relative_humidity with the scalar exp on every level (the reference: _ZGVbN2v_exp pairs from kts)
+    (THA_SW, "        const bool lane = nk > 1 && !((nk & 1) && lk == nk - 1);", "        const bool lane = false;",
+     ["dycore_RGTHA_steps"]),
+    # the aerosol emissions of a sub-step not added to the lowest level (MT:1213-1214)
+    ("src/physics/mpas_atmphys_microphysics_thompson.cpp",
+     "        nwfa1d[kts] = nwfa1d[kts] + nwfa2d_p[i - 1] * dt_microp;", "", ["dycore_RGTHA_steps"]),
+]
+
 def ctest(build, regex):
     """CTest on the tests the regex selects, one at a time (-j 1 overrides CTEST_PARALLEL_LEVEL)"""
     # without CTEST_OUTPUT_ON_FAILURE: a failing test's own output could hold a line that reads as another test's status

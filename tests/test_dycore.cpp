@@ -139,6 +139,15 @@ int main(int argc, char** argv) {
          c.config_physics_suite = "mesoscale_reference";
          c.config_sfclayer_scheme = "sf_monin_obukhov";
        }},
+      // mp_thompson_aerosols with mesoscale_reference only (RGTHA), and its 11 scalars
+      {"a scheme other than 'suite' with config_physics_suite = 'convection_permitting'", [](DycoreConfig& c) {
+         c.config_physics_suite = "convection_permitting";
+         c.config_microp_scheme = "mp_thompson_aerosols";
+       }},
+      {"scalars other than qv, qc, qr, qi, qs, qg, ni, nr, nc, nifa, nwfa with mp_thompson_aerosols", [](DycoreConfig& c) {
+         c.config_physics_suite = "mesoscale_reference";
+         c.config_microp_scheme = "mp_thompson_aerosols";
+       }},
       // cu_tiedtke with mesoscale_reference only (RGTDK)
       {"a scheme other than 'suite' with config_physics_suite = 'convection_permitting'", [](DycoreConfig& c) {
          c.config_physics_suite = "convection_permitting";

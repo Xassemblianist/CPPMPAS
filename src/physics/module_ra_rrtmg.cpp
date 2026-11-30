@@ -681,6 +681,18 @@ CPPMPAS_HD void rrtmg_swrad_column(const RrtmgRadIn& in, PCView albedo, PCView x
   v.resnmc[K(kte + 1)] = 10.;
   v.cldfrac[K(kte + 1)] = 0.;
 
+  if (in.aer) {  // SW 10562-10573 and inatm_sw (SW 9947-9957): taua / ssaa / asma of layers 1..kte, (0, 1, 0) above
+    for (int nb = 1; nb <= 14; ++nb) {
+      for (int k = kts; k <= kte; ++k) {
+        v.taua[K(k)][nb - 1] = in.tauaer(i, (nb - 1) * kte + k);
+        v.ssaa[K(k)][nb - 1] = in.ssaaer(i, (nb - 1) * kte + k);
+        v.asma[K(k)][nb - 1] = in.asyaer(i, (nb - 1) * kte + k);
+      }
+      v.taua[K(kte + 1)][nb - 1] = 0.;
+      v.ssaa[K(kte + 1)][nb - 1] = 1.;
+      v.asma[K(kte + 1)][nb - 1] = 0.;
+    }
+  }
   // rrtmg_sw (SW 8857-9665) on CPPWRF's stages: the inputs besides the wrapper's arrays above
   for (int l = 0; l < nlay; ++l) {
     v.wkl[4][l] = rb(0.0);                                   // co
@@ -867,7 +879,7 @@ void rrtmg_swrad(const RrtmgRadIn& in, PCView albedo, PCView xlong, real xtime, 
   cfg.adjflux = adjes * (scon / rrsw_scon);  // inatm_sw (SW 9909-9916)
   const RrtmgRadIn a = in;
   const int noz = in.o3input == 2 ? in.noznlevels : 0;
-  const rrtmg::SwLayout lay(nlay);
+  const rrtmg::SwLayout lay(nlay, in.aer);
   const RadWorkLayout wl(kte, nlay, noz);
   ChunkBuffers buf = chunk_buffers(ncol, lay.nd, wl.nd, lay.ni);
   const int chunk = buf.chunk;

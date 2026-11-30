@@ -186,6 +186,28 @@ void ThompsonTables::point() {
   v.tnr_qrfz = tnr_qrfz.data(); v.tpi_qcfz = tpi_qcfz.data(); v.tni_qcfz = tni_qcfz.data();
   v.tpi_ide = tpi_ide.data(); v.tps_iaus = tps_iaus.data(); v.tni_iaus = tni_iaus.data();
   v.t_Efrw = t_Efrw.data(); v.t_Efsw = t_Efsw.data();
+  v.tnc_wev = tnc_wev.data();
+  v.tnccn_act = tnccn_act.empty() ? nullptr : tnccn_act.data();
+}
+
+void table_ccnAct(const std::string& dir, ThompsonTables& t) {
+  const std::size_t n = std::size_t(ntb_arc) * ntb_arw * ntb_art * ntb_arr * ntb_ark;  // IM:262
+  std::ifstream f(dir + "/CCN_ACTIVATE_DATA", std::ios::binary);
+  if (!f)  // IM:284-291
+    throw Error("mpas_atmphys_init_microphysics table_ccnAct:: error opening CCN_ACTIVATE_DATA (" + dir + ")");
+  unsigned char m[4];
+  std::vector<unsigned char> b(n * 4);
+  // IM:297-303: read(ccn_unit) tnccn_act, big-endian (-fconvert=big-endian)
+  if (!f.read(reinterpret_cast<char*>(m), 4) || DblFile::be32(m) != n * 4 ||
+      !f.read(reinterpret_cast<char*>(b.data()), std::streamsize(b.size())) ||
+      !f.read(reinterpret_cast<char*>(m), 4) || DblFile::be32(m) != n * 4)
+    throw Error("mpas_atmphys_init_microphysics table_ccnAct:: error reading tnccn_act from CCN_ACTIVATE_DATA");
+  t.tnccn_act.assign(n, 0.0f);
+  for (std::size_t i = 0; i < n; ++i) {
+    const std::uint32_t u = DblFile::be32(&b[i * 4]);
+    std::memcpy(&t.tnccn_act[i], &u, 4);
+  }
+  t.point();
 }
 
 void thompson_init(const std::string& dir, ThompsonTables& t) {

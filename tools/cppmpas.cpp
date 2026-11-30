@@ -335,11 +335,12 @@ int run(int argc, char** argv) {
     if (physics) {
       if (a.tables.empty() || a.rrtmg.empty()) throw Error("run: the physics suite needs --tables and --rrtmg");
       phys::check_physics_supported(pr.cfg);
-      if (pr.cfg.config_microp_scheme == "mp_thompson") {
-        if (a.thompson.empty()) throw Error("run: mp_thompson needs --thompson DIR (its MP_THOMPSON_*_DATA.DBL tables)");
+      if (pr.cfg.config_microp_scheme == "mp_thompson" || pr.cfg.config_microp_scheme == "mp_thompson_aerosols") {
+        if (a.thompson.empty())
+          throw Error("run: " + pr.cfg.config_microp_scheme + " needs --thompson DIR (its MP_THOMPSON_*_DATA.DBL tables)");
         pr.thompson_dir = a.thompson;
       } else if (!a.thompson.empty()) {
-        throw Error("run: --thompson without mp_thompson");
+        throw Error("run: --thompson without mp_thompson or mp_thompson_aerosols");
       }
       const std::map<std::string, int> dims = {{"nLags", pr.cfg.input_soil_temperature_lag},
                                                {"nOznLevels", pr.cfg.noznlev},

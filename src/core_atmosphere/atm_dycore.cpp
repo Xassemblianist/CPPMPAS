@@ -163,7 +163,8 @@ void check_dycore_supported(const DycoreConfig& c, const Mesh& m, const State& s
   if (suite) {
     for (const std::string* x : {&c.config_microp_scheme, &c.config_pbl_scheme, &c.config_radt_lw_scheme,
                                  &c.config_radt_sw_scheme, &c.config_sfclayer_scheme})
-      if (*x != "suite" && !(x == &c.config_sfclayer_scheme && !cp && *x == "sf_monin_obukhov"))  // RGSFC
+      if (*x != "suite" && !(x == &c.config_sfclayer_scheme && !cp && *x == "sf_monin_obukhov") &&  // RGSFC
+          !(x == &c.config_microp_scheme && !cp && *x == "mp_thompson_aerosols"))                   // RGTHA
         no("a scheme other than 'suite' with config_physics_suite = '" + c.config_physics_suite + "'");
     // mesoscale_reference with the Noah-MP land surface (RGNMP): physics/mpas_atmphys_control.hpp
     if (c.config_lsm_scheme != "suite" && !(c.config_lsm_scheme == "sf_noahmp" && !cp))
@@ -196,13 +197,17 @@ void check_dycore_supported(const DycoreConfig& c, const Mesh& m, const State& s
     no("config_dt that is not a whole number of seconds in 1..86400");
   if (c.config_number_of_sub_steps < 2) no("config_number_of_sub_steps < 2");
   // convection_permitting: Thompson's and MYNN's number concentrations ni, nr (array_group "number") follow the moist
-  // group (Registry.xml:1725-1736)
+  // group (Registry.xml:1725-1736); mesoscale_reference with mp_thompson_aerosols (RGTHA): ni, nr, nc, nifa, nwfa
+  const bool tha = suite && !cp && c.config_microp_scheme == "mp_thompson_aerosols";
   const std::vector<std::string> want = cp      ? std::vector<std::string>{"qv", "qc", "qr", "qi", "qs", "qg", "ni", "nr"}
+                                        : tha   ? std::vector<std::string>{"qv", "qc", "qr", "qi", "qs", "qg", "ni", "nr",
+                                                                         "nc", "nifa", "nwfa"}
                                         : suite ? std::vector<std::string>{"qv", "qc", "qr", "qi", "qs", "qg"}
                                         : kessler ? std::vector<std::string>{"qv", "qc", "qr"}
                                                   : std::vector<std::string>{"qv"};
   if (s.scalar_names != want)
     no(cp ? "scalars other than qv, qc, qr, qi, qs, qg, ni, nr with convection_permitting"
+          : tha ? "scalars other than qv, qc, qr, qi, qs, qg, ni, nr, nc, nifa, nwfa with mp_thompson_aerosols"
           : suite ? "scalars other than qv, qc, qr, qi, qs, qg with mesoscale_reference"
           : kessler ? "scalars other than qv, qc, qr with Kessler" : "scalars other than qv alone");
   if (s.scalar_names.size() > 1 && !c.config_scalar_advection) no("moist scalars without scalar advection");

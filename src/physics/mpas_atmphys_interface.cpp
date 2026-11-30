@@ -22,10 +22,10 @@ CPPMPAS_HD inline bool lane(int i, int n) { return n > 1 && !((n & 1) && i == n 
 
 void PhysicsVars::allocate_forall_physics(const std::string& microp_scheme, const std::string& pbl_scheme, int ime_,
                                           int kme_) {
-  if (microp_scheme == "mp_thompson_aerosols")  // PI:131-137 (nifa_p, nwfa_p)
-    throw Error("allocate_forall_physics: config_microp_scheme = 'mp_thompson_aerosols' has no verified port");
   ime = ime_;
   kme = kme_;
+  if (microp_scheme == "mp_thompson_aerosols")  // PI:131-137
+    for (PArray* a : {&nifa_p, &nwfa_p}) a->allocate(ime, kme);
   if (pbl_scheme == "bl_mynn")  // PI:139-147
     for (PArray* a : {&nc_p, &ni_p, &nifa_p, &nwfa_p}) a->allocate(ime, kme);
   for (PArray* a : {&psfc_p, &ptop_p, &psfc_hyd_p, &psfc_hydd_p}) a->allocate(ime, 1);  // PI:100-101, 150-151
@@ -39,8 +39,9 @@ void PhysicsVars::allocate_forall_physics(const std::string& microp_scheme, cons
 void MPAS_to_physics(const ToPhysicsPools& mp, PhysicsVars& vp, int its, int ite) {
   using namespace physics_constants;
   if (its != 1) throw Error("MPAS_to_physics: its /= 1");
-  if (mp.microp_scheme == "mp_thompson_aerosols")  // PI:357-375
-    throw Error("MPAS_to_physics: config_microp_scheme = 'mp_thompson_aerosols' has no verified port");
+  const bool aero = mp.microp_scheme == "mp_thompson_aerosols";
+  if (aero && (mp.index_nifa <= 0 || mp.index_nwfa <= 0 || !vp.nwfa_p.data()))
+    throw Error("MPAS_to_physics: mp_thompson_aerosols needs nifa, nwfa and allocate_forall_physics");
   if (mp.pbl_scheme == "bl_mynn") {  // PI:377-425
     if (mp.f_nc && mp.f_nifa && mp.f_nwfa)  // PI:400-421 (mp_thompson_aerosols)
       throw Error("MPAS_to_physics: bl_mynn with nc, nifa and nwfa (mp_thompson_aerosols) has no verified port");
@@ -81,6 +82,16 @@ void MPAS_to_physics(const ToPhysicsPools& mp, PhysicsVars& vp, int its, int ite
       v.dz_p(i, k) = m.zgrid(k + 1, i) - m.zgrid(k, i);
     }
   });
+
+  if (aero) {  // PI:357-375. The reference vectorises the i loop (14 or more cells) with maxpd and its odd last i with
+    // maxsd, both with nifa / nwfa as the destination, as the scalar loop: fmax0 in every case
+    parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {
+      for (int k = kts; k <= kte; ++k) {
+        v.nifa_p(i, k) = fmax0(m.scalars(m.index_nifa, k, i));
+        v.nwfa_p(i, k) = fmax0(m.scalars(m.index_nwfa, k, i));
+      }
+    });
+  }
 
   if (mp.pbl_scheme == "bl_mynn") {  // PI:377-425
     const bool f_ni = mp.f_ni;

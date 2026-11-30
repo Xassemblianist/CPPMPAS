@@ -54,12 +54,16 @@ CPPMPAS_HD inline real vmin(real a, real b) { return sel_lt(b, a); }
 constexpr real eps = 1.e-20;  // TI:5175
 constexpr int SCALE_IN = 1, SCALE_OUT = 2;  // TI:5174
 // the capacity of the GPU's per-thread scalar work arrays (scalar_tend_column, wdtn of atm_advance_scalars_work):
-// the scalar sets of the suites are {qv}, {qv, qc, qr}, mesoscale_reference's {qv, qc, qr, qi, qs, qg} and
-// convection_permitting's {qv, qc, qr, qi, qs, qg, ni, nr}. A larger count is refused on both builds (the CPU's work
-// arrays would take it; one range for both builds)
-constexpr int kMaxScalars = 8;
+// the scalar sets of the suites are {qv}, {qv, qc, qr}, mesoscale_reference's {qv, qc, qr, qi, qs, qg},
+// convection_permitting's {qv, qc, qr, qi, qs, qg, ni, nr} and mp_thompson_aerosols' {qv, qc, qr, qi, qs, qg, ni, nr,
+// nc, nifa, nwfa}. A larger count is refused on both builds (the CPU's work arrays would take it; one range for both
+// builds)
+constexpr int kMaxScalars = 11;
 
-// TI:4683-4939; edges 1..nEdges, cells 1..nCells. advance_density: config_split_dynamics_transport (TI:3049)
+// TI:4683-4939; edges 1..nEdges, cells 1..nCells. advance_density: config_split_dynamics_transport (TI:3049).
+// NS: the capacity of the per-thread work arrays (8, or kMaxScalars for more than 8 scalars: the kernel of the suites'
+// sets keeps its local memory, only mp_thompson_aerosols' 11 scalars take the larger one)
+template <int NS>
 void atm_advance_scalars_work(const DycoreConfig& cfg, const Mesh& m, const State& s, DycoreFields& f, real dt,
                               FArray<real>& horiz_flux_arr_a, int rk_step, bool advance_density) {
   const int nVertLevels = m.nVertLevels;
@@ -131,8 +135,8 @@ void atm_advance_scalars_work(const DycoreConfig& cfg, const Mesh& m, const Stat
 
   parallel_for(1, m.nCellsSolve(), [=, m = view(m)] CPPMPAS_LAMBDA(int iCell) {  // :4859-4932
     if (!(m.bdyMaskCell(iCell) <= nRelaxZone)) return;  // :4861 the specified zone is not updated here
-    LocalArray<real, (kMaxScalars + 1) * (kMaxColumn - 1)> stc((num_scalars + 1) * (nVertLevels + 1));
-    LocalArray<real, (kMaxScalars + 1) * kMaxColumn> wdtn((num_scalars + 1) * (nVertLevels + 2));
+    LocalArray<real, (NS + 1) * (kMaxColumn - 1)> stc((num_scalars + 1) * (nVertLevels + 1));
+    LocalArray<real, (NS + 1) * kMaxColumn> wdtn((num_scalars + 1) * (nVertLevels + 2));
     auto STC = [&](int q, int k) -> real& { return stc[k * (num_scalars + 1) + q]; };
     auto WDTN = [&](int q, int k) -> real& { return wdtn[k * (num_scalars + 1) + q]; };
     for (int k = 1; k <= nVertLevels; ++k)  // :4863-4871 (DO_PHYSICS: scalar_tend_save is kept)
@@ -426,8 +430,12 @@ void advance_scalars(const DycoreConfig& cfg, const Mesh& m, State& s, DycoreFie
   check_scalar_capacity(num_scalars);
   if (rk_step < 3) {  // :3021-3029, 3044-3049
     FArray<real> horiz_flux_array({num_scalars, nVertLevels, nEdges + 1}, 0.0);
-    atm_advance_scalars_work(cfg, m, s, f, rk_timestep[rk_step], horiz_flux_array, rk_step,
-                             cfg.config_split_dynamics_transport);
+    if (num_scalars <= 8)
+      atm_advance_scalars_work<8>(cfg, m, s, f, rk_timestep[rk_step], horiz_flux_array, rk_step,
+                                  cfg.config_split_dynamics_transport);
+    else
+      atm_advance_scalars_work<kMaxScalars>(cfg, m, s, f, rk_timestep[rk_step], horiz_flux_array, rk_step,
+                                            cfg.config_split_dynamics_transport);
   } else {  // :2993-3005, 3031-3039, 3050-3059 (the scratch arrays' garbage elements zeroed)
     MonoWork w;
     w.scalar_old.allocate({nVertLevels, nCells + 1}, 0.0);

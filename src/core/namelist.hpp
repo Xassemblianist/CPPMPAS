@@ -67,7 +67,7 @@ std::vector<NamelistAttribute> namelist_attributes(const std::string& path);
 // The constituents of the var_array scalars the namelist activates, in Registry order (Registry.xml:1701-1748: qv
 // always; qc, qr, qi, qs, qg through their packages, mpas_atmphys_packages.F), after physics_namelist_check's
 // resolution of 'suite' (mpas_atmphys_control.F:157-196) for config_physics_suite 'none' and 'mesoscale_reference'.
-// Handled: config_les_model = 'none'; microphysics off, mp_kessler, mp_wsm6 or mp_thompson; convection off,
+// Handled: config_les_model = 'none'; microphysics off, mp_kessler, mp_wsm6, mp_thompson or mp_thompson_aerosols; convection off,
 // cu_ntiedtke, cu_tiedtke, cu_grell_freitas or cu_kain_fritsch; PBL off, bl_ysu or bl_mynn. Anything else is an
 // error.
 std::vector<std::string> active_scalars(const InitConfig& cfg);

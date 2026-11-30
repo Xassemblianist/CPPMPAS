@@ -113,6 +113,10 @@ RadiationPools radiation_pools(PhysicsRun& r, const Mesh& m, RegistryPools& p) {
   CPPMPAS_P(swdntc) CPPMPAS_P(swupb) CPPMPAS_P(swupbc) CPPMPAS_P(swupt) CPPMPAS_P(swuptc) CPPMPAS_P(swddir)
   CPPMPAS_P(swddni) CPPMPAS_P(swddif) CPPMPAS_P(rthratenlw) CPPMPAS_P(rthratensw)
 #undef CPPMPAS_P
+  if (q.microp_scheme == "mp_thompson_aerosols") {  // RS:533-535
+    q.taod5502d = p.v("taod5502d");
+    q.taod5503d = p.v("taod5503d");
+  }
   return q;
 }
 
@@ -542,10 +546,20 @@ void physics_core_init(PhysicsRun& r, const Mesh& m, State& s, Diag& d, Registry
     r.wsm6 = module_mp_wsm6::mpas_wsm6_params();
     r.wsm6_radar = wsm6::wsm6_radar_init(r.wsm6.pi, physics_constants::rho_r, physics_constants::rho_s, r.wsm6.deng,
                                          r.wsm6.n0g);
-  } else if (c.config_microp_scheme == "mp_thompson") {  // DRV:294-296
+  } else if (c.config_microp_scheme == "mp_thompson" || c.config_microp_scheme == "mp_thompson_aerosols") {  // DRV:294-303
     if (r.thompson_dir.empty()) throw Error("physics_init: mp_thompson needs the directory of its MP_THOMPSON_*_DATA.DBL tables");
     thompson::thompson_init(r.thompson_dir, r.thompson);  // l_mp_tables = .true.: the tables are read
     init_thompson_clouddroplets_forMPAS(nCellsSolve, cv(p.I("landmask")), p.v("nt_c"), p.v("mu_c"));
+    if (c.config_microp_scheme == "mp_thompson_aerosols") {  // DRV:299-300 init_thompson_aerosols_forMPAS
+      // IM:133-137: is_aerosol_aware = .true., table_ccnAct (CCN_ACTIVATE_DATA in MPAS's run directory: the
+      // reference build's tables/, --tables)
+      thompson::table_ccnAct(r.table_dir, r.thompson);
+      log.push_back("--- end read table_ccnAct:");
+      if (!c.config_do_restart)  // IM:142
+        init_thompson_aerosols_forMPAS(nCellsSolve, m.nVertLevels, cv(m.zgrid), cv(m.zz), cv(m.areaCell),
+                                       cv(s.rho_zz), s.scalars.view(), r.index_nifa, r.index_nwfa, p.v("nwfa2d"),
+                                       p.v("nifa2d"), log);
+    }
   } else if (c.config_microp_scheme != "off") {
     throw Error("physics_init: config_microp_scheme = '" + c.config_microp_scheme + "' has no verified port");
   }
@@ -676,6 +690,8 @@ void physics_driver(PhysicsRun& r, const Mesh& m, State& s, Diag& d, RegistryPoo
     tp.index_qs = r.index_qs;
     tp.index_qg = r.index_qg;
     tp.index_ni = r.index_ni;  // bl_mynn (PI:390-397)
+    tp.index_nifa = r.index_nifa;  // mp_thompson_aerosols (PI:357-375)
+    tp.index_nwfa = r.index_nwfa;
     tp.f_ni = r.f_ni;
     tp.f_nc = r.f_nc;
     tp.f_nifa = r.f_nifa;
@@ -957,9 +973,11 @@ void microphysics_for_dynamics(PhysicsRun& r, const Mesh& m, State& s, Diag& d, 
   (void)itimestep;
   const PhysicsConfig& c = r.cfg;
   if (c.config_microp_scheme == "off") return;
-  if (c.config_microp_scheme != "mp_wsm6" && c.config_microp_scheme != "mp_thompson")
+  if (c.config_microp_scheme != "mp_wsm6" && c.config_microp_scheme != "mp_thompson" &&
+      c.config_microp_scheme != "mp_thompson_aerosols")
     throw Error("microphysics: config_microp_scheme = '" + c.config_microp_scheme + "' with the physics suite");
-  const bool thompson = c.config_microp_scheme == "mp_thompson";
+  const bool aero = c.config_microp_scheme == "mp_thompson_aerosols";
+  const bool thompson = c.config_microp_scheme == "mp_thompson" || aero;
   MicrophysicsPools q;
   q.nVertLevels = m.nVertLevels;
   q.zgrid = cv(m.zgrid);
@@ -1015,7 +1033,18 @@ void microphysics_for_dynamics(PhysicsRun& r, const Mesh& m, State& s, Diag& d, 
     q.rnimpten = p.v("rnimpten");
     q.rnrmpten = p.v("rnrmpten");
     q.n_microp = r.n_microp;
-    timers::Scope t_("mp_thompson");
+    if (aero) {  // DRV:411-435: nc, nifa, nwfa, nifa2d, nwfa2d and their tendencies
+      q.aero = true;
+      q.index_nc = r.index_nc;
+      q.index_nifa = r.index_nifa;
+      q.index_nwfa = r.index_nwfa;
+      q.nifa2d = p.v("nifa2d");
+      q.nwfa2d = p.v("nwfa2d");
+      q.rncmpten = p.v("rncmpten");
+      q.rnifampten = p.v("rnifampten");
+      q.rnwfampten = p.v("rnwfampten");
+    }
+    timers::Scope t_(aero ? "mp_thompson_aerosols" : "mp_thompson");
     driver_microphysics_thompson(r.thompson.v, q, 1, m.nCellsSolve());
   } else {
     timers::Scope t_("mp_wsm6");

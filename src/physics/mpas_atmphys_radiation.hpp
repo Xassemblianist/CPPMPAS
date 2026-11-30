@@ -18,9 +18,10 @@
 //    physics_timetracker (MG:199-206).
 // 'cld_fraction_thompson': cal_cldfra3 (CL:213-223, physics/mp_thompson_cldfra3.hpp), which changes the radiation's
 // qcrad_p and qirad_p (never the model's qc / qi) before RRTMG reads them.
+// 'mp_thompson_aerosols' (aer_opt = 3, RS:532-586): gt_aod, the sum taod5502d and calc_aerosol_rrtmg_sw
+// (physics/ra_rrtmg_sw_aerosols.hpp) give rrtmg_swrad the aerosols' tauaer / ssaaer / asyaer (iaer = 10).
 // Refused (hard errors): 'cam_lw' / 'cam_sw' and any other scheme,
-// config_microp_re = true (has_reqc / has_reqi / has_reqs), 'mp_thompson_aerosols' (aer_opt = 3),
-// config_radt_cld_overlap = 'exponential' (a libmvec lane, module_ra_rrtmg.hpp).
+// config_microp_re = true (has_reqc / has_reqi / has_reqs), config_radt_cld_overlap = 'exponential' (a libmvec lane, module_ra_rrtmg.hpp).
 //
 // One source for the CPU and the GPU (core/backend.hpp): each loop of the drivers over the columns its..ite is a
 // parallel_for with one thread per column, MPAS's statements for that column in MPAS's order inside (the loops of
@@ -73,6 +74,8 @@ struct RadiationPools {
   FView<real> coszr, gsw, swcf, swdnb, swdnbc, swdnt, swdntc, swupb, swupbc, swupt, swuptc, swddir, swddni, swddif;
   // tend_physics
   FView<real> rthratenlw, rthratensw;
+  // mp_thompson_aerosols: diag_physics taod5502d (nCells+1), taod5503d (nVertLevels, nCells+1)
+  FView<real> taod5502d, taod5503d;
 };
 
 // The radiation variables of mpas_atmphys_vars and mpas_atmphys_manager, and the module arrays the cloudiness and
@@ -97,6 +100,8 @@ struct RadiationVars {
   PArray glw_p, lwcf_p, lwdnb_p, lwdnbc_p, lwdnt_p, lwdntc_p, lwupb_p, lwupbc_p, lwupt_p, lwuptc_p, olrtoa_p;
   PArray coszr_p, gsw_p, swcf_p, swdnb_p, swdnbc_p, swdnt_p, swdntc_p, swupb_p, swupbc_p, swupt_p, swuptc_p,
       swddir_p, swddni_p, swddif_p;
+  // RS:175-188 for mp_thompson_aerosols: tauaer_p, ssaaer_p, asyaer_p as (i, (nb-1)*kte + k), nb = 1..nbndsw
+  PArray tauaer_p, ssaaer_p, asyaer_p;
 };
 
 // RRTMG tables after rrtmg_initlw_forMPAS / rrtmg_initsw_forMPAS (mpas_atmphys_rrtmg_lwinit.F:43-58,
