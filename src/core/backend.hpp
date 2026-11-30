@@ -148,13 +148,61 @@ void ensure_ready();
 std::string describe();
 void* managed_alloc(std::size_t bytes);  // cudaMallocManaged; Error when the device memory is short
 void managed_free(void* p) noexcept;
+// The process's cache of managed blocks (core/field.hpp ManagedVector): managed_take returns a block of at least
+// bytes, a cached one of the same size class when there is one, else a new one (managed_alloc; the cache is freed
+// first when the new block would not fit the device beside it); managed_give puts it back in the cache. Error as
+// managed_alloc.
+void* managed_take(std::size_t bytes);
+void managed_give(void* p, std::size_t bytes) noexcept;
+// bytes zero on the device (cudaMemset), and a copy between managed blocks; both return synchronised
+void managed_zero(void* p, std::size_t bytes);
+void managed_copy(void* dst, const void* src, std::size_t bytes);
+// the device's free memory (cudaMemGetInfo) plus the managed cache's unused blocks; 0 when it cannot be read
+std::size_t device_free_bytes();
+// cudaMemAdviseSetReadMostly on a managed range: a host read no longer moves its pages away from the device (each
+// side keeps a copy until one writes). A hint only: every read and write sees the same bytes as without it.
+void advise_read_mostly(const void* p, std::size_t bytes) noexcept;
 // After every launch: wait for the device (managed memory is then the host's again: the GPUs this build targets
 // may have no concurrent managed access), and throw Error for a launch failure or a kernel_fail.
 void after_launch(const char* what);
+// Wait for the device and throw Error for a failed launch or a kernel_fail (after_launch without the launch check).
+void synchronize(const char* what);
+// A stretch of the host code in which nothing on the host reads or writes an array a launch may use: only launches,
+// allocations from the managed cache (core/field.hpp, set on the device) and host scalars. Inside it after_launch
+// checks the launch but does not wait for the device, so the launches queue on the one CUDA stream and run in the
+// order the host issued them, as they did one at a time. The region waits for the device when it ends (end(), or the
+// destructor) and throws there the Error of a failed launch or of a kernel_fail in it: the first such Error, as
+// before, now raised at the end of the region instead of after its launch; no host code reads an array before. The
+// regions nest; only the outermost waits.
+class AsyncRegion {
+ public:
+  explicit AsyncRegion(const char* what);
+  ~AsyncRegion() noexcept(false);
+  void end();
+  AsyncRegion(const AsyncRegion&) = delete;
+  AsyncRegion& operator=(const AsyncRegion&) = delete;
+
+ private:
+  const char* what_;
+  int uncaught_;
+  bool open_;
+};
+// NVTX ranges for a profiler (nsys): no effect on the device or the arrays; core/timers.hpp marks its regions.
+void range_push(const char* name) noexcept;
+void range_pop() noexcept;
 // Before the first launch of a kernel: raise the device's stack limit to the kernel's local memory when it is larger,
 // never lowering it (CPPWRF 7fac5bf backend.cpp:384-428 reserve_local_memory), so a kernel with column work arrays
 // does not fail at launch; Error when the device cannot reserve it.
 void reserve_local_memory(const void* kernel, const char* kernel_type);
+}  // namespace gpu
+#else
+namespace gpu {
+// the CPU build runs every loop when it is called: nothing to wait for
+class AsyncRegion {
+ public:
+  explicit AsyncRegion(const char*) {}
+  void end() {}
+};
 }  // namespace gpu
 #endif
 
@@ -194,6 +242,26 @@ template <class K> void parallel_for_n(std::size_t n, const K& k) {
   detail::kfor_n<K><<<unsigned((n + detail::kBlock - 1) / detail::kBlock), detail::kBlock>>>(k, n);
   gpu::after_launch("parallel_for_n");
 }
+namespace detail {
+template <class K> __global__ void kfor_levels(K k, int first, long nelem, int nk) {
+  const long t = long(blockIdx.x) * long(blockDim.x) + long(threadIdx.x);
+  if (t >= nelem * long(nk)) return;
+  k(first + int(t / nk), 1 + int(t % nk));
+}
+}  // namespace detail
+// k(i, lev) for i = first..last and lev = 1..nk: a loop over elements with an inner loop over levels whose levels are
+// independent (no level reads what another level of the loop writes, and nothing is carried from one level to the
+// next), one GPU thread per (element, level). The levels of an element are consecutive threads, so a warp reads
+// a(k, i) .. a(k + 31, i): MPAS's level-fastest arrays are read and written coalesced. Each (element, level) runs the
+// same statements on the same operands as in the element's own level loop.
+template <class K> void parallel_for_levels(int first, int last, int nk, const K& k) {
+  if (last < first || nk < 1) return;
+  detail::reserve_once(&detail::kfor_levels<K>);
+  const long n = (long(last) - long(first) + 1) * long(nk);
+  detail::kfor_levels<K><<<unsigned((n + detail::kBlock - 1) / detail::kBlock), detail::kBlock>>>(k, first,
+                                                                                               long(last) - long(first) + 1, nk);
+  gpu::after_launch("parallel_for_levels");
+}
 // k() once, on one GPU thread: a loop MPAS runs as one sequence (a carried dependence or a global order).
 template <class K> void serial(const K& k) {
   detail::reserve_once(&detail::kserial<K>);
@@ -225,6 +293,13 @@ template <class K> void parallel_for(int first, int last, const K& k) {
 }
 template <class K> void parallel_for_n(std::size_t n, const K& k) { cpu_for<std::size_t>(0, n, k); }
 template <class K> void serial(const K& k) { k(); }
+// k(i, lev) for i = first..last, lev = 1..nk (the GPU's thread per element and level): the element loop, then the levels
+template <class K> void parallel_for_levels(int first, int last, int nk, const K& k) {
+  if (last >= first && nk >= 1)
+    cpu_for<long>(long(first), long(last) + 1, [&](long i) {
+      for (int lev = 1; lev <= nk; ++lev) k(int(i), lev);
+    });
+}
 #endif
 
 // Work array of a kernel, in place of MPAS's automatic arrays (std::vector on the CPU before): a[0..n-1] zero-filled

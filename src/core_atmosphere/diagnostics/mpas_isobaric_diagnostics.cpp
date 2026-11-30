@@ -33,97 +33,128 @@ namespace {
 
 using physics_constants::rvord;
 
-// IS:1027-1110 interp_tofixed_pressure; arrays (ncol, nlev) as MPAS's
-// The column loops are joined by kkstart and kount, so the routine runs as one sequence (one GPU thread, serial).
+// IS:1027-1110 interp_tofixed_pressure; arrays (ncol, nlev) as MPAS's.
+// MPAS joins the columns of an output level k by kkstart (the smallest kupper of all columns) and kount (the matches
+// of all columns, counted level by level): the scan over kk stops after the first kk at which kount equals ncol, and
+// then every column interpolates with its kupper (the last kk that matched up to there); when it never does, every
+// column takes the branch after the scan. Each step of that is computed here with the columns in parallel and
+// integers only where columns meet (a minimum and match counts, exact in any order):
+//  1. kkstart = min(nlev_in, kupper(1..ncol)) (one thread);
+//  2. match(icol, kk), kk = 1..nlev_in-1: MPAS's test (one thread per column);
+//  3. cnt(kk) = the number of matching columns at kk (one thread per kk);
+//  4. kstar: the first kk >= kkstart at which the running sum of cnt equals ncol, 0 if none (one thread);
+//  5. per column: kupper = the last matching kk in kkstart..(kstar or nlev_in-1), else unchanged; field_out as MPAS
+//     computes it in the branch kstar selects (one thread per column).
 void interp_tofixed_pressure(int ncol, int nlev_in, int nlev_out, const FArray<real>& pres_in_a,
                              const FArray<real>& field_in_a, const FArray<real>& pres_out_a, FArray<real>& field_out_a) {
   FStorage<int> kupper_a(static_cast<std::size_t>(ncol) + 1);
-  int* kupper = kupper_a.data();
+  const int nkk = nlev_in - 1 > 0 ? nlev_in - 1 : 1;
+  FStorage<int> match_a(static_cast<std::size_t>(nkk) * static_cast<std::size_t>(ncol)), cnt_a(static_cast<std::size_t>(nkk) + 1),
+      sc_a(2);  // sc: kkstart, kstar
+  int *kupper = kupper_a.data(), *match = match_a.data(), *cnt = cnt_a.data(), *sc = sc_a.data();
   const auto pres_in = pres_in_a.cview(), field_in = field_in_a.cview(), pres_out = pres_out_a.cview();
   const auto field_out = field_out_a.view();
-  serial([=] CPPMPAS_LAMBDA() {
-  for (int icol = 1; icol <= ncol; ++icol) kupper[icol] = 1;
+  parallel_for(1, ncol, [=] CPPMPAS_LAMBDA(int icol) { kupper[icol] = 1; });
   for (int k = 1; k <= nlev_out; ++k) {
-    int kkstart = nlev_in;
-    for (int icol = 1; icol <= ncol; ++icol) kkstart = kkstart < kupper[icol] ? kkstart : kupper[icol];  // min
-    int kount = 0;
-    bool done = false;
-    for (int kk = kkstart; kk <= nlev_in - 1 && !done; ++kk) {
-      for (int icol = 1; icol <= ncol; ++icol) {
-        if (pres_out(icol, k) > pres_in(icol, kk) && pres_out(icol, k) <= pres_in(icol, kk + 1)) {
-          kupper[icol] = kk;
-          kount = kount + 1;
+    serial([=] CPPMPAS_LAMBDA() {  // 1.
+      int kkstart = nlev_in;
+      for (int icol = 1; icol <= ncol; ++icol) kkstart = kkstart < kupper[icol] ? kkstart : kupper[icol];  // min
+      sc[0] = kkstart;
+    });
+    parallel_for(1, ncol, [=] CPPMPAS_LAMBDA(int icol) {  // 2.
+      for (int kk = 1; kk <= nlev_in - 1; ++kk)
+        match[std::size_t(kk - 1) * std::size_t(ncol) + std::size_t(icol - 1)] =
+            (pres_out(icol, k) > pres_in(icol, kk) && pres_out(icol, k) <= pres_in(icol, kk + 1)) ? 1 : 0;
+    });
+    parallel_for(1, nlev_in - 1, [=] CPPMPAS_LAMBDA(int kk) {  // 3.
+      const int* row = match + std::size_t(kk - 1) * std::size_t(ncol);
+      int n = 0;
+      for (int icol = 0; icol < ncol; ++icol) n += row[icol];
+      cnt[kk] = n;
+    });
+    serial([=] CPPMPAS_LAMBDA() {  // 4.
+      int kount = 0, kstar = 0;
+      for (int kk = sc[0]; kk <= nlev_in - 1; ++kk) {
+        kount = kount + cnt[kk];
+        if (kount == ncol) {
+          kstar = kk;
+          break;
         }
       }
-      if (kount == ncol) {
-        for (int icol = 1; icol <= ncol; ++icol) {
-          const real dpu = pres_out(icol, k) - pres_in(icol, kupper[icol]);
-          const real dpl = pres_in(icol, kupper[icol] + 1) - pres_out(icol, k);
-          field_out(icol, k) =
-              (field_in(icol, kupper[icol]) * dpl + field_in(icol, kupper[icol] + 1) * dpu) / (dpl + dpu);
-        }
-        done = true;  // goto 35
-      }
-    }
-    if (done) continue;
-    for (int icol = 1; icol <= ncol; ++icol) {
-      if (pres_out(icol, k) < pres_in(icol, 1)) {
+      sc[1] = kstar;
+    });
+    parallel_for(1, ncol, [=] CPPMPAS_LAMBDA(int icol) {  // 5.
+      const int kkstart = sc[0], kstar = sc[1];
+      const int kk_end = kstar > 0 ? kstar : nlev_in - 1;
+      int ku = kupper[icol];
+      for (int kk = kkstart; kk <= kk_end; ++kk)
+        if (match[std::size_t(kk - 1) * std::size_t(ncol) + std::size_t(icol - 1)]) ku = kk;
+      kupper[icol] = ku;
+      if (kstar > 0) {
+        const real dpu = pres_out(icol, k) - pres_in(icol, ku);
+        const real dpl = pres_in(icol, ku + 1) - pres_out(icol, k);
+        field_out(icol, k) = (field_in(icol, ku) * dpl + field_in(icol, ku + 1) * dpu) / (dpl + dpu);
+      } else if (pres_out(icol, k) < pres_in(icol, 1)) {
         field_out(icol, k) = field_in(icol, 1) * pres_out(icol, k) / pres_in(icol, 1);
       } else if (pres_out(icol, k) > pres_in(icol, nlev_in)) {
         field_out(icol, k) = field_in(icol, nlev_in);
       } else {
-        const real dpu = pres_out(icol, k) - pres_in(icol, kupper[icol]);
-        const real dpl = pres_in(icol, kupper[icol] + 1) - pres_out(icol, k);
-        field_out(icol, k) =
-            (field_in(icol, kupper[icol]) * dpl + field_in(icol, kupper[icol] + 1) * dpu) / (dpl + dpu);
+        const real dpu = pres_out(icol, k) - pres_in(icol, ku);
+        const real dpl = pres_in(icol, ku + 1) - pres_out(icol, k);
+        field_out(icol, k) = (field_in(icol, ku) * dpl + field_in(icol, ku + 1) * dpu) / (dpl + dpu);
       }
-    }
+    });
   }
-  });
 }
 
 // IS:1113-1243 compute_slp; p in hPa, t in K, height in m; slp(1:ncol)
-// A column without a trapping level ends the routine for all columns, so it runs as one sequence (serial).
+// A column without a trapping level (IS:1159-1181), or with klo == khi (IS:1186-1221), ends the routine with
+// slp(:) = 0 for all columns; slp is written only after both loops, so the result is slp = 0 when any column fails
+// either test, else every column's own value. The columns run in parallel: one thread per column flags a failure,
+// one thread counts the flags (an integer sum), one thread per column writes slp.
 void compute_slp(int ncol, int nlev_in, const FArray<real>& t_a, const FArray<real>& height_a, const FArray<real>& p_a,
                  int index_qv, const FArray<real>& scalars_a, FArray<real>& slp_a) {
   constexpr real rr = 287.0, grav = 9.80616, gamma = 0.0065;  // IS:1134
   constexpr real tc = 273.16 + 17.5, pconst = 100.;           // IS:1137
   constexpr bool mm5_test = true;                             // IS:1140
   constexpr real gamma_rr_grav = gamma * rr / grav;           // folded by gfortran
-  FStorage<int> level_a(static_cast<std::size_t>(ncol) + 1);
-  FStorage<real> t_surf_a(static_cast<std::size_t>(ncol) + 1), t_msl_a(static_cast<std::size_t>(ncol) + 1);
-  int* level = level_a.data();
-  real *t_surf = t_surf_a.data(), *t_msl = t_msl_a.data();
+  FStorage<int> fail_a(static_cast<std::size_t>(ncol) + 1), nfail_a(1);
+  int *fail = fail_a.data(), *nfail = nfail_a.data();
   const auto t = t_a.cview(), height = height_a.cview(), p = p_a.cview(), scalars = scalars_a.cview();
   const auto slp = slp_a.view();
-  serial([=] CPPMPAS_LAMBDA() {
-  auto zero_slp = [&]() {  // slp(:) = 0.0 (the dummy's extent: ncol)
-    for (int icol = 1; icol <= ncol; ++icol) slp(icol) = 0.0;
-  };
-  for (int icol = 1; icol <= ncol; ++icol) {  // IS:1159-1181
-    level[icol] = -1;
+  auto levels = [=] CPPMPAS_HD(int icol, int& klo, int& khi) {  // IS:1159-1181, 1187-1188; false: a failure
+    int level = -1;
     int k = 1;
     bool found = false;
     while (!found && k <= nlev_in) {
       if (p(k, icol) < p(1, icol) - pconst) {
-        level[icol] = k;
+        level = k;
         found = true;
       }
       k = k + 1;
     }
-    if (level[icol] == -1) {  // 'Troubles finding level ... MSLP field will not be computed' (log only)
-      zero_slp();
+    if (level == -1) return false;  // 'Troubles finding level ... MSLP field will not be computed' (log only)
+    klo = level - 1 > 1 ? level - 1 : 1;              // max(level - 1, 1)
+    khi = klo + 1 < nlev_in - 1 ? klo + 1 : nlev_in - 1;  // min(klo + 1, nlev_in - 1)
+    return klo != khi;                                 // 'Trapping levels are weird.' (log only)
+  };
+  parallel_for(1, ncol, [=] CPPMPAS_LAMBDA(int icol) {
+    int klo = 0, khi = 0;
+    fail[icol] = levels(icol, klo, khi) ? 0 : 1;
+  });
+  serial([=] CPPMPAS_LAMBDA() {
+    int n = 0;
+    for (int icol = 1; icol <= ncol; ++icol) n += fail[icol];
+    nfail[0] = n;
+  });
+  parallel_for(1, ncol, [=] CPPMPAS_LAMBDA(int icol) {
+    if (nfail[0] > 0) {  // slp(:) = 0.0 (the dummy's extent: ncol)
+      slp(icol) = 0.0;
       return;
     }
-  }
-  for (int icol = 1; icol <= ncol; ++icol) {  // IS:1186-1221
-    const int klo = level[icol] - 1 > 1 ? level[icol] - 1 : 1;  // max(level - 1, 1)
-    const int khi = klo + 1 < nlev_in - 1 ? klo + 1 : nlev_in - 1;  // min(klo + 1, nlev_in - 1)
-    if (klo == khi) {  // 'Trapping levels are weird.' (log only)
-      zero_slp();
-      return;
-    }
-    const real plo = p(klo, icol);
+    int klo = 0, khi = 0;
+    (void)levels(icol, klo, khi);
+    const real plo = p(klo, icol);  // IS:1189-1220
     const real phi = p(khi, icol);
     const real tlo = t(klo, icol) * (1. + 0.608 * scalars(index_qv, klo, icol));
     const real thi = t(khi, icol) * (1. + 0.608 * scalars(index_qv, khi, icol));
@@ -133,33 +164,30 @@ void compute_slp(int ncol, int nlev_in, const FArray<real>& t_a, const FArray<re
     const real l1 = libm::log(p_at_pconst / phi), l2 = libm::log(plo / phi);  // log@plt (0x23ece8, 0x23ed03)
     const real t_at_pconst = thi - (thi - tlo) * l1 * l2;
     const real z_at_pconst = zhi - (zhi - zlo) * l1 * l2;
-    t_surf[icol] = t_at_pconst * libm::pow(p(1, icol) / p_at_pconst, gamma_rr_grav);  // pow@plt (0x23edc4)
-    t_msl[icol] = t_at_pconst + gamma * z_at_pconst;
-  }
-  if (mm5_test) {  // IS:1226-1236
-    for (int icol = 1; icol <= ncol; ++icol) {
-      const bool l1 = t_msl[icol] < tc;
-      const bool l2 = t_surf[icol] <= tc;
-      const bool l3 = !l1;
-      if (l2 && l3) {
-        t_msl[icol] = tc;
+    const real t_surf = t_at_pconst * libm::pow(p(1, icol) / p_at_pconst, gamma_rr_grav);  // pow@plt (0x23edc4)
+    real t_msl = t_at_pconst + gamma * z_at_pconst;
+    if (mm5_test) {  // IS:1226-1236
+      const bool l1b = t_msl < tc;
+      const bool l2b = t_surf <= tc;
+      const bool l3b = !l1b;
+      if (l2b && l3b) {
+        t_msl = tc;
       } else {
-        const real d = t_surf[icol] - tc;
-        t_msl[icol] = tc - 0.005 * (d * d);
+        const real d = t_surf - tc;
+        t_msl = tc - 0.005 * (d * d);
       }
     }
-  }
-  for (int icol = 1; icol <= ncol; ++icol) {  // IS:1238-1242: _ZGVbN2v_exp in pairs from icol = 1, exp for an odd tail
+    // IS:1238-1242: _ZGVbN2v_exp in pairs from icol = 1, exp for an odd tail
     const real z_half_lowest = 0.5 * (height(1, icol) + height(2, icol));
-    const real x = (2. * grav * z_half_lowest) / (rr * (t_msl[icol] + t_surf[icol]));
+    const real x = (2. * grav * z_half_lowest) / (rr * (t_msl + t_surf));
     const bool lane = icol <= ncol - ncol % 2;
     slp(icol) = p(1, icol) * (lane ? libm::mvec_exp(x) : libm::exp(x));
-  }
   });
 }
 
-// IS:1262-1351 compute_layer_mean; field_in / press_in (nCells, nVertLevels), pressure increasing with index
-// wtop_* / wbot_* live across the cells in MPAS: the cell loop runs as one sequence (serial).
+// IS:1262-1351 compute_layer_mean; field_in / press_in (nCells, nVertLevels), pressure increasing with index.
+// wtop_* / wbot_* are set in the k loop together with k_top / k_bot, and read only when both were set in the same
+// cell: each cell's mean depends on that cell alone, so the cells run in parallel (one thread per cell).
 void compute_layer_mean(FArray<real>& layerMean_a, real p1, real p2, const FArray<real>& field_in_a,
                         const FArray<real>& press_in_a) {
   const int nCells = field_in_a.extent(0);
@@ -178,9 +206,8 @@ void compute_layer_mean(FArray<real>& layerMean_a, real p1, real p2, const FArra
     p_top = p2;
     p_bot = p1;
   }
-  serial([=] CPPMPAS_LAMBDA() {
-  real wtop_p = 0, wtop_m = 0, wbot_p = 0, wbot_m = 0;  // unset in MPAS until a trapping level is found
-  for (int iCell = 1; iCell <= nCells; ++iCell) {
+  parallel_for(1, nCells, [=] CPPMPAS_LAMBDA(int iCell) {
+    real wtop_p = 0, wtop_m = 0, wbot_p = 0, wbot_m = 0;  // set below whenever k_top / k_bot are
     int k_bot = -1, k_top = -1;
     for (int k = 1; k <= nVertLevels - 1; ++k) {
       if (press_in(iCell, k) <= p_top && press_in(iCell, k + 1) > p_top) {
@@ -215,7 +242,6 @@ void compute_layer_mean(FArray<real>& layerMean_a, real p1, real p2, const FArra
       layerMean(iCell) = layerMean(iCell) + w * 0.5 * (field_in(iCell, k_bot) + temp);
       layerMean(iCell) = layerMean(iCell) / wtotal;
     }
-  }
   });
 }
 

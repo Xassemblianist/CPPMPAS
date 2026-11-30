@@ -45,3 +45,13 @@ Caveats:
 - CPPMPAS synchronises after every kernel launch and has not been tuned for speed.
 - MPAS's partition files are NCAR's (x1.10242.tar.gz), and its multi-rank outputs are not bit-identical to the
   one-rank reference.
+
+## Region timers (CPPMPAS_TIMERS)
+
+`CPPMPAS_TIMERS=1 cppmpas[_gpu] run ...` prints, at the end of the run, a table of wall-clock regions to stderr under
+the names of MPAS's own timers (log.atmosphere.0000.out with MPAS_NATIVE_TIMERS): total time, initialize, time
+integration, physics driver and its schemes, the dycore routines, microphysics, diagnostic_fields, stream_output
+(core/timers.hpp). In the CUDA build the device is waited for at every region boundary when the timers are on, so a
+timed run is a little slower than an untimed one; the wall times of the tables below come from untimed runs. The
+CPPMPAS scheme regions hold the whole driver (the conversions from and to MPAS's arrays included), MPAS's only the
+scheme call. Without CPPMPAS_TIMERS the regions are only NVTX ranges for a profiler (nsys), and nothing is waited for.

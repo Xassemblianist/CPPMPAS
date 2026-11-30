@@ -4,6 +4,7 @@
 #include "physics/module_ra_rrtmg.hpp"
 
 #include <algorithm>
+#include <map>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -98,6 +99,16 @@ struct ChunkBuffers {
 ChunkBuffers chunk_buffers(int ncol, std::size_t nd, std::size_t nw, std::size_t ni) {
   int chunk = sel_min(ncol, kChunk);
 #if defined(CPPMPAS_USE_CUDA)
+  {
+    // a larger chunk when the device has the memory: at most a quarter of its free memory at the first call of the
+    // process (one size per buffer layout, so the managed cache reuses the blocks at every call) for the buffers:
+    // fewer launches, and the per-column stages run more columns at once. The bits do not depend on the chunk (above).
+    static std::map<std::size_t, std::size_t> fit;  // bytes per column -> columns
+    const std::size_t per_col = (nd + nw) * sizeof(rb) + ni * sizeof(int);
+    auto it = fit.find(per_col);
+    if (it == fit.end()) it = fit.emplace(per_col, per_col ? gpu::device_free_bytes() / 4 / per_col : 0).first;
+    if (it->second > std::size_t(chunk)) chunk = int(std::min<std::size_t>(std::size_t(ncol), it->second));
+  }
   if (const char* e = std::getenv("CPPMPAS_RRTMG_CHUNK")) {
     char* end = nullptr;
     const long v = std::strtol(e, &end, 10);

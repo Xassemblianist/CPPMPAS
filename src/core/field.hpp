@@ -7,8 +7,13 @@
 // (mpas_block_creator.F:1649, 1680).
 #include <array>
 #include <cstddef>
+#include <cstring>
+#include <iterator>
 #include <limits>
+#include <new>
 #include <string>
+#include <type_traits>
+#include <utility>
 #include <vector>
 
 #include "core/backend.hpp"
@@ -37,15 +42,156 @@ template <class T> struct FView {
 // The storage of an FArray: host memory in the CPU build; CUDA managed memory in the CUDA build, so the reader, the
 // writer and the host-side checks use the arrays the kernels use, and nothing is copied by hand.
 #if defined(CPPMPAS_USE_CUDA)
-template <class T> struct ManagedAllocator {
+// CUDA build: a vector of managed memory whose elements are given their first value on the device.
+// - The memory comes from the process's cache of managed blocks (gpu::managed_take / managed_give): the drivers'
+//   work arrays of every step reuse the blocks of the step before, with no cudaMallocManaged or cudaFree (which waits
+//   for the device) per call.
+// - A trivial element type is set on the device: value-initialisation (T{}, all bytes zero for such a type) by a
+//   memset, a fill value by a kernel. A std::vector set the same values on the host, which moved every page to the
+//   host and back to the device on the kernels' first touch. The values are the same bytes; only where they are
+//   written changes. Both return synchronised, as a launch does (core/backend.hpp after_launch), so the host may read
+//   them next.
+// - Any other element type is constructed on the host, as std::vector constructs it.
+// The interface is the part of std::vector the sources use.
+namespace detail {
+#if defined(CPPMPAS_GPUCC)
+template <class T> __global__ void kfill_value(T* p, std::size_t n, T v) {
+  const std::size_t i = std::size_t(blockIdx.x) * blockDim.x + threadIdx.x;
+  if (i < n) p[i] = v;
+}
+#endif
+template <class T> inline constexpr bool kDeviceInit =
+    std::is_trivially_default_constructible_v<T> && std::is_trivially_copyable_v<T> && std::is_trivially_destructible_v<T>;
+}  // namespace detail
+
+template <class T> class ManagedVector {
+ public:
   using value_type = T;
-  ManagedAllocator() = default;
-  template <class U> ManagedAllocator(const ManagedAllocator<U>&) noexcept {}
-  T* allocate(std::size_t n) { return static_cast<T*>(gpu::managed_alloc(n * sizeof(T))); }
-  void deallocate(T* q, std::size_t) noexcept { gpu::managed_free(q); }
-  template <class U> bool operator==(const ManagedAllocator<U>&) const noexcept { return true; }
+  using size_type = std::size_t;
+  using iterator = T*;
+  using const_iterator = const T*;
+  using reference = T&;
+  using const_reference = const T&;
+
+  ManagedVector() = default;
+  explicit ManagedVector(std::size_t n) { value_init(n); }
+  ManagedVector(std::size_t n, const T& v) { fill_init(n, v); }
+  template <class It, class = std::enable_if_t<!std::is_integral_v<It>>> ManagedVector(It first, It last) {
+    const std::size_t n = static_cast<std::size_t>(std::distance(first, last));
+    take(n);
+    std::size_t i = 0;
+    for (; first != last; ++first, ++i) ::new (static_cast<void*>(p_ + i)) T(*first);
+  }
+  ManagedVector(const ManagedVector& o) {
+    take(o.n_);
+    if constexpr (detail::kDeviceInit<T>) {
+      if (n_) gpu::managed_copy(p_, o.p_, n_ * sizeof(T));
+    } else {
+      for (std::size_t i = 0; i < n_; ++i) ::new (static_cast<void*>(p_ + i)) T(o.p_[i]);
+    }
+  }
+  ManagedVector(ManagedVector&& o) noexcept { swap(o); }
+  ManagedVector& operator=(const ManagedVector& o) {
+    if (this != &o) {
+      ManagedVector t(o);
+      swap(t);
+    }
+    return *this;
+  }
+  ManagedVector& operator=(ManagedVector&& o) noexcept {
+    if (this != &o) {
+      ManagedVector t(std::move(o));
+      swap(t);
+    }
+    return *this;
+  }
+  ~ManagedVector() { release(); }
+
+  void assign(std::size_t n, const T& v) {
+    ManagedVector t(n, v);  // first: if it throws, this vector is unchanged
+    swap(t);
+  }
+  // std::vector::resize(n): the first min(n, size()) elements kept, the others value-initialised
+  void resize(std::size_t n) {
+    if (n == n_) return;
+    ManagedVector t(n);
+    const std::size_t keep = n < n_ ? n : n_;
+    if constexpr (detail::kDeviceInit<T>) {
+      if (keep) gpu::managed_copy(t.p_, p_, keep * sizeof(T));
+    } else {
+      for (std::size_t i = 0; i < keep; ++i) t.p_[i] = p_[i];
+    }
+    swap(t);
+  }
+  void clear() noexcept { release(); }
+  void swap(ManagedVector& o) noexcept {
+    std::swap(p_, o.p_);
+    std::swap(n_, o.n_);
+  }
+  std::size_t size() const noexcept { return n_; }
+  bool empty() const noexcept { return n_ == 0; }
+  std::size_t max_size() const noexcept { return std::numeric_limits<std::ptrdiff_t>::max() / sizeof(T); }
+  T* data() noexcept { return p_; }
+  const T* data() const noexcept { return p_; }
+  T& operator[](std::size_t i) { return p_[i]; }
+  const T& operator[](std::size_t i) const { return p_[i]; }
+  T* begin() noexcept { return p_; }
+  T* end() noexcept { return p_ + n_; }
+  const T* begin() const noexcept { return p_; }
+  const T* end() const noexcept { return p_ + n_; }
+
+ private:
+  void take(std::size_t n) {
+    if (n > max_size()) throw Error("ManagedVector: the number of elements overflows");
+    p_ = n ? static_cast<T*>(gpu::managed_take(n * sizeof(T))) : nullptr;
+    n_ = n;
+  }
+  void value_init(std::size_t n) {
+    take(n);
+    if constexpr (detail::kDeviceInit<T>) {
+      if (n_) gpu::managed_zero(p_, n_ * sizeof(T));
+    } else {
+      for (std::size_t i = 0; i < n_; ++i) ::new (static_cast<void*>(p_ + i)) T();
+    }
+  }
+  void fill_init(std::size_t n, const T& v) {
+    take(n);
+    if (n_ == 0) return;
+    if constexpr (detail::kDeviceInit<T>) {
+      unsigned char b[sizeof(T)];
+      std::memcpy(b, &v, sizeof(T));
+      bool zero = true;
+      for (unsigned char c : b) zero = zero && c == 0;
+      if (zero) {
+        gpu::managed_zero(p_, n_ * sizeof(T));
+        return;
+      }
+#if defined(CPPMPAS_GPUCC)
+      if constexpr (sizeof(T) <= 256) {  // a kernel parameter
+        detail::kfill_value<T><<<unsigned((n_ + 255) / 256), 256>>>(p_, n_, v);
+        gpu::after_launch("ManagedVector fill");
+      } else {
+        for (std::size_t i = 0; i < n_; ++i) p_[i] = v;
+      }
+#else
+      for (std::size_t i = 0; i < n_; ++i) p_[i] = v;
+#endif
+    } else {
+      for (std::size_t i = 0; i < n_; ++i) ::new (static_cast<void*>(p_ + i)) T(v);
+    }
+  }
+  void release() noexcept {
+    if (!p_) return;
+    if constexpr (!std::is_trivially_destructible_v<T>)
+      for (std::size_t i = 0; i < n_; ++i) p_[i].~T();
+    gpu::managed_give(p_, n_ * sizeof(T));
+    p_ = nullptr;
+    n_ = 0;
+  }
+  T* p_ = nullptr;
+  std::size_t n_ = 0;
 };
-template <class T> using FStorage = std::vector<T, ManagedAllocator<T>>;
+template <class T> using FStorage = ManagedVector<T>;
 #else
 template <class T> using FStorage = std::vector<T>;
 #endif
