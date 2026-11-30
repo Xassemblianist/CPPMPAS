@@ -42,6 +42,15 @@ struct StepScalars {
 
 constexpr std::size_t kNoahmpColumnBytes = column_bytes<nm::NoahmpType>(1);
 
+// the tables where the kernels read them: init_lsm_noahmp's managed copy (CUDA build), io.tables (CPU build)
+const nm::NoahmpTables* noahmp_tables_ptr(const NoahmpIoState& io) {
+#if defined(CPPMPAS_USE_CUDA)
+  return io.tables_k.get();
+#else
+  return &io.tables;
+#endif
+}
+
 }  // namespace
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -69,6 +78,9 @@ void init_lsm_noahmp(bool config_do_restart, const std::string& mminlu, const st
     throw Error("init_lsm_noahmp: NoahmpReadTable: cannot read " + table_dir +
                 "/NoahmpTable.TBL for the land-use data set '" + mminlu + "' (USGS or MODIFIED_IGBP_MODIS_NOAH)");
   const nm::NoahmpTables& tb = io.tables;
+#if defined(CPPMPAS_USE_CUDA)
+  io.tables_k.set(io.tables);  // where the kernels read them (NoahmpIoState); the tables do not change after this
+#endif
 
   // LI:259-265: restart_flag, sf_urban_physics, fndsnowh = .true., dtbl = the time step
   io.restart_flag = config_do_restart;
@@ -86,8 +98,7 @@ void init_lsm_noahmp(bool config_do_restart, const std::string& mminlu, const st
   }
 
   const NoahmpPools P = p;
-  KernelCopy<nm::NoahmpTables> tables_k;
-  const nm::NoahmpTables* T = kernel_ptr(tb, tables_k);
+  const nm::NoahmpTables* T = noahmp_tables_ptr(io);
   const int nsoil = io.nsoil, nsnow = io.nsnow;
   real dzs[4];
   for (int k = 0; k < 4; ++k) dzs[k] = io.dzs[k];
@@ -371,10 +382,8 @@ void driver_lsm_noahmp(int itimestep, int year, int month, int day, real curr_ju
   s.zsoil[0] = -io.dzs[0];  // DM:129-132
   for (int k = 2; k <= s.nsoil; ++k) s.zsoil[k - 1] = -io.dzs[k - 1] + s.zsoil[k - 2];
 
-  KernelCopy<NoahmpPools> pools_k;
-  const NoahmpPools* PP = kernel_ptr(p, pools_k);
-  KernelCopy<nm::NoahmpTables> tables_k;
-  const nm::NoahmpTables* T = kernel_ptr(io.tables, tables_k);
+  const NoahmpPools* PP = kernel_ptr_kept(p, io.pools_k);
+  const nm::NoahmpTables* T = noahmp_tables_ptr(io);
   real* io_t2mvxy = io.t2mvxy.data();
   real* io_t2mbxy = io.t2mbxy.data();
   real* io_t2mxy = io.t2mxy.data();

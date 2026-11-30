@@ -12,8 +12,9 @@ namespace cppmpas::phys {
 namespace {
 template <int MaxLevels>
 void run_columns(const cu_kf::KFKernel<real>& k, int its, int ite) {
-  // one thread per column i: KF_eta_PARA's arrays are the thread's own (the column work buffer on the GPU)
-  column_for(its, ite, cu_kf::kColumnBytes<real, MaxLevels>, [=] CPPMPAS_LAMBDA(int i, const ColumnWork& work) {
+  // one thread per column i: KF_eta_PARA's arrays are the thread's own (the column work buffer on the GPU, the
+  // launch's columns interleaved: cu_kf.hpp CPPMPAS_KF_ARRAY)
+  column_for_levels(its, ite, cu_kf::kColumnRows<real, MaxLevels>, [=] CPPMPAS_LAMBDA(int i, const ColumnWork& work) {
     k.template compute<MaxLevels>(i, 1, work);
   });
 }

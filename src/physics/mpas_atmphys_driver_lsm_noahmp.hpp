@@ -84,6 +84,10 @@ struct NoahmpIoState {
   int nsoil = 0, nsnow = 0;
   bool restart_flag = false;
   noahmp::NoahmpTables tables;  // NoahmpReadTable
+  // the kernels' copies (CUDA build, managed memory): the tables once, at init_lsm_noahmp; the pools' views at
+  // every step, in the same block (kernel_ptr_kept: driver_lsm_noahmp runs inside physics_driver's AsyncRegion)
+  KernelCopy<noahmp::NoahmpTables> tables_k;
+  KernelCopy<NoahmpPools> pools_k;
 };
 
 // mpas_atmphys_lsm_noahmpinit.F:33-104 (init_lsm_noahmp). mminlu: the land-use data set; table_dir holds
