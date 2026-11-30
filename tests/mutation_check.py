@@ -2283,7 +2283,7 @@ MUTATIONS += [
 ]
 
 # --- the convection_permitting restart (RGCPR, mpas842-dbl-rgcpr-001): the acceptance, and the restart initflag of the
-# MYNN surface layer and PBL drivers (SL:886, PB:821), which only a convection_permitting restart reads
+# MYNN surface layer and PBL drivers (SL:886, PB:821, 935), which only a convection_permitting restart reads
 RGCPR = ["dycore_RGCPR_restart_all"]
 MUTATIONS += [
     # a convection_permitting restart refused again
@@ -2292,9 +2292,10 @@ MUTATIONS += [
     # sf_mynn's first step of a restart run as a cold start (initflag = 1)
     ("src/physics/mpas_atmphys_sfclayer.cpp", "  if (m.config_do_restart || itimestep > 1) initflag = 0;",
      "  if (itimestep > 1) initflag = 0;", RGCPR),
-    # bl_mynn's first step of a restart run as a cold start (initflag = 1)
-    ("src/physics/mpas_atmphys_pbl.cpp", "  if (m.config_do_restart || itimestep > 1) initflag = 0;",
-     "  if (itimestep > 1) initflag = 0;", RGCPR),
+    # bl_mynn's first step of a restart run as a cold start: the PBL driver without config_do_restart (initflag = 1
+    # and do_restart = false, PB:821, 935; initflag = 1 alone changes nothing, BM:703 tests do_restart too)
+    (DRV, "    q.config_do_restart = c.config_do_restart;  // PB:814, 821, 935",
+     "    q.config_do_restart = false;  // PB:814, 821, 935", RGCPR),
 ]
 
 def ctest(build, regex):
