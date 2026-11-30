@@ -10,8 +10,9 @@ checks against WRF, all at tolerance 0). CPPMPAS applies the same method to MPAS
 
 ## Status
 
-On `main` (`3ca63da`), the CPU and CUDA FP64 builds are bit-identical (tolerance 0) to MPAS-Atmosphere 8.4.2 built
-with gfortran 14.2, `-O3 -fdefault-real-8`, on glibc 2.41, run on one rank with the Intel `libmvec` preload.
+On `main` (`c072a36`), the CPU and CUDA FP64 builds are bit-identical (tolerance 0) to MPAS-Atmosphere 8.4.2 for
+the cases below. The reference was built with gfortran 14.2, `-O3 -fdefault-real-8 -fdefault-double-8`, on glibc 2.41
+and run on one rank. The real-data references use the Intel `libmvec` preload.
 
 The preload is part of the reference. Unmodified MPAS itself gives different results on Intel and AMD CPUs, because
 glibc's vector `log` uses `rcpps`, whose result differs between the two vendors. The RG references
@@ -23,20 +24,26 @@ glibc's vector `log` uses `rcpps`, whose result differs between the two vendors.
   all 2168 variables. The comparison excludes the random `file_id` and `parent_id` global attributes.
 - **GPU.** The RG24 run used a G4 NVIDIA RTX PRO 6000 Blackwell (`sm_120`, `nvcc` 13.0.88, CUDA runtime 13.1).
   Radiation ran on the device. Physics initialization, the greenness update, the clock and stream output ran
-  on the host. The GPU run used `842125d`. Later changes through `3ca63da` were limited to the README and GPU
-  mutation checks.
+  on the host. The GPU run used `842125d`. At `c072a36`, the full GPU suite passed on an NVIDIA A100-SXM4-40GB
+  (`sm_80`) with all reference comparisons at tolerance 0, including the steps, forecasts and restart runs for
+  RGKF, RGCFT, RGSFC and RGTDK. On the same GPU, the 6 h RG120 and RGCP120 runs showed 6.4× and 3.3× speedups
+  over `ab21efb`, respectively, using mean wall time over three runs per case.
 - **RG.** Both builds match `mpas842-dbl-rg-004` for the checked fields at steps 0 through 10 and all
   702 variables in the 5 forecast stream files.
 - **RGCP, RGCP24.** RG and RG24 with the `convection_permitting` suite (Thompson, Grell-Freitas, MYNN
   PBL and surface layer, YSU GWDO, Noah, RRTMG). The CPU build matches `mpas842-dbl-rgcp-001` in every field at
   steps 0 through 10 and in all 749 variables of its 5 forecast stream files, and `mpas842-dbl-rgcp24-001` in all
   19 history, diagnostics and restart files and 2227 variables. The CUDA build matches the same references
-  (RGCP's steps, restart, histories and streams, and RGCP24's 19 files and 2227 variables, on a Tesla T4), with the
-  schemes' level arrays in a device work buffer (`src/core/column_work.hpp`).
+  (RGCP's steps, forecast checkpoint, histories and streams, and RGCP24's 19 files and 2227 variables, on a Tesla T4),
+  with the schemes' level arrays in a device work buffer (`src/core/column_work.hpp`). Both builds also match the
+  checked steps and 24 h forecast of RGCP120 on x1.40962 against `mpas842-dbl-rgcp120-001`.
 - **RGKF (Kain-Fritsch).** RG's mesh with MPAS's generated default namelist and streams and
   `config_convection_scheme = 'cu_kain_fritsch'` (CPPWRF's Kain-Fritsch kernel with MPAS's parameters,
   `src/physics/cu_kf.hpp`). Against `mpas842-dbl-rgkf-001`: steps 0 through 10 (165 variables), the 24 h forecast
   (16 files, 2074 variables) and the restart run from the 12:00 checkpoint (9 files, 1131 variables).
+- **RGNMP (Noah-MP).** The same set-up with `config_lsm_scheme = 'sf_noahmp'` as the only physics override and
+  the 23 `config_noahmp_iopt_*` options at their Registry defaults. Both builds match `mpas842-dbl-rgnmp-001` at
+  steps 0 through 10, in the 24 h forecast and in the restart run from the 12:00 checkpoint.
 - **RGCFT (Thompson cloud fraction).** RG's mesh with MPAS's generated default namelist and streams and
   `config_radt_cld_scheme = 'cld_fraction_thompson'` (`cal_cldfra3`, `src/physics/mp_thompson_cldfra3.hpp`, which
   also changes the radiation's cloud water and ice). Against `mpas842-dbl-rgcft-001`: steps 0 through 10, the 24 h
@@ -49,6 +56,18 @@ glibc's vector `log` uses `rcpps`, whose result differs between the two vendors.
   order, `src/physics/cu_tiedtke.hpp`, under MPAS's own `cu_tiedtke` wrapper). Against `mpas842-dbl-rgtdk-001`:
   steps 0 through 10 (165 variables), the 24 h forecast (16 files, 2068 variables) and the restart run from the
   12:00 checkpoint (9 files, 1128 variables).
+- **RGSST (surface updates).** With `config_sst_update`, `config_sstdiurn_update` and `config_deepsoiltemp_update`
+  enabled, both builds match `mpas842-dbl-rgsst-001` at steps 0 through 10, in the 48 h forecast and in the restart
+  run from 24:00. The periodic `surface` stream reads `sst` and `xice` from one file at an interval that is a
+  whole multiple of the time step (6 h in the reference).
+- **RGOV (physics intervals and buckets).** The LW radiation, SW radiation, convection and PBL intervals are
+  01:00:00, 00:20:00, 00:30:00 and 00:24:00, respectively. Bucket rollover uses 00:50:00, 2 mm for each rain bucket
+  and 5e6 for the radiation bucket. Both builds match `mpas842-dbl-rgov-001` at steps 0 through 10, in the 24 h
+  forecast and in the restart run from 12:00.
+- **RGOFF (scheme and surface switches).** Convection, GWDO and cloud fraction are set to `off` (cloud fraction
+  resolves to `cld_incidence` with radiation active), `config_sfc_albedo` and `config_sfc_snowalbedo` are false,
+  and `config_ysu_pblmix` is true. Both builds match `mpas842-dbl-rgoff-001` at steps 0 through 10, in the 24 h
+  forecast and in the restart run from 12:00.
 - **RGR (restart with physics).** A restart run with `mesoscale_reference` physics from the 01:10 checkpoint
   matches `mpas842-dbl-rgr-001` in all 712 variables of its 5 stream files (history and diagnostics at 02:00 and
   02:50, restart at 02:10) on the CPU and the GPU. RGR24, the long restart from RG24's 12:10 checkpoint to 24:00,
@@ -56,10 +75,10 @@ glibc's vector `log` uses `rcpps`, whose result differs between the two vendors.
   18:10 and 21:10, restart at 24:00) on the CPU and the GPU. MPAS's own restarted run differs from its uninterrupted forecast at 02:00
   (45 of 99 history variables). One known cause: its alarms start again at the restart time, so the radiation
   runs at 01:10 and 01:40 instead of 01:30.
-- **Device MIN / MAX.** nvcc compiles a C++ selection with a constant operand to PTX `min.f64` / `max.f64`, which
-  order -0.0 below +0.0, unlike the CPU's `minsd` / `maxsd`. Every floating-point selection of the device code goes
-  through `src/core/minmax.hpp` (PTX `setp` + `selp`); `gpu_no_fp_minmax` checks that the device code holds no
-  floating-point min / max instruction.
+- **Device MIN / MAX.** nvcc can compile a C++ selection with a constant operand to PTX `min.f64` / `max.f64`, which
+  order -0.0 below +0.0, unlike the CPU's `minsd` / `maxsd`. `src/core/minmax.hpp` provides PTX `setp` + `selp`
+  selections that preserve operand order. `gpu_no_fp_minmax` checks the CUDA library and `cppmpas_gpu` for
+  floating-point min / max instructions in SASS and in PTX when present.
 - **Idealized cases.** MW (mountain wave), JW (Jablonowski–Williamson baroclinic wave) and SC (supercell with
   Kessler microphysics) match on the CPU and GPU for the 57 initdump fields per case, the tested initial
   restart-stream fields, and the checked fields at steps 0 through 10.
@@ -67,18 +86,37 @@ glibc's vector `log` uses `rcpps`, whose result differs between the two vendors.
     reads that restart matches the checked output fields at 01:00:00.
   - JW matches the checked output fields at 24 h and the restart fields at 24:07:30.
   - SC matches the checked output fields at 30 min and the restart fields at 00:30:03.
-- **MPAS's own default configuration (RGDEF, RGDT; CPU build).** `cppmpas run` takes the namelist.atmosphere and
+- **RG120, RGV48.** Both builds match steps 0 through 10 and the forecast streams on the 120 km x1.40962
+  mesh (RG120) and the 240–48 km x5.30210 variable-resolution mesh (RGV48), and the longer forecasts RG120L
+  (48 h) and RGV48L (12 h). With `config_h_ScaleWithMesh = .true.`, the port refuses an odd number of cells
+  when the last cell's `meshDensity` differs from 1.
+- **RGL (limited area).** Both builds match steps 0 through 10 and the 24 h forecast against `mpas842-dbl-rgl-001`
+  on a 3,621-cell region cut from x1.40962. The CPU also matches the checked initial fields. With
+  `config_apply_lbcs = .true.`, the `lbc_in` stream requires `packages="limited_area"`,
+  `filename_interval="input_interval"` and an input interval that is a whole multiple of the time step (6 h in RGL).
+  The port refuses lateral boundaries with restart runs, coupled dynamics and transport, or scalar advection disabled.
+- **MPAS's own default configuration (RGDEF, RGDT; both builds).** `cppmpas run` takes the namelist.atmosphere and
   streams that MPAS's `namelist_gen` and `streams_gen` generate (dt 720 s, `config_len_disp` from the mesh, 6 h
   history, 3 h diagnostics, the daily restart) on the x1.40962 mesh, changed only in the start time and a 24 h run,
   and matches `mpas842-dbl-rgdef-001` in every file and variable; RGDT (dt 480 s, a 09 UTC start) matches
-  `mpas842-dbl-rgdt-001`. `config_dt`, the start time, the run duration, `config_len_disp` and the output intervals
-  take any value the port handles, and the physics schemes may be named explicitly when they resolve to a verified
-  suite (src/core/namelist.cpp); every other namelist value still needs a verified port.
-- **CPU suites.** With the Intel `libmvec` preload, `ctest -LE long` reports 2425/2425 and
-  `ctest -L long` reports 306/306. The CPU build skips the GPU tests.
+  `mpas842-dbl-rgdt-001`. `config_dt` takes whole seconds from 1 to 86400, the start time is
+  `YYYY-MM-DD_hh:mm:ss` with valid fields (February 29 is refused), and the run duration takes `[D_]hh:mm:ss`,
+  `mm:ss` or `ss` and must cover a positive whole number of steps. `config_len_disp` takes any finite value (zero
+  or negative uses the mesh's `nominalMinDc`), `config_block_decomp_file_prefix` takes any quoted string (unused on
+  one rank), and the output intervals can vary. Physics schemes may be named explicitly when both the resolved
+  schemes and the surface-layer package match a verified configuration (src/core/namelist.cpp). Every other
+  namelist value still needs a verified port.
+- **Refused configurations.** The port refuses `config_start_time = 'file'` and `config_stop_time` other than
+  `'none'`. With `mesoscale_reference`, the RGSST switches, RGOV intervals and RGOFF switches are each accepted
+  only as a complete set, one set at a time. RGKF, RGNMP, RGCFT, RGSFC and RGTDK each change one scheme in that suite.
+  The port refuses combinations of these scheme changes with one another or with the RGSST, RGOV or RGOFF
+  sets. Both real-data suites refuse switching off microphysics, PBL, the land surface or the surface layer.
+  `convection_permitting` also refuses restart runs, DA cycling, the surface updates, non-default physics intervals,
+  bucket rollover and fixed albedos.
+- **CPU suites.** With the Intel `libmvec` preload, run `ctest -LE long` and `ctest -L long` for the short and
+  long suites, respectively. The CPU build skips the GPU tests.
 
-Open work includes restart runs with the `convection_permitting` physics, variable-resolution meshes,
-MPI and multi-GPU runs, and performance work.
+Open work includes restart runs with the `convection_permitting` physics, MPI and multi-GPU runs, and performance work.
 
 ## Build and tests
 
@@ -134,6 +172,8 @@ least one CPU test, every job succeeded).
 
 ## Plan
 
+Steps 3–5 are complete for the cases above.
+
 1. **Feasibility map.** Which MPAS-Atmosphere physics schemes are the WRF schemes CPPWRF already reproduces, which
    differ, and what the unstructured Voronoi-mesh dynamical core (data layout, halos, the split-explicit solver) needs.
    Measure the reference model's CPU and GPU (OpenACC) performance on standard meshes.
@@ -153,7 +193,7 @@ A first map of the work, counted from the two source trees:
   the MPAS wrappers, and the external MMM-physics revision MPAS pins, differ in places, so each port is re-verified
   against MPAS, not assumed.
 - **Physics, `convection_permitting` suite** (Thompson, Grell-Freitas, MYNN): MPAS calls older or different code than
-  WRF 4.8.0 (Thompson based on WRF 4.1.4, the monolithic Grell-Freitas, MMM-physics MYNN), so these need new ports.
+  WRF 4.8.0 (Thompson based on WRF 4.1.4, the monolithic Grell-Freitas, MMM-physics MYNN), so these needed new ports.
 - **Constants:** MPAS uses g = 9.80616 m s⁻² where WRF uses 9.81, so physics shared with CPPWRF is parameterised, not
   copied.
 - **Dynamical core:** about 11,700 lines of Fortran (CPPWRF's WRF dynamical core is about 9,000 lines of C++/CUDA): a
@@ -161,12 +201,12 @@ A first map of the work, counted from the two source trees:
   for bit identity.
 - **GPU in the reference model:** MPAS v8.4.2 carries 1,331 lines of OpenACC, all in the dynamical core and the halo
   and vector-reconstruction code; its physics runs on the CPU.
-- **First milestone:** read MPAS's own `init.nc` / `lbc` files and mesh partitions directly (as CPPWRF reads WRF's
-  `wrfinput` / `wrfbdy`), port the dynamical core on the CPU in FP64, and compare with MPAS real\*8 at tolerance 0.
+- **First milestone:** CPPMPAS reads MPAS's own `init.nc` / `lbc` files directly (as CPPWRF reads WRF's
+  `wrfinput` / `wrfbdy`) and matches MPAS real\*8 at tolerance 0 with the FP64 CPU dynamical core.
 
 ## Method (from CPPWRF)
 
-- The reference is the Fortran model as built by its default toolchain, including vectorised loops and the exact
+- The reference is the Fortran model as built and run under [Status](#status), including vectorised loops and the exact
   libm and libmvec routines it calls; GPU builds use device ports of the same glibc functions.
 - Any difference is a bug until it is explained, and the explanation lands in the harness as a test.
 - Ideas that would change results are kept for a separate fork.
