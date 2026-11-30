@@ -84,7 +84,7 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
 endif()
 
-# Working precision. The reference is MPAS-Atmosphere built with PRECISION=double (CONSTITUTION.md 1.1), so FP64 is
+# Working precision. The reference is MPAS-Atmosphere built with PRECISION=double (CONSTITUTION.md rule 1), so FP64 is
 # the default. The FP32 build (MPAS real*4) has no verified port yet: asking for it is an error, not a silent switch.
 option(CPPMPAS_SINGLE_PRECISION "real = float (MPAS PRECISION=single); not ported yet" OFF)
 if(CPPMPAS_SINGLE_PRECISION)

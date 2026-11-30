@@ -1,40 +1,49 @@
 # CPPMPAS
 
-A C++20/CUDA port of MPAS-Atmosphere, built to be **bit-identical** to the Fortran model.
+A C++20/CUDA port of MPAS-Atmosphere v8.4.2. CPPMPAS is **bit-identical** (tolerance 0) to the pinned FP64
+Fortran reference in the verified configurations below. The project is in pre-release development (version 0.0.1).
 
-CPPMPAS is the sister project of [CPPWRF](https://github.com/Xassemblianist/CPPWRF), a C++20/CUDA port of WRF-ARW 4.8.0
-whose CPU and GPU builds reproduce stock WRF's output at tolerance 0: FP64 builds match WRF real\*8 and the FP32
-identity build matches WRF real\*4, in every variable and output time of the verified configurations
-([CPPWRF 1.4.0](https://github.com/Xassemblianist/CPPWRF/releases/tag/v1.4.0): 531 CPU checks and 423 CUDA FP64
-checks against WRF, all at tolerance 0). CPPMPAS applies the same method to MPAS-Atmosphere.
+CPPMPAS is the sister project of [CPPWRF](https://github.com/Xassemblianist/CPPWRF), a C++20/CUDA port of WRF-ARW 4.8.0.
+Its CPU and CUDA builds match the gfortran 14.2 and glibc 2.41 references at tolerance 0 in verified configurations.
+The FP64 reference uses WRF `-r8` (`real*8`). The FP32 identity reference uses the default WRF `real*4` build.
+The [CPPWRF changelog](https://github.com/Xassemblianist/CPPWRF/blob/main/CHANGELOG.md) lists v1.6.2.
+CPPWRF v1.6.1 passed 465 CUDA FP64 checks and 63 CUDA FP32 identity checks on Colab G4, and all 40 CPU CI jobs.
+CPPWRF v1.6.0 passed 567 CPU suite checks (519 FP64 and 48 FP32).
+[CPPWRF verification results](https://github.com/Xassemblianist/CPPWRF#how-it-is-verified)
 
 ## Status
 
-On `main` (`c072a36`), the CPU and CUDA FP64 builds are bit-identical (tolerance 0) to MPAS-Atmosphere 8.4.2 for
+On `main` (`6fb43ae`), the CPU and CUDA FP64 builds are bit-identical (tolerance 0) to MPAS-Atmosphere 8.4.2 for
 the cases below. The reference was built with gfortran 14.2, `-O3 -fdefault-real-8 -fdefault-double-8`, on glibc 2.41
 and run on one rank. The real-data references use the Intel `libmvec` preload.
 
 The preload is part of the reference. Unmodified MPAS itself gives different results on Intel and AMD CPUs, because
 glibc's vector `log` uses `rcpps`, whose result differs between the two vendors. The RG references
-`mpas842-dbl-rg-001` and `-002` (AMD) differ from `-003` (Intel). With the preload, Intel and AMD runs are identical
-(`rg-004` and `rg-006`). See [docs/REFERENCES.md](docs/REFERENCES.md).
+`mpas842-dbl-rg-001` and `-002` (AMD) differ from `-003` (Intel). With the preload, Intel and AMD runs match
+in the RG reference cross-check. See [docs/REFERENCES.md](docs/REFERENCES.md).
 
 - **RG24.** The 24 h real-data forecast on the x1.10242 mesh uses the full `mesoscale_reference` suite. Both
   builds match `mpas842-dbl-rg24-001` bit for bit across all 19 history, diagnostics and restart files and
-  all 2168 variables. The comparison excludes the random `file_id` and `parent_id` global attributes.
-- **GPU.** The RG24 run used a G4 NVIDIA RTX PRO 6000 Blackwell (`sm_120`, `nvcc` 13.0.88, CUDA runtime 13.1).
-  Radiation ran on the device. Physics initialization, the greenness update, the clock and stream output ran
-  on the host. The GPU run used `842125d`. At `c072a36`, the full GPU suite passed on an NVIDIA A100-SXM4-40GB
-  (`sm_80`) with all reference comparisons at tolerance 0, including the steps, forecasts and restart runs for
-  RGKF, RGCFT, RGSFC and RGTDK. On the same GPU, the 6 h RG120 and RGCP120 runs showed 6.4× and 3.3× speedups
-  over `ab21efb`, respectively, using mean wall time over three runs per case.
+  all 2168 variables. The comparison excludes only the value of the random `file_id` global attribute.
+  It compares the attribute's presence, type and position, and it compares `parent_id`.
+- **GPU.** At `6fb43ae`, all 2,067 GPU tests passed on an NVIDIA A100-SXM4-40GB (`sm_80`), including RGTHA's
+  steps, forecast and restart. The Release build used nvcc 13.0 and g++ 14.4. The run used CUDA runtime 13.0,
+  CUDA driver API 13.1 and driver 590.48.01. See [verification results](docs/VERIFICATION.md).
+  The dycore, physics schemes, radiation kernels and diagnostics kernels run on the device. Physics
+  initialization, the greenness update, scalar solar setup (`radconst`), the isobaric level arrays,
+  the `refl10cm_1km_max` reset, the clock and stream I/O (including LBC and surface updates) run on the host.
+  See [tests/gpu_test.py](tests/gpu_test.py).
+- **GPU timing.** On one A100-SXM4-40GB VM, CPPMPAS `c072a36` ran the 6 h RG120 and RGCP120 forecasts
+  6.4× and 3.3× as fast as earlier CPPMPAS `ab21efb`, respectively. Each comparison uses the mean of
+  three whole-run wall times with history and diagnostics output enabled.
+  See [timing conditions and results](tools/timing/README.md#cppmpas-a100-timing).
 - **RG.** Both builds match `mpas842-dbl-rg-004` for the checked fields at steps 0 through 10 and all
   702 variables in the 5 forecast stream files.
 - **RGCP, RGCP24.** RG and RG24 with the `convection_permitting` suite (Thompson, Grell-Freitas, MYNN
   PBL and surface layer, YSU GWDO, Noah, RRTMG). The CPU build matches `mpas842-dbl-rgcp-001` in every field at
   steps 0 through 10 and in all 749 variables of its 5 forecast stream files, and `mpas842-dbl-rgcp24-001` in all
   19 history, diagnostics and restart files and 2227 variables. The CUDA build matches the same references
-  (RGCP's steps, forecast checkpoint, histories and streams, and RGCP24's 19 files and 2227 variables, on a Tesla T4),
+  (RGCP's steps, forecast checkpoint, histories and streams, and RGCP24's 19 files and 2227 variables),
   with the schemes' level arrays in a device work buffer (`src/core/column_work.hpp`). Both builds also match the
   checked steps and 24 h forecast of RGCP120 on x1.40962 against `mpas842-dbl-rgcp120-001`.
 - **RGKF (Kain-Fritsch).** RG's mesh with MPAS's generated default namelist and streams and
@@ -79,9 +88,10 @@ glibc's vector `log` uses `rcpps`, whose result differs between the two vendors.
   matches `mpas842-dbl-rgr-001` in all 712 variables of its 5 stream files (history and diagnostics at 02:00 and
   02:50, restart at 02:10) on the CPU and the GPU. RGR24, the long restart from RG24's 12:10 checkpoint to 24:00,
   matches `mpas842-dbl-rgr24-001` in all 920 variables of its 7 stream files (history and diagnostics at 15:10,
-  18:10 and 21:10, restart at 24:00) on the CPU and the GPU. MPAS's own restarted run differs from its uninterrupted forecast at 02:00
-  (45 of 99 history variables). One known cause: its alarms start again at the restart time, so the radiation
-  runs at 01:10 and 01:40 instead of 01:30.
+  18:10 and 21:10, restart at 24:00) on the CPU and the GPU. In `mpas842-dbl-rgr-001`, 45 of the 99 history
+  variables at 02:00 differ between MPAS's restart and uninterrupted forecast. The reference's `RGR/continuity.txt`
+  records this comparison. The restart resets the alarms to 01:10, so radiation runs at 01:10 and 01:40
+  instead of 01:30. [RGR reference recipe and results](https://github.com/Xassemblianist/cppmpas-data#restart-reference)
 - **Device MIN / MAX.** nvcc can compile a C++ selection with a constant operand to PTX `min.f64` / `max.f64`, which
   order -0.0 below +0.0, unlike the CPU's `minsd` / `maxsd`. `src/core/minmax.hpp` provides PTX `setp` + `selp`
   selections that preserve operand order. `gpu_no_fp_minmax` checks the CUDA library and `cppmpas_gpu` for
@@ -115,11 +125,11 @@ glibc's vector `log` uses `rcpps`, whose result differs between the two vendors.
   namelist value still needs a verified port.
 - **Refused configurations.** The port refuses `config_start_time = 'file'` and `config_stop_time` other than
   `'none'`. With `mesoscale_reference`, the RGSST switches, RGOV intervals and RGOFF switches are each accepted
-  only as a complete set, one set at a time. RGKF, RGNMP, RGCFT, RGSFC and RGTDK each change one scheme in that suite.
-  The port refuses combinations of these scheme changes with one another or with the RGSST, RGOV or RGOFF
-  sets. Both real-data suites refuse switching off microphysics, PBL, the land surface or the surface layer.
-  `convection_permitting` also refuses restart runs, DA cycling, the surface updates, non-default physics intervals,
-  bucket rollover and fixed albedos.
+  only as a complete set, one set at a time. RGKF, RGNMP, RGCFT, RGSFC, RGTDK and RGTHA each change one scheme
+  in that suite. The port refuses combinations of these changes with one another or with the RGSST, RGOV or RGOFF
+  sets. Both real-data suites require microphysics, PBL, longwave and shortwave radiation, the land surface and
+  the surface layer. `convection_permitting` also requires convection, GWDO and cloud fraction. It refuses restart
+  runs, DA cycling, surface updates, non-default physics intervals, bucket rollover and fixed albedos.
 - **CPU suites.** With the Intel `libmvec` preload, run `ctest -LE long` and `ctest -L long` for the short and
   long suites, respectively. The CPU build skips the GPU tests.
 
@@ -127,13 +137,57 @@ Open work includes restart runs with the `convection_permitting` physics, MPI an
 
 ## Build and tests
 
-Build with `cmake -S . -B build && cmake --build build` (C++20, NetCDF-C, FP64). Configure with
-`-DCPPMPAS_ENABLE_CUDA=ON` to build `cppmpas_gpu`.
+Build with a C++20 compiler, CMake 3.24 or later, NetCDF-C development files and Python 3.
+For the CUDA executable, add `-DCPPMPAS_ENABLE_CUDA=ON` and use CUDA Toolkit 12.1 or later.
 
-For tests, set `CPPMPAS_CASES_DIR` to the extracted NCAR test cases, `CPPMPAS_MPAS_REGISTRY` to MPAS's
-`src/core_atmosphere/Registry.xml`, and `CPPMPAS_REFS_DIR` to the directory holding the extracted
-[reference releases](docs/REFERENCES.md). The tests compare with the in-tree `tools/mpas_compare.py`, whose own
-tests run as `compare_unit` and `compare_mutants`. `unit_libm` needs glibc 2.41 on an x86-64 CPU with FMA and AVX2.
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel
+```
+
+The full CPU suite uses Debian 13 (glibc 2.41, g++ and gfortran 14.2), Python 3 with `netCDF4` and `numpy`,
+and an x86-64 CPU with AVX2 and FMA. Install a comma-decimal locale such as `de_DE.UTF-8` for
+`unit_namelist_locale`. See [ci/Dockerfile](ci/Dockerfile) and [ci/debian-packages.txt](ci/debian-packages.txt).
+
+[ci/data.sh](ci/data.sh) fetches and verifies data from [ci/data.tsv](ci/data.tsv). Use GitHub CLI and zstd.
+From the repository root, fetch the common inputs and then each reference tag needed by the tests you select.
+For example:
+
+```bash
+data="$PWD/../cppmpas-test-data"
+ci/data.sh fetch common "$data/download-common"
+ci/data.sh extract common "$data/download-common" "$data"
+tag=mpas842-dbl-rg24-001
+ci/data.sh fetch "$tag" "$data/download-$tag"
+ci/data.sh extract "$tag" "$data/download-$tag" "$data"
+```
+
+Configure the test data paths as in [ci/build.sh](ci/build.sh):
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
+  -DCPPMPAS_CASES_DIR="$data/cases" \
+  -DCPPMPAS_REFS_DIR="$data/refs" \
+  -DCPPMPAS_MPAS_REGISTRY="$data/mpas_src/src/core_atmosphere/Registry.xml" \
+  -DCPPMPAS_MPAS_SRC="$data/mpas_src" \
+  -DCPPMPAS_MMM_PHYSICS="$data/mmm" \
+  -DCPPMPAS_MPAS_TABLES="$data/mpasbuild/tables" \
+  -DCPPMPAS_NOAH_TABLES="$data/mpasbuild/tables" \
+  -DCPPMPAS_CPPWRF_RRTMG="$data/rrtmg"
+cmake --build build --parallel
+```
+
+Use `ci/mvec_intel` from the [pinned cppmpas-data checkout](https://github.com/Xassemblianist/cppmpas-data/tree/6065fe34c6cc846f2153a314dc28ffcb425192d8/ci/mvec_intel).
+Set `mvec` to the absolute path to that directory. Build and load the preload as in
+[ci/build.sh](ci/build.sh) and [ci/run_tests.sh](ci/run_tests.sh).
+
+```bash
+(cd "$mvec" && sha256sum -c SHA256SUMS)
+g++ -std=c++20 -O2 -ffp-contract=off -fPIC -shared -I "$mvec" \
+  "$mvec/tests/phys/libmvec_intel.cpp" -o "$PWD/build/libmvec_intel.so"
+LD_PRELOAD="$PWD/build/libmvec_intel.so" ctest --test-dir build --output-on-failure -LE 'long|gpu'
+LD_PRELOAD="$PWD/build/libmvec_intel.so" ctest --test-dir build --output-on-failure -L long -LE gpu
+```
 
 ### CPU suite on GitHub runners
 
@@ -145,15 +199,16 @@ give from its release, so an evicted cache entry never fails a run. The tests ar
 preload:
 
 ```bash
-gh workflow run cpu_suite.yml -f ref=<branch or commit> -f labels=all   # or short (no label long), or long
-gh run list --workflow cpu_suite.yml -L 1                              # then: gh run watch <id>
+gh workflow run cpu_suite.yml -f ref=main -f labels=all   # or use labels=short or labels=long
+gh run list --workflow cpu_suite.yml -L 1
 ```
 
 The run fails if any test fails or does not run. The `summary` artifact lists the counts per label and every
 failing test. This is a CPU build, so the GPU tests exit 77; they are counted as skipped, never as passed. Pushes to
 `main` run `all`.
 
-A local commit that is not pushed goes through [tools/ci/ci_submit.sh](tools/ci/ci_submit.sh):
+Maintainers with release-upload access to `Xassemblianist/cppmpas-data` can test an unpushed commit with
+[tools/ci/ci_submit.sh](tools/ci/ci_submit.sh).
 
 ```bash
 tools/ci/ci_submit.sh [COMMIT] [--labels short|long|all] [--no-wait]
@@ -170,16 +225,34 @@ Everything else in `ci/` comes from the commit under test: the image, the build,
 SHA-256, and a verdict that reads every JUnit result itself (each selected CPU test passed, each GPU test skipped, at
 least one CPU test, every job succeeded).
 
+## Run
+
+This example runs RG24 with the data paths above. Use `build/cppmpas_gpu` for the CUDA build.
+
+```bash
+ref="$data/refs/mpas842-dbl-rg24-001/RG24"
+build/cppmpas run "$ref/init/x1.10242.init.nc" "$data/run-rg24" \
+  --namelist "$ref/forecast/namelist.atmosphere" \
+  --streams "$ref/forecast/streams.atmosphere" \
+  --scalars qv,qc,qr,qi,qs,qg --every 0 \
+  --tables "$data/mpasbuild/tables" --rrtmg "$data/rrtmg"
+```
+
+Keep the stream lists next to `streams.atmosphere`. With `--streams`, the namelist sets the run duration.
+Use the scalar list for the chosen namelist. For `mp_thompson` or `mp_thompson_aerosols`, also pass
+`--thompson` with the matching reference's Thompson tables directory.
+
 ## Goal
 
-- The same answers as MPAS-Atmosphere, bit for bit: a pinned MPAS release built with GNU Fortran is the reference, and
-  every port is checked against its output at tolerance 0, field by field and output time by output time.
+- Reproduce the pinned MPAS-Atmosphere v8.4.2 FP64 reference (gfortran 14.2 and glibc 2.41) bit for bit in
+  verified configurations. Check fields and output times at tolerance 0.
 - Fast on NVIDIA GPUs, from one GPU to several (MPI), without giving up identity.
 - One code base for CPU and GPU, readable C++ with the Fortran routine it reproduces named at each port.
 
 ## Plan
 
-Steps 3–5 are complete for the cases above.
+Steps 2–5 are complete for the verified FP64 cases above. Step 1's source mapping is complete. Benchmarking
+MPAS with OpenACC remains open.
 
 1. **Feasibility map.** Which MPAS-Atmosphere physics schemes are the WRF schemes CPPWRF already reproduces, which
    differ, and what the unstructured Voronoi-mesh dynamical core (data layout, halos, the split-explicit solver) needs.
@@ -191,25 +264,16 @@ Steps 3–5 are complete for the cases above.
 5. **Physics.** The physics suites, reusing CPPWRF's verified ports where MPAS calls the same code.
 6. **FP32 identity, multi-GPU, performance.**
 
-## Feasibility (MPAS-Atmosphere v8.4.2 against CPPWRF 1.4.0)
+## MPAS-Atmosphere v8.4.2 and CPPWRF
 
-A first map of the work, counted from the two source trees:
-
-- **Physics, `mesoscale_reference` suite** (WSM6, new Tiedtke, YSU + GWDO, RRTMG LW/SW, revised MM5 surface layer,
-  Noah): every scheme has a CPPWRF port. The RRTMG cores and the Noah land model match WRF 4.8.0 almost line for line;
-  the MPAS wrappers, and the external MMM-physics revision MPAS pins, differ in places, so each port is re-verified
-  against MPAS, not assumed.
-- **Physics, `convection_permitting` suite** (Thompson, Grell-Freitas, MYNN): MPAS calls older or different code than
-  WRF 4.8.0 (Thompson based on WRF 4.1.4, the monolithic Grell-Freitas, MMM-physics MYNN), so these needed new ports.
-- **Constants:** MPAS uses g = 9.80616 m s⁻² where WRF uses 9.81, so physics shared with CPPWRF is parameterised, not
-  copied.
-- **Dynamical core:** about 11,700 lines of Fortran (CPPWRF's WRF dynamical core is about 9,000 lines of C++/CUDA): a
-  split-explicit solver on the unstructured Voronoi C-grid, whose sums over the edges of each cell must keep MPAS's order
-  for bit identity.
-- **GPU in the reference model:** MPAS v8.4.2 carries 1,331 lines of OpenACC, all in the dynamical core and the halo
-  and vector-reconstruction code; its physics runs on the CPU.
-- **First milestone:** CPPMPAS reads MPAS's own `init.nc` / `lbc` files directly (as CPPWRF reads WRF's
-  `wrfinput` / `wrfbdy`) and matches MPAS real\*8 at tolerance 0 with the FP64 CPU dynamical core.
+- The `mesoscale_reference` schemes have CPPWRF counterparts. CPPMPAS verifies the MPAS wrappers and
+  pinned MMM-physics versions against MPAS output.
+- The `convection_permitting` suite uses MPAS's WRF-v4.1.4-based Thompson scheme, its Grell–Freitas wrapper
+  and MMM-physics MYNN. These have MPAS-specific ports.
+- Shared physics takes MPAS constants as parameters where needed. For example, MPAS uses gravity of
+  9.80616 m s⁻² and WRF uses 9.81 m s⁻².
+- CPPMPAS reads MPAS mesh, initial-condition and lateral-boundary files. Its split-explicit solver preserves
+  the order of the edge sums on MPAS's unstructured Voronoi C-grid.
 
 ## Method (from CPPWRF)
 
@@ -220,15 +284,12 @@ A first map of the work, counted from the two source trees:
 
 ## License
 
-The project-owned CPPMPAS code is licensed under the GNU General Public License, version 3 or any later version (GPL-3.0-or-later). See [LICENSE](LICENSE).
+Copyright (C) 2026 Ömer Kaan Yılmaz. Project-owned CPPMPAS code is licensed under GPL-3.0-or-later; see [LICENSE](LICENSE). Third-party components—including MPAS-Atmosphere v8.4.2, NCAR MMM-physics, WRF-lineage modules, GNU C Library (LGPL-2.1-or-later), AER RRTMG (non-commercial), and UCAR Noah-MP (non-commercial)—remain under their upstream terms in [THIRD_PARTY.md](THIRD_PARTY.md), which includes a GNU GPLv3 section 7 additional permission for AER RRTMG and UCAR Noah-MP (as distributed with those modules, CPPMPAS may be used, modified, and redistributed free of charge, but not sold). MPAS-Atmosphere is developed by NCAR/UCAR and LANL/LANS; CPPMPAS is an independent port and is not affiliated with or endorsed by NCAR, UCAR, or LANS.
 
-Commercial licenses for the project-owned code are available on request (contact via GitHub: [Xassemblianist](https://github.com/Xassemblianist)).
+Upstream copyright notices, license texts, and derivative-work attributions for MPAS-Atmosphere, NCAR MMM-physics, WRF-lineage modules, AER RRTMG, UCAR Noah-MP, and glibc are recorded in [THIRD_PARTY.md](THIRD_PARTY.md) and in the SPDX headers of the derived files.
 
-[THIRD_PARTY.md](THIRD_PARTY.md) lists the upstream components and their license terms. Those terms apply to the relevant code, tables and fixtures in any distribution. Some components in the current tree require separate clearance or replacement before redistribution as a combined GPL or paid release.
-
-Files derived from MPAS keep MPAS's own copyright and license notices, and files derived from WRF keep WRF's notices, as in CPPWRF.
-
-Outside contributions need a signed Contributor License Agreement; see [CONTRIBUTING.md](CONTRIBUTING.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md) to contribute. Use [GitHub Issues](https://github.com/Xassemblianist/CPPMPAS/issues)
+for questions and bug reports. See [SECURITY.md](SECURITY.md) for private vulnerability reporting.
 
 ## Author
 

@@ -4,7 +4,7 @@
 
 Every NetCDF file of the reference directory must be in the candidate directory and the candidate may hold no other
 NetCDF file; tools/mpas_compare.py must report no difference at all (values, types, dimensions, variable attributes
-and the global attributes, the random file_id / parent_id excepted), over exactly the given numbers of files and
+and the global attributes, the value of the random file_id excepted), over exactly the given numbers of files and
 variables. A restart_timestamp file of the reference must be identical, byte for byte, in the candidate, and a
 candidate restart_timestamp the reference does not have is a difference. A report file left by an earlier run is
 deleted first.

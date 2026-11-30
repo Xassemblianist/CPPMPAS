@@ -10,7 +10,7 @@
 #
 # COMMIT: default HEAD. --labels: the tests to run (default all; short: without the label long). The script waits
 # for the run (at most --hours, default 3), downloads its summary (the artifact "summary") to --out (default
-# ~/cppwrf_scratch/ci/cppmpas/<run id>) and prints it (per label: tests, passed, skipped, failed, not run). Exit 0
+# ${TMPDIR:-/tmp}/cppmpas-ci/<run id>) and prints it (per label: tests, passed, skipped, failed, not run). Exit 0
 # only when the run succeeded and its summary says PASSED for this commit. --no-wait: wait only until the build job
 # has fetched the bundle (then delete it), print the run's URL and exit (1 when the build job or its fetch of the
 # bundle has already failed). --workflow-ref: the branch whose cpu_suite.yml runs (default main). The commit under
@@ -118,7 +118,7 @@ while :; do  # every minute: the run's status, and the jobs that ended
   sleep 60 & wait $!  # (a signal interrupts the wait at once, so the trap deletes the bundle at once)
 done
 cleanup
-OUT=${OUT:-$HOME/cppwrf_scratch/ci/cppmpas/$RUN}
+OUT=${OUT:-${TMPDIR:-/tmp}/cppmpas-ci/$RUN}
 mkdir -p "$OUT"
 echo "$URL" > "$OUT/run.txt"
 ok=0

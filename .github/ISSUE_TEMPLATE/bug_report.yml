@@ -1,0 +1,48 @@
+name: Bug report
+description: Report a crash, a build failure or a difference from MPAS.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Report security vulnerabilities through GitHub Private Vulnerability Reporting. See SECURITY.md.
+  - type: input
+    id: revision
+    attributes:
+      label: CPPMPAS commit
+      description: Give the commit you built.
+    validations:
+      required: true
+  - type: dropdown
+    id: backend
+    attributes:
+      label: Backend
+      options:
+        - CPU (FP64)
+        - CUDA (FP64)
+        - Build or tool
+    validations:
+      required: true
+  - type: textarea
+    id: system
+    attributes:
+      label: System
+      description: Include the OS, compiler, CMake options and CUDA version or device when relevant.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How to reproduce
+      description: Include the commands, namelist, streams and reference release or a small input case.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs and comparisons
+      description: Include the error or the output from tools/mpas_compare.py.
+      render: text

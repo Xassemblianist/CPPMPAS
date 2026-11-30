@@ -13,9 +13,9 @@
 // With config_physics_suite = 'mesoscale_reference', run reads the input stream's physics fields and runs MPAS's
 // physics (physics/mpas_atmphys_driver.hpp): --tables names the directory with LANDUSE.TBL, VEGPARM.TBL, SOILPARM.TBL,
 // GENPARM.TBL and OZONE_*.TBL (the reference build's tables), --rrtmg the one with rrtmg_lw_tables.bin and
-// rrtmg_sw_tables.bin (the RRTMG tables MPAS's initialisation computes, physics/mpas_atmphys_radiation.hpp). The
-// physics runs on the host between the dycore's kernels. With 'convection_permitting', --thompson names the directory
-// with MP_THOMPSON_QRacrQG_DATA.DBL, MP_THOMPSON_QRacrQS_DATA.DBL, MP_THOMPSON_freezeH2O_DATA.DBL and
+// rrtmg_sw_tables.bin (the RRTMG tables MPAS's initialisation computes, physics/mpas_atmphys_radiation.hpp).
+// GPU builds run the physics drivers and schemes as device kernels. For either Thompson scheme, --thompson names
+// the directory with MP_THOMPSON_QRacrQG_DATA.DBL, MP_THOMPSON_QRacrQS_DATA.DBL, MP_THOMPSON_freezeH2O_DATA.DBL and
 // MP_THOMPSON_QIautQS_DATA.DBL (the tables build_tables wrote for the reference run, which thompson_init reads from
 // MPAS's run directory).
 //   cppmpas device    (the backend: "cpu", or the CUDA device and a check that kernels run on it)
@@ -287,7 +287,7 @@ int run(int argc, char** argv) {
       throw Error("--scalars must be " + w + ": the scalars the namelist activates (MPAS allocates exactly those)");
     }
     MpasInput in = load(a, a.pos[0]);
-    // an array this port computes that is not yet proven against MPAS needs --unverified (CONSTITUTION.md 3.1)
+    // an array this port computes that is not yet proven against MPAS needs --unverified (CONSTITUTION.md rule 2)
     const auto& computed = init_block_computed_fields();
     const auto verified = init_block_verified_fields(in.mesh.nVertLevels, mesh_scaling_unverified(in.mesh, cfg));
     for (const auto& f : a.fields) {

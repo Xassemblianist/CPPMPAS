@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later AND LicenseRef-UCAR-NoahMP
 #pragma once
 // MPAS-Atmosphere's Noah-MP path (config_lsm_scheme = 'sf_noahmp'), statement by statement, on the arrays of the
 // MPAS pools (Fortran layout: (iCell) and (nSoilLevels / nSnowLevels / nzSnowLevels, iCell), 1-based). One rank, one

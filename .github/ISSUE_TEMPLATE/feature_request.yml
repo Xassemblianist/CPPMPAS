@@ -1,0 +1,22 @@
+name: Feature request
+description: Request an MPAS option, physics scheme or tool feature.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What do you need?
+      description: For a model option, include the MPAS namelist setting and its value.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: What would you use it for?
+    validations:
+      required: true
+  - type: textarea
+    id: reference
+    attributes:
+      label: Reference run
+      description: For model requests, link a case or describe how to reproduce it in MPAS-Atmosphere v8.4.2.

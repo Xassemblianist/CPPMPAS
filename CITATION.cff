@@ -1,0 +1,15 @@
+cff-version: 1.2.0
+message: "If you use CPPMPAS, please cite it as below."
+title: "CPPMPAS: a C++20/CUDA port of MPAS-Atmosphere v8.4.2 with verified FP64 bit identity"
+type: software
+authors:
+  - family-names: "Yılmaz"
+    given-names: "Ömer Kaan"
+version: "0.0.1"
+license: GPL-3.0-or-later
+repository-code: "https://github.com/Xassemblianist/CPPMPAS"
+keywords:
+  - MPAS-Atmosphere
+  - numerical weather prediction
+  - CUDA
+  - bit identity
