@@ -611,6 +611,11 @@ void driver_radiation_lw(real xtime_s, RadiationPools& m, const PhysicsVars& v, 
   if (o3c) {  // the o3vmr diagnostic (RL:476-500)
     const int nlevs = kte - kts + 1, ncols = ite - its + 1;
     if (nozn > kMaxOznLevels) throw Error("driver_radiation_lw: more than 64 ozone levels");
+    // the host reads pin_p, which the kernel above wrote: physics_driver runs in an AsyncRegion (core/backend.hpp),
+    // whose launches the host would otherwise not wait for here
+#if defined(CPPMPAS_USE_CUDA)
+    gpu::synchronize("driver_radiation_lw pin_p");
+#endif
     // vinterp_ozn runs column by column: its multi-column search (VI:95-153) gives each column the values of its
     // own search when OZONE_PLEV's pressures are non-decreasing (one interval per pressure) and the column's
     // pressures are non-decreasing downwards (no column's interval below the last one it found)

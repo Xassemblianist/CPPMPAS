@@ -375,11 +375,21 @@ PERF_GPU_MUTATIONS = [
      ["gpu_dycore_run_RGKF"]),
 ]
 
+# the host reads inside the AsyncRegions and the managed cache's blocks given back in one
+ASYNC_GPU_MUTATIONS = [
+    # rrtmg_lwrad reads the layers of each column without waiting for the kernel that counts them: the delayed run
+    # sizes the buffers by what the block held before (an illegal memory access in the stages)
+    (RAD, '  gpu::synchronize("rrtmg_lwrad layers");\n', "", ["gpu_dycore_RG_async_delay"]),
+    # a vector filled on the host in an AsyncRegion may get a block given back in it (gpu_backend check 13)
+    (BC, "  for (auto* m : {device_init ? &P.recent : nullptr, &P.free}) {", "  for (auto* m : {&P.recent, &P.free}) {",
+     ["gpu_backend"]),
+]
+
 
 def mutants():
     return ([m for m in GPU_MUTATIONS] + [cpu_mutant(p) + (t,) for p, t in CPU_MUTANTS] + PHYSICS_MUTATIONS +
             HARDENING_MUTATIONS + [cpu_mutant(p) + (t,) for p, t in RESTART_MUTANTS] + CP_GPU_MUTATIONS +
-            PERF_GPU_MUTATIONS)
+            PERF_GPU_MUTATIONS + ASYNC_GPU_MUTATIONS)
 
 
 def build(b):

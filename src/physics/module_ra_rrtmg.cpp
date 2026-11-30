@@ -779,6 +779,13 @@ void rrtmg_lwrad(const RrtmgRadIn& in, PCView emiss, const RrtmgLwradOut& out, c
     if (nl > rrtmg::RRTMG_LW_SWEEP_MAX) kernel_fail("rrtmg_lwrad: more than 128 layers");
     nlay[i - its] = nl;
   });
+  // the host reads the layers (the buffers' layer dimension): physics_driver runs in an AsyncRegion
+  // (core/backend.hpp), whose launches the host would otherwise not wait for here (on a GPU shared with another
+  // process the kernel had not run yet: the host read what the block held before, sized the buffers by it, and the
+  // stages of the columns' real layers wrote past them, an illegal memory access)
+#if defined(CPPMPAS_USE_CUDA)
+  gpu::synchronize("rrtmg_lwrad layers");
+#endif
   int nlmax = 0;
   for (int c = 0; c < ncol; ++c) nlmax = sel_max(nlmax, nlay[c]);
   const int noz = in.o3input == 2 ? in.noznlevels : 0;

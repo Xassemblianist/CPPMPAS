@@ -129,6 +129,11 @@ void MPAS_to_physics(const ToPhysicsPools& mp, PhysicsVars& vp, int its, int ite
     parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {
       if (v.pres_p(i, 1) <= v.pres_p(i, 2)) lowp[i - 1] = 1;
     });
+    // the host reads the marks: physics_driver runs in an AsyncRegion (core/backend.hpp), whose launches the host
+    // would otherwise not wait for here
+#if defined(CPPMPAS_USE_CUDA)
+    gpu::synchronize("MPAS_to_physics pressure check");
+#endif
     for (int i = its; i <= ite; ++i)
       if (low[i - 1]) std::fprintf(stderr, "--- subroutine MPAS_to_phys - pressure(1) < pressure(2): i = %d\n", i);
   }

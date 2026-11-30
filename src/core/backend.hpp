@@ -152,7 +152,13 @@ void managed_free(void* p) noexcept;
 // bytes, a cached one of the same size class when there is one, else a new one (managed_alloc; the cache is freed
 // first when the new block would not fit the device beside it); managed_give puts it back in the cache. Error as
 // managed_alloc.
+// A block given back inside an AsyncRegion may still be read or written by a launch queued in the region. Until the
+// region ends, only managed_take hands it out again, for an array whose first values are written on the device
+// (cudaMemset, a fill kernel, cudaMemcpy: on the one stream, after those launches); managed_take_host, for an array
+// whose first values the host writes (core/field.hpp: an element type set on the host, a fill value larger than a
+// kernel parameter), takes a block given back before the region began, or a new one.
 void* managed_take(std::size_t bytes);
+void* managed_take_host(std::size_t bytes);
 void managed_give(void* p, std::size_t bytes) noexcept;
 // bytes zero on the device (cudaMemset), and a copy between managed blocks; both return synchronised
 void managed_zero(void* p, std::size_t bytes);
@@ -174,6 +180,13 @@ void synchronize(const char* what);
 // destructor) and throws there the Error of a failed launch or of a kernel_fail in it: the first such Error, as
 // before, now raised at the end of the region instead of after its launch; no host code reads an array before. The
 // regions nest; only the outermost waits.
+// A host statement in a region that reads what a launch of the region writes (a size, a count, a flag the host
+// branches on) calls synchronize first: the launch has otherwise not run yet when another process delays the device
+// (a shared GPU), and the host reads what the block held before.
+// CPPMPAS_ASYNC_DELAY=us (a test of the regions): the device waits us microseconds at the start of every region and
+// after every wait for the device inside one, before the launches that follow, so such a host statement without its
+// synchronize reads the block before the launch, as on a shared GPU. 0 or unset: no wait. The order of the launches
+// and every value are unchanged.
 class AsyncRegion {
  public:
   explicit AsyncRegion(const char* what);

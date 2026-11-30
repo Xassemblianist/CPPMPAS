@@ -1614,6 +1614,16 @@ foreach(f IN LISTS DYCORE_RG_HISTORY_FIELDS)
     ${REF_RG}/forecast/history.2026-10-12_02.00.00.nc ${W}/gpu_dycore_RG/state.2026-10-12_02.00.00.nc ${f})
   cppmpas_gpu_props(gpu_dycore_RG_history1h_${f} gpu_dycore_RG_history2h_${f} FIXTURES_REQUIRED gpu_dycore_RG)
 endforeach()
+# RG's steps 0-10 against MPAS with CPPMPAS_ASYNC_DELAY (core/backend.hpp AsyncRegion): the device starts the launches
+# of every region, and those after every wait inside one, 20 ms late, so a host statement of the physics driver or
+# atm_srk3 that reads what a launch queued in the region writes, without a synchronize first, reads it before the
+# launch ran, as on a GPU that other processes share (rrtmg_lwrad's layers: buffers sized by what the block held
+# before, an illegal memory access in the radiation's stages)
+add_test(NAME gpu_dycore_RG_async_delay COMMAND ${GPU} --clean ${W}/gpu_dycore_RG_delay -- ${CMAKE_COMMAND} -E env
+  CPPMPAS_ASYNC_DELAY=20000 sh -c
+  "set -e; rm -rf '${W}/gpu_dycore_RG_delay' && mkdir -p '${W}/gpu_dycore_RG_delay' && '${GEXE}' run '${REF_RG}/init/x1.10242.init.nc' '${W}/gpu_dycore_RG_delay' --namelist '${REF_RG}/steps/namelist.atmosphere' --scalars qv,qc,qr,qi,qs,qg --steps 10 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' && ${Python3_EXECUTABLE} -I '${T}/dycore_compare.py' '${CPPMPAS_MPAS_COMPARE}' '${REF_RG}/steps' '${W}/gpu_dycore_RG_delay' '${W}/gpu_dycore_RG_delay.json' 165")
+cppmpas_gpu_props(gpu_dycore_RG_async_delay)
+set_tests_properties(gpu_dycore_RG_async_delay PROPERTIES TIMEOUT 1800)
 add_test(NAME gpu_dycore_run_RG_streams COMMAND ${GPU} --clean ${W}/gpu_dycore_RG_streams -- ${CMAKE_COMMAND} -E env sh -c
   "rm -rf '${W}/gpu_dycore_RG_streams' && mkdir -p '${W}/gpu_dycore_RG_streams' && '${GEXE}' run '${REF_RG}/init/x1.10242.init.nc' '${W}/gpu_dycore_RG_streams' --namelist '${REF_RG}/forecast/namelist.atmosphere' --streams '${REF_RG}/forecast/streams.atmosphere' --scalars qv,qc,qr,qi,qs,qg --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
 cppmpas_gpu_props(gpu_dycore_run_RG_streams FIXTURES_SETUP gpu_dycore_RG_streams)

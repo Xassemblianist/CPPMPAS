@@ -18,6 +18,10 @@
 //     of a block the cache hands out again after it held other values, and two live vectors never share a block.
 // 12. column_for_levels: each column's level arrays (CPPMPAS_COLUMN_LEVELS) are its own, in launches of every chunk
 //     size (CPPMPAS_COLUMN_CHUNK is not set here: one launch).
+// 13. the managed cache in an AsyncRegion: a vector filled on the host (a fill value larger than a kernel parameter,
+//     as a KernelCopy of a scheme's tables) never gets the block another vector gave back in the region while a
+//     queued kernel still reads it (the kernel waits 50 ms, then copies the block: it must copy the values it was
+//     given); after the region the block is handed out again.
 //
 // usage: test_gpu_backend    exit 0 ok, 1 failure, 77 no CUDA device
 #include <cuda_runtime.h>
@@ -233,6 +237,48 @@ int main() {
       cok = cok && out(i) == s;
     }
     check(cok, "column_for_levels: every column's level arrays are its own");
+  }
+
+  // 13. a block given back in an AsyncRegion while a queued kernel reads it, and a vector filled on the host after it
+  {
+    constexpr int nd = 2048;  // 16 KiB: the size class of Tables below
+    struct Tables {
+      double v[nd];
+    };
+    static_assert(sizeof(Tables) == nd * sizeof(double) && sizeof(Tables) > 256, "filled on the host, one class");
+    static Tables t;  // static: 16 KiB off the stack
+    for (int i = 0; i < nd; ++i) t.v[i] = 2.5;
+    FArray<double> out({nd}, -1.0);
+    const FView<double> ov = out.view();
+    const double* given = nullptr;
+    const double* host_block = nullptr;
+    {
+      gpu::AsyncRegion region("test_gpu_backend cache");
+      {
+        FStorage<double> a(nd, 1.5);  // the fill kernel (a kernel parameter)
+        given = a.data();
+        const double* ap = a.data();
+        serial([=] CPPMPAS_LAMBDA() {
+          long long t0, t1;
+          asm volatile("mov.u64 %0, %%globaltimer;" : "=l"(t0));
+          do {
+            asm volatile("mov.u64 %0, %%globaltimer;" : "=l"(t1));
+          } while (t1 - t0 < 50000000LL);
+          constexpr int n = 2048;  // nd: a constant of the lambda's own (an extended lambda's captures, backend.hpp)
+          for (int i = 0; i < n; ++i) ov(i + 1) = ap[i];
+        });
+      }  // a's block back to the cache, the kernel still queued
+      FStorage<Tables> tables(1, t);  // filled on the host
+      host_block = reinterpret_cast<const double*>(tables.data());
+      region.end();
+    }
+    bool hok = true;
+    for (int i = 1; i <= nd; ++i) hok = hok && out(i) == 1.5;
+    check(hok && host_block != given,
+          "a vector filled on the host in an AsyncRegion does not get a block a queued kernel still reads");
+    FStorage<Tables> later(1, t);
+    check(reinterpret_cast<const double*>(later.data()) == given,
+          "after the AsyncRegion the cache hands out the block given back in it");
   }
 
   std::printf("%s\n", failures ? "FAILED" : "all checks passed");

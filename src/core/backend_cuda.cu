@@ -30,12 +30,44 @@ static_assert(static_cast<int>(cudaSuccess) == kCudaSuccess && static_cast<int>(
 namespace {
 KernelError* g_err = nullptr;  // managed: written by the device, read by the host after the launch
 bool g_ready = false;
+int g_async_depth = 0;  // open AsyncRegions
 
 [[noreturn]] void fail(const char* what, cudaError_t e) {
   throw Error(std::string("CUDA: ") + what + ": " + cudaGetErrorString(e));
 }
 void ck(cudaError_t e, const char* what) {
   if (e != cudaSuccess) fail(what, e);
+}
+
+// CPPMPAS_ASYNC_DELAY=us (core/backend.hpp AsyncRegion): the nanoseconds the device waits; 0 or unset: none
+long long async_delay_ns() {
+  static const long long ns = [] {
+    const char* e = std::getenv("CPPMPAS_ASYNC_DELAY");
+    if (!e || !*e) return 0LL;
+    char* end = nullptr;
+    const long v = std::strtol(e, &end, 10);
+    if (*end != '\0' || v < 0) throw Error("CPPMPAS_ASYNC_DELAY: not a number of microseconds");
+    return static_cast<long long>(v) * 1000;
+  }();
+  return ns;
+}
+__device__ inline long long global_ns() {
+  long long t;
+  asm volatile("mov.u64 %0, %%globaltimer;" : "=l"(t));
+  return t;
+}
+__global__ void kdelay(long long ns) {
+  const long long t0 = global_ns();
+  while (global_ns() - t0 < ns) {
+  }
+}
+// in an AsyncRegion with CPPMPAS_ASYNC_DELAY set: the launches issued after this wait ns first (one thread spins). A
+// failed launch of the wait is left to the next launch's check (after_launch's cudaGetLastError).
+void device_delay() noexcept {
+  if (g_async_depth == 0) return;
+  const long long ns = async_delay_ns();
+  if (ns == 0) return;
+  kdelay<<<1, 1>>>(ns);
 }
 }  // namespace
 
@@ -115,6 +147,7 @@ void* managed_alloc(std::size_t bytes) {
                   double(total_b) / 1048576.0);
     throw Error(msg);
   }
+  device_delay();  // cudaMallocManaged may wait for the device (CPPMPAS_ASYNC_DELAY)
   return p;
 }
 void managed_free(void* p) noexcept {
@@ -125,11 +158,17 @@ void managed_free(void* p) noexcept {
 // reused only for its own class. Before a new block is allocated, the cache is freed when the live and cached bytes
 // and the new block would pass the device's memory (managed memory would then page). A failed allocation frees the
 // cache and tries once more.
+// The blocks given back inside an AsyncRegion are kept apart (recent) until the region ends: a launch queued in the
+// region may still use them. managed_take hands them out again (the device writes the new array's first values after
+// those launches), managed_take_host does not (the host would write them before those launches ran: a block given
+// back by a work array whose kernel is still queued, then filled on the host with a scheme's tables, would hand the
+// kernel the tables' bytes and the next kernel what the first wrote over them). Freeing a block inside a region
+// waits for the device first.
 // The cache is never destroyed: arrays with static storage give their blocks back during the process's exit.
 namespace {
 struct Pool {
   std::mutex m;
-  std::map<std::size_t, std::vector<void*>> free;
+  std::map<std::size_t, std::vector<void*>> free, recent;
   std::size_t cached = 0, live = 0, device_total = 0;
 };
 Pool& pool() {
@@ -141,26 +180,52 @@ std::size_t size_class(std::size_t bytes) {
   const std::size_t q = bytes <= (std::size_t(1) << 20) ? 512 : 65536;
   return (bytes + q - 1) / q * q;
 }
+// inside an AsyncRegion a queued launch may still use a block given back in it: wait for the device before freeing
+void wait_before_free() {
+  if (g_async_depth == 0) return;
+  (void)cudaDeviceSynchronize();  // a launch's Error stays for the region's end (cudaGetLastError not called)
+  device_delay();
+}
 void pool_flush_locked(Pool& P) {
-  for (auto& [sz, v] : P.free)
-    for (void* p : v) managed_free(p);
-  P.free.clear();
+  wait_before_free();
+  for (auto* m : {&P.free, &P.recent}) {
+    for (auto& [sz, v] : *m)
+      for (void* p : v) managed_free(p);
+    m->clear();
+  }
   P.cached = 0;
 }
-}  // namespace
-
-void* managed_take(std::size_t bytes) {
+// a cached block of class c: one given back in the open region first (as the cache's last-in order was), when the
+// device writes the new array's first values; else one given back before the region (or outside any)
+void* pool_pop_locked(Pool& P, std::size_t c, bool device_init) {
+  for (auto* m : {device_init ? &P.recent : nullptr, &P.free}) {
+    if (!m) continue;
+    auto it = m->find(c);
+    if (it != m->end() && !it->second.empty()) {
+      void* p = it->second.back();
+      it->second.pop_back();
+      P.cached -= c;
+      P.live += c;
+      return p;
+    }
+  }
+  return nullptr;
+}
+// at the end of the outermost AsyncRegion (after its wait): the blocks given back in it are like any other again
+void pool_settle() {
+  Pool& P = pool();
+  std::lock_guard<std::mutex> lk(P.m);
+  for (auto& [c, v] : P.recent) {
+    auto& f = P.free[c];
+    f.insert(f.end(), v.begin(), v.end());
+  }
+  P.recent.clear();
+}
+void* take_block(std::size_t bytes, bool device_init) {
   const std::size_t c = size_class(bytes);
   Pool& P = pool();
   std::lock_guard<std::mutex> lk(P.m);
-  auto it = P.free.find(c);
-  if (it != P.free.end() && !it->second.empty()) {
-    void* p = it->second.back();
-    it->second.pop_back();
-    P.cached -= c;
-    P.live += c;
-    return p;
-  }
+  if (void* p = pool_pop_locked(P, c, device_init)) return p;
   if (P.device_total == 0) {
     ensure_ready();
     std::size_t free_b = 0, total_b = 0;
@@ -181,6 +246,10 @@ void* managed_take(std::size_t bytes) {
   P.live += c;
   return p;
 }
+}  // namespace
+
+void* managed_take(std::size_t bytes) { return take_block(bytes, true); }
+void* managed_take_host(std::size_t bytes) { return take_block(bytes, false); }
 
 void managed_give(void* p, std::size_t bytes) noexcept {
   if (!p) return;
@@ -189,8 +258,12 @@ void managed_give(void* p, std::size_t bytes) noexcept {
   std::lock_guard<std::mutex> lk(P.m);
   P.live -= c;
   try {
-    P.free[c].push_back(p);
+    if (g_async_depth > 0)
+      P.recent[c].push_back(p);
+    else
+      P.free[c].push_back(p);
   } catch (...) {  // no memory for the list: free the block instead
+    wait_before_free();
     managed_free(p);
     return;
   }
@@ -228,6 +301,7 @@ void managed_zero(void* p, std::size_t bytes) {
 
 void managed_copy(void* dst, const void* src, std::size_t bytes) {
   ck(cudaMemcpy(dst, src, bytes, cudaMemcpyDefault), "cudaMemcpy");
+  device_delay();  // cudaMemcpy may wait for the device (CPPMPAS_ASYNC_DELAY)
   after_launch("cudaMemcpy");
 }
 
@@ -260,6 +334,7 @@ char* column_work_buffer(std::size_t bytes, std::size_t min_bytes, std::size_t* 
       if (e == cudaSuccess) {
         buf = static_cast<char*>(p);
         size = want;
+        device_delay();  // after the wait above (CPPMPAS_ASYNC_DELAY)
         break;
       }
       (void)cudaGetLastError();
@@ -290,18 +365,22 @@ std::size_t column_chunk_limit() {
   return n;
 }
 
-namespace {
-int g_async_depth = 0;  // open AsyncRegions
-}  // namespace
-
 AsyncRegion::AsyncRegion(const char* what) : what_(what), uncaught_(std::uncaught_exceptions()), open_(true) {
-  ++g_async_depth;
+  (void)async_delay_ns();  // CPPMPAS_ASYNC_DELAY read (and refused when malformed) before the region opens
+  if (++g_async_depth == 1) device_delay();
   nvtxRangePushA("async");
 }
 void AsyncRegion::end() {
   if (!open_) return;
   open_ = false;
   nvtxRangePop();
+  // the region's blocks join the cache after its wait, also when the wait throws a launch's Error
+  struct Settle {
+    bool outer;
+    ~Settle() {
+      if (outer) pool_settle();
+    }
+  } settle{g_async_depth == 1};
   if (--g_async_depth == 0) synchronize(what_);
 }
 AsyncRegion::~AsyncRegion() noexcept(false) {
@@ -313,6 +392,7 @@ AsyncRegion::~AsyncRegion() noexcept(false) {
       (void)cudaDeviceSynchronize();
       (void)cudaGetLastError();
       if (g_err) *g_err = KernelError{};
+      pool_settle();
     }
     return;
   }
@@ -335,6 +415,7 @@ void after_launch(const char* what) {
 void synchronize(const char* what) {
   const cudaError_t e = cudaDeviceSynchronize();
   if (e != cudaSuccess) fail(what, e);
+  device_delay();  // inside a region: the launches after this wait start late again (CPPMPAS_ASYNC_DELAY)
   if (g_err && g_err->set) {
     const KernelError k = *g_err;
     *g_err = KernelError{};
@@ -388,6 +469,7 @@ void reserve_local_memory(const void* kernel, const char* kernel_type) {
     throw Error(msg);
   }
   reserved = a.localSizeBytes;
+  device_delay();  // after the wait above (CPPMPAS_ASYNC_DELAY)
 }
 
 }  // namespace gpu

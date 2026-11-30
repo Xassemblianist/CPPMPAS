@@ -78,12 +78,12 @@ template <class T> class ManagedVector {
   ManagedVector(std::size_t n, const T& v) { fill_init(n, v); }
   template <class It, class = std::enable_if_t<!std::is_integral_v<It>>> ManagedVector(It first, It last) {
     const std::size_t n = static_cast<std::size_t>(std::distance(first, last));
-    take(n);
+    take(n, true);
     std::size_t i = 0;
     for (; first != last; ++first, ++i) ::new (static_cast<void*>(p_ + i)) T(*first);
   }
   ManagedVector(const ManagedVector& o) {
-    take(o.n_);
+    take(o.n_, !detail::kDeviceInit<T>);
     if constexpr (detail::kDeviceInit<T>) {
       if (n_) gpu::managed_copy(p_, o.p_, n_ * sizeof(T));
     } else {
@@ -141,13 +141,16 @@ template <class T> class ManagedVector {
   const T* end() const noexcept { return p_ + n_; }
 
  private:
-  void take(std::size_t n) {
+  // host_writes: the host writes the first values (gpu::managed_take_host: no block a launch queued in an open
+  // AsyncRegion may still use), else the device does (gpu::managed_take)
+  void take(std::size_t n, bool host_writes) {
     if (n > max_size()) throw Error("ManagedVector: the number of elements overflows");
-    p_ = n ? static_cast<T*>(gpu::managed_take(n * sizeof(T))) : nullptr;
+    p_ = n ? static_cast<T*>(host_writes ? gpu::managed_take_host(n * sizeof(T)) : gpu::managed_take(n * sizeof(T)))
+           : nullptr;
     n_ = n;
   }
   void value_init(std::size_t n) {
-    take(n);
+    take(n, !detail::kDeviceInit<T>);
     if constexpr (detail::kDeviceInit<T>) {
       if (n_) gpu::managed_zero(p_, n_ * sizeof(T));
     } else {
@@ -155,13 +158,18 @@ template <class T> class ManagedVector {
     }
   }
   void fill_init(std::size_t n, const T& v) {
-    take(n);
-    if (n_ == 0) return;
     if constexpr (detail::kDeviceInit<T>) {
       unsigned char b[sizeof(T)];
       std::memcpy(b, &v, sizeof(T));
       bool zero = true;
       for (unsigned char c : b) zero = zero && c == 0;
+      // the host writes the values of a T larger than a kernel parameter (or of any T without the kernel)
+      bool host = !zero;
+#if defined(CPPMPAS_GPUCC)
+      if constexpr (sizeof(T) <= 256) host = false;
+#endif
+      take(n, host);
+      if (n_ == 0) return;
       if (zero) {
         gpu::managed_zero(p_, n_ * sizeof(T));
         return;
@@ -177,6 +185,7 @@ template <class T> class ManagedVector {
       for (std::size_t i = 0; i < n_; ++i) p_[i] = v;
 #endif
     } else {
+      take(n, true);
       for (std::size_t i = 0; i < n_; ++i) ::new (static_cast<void*>(p_ + i)) T(v);
     }
   }
