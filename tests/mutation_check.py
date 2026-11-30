@@ -1270,7 +1270,8 @@ MUTATIONS += [
     # rainc bucket without the i_rainc count (CV:1094; acrain cases)
     ("src/physics/module_cu_ntiedtke.cpp", "    c.cuinin_mvec = lane(i - its, im);", "    c.cuinin_mvec = false;", ["cu_gwdo_column"]),
     ("src/physics/mpas_atmphys_convection.cpp", "    dx_p(i) = m.config_len_disp / (lane(i - its, ite - its + 1) ? libm::mvec_pow", "    dx_p(i) = m.config_len_disp / (false ? libm::mvec_pow", ["cu_gwdo_column"]),
-    ("src/physics/mpas_atmphys_convection.cpp", "  if (m.config_do_restart || itimestep > 1) initflag = 0;", "  if (itimestep > 1) initflag = 0;", ["cu_gwdo_column"]),
+    ("src/physics/mpas_atmphys_convection.cpp", "v.pi_p(i, k);\n    }\n  });\n\n  // CV:476-478\n  int initflag = 1;\n  if (m.config_do_restart || itimestep > 1) initflag = 0;",
+     "v.pi_p(i, k);\n    }\n  });\n\n  // CV:476-478\n  int initflag = 1;\n  if (itimestep > 1) initflag = 0;", ["cu_gwdo_column"]),
     ("src/physics/mpas_atmphys_convection.cpp", "          (m.rthdynten(k, i) + m.rthblten(k, i) + m.rthratenlw(k, i) + m.rthratensw(k, i)) * v.pi_p(i, k);", "          (m.rthdynten(k, i) + m.rthblten(k, i) + m.rthratenlw(k, i)) * v.pi_p(i, k);", ["cu_gwdo_column"]),
     ("src/physics/module_cu_ntiedtke.cpp", "    a.pratec(i) = rn / (real(a.stepcu) * a.dt);", "    a.pratec(i) = rn / a.dt;", ["cu_gwdo_column"]),
     ("src/physics/mpas_atmphys_convection.cpp", "      m.i_rainc(i) = m.i_rainc(i) + 1;", "      m.i_rainc(i) = m.i_rainc(i);", ["cu_gwdo_column"]),
@@ -1933,8 +1934,8 @@ MUTATIONS += [
      RGR()),
     ("src/physics/mpas_atmphys_driver_lsm.cpp", "  if (!cfg.config_do_restart) {                                            // :124",
      "  if (true) {                                            // :124", RGR()),
-    ("src/physics/mpas_atmphys_convection.cpp", "  if (m.config_do_restart || itimestep > 1) initflag = 0;",
-     "  if (itimestep > 1) initflag = 0;", RGR()),
+    ("src/physics/mpas_atmphys_convection.cpp", "v.pi_p(i, k);\n    }\n  });\n\n  // CV:476-478\n  int initflag = 1;\n  if (m.config_do_restart || itimestep > 1) initflag = 0;",
+     "v.pi_p(i, k);\n    }\n  });\n\n  // CV:476-478\n  int initflag = 1;\n  if (itimestep > 1) initflag = 0;", RGR()),
     # qv_init read with the restart stream (killed by the profile test only: RGR's checkpoint has qv_init = 0)
     (R, '    if ((rv.var_struct == "mesh" && n != "qv_init") || rv.var_struct == "state") continue;',
      '    if (rv.var_struct == "mesh" || rv.var_struct == "state") continue;', ["dycore_RGR_qvinit"]),
@@ -2236,7 +2237,26 @@ MUTATIONS += [
 # the single-change guard of sf_monin_obukhov (check_physics_supported)
 MUTATIONS += [
     (CTL, "  if (sfc && (nmp || kf || cft)) no(", "  if (false) no(", ["unit_namelist"]),
-    (CTL, "  if (nmp || kf || cft || sfc) {", "  if (nmp || kf || cft) {", ["unit_namelist"]),
+    (CTL, "  if (nmp || kf || tdk || cft || sfc) {", "  if (nmp || kf || tdk || cft) {", ["unit_namelist"]),
+]
+
+# --- the original Tiedtke (RGTDK, mpas842-dbl-rgtdk-001): MPAS's cu_tiedtke wrapper around CPPWRF's column kernel, the
+# row's icum, the -O3 exp lanes, and the single-change acceptance
+TDK = "src/physics/module_cu_tiedtke.cpp"
+MUTATIONS += [
+    # tiecnv's conversion loop with the scalar exp in every column (MPAS's -O3: _ZGVbN2v_exp for the column pairs)
+    (TDK, "delt, lane(i - its, im), row_icum,", "delt, false, row_icum,", ["tiedtke_column", "dycore_RGTDK_steps"]),
+    # the column's own icum in place of the row's (cumastr_new's "if (icum == 0) return" is the row's)
+    (TDK, "delt, lane(i - its, im), row_icum,", "delt, lane(i - its, im), icum1(i),", ["dycore_RGTDK_steps"]),
+    # WRF's sig1 (one profile for the row) in place of MPAS's znu of every column (TK:410-416)
+    (TDK, "    in.sig1[zz] = a.znu(i, k);", "    in.sig1[zz] = a.znu(1, k);", ["tiedtke_column", "dycore_RGTDK_steps"]),
+    # q1b / q1bl read on the first step of a cold start (driver_convection's initflag = 1 zeroes them, TK:384-390)
+    (TDK, "    if (a.itimestep == 1) {", "    if (a.itimestep == 2) {", ["tiedtke_column", "dycore_RGTDK_steps"]),
+    # cu_tiedtke accepted with Noah-MP, and with the overrides of RGSST / RGOV / RGOFF
+    (CTL, "  if (nmp && tdk) no(", "  if (false) no(", ["unit_namelist"]),
+    (CTL, "  if (nmp || kf || tdk || cft || sfc) {", "  if (nmp || kf || cft || sfc) {", ["unit_namelist"]),
+    # canonical_physics without RGTDK in the verified list
+    ("src/core/namelist.cpp", '  tdk[kCu] = "cu_tiedtke";', '  tdk[kCu] = "cu_kain_fritsch";', ["namelist_free"]),
 ]
 
 def ctest(build, regex):

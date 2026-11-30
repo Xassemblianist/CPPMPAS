@@ -87,3 +87,9 @@ dycore_run_RGSFC_streams	1200
 dycore_run_RGSFC_restart	650
 dycore_RGSFC_streams_all	130
 dycore_RGSFC_restart_all	90
+tiedtke_column	40
+dycore_run_RGTDK	80
+dycore_run_RGTDK_streams	1500
+dycore_run_RGTDK_restart	800
+dycore_RGTDK_streams_all	150
+dycore_RGTDK_restart_all	100

@@ -341,6 +341,10 @@ CP_GPU_MUTATIONS = [
     # cal_cldfra3's column given 10 of its 11 level arrays in the work buffer: the device's take() refuses it
     ("src/physics/mpas_atmphys_radiation.cpp", "    constexpr std::size_t kBytes = column_bytes<real>(cldfra3::kColumnLevels) * 11;",
      "    constexpr std::size_t kBytes = column_bytes<real>(cldfra3::kColumnLevels) * 10;", ["gpu_dycore_run_RGCFT"]),
+    # the Tiedtke column given half of its kernel's arrays in the work buffer: the device's take() refuses the
+    # column (kernel_fail); the CPU build has no buffer
+    ("src/physics/module_cu_tiedtke.cpp", "                                 td::kWorkBytes<real>;",
+     "                                 td::kWorkBytes<real> / 2;", ["gpu_dycore_run_RGTDK"]),
 ]
 
 

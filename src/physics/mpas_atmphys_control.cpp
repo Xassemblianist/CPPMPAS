@@ -228,8 +228,8 @@ void check_physics_supported(const PhysicsConfig& c) {
     want(v, name, value);
   };
   want(c.config_microp_scheme, "config_microp_scheme", cp ? "mp_thompson" : "mp_wsm6");
-  // mesoscale_reference with cu_kain_fritsch: RGKF (physics/cu_kf.hpp)
-  if (cp || c.config_convection_scheme != "cu_kain_fritsch")
+  // mesoscale_reference with cu_kain_fritsch: RGKF (physics/cu_kf.hpp); with cu_tiedtke: RGTDK (physics/cu_tiedtke.hpp)
+  if (cp || (c.config_convection_scheme != "cu_kain_fritsch" && c.config_convection_scheme != "cu_tiedtke"))
     want_or_off(c.config_convection_scheme, "config_convection_scheme", cp ? "cu_grell_freitas" : "cu_ntiedtke", "off");
   want(c.config_pbl_scheme, "config_pbl_scheme", cp ? "bl_mynn" : "bl_ysu");
   want_or_off(c.config_gwdo_scheme, "config_gwdo_scheme", "bl_ysu_gwdo", "off");
@@ -298,18 +298,27 @@ void check_physics_supported(const PhysicsConfig& c) {
   // (RGOFF); convection_permitting has no run with them
   if (cp && !c.config_sfc_albedo) no("config_sfc_albedo = false with convection_permitting");
   if (cp && !c.config_sfc_snowalbedo) no("config_sfc_snowalbedo = false with convection_permitting");
-  // Noah-MP (RGNMP), Kain-Fritsch (RGKF), the Thompson cloud fraction (RGCFT) and the MM5 surface layer (RGSFC) are
-  // each proven only as the single change to mesoscale_reference: no run verifies them together, nor with the
-  // overrides of RGSST, RGOV and RGOFF
+  // Noah-MP (RGNMP), Kain-Fritsch (RGKF), the original Tiedtke (RGTDK), the Thompson cloud fraction (RGCFT) and the
+  // MM5 surface layer (RGSFC) are each proven only as the single change to mesoscale_reference: no run verifies two of
+  // them together, nor one with the overrides of RGSST, RGOV and RGOFF
   const bool nmp = c.config_lsm_scheme == "sf_noahmp", kf = c.config_convection_scheme == "cu_kain_fritsch";
+  const bool tdk = c.config_convection_scheme == "cu_tiedtke";
   if (nmp && kf) no("config_lsm_scheme = 'sf_noahmp' with config_convection_scheme = 'cu_kain_fritsch'");
+  if (nmp && tdk) no("config_lsm_scheme = 'sf_noahmp' with config_convection_scheme = 'cu_tiedtke'");
+  if (tdk) {
+    if (c.config_radt_cld_scheme == "cld_fraction_thompson")
+      no("config_radt_cld_scheme = 'cld_fraction_thompson' with config_convection_scheme = 'cu_tiedtke'");
+    if (c.config_sfclayer_scheme == "sf_monin_obukhov")
+      no("config_sfclayer_scheme = 'sf_monin_obukhov' with config_convection_scheme = 'cu_tiedtke'");
+  }
   const bool cft = c.config_radt_cld_scheme == "cld_fraction_thompson";
   if (cft && (nmp || kf)) no("config_radt_cld_scheme = 'cld_fraction_thompson' with another single change");
   const bool sfc = c.config_sfclayer_scheme == "sf_monin_obukhov";
   if (sfc && (nmp || kf || cft)) no("config_sfclayer_scheme = 'sf_monin_obukhov' with another single change");
-  if (nmp || kf || cft || sfc) {
+  if (nmp || kf || tdk || cft || sfc) {
     const std::string w = nmp   ? " with config_lsm_scheme = 'sf_noahmp'"
                           : kf  ? " with config_convection_scheme = 'cu_kain_fritsch'"
+                          : tdk ? " with config_convection_scheme = 'cu_tiedtke'"
                           : cft ? " with config_radt_cld_scheme = 'cld_fraction_thompson'"
                                 : " with config_sfclayer_scheme = 'sf_monin_obukhov'";
     if (c.config_sst_update) no("config_sst_update = true" + w);

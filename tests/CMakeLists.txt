@@ -171,7 +171,7 @@ add_test(NAME unit_libm COMMAND test_libm 2000000)
 set(CPPMPAS_MESH_NAMELIST_CASES RG120/steps RG120/forecast RGV48/steps RGV48/forecast RGV48L/forecast
   RG120L/forecast RGL/steps RGL/forecast RGSST/steps RGSST/forecast RGSST/restart RGOV/steps RGOV/forecast
   RGOV/restart RGOFF/steps RGOFF/forecast RGOFF/restart RGKF/steps RGKF/forecast RGKF/restart RGNMP/steps RGNMP/forecast RGNMP/restart
-  RGCFT/steps RGCFT/forecast RGCFT/restart RGSFC/steps RGSFC/forecast RGSFC/restart)
+  RGCFT/steps RGCFT/forecast RGCFT/restart RGSFC/steps RGSFC/forecast RGSFC/restart RGTDK/steps RGTDK/forecast RGTDK/restart)
 set(CPPMPAS_MESH_NAMELISTS)
 foreach(c IN LISTS CPPMPAS_MESH_NAMELIST_CASES)
   list(APPEND CPPMPAS_MESH_NAMELISTS "'${CMAKE_SOURCE_DIR}/tests/namelists/${c}/namelist.atmosphere'")
@@ -588,6 +588,13 @@ target_link_libraries(test_kf_column PRIVATE cppmpas)
 add_test(NAME kf_column COMMAND ${T}/kf_column/run_check.sh ${CPPMPAS_MPAS_SRC} ${CPPMPAS_MMM_PHYSICS}
   ${W}/kf_column $<TARGET_FILE:test_kf_column>)
 set_tests_properties(kf_column PROPERTIES FIXTURES_REQUIRED work_dir)
+# The original Tiedtke (cu_tiedtke with mesoscale_reference) against MPAS's own driver_convection and physics_get_tend
+# built with the reference compiler and flags (tests/tiedtke_column/run_check.sh); as kf_column.
+add_executable(test_tiedtke_column tiedtke_column/test_tiedtke_column.cpp)
+target_link_libraries(test_tiedtke_column PRIVATE cppmpas)
+add_test(NAME tiedtke_column COMMAND ${T}/tiedtke_column/run_check.sh ${CPPMPAS_MPAS_SRC} ${CPPMPAS_MMM_PHYSICS}
+  ${W}/tiedtke_column $<TARGET_FILE:test_tiedtke_column>)
+set_tests_properties(tiedtke_column PROPERTIES FIXTURES_REQUIRED work_dir)
 # The MYNN surface layer (sf_mynn: init_sfclayer, driver_sfclayer with sfclay_mynn, sf_mynn_pre_run and sf_mynn_run)
 # with MPAS_to_physics against MPAS's own code built with the reference compiler and flags
 # (tests/sfmynn_column/run_check.sh); same requirements as wsm6_column (an empty path fails the test).
@@ -1147,6 +1154,10 @@ cppmpas_rg_override(RGNMP mpas842-dbl-rgnmp-001 2198 1193)
 # config_sfclayer_scheme = 'sf_monin_obukhov' (physics/sf_sfclay.hpp). Both on RGOV's set-up.
 cppmpas_rg_override(RGCFT mpas842-dbl-rgcft-001 2068 1128)
 cppmpas_rg_override(RGSFC mpas842-dbl-rgsfc-001 2068 1128)
+# RGTDK (mpas842-dbl-rgtdk-001, cppmpas-data ci/rgtdk): mesoscale_reference with config_convection_scheme =
+# 'cu_tiedtke' (the original Tiedtke, physics/cu_tiedtke.hpp) on RGOV's set-up; the restart run's first step has
+# initflag = 0 (qvften and qvpblten read)
+cppmpas_rg_override(RGTDK mpas842-dbl-rgtdk-001 2068 1128)
 
 # cppmpas_mesh_long(case tag mesh restart files variables stamp...): the long forecast run (cppmpas run --streams)
 # and every file of the reference's forecast directory (history and diag at each stamp, the restart), label "long"
@@ -1921,6 +1932,40 @@ foreach(case RGCFT RGSFC)
       ${ref}/${dir} ${W}/gpu_dycore_${case}_${phase} ${W}/gpu_dycore_${case}_${phase}.json ${nfiles} ${nvars})
     cppmpas_gpu_props(gpu_dycore_${case}_${phase}_all FIXTURES_REQUIRED gpu_dycore_${case}_${phase} LABELS long)
   endforeach()
+endforeach()
+# RGTDK on the GPU (the Tiedtke column kernel in the column work buffer, both passes): steps 0-10 against rgtdk-001
+# and against the CPU build's (dycore_run_RGTDK), and (label long) the 24 h forecast and the restart run from 12:00,
+# every file
+set(REF_RGTDK ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgtdk-001/RGTDK)
+add_test(NAME gpu_dycore_run_RGTDK COMMAND ${GPU} --clean ${W}/gpu_dycore_RGTDK -- ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/gpu_dycore_RGTDK' && mkdir -p '${W}/gpu_dycore_RGTDK' && '${GEXE}' run '${REF_RGTDK}/init/x1.10242.init.nc' '${W}/gpu_dycore_RGTDK' --namelist '${REF_RGTDK}/steps/namelist.atmosphere' --scalars qv,qc,qr,qi,qs,qg --steps 10 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
+cppmpas_gpu_props(gpu_dycore_run_RGTDK FIXTURES_SETUP gpu_dycore_RGTDK)
+set_tests_properties(gpu_dycore_run_RGTDK PROPERTIES TIMEOUT 3600)
+add_test(NAME gpu_dycore_RGTDK_steps COMMAND ${GPU} -- ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE}
+  ${REF_RGTDK}/steps ${W}/gpu_dycore_RGTDK ${W}/gpu_dycore_RGTDK_compare.json 165)
+cppmpas_gpu_props(gpu_dycore_RGTDK_steps FIXTURES_REQUIRED gpu_dycore_RGTDK)
+add_test(NAME gpu_dycore_RGTDK_vs_cpu COMMAND ${GPU} -- ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE}
+  ${W}/dycore_RGTDK ${W}/gpu_dycore_RGTDK ${W}/gpu_dycore_RGTDK_vs_cpu.json 165)
+cppmpas_gpu_props(gpu_dycore_RGTDK_vs_cpu FIXTURES_REQUIRED "gpu_dycore_RGTDK;dycore_RGTDK")
+foreach(phase streams restart)
+  if(phase STREQUAL "streams")
+    set(input ${REF_RGTDK}/init/x1.10242.init.nc)
+    set(dir forecast)
+    set(nfiles 16)
+    set(nvars 2068)
+  else()
+    set(input ${REF_RGTDK}/forecast/restart.2026-10-12_12.00.00.nc)
+    set(dir restart)
+    set(nfiles 9)
+    set(nvars 1128)
+  endif()
+  add_test(NAME gpu_dycore_run_RGTDK_${phase} COMMAND ${GPU} --clean ${W}/gpu_dycore_RGTDK_${phase} -- ${CMAKE_COMMAND} -E env sh -c
+    "rm -rf '${W}/gpu_dycore_RGTDK_${phase}' && mkdir -p '${W}/gpu_dycore_RGTDK_${phase}' && '${GEXE}' run '${input}' '${W}/gpu_dycore_RGTDK_${phase}' --namelist '${REF_RGTDK}/${dir}/namelist.atmosphere' --streams '${REF_RGTDK}/${dir}/streams.atmosphere' --scalars qv,qc,qr,qi,qs,qg --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
+  cppmpas_gpu_props(gpu_dycore_run_RGTDK_${phase} FIXTURES_SETUP gpu_dycore_RGTDK_${phase} LABELS long)
+  set_tests_properties(gpu_dycore_run_RGTDK_${phase} PROPERTIES TIMEOUT 7200)
+  add_test(NAME gpu_dycore_RGTDK_${phase}_all COMMAND ${GPU} -- ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+    ${REF_RGTDK}/${dir} ${W}/gpu_dycore_RGTDK_${phase} ${W}/gpu_dycore_RGTDK_${phase}.json ${nfiles} ${nvars})
+  cppmpas_gpu_props(gpu_dycore_RGTDK_${phase}_all FIXTURES_REQUIRED gpu_dycore_RGTDK_${phase} LABELS long)
 endforeach()
 # cppmpas_gpu_mesh_long(case tag mesh restart nfiles nvars stamp...): cppmpas_mesh_long's run and files on the GPU
 function(cppmpas_gpu_mesh_long case tag mesh restart nfiles nvars)

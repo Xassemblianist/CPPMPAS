@@ -122,6 +122,12 @@ CASES = [
      {"config_sfclayer_scheme": "sf_monin_obukhov"}),
     ("mr_sfc_kf", physics("mesoscale_reference", sfclayer="sf_monin_obukhov", convection="cu_kain_fritsch"),
      ("refused", "config_sfclayer_scheme = sf_monin_obukhov")),
+    # mesoscale_reference with the original Tiedtke (RGTDK): cu_tiedtke alone is the verified combination
+    ("mr_tiedtke", physics("mesoscale_reference", convection="cu_tiedtke"), {"config_convection_scheme": "cu_tiedtke"}),
+    ("mr_tiedtke_noahmp", physics("mesoscale_reference", convection="cu_tiedtke", lsm="sf_noahmp"),
+     ("refused", "config_convection_scheme = cu_tiedtke")),
+    ("cp_tiedtke", physics("convection_permitting", convection="cu_tiedtke"),
+     ("refused", "config_microp_scheme = mp_thompson, config_convection_scheme = cu_tiedtke")),
 ]
 
 

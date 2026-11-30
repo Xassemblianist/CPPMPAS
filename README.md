@@ -44,6 +44,11 @@ glibc's vector `log` uses `rcpps`, whose result differs between the two vendors.
 - **RGSFC (MM5 surface layer).** The same set-up with `config_sfclayer_scheme = 'sf_monin_obukhov'` (the original
   MM5 Monin-Obukhov scheme of `module_sf_sfclay.F`, `src/physics/sf_sfclay.hpp`). Against `mpas842-dbl-rgsfc-001`:
   steps 0 through 10, the 24 h forecast and the restart run from the 12:00 checkpoint.
+- **RGTDK (original Tiedtke).** RG's mesh with MPAS's generated default namelist and streams and
+  `config_convection_scheme = 'cu_tiedtke'` (CPPWRF's Tiedtke column kernel with MPAS's -O3 exp lanes and MIN / MAX
+  order, `src/physics/cu_tiedtke.hpp`, under MPAS's own `cu_tiedtke` wrapper). Against `mpas842-dbl-rgtdk-001`:
+  steps 0 through 10 (165 variables), the 24 h forecast (16 files, 2068 variables) and the restart run from the
+  12:00 checkpoint (9 files, 1128 variables).
 - **RGR (restart with physics).** A restart run with `mesoscale_reference` physics from the 01:10 checkpoint
   matches `mpas842-dbl-rgr-001` in all 712 variables of its 5 stream files (history and diagnostics at 02:00 and
   02:50, restart at 02:10) on the CPU and the GPU. RGR24, the long restart from RG24's 12:10 checkpoint to 24:00,
