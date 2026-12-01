@@ -8,13 +8,15 @@
 //  * a restart without reference_time: the reference time is the restart time (MPAS's 'initial_time');
 //  * the refusals: reference_time after the start, not a whole multiple of config_dt before it, other than the start
 //    on a cold start, not a time stamp, empty, and on any stream other than lbc_in (output streams, 'surface');
-//  * check_lbc_restart_supported: a limited-area restart with mesoscale_reference only;
+//  * check_lbc_restart_supported: a limited-area restart with mesoscale_reference or convection_permitting only;
+//  * check_lbc_physics_supported: a limited-area run with either suite and its own schemes and scalars only;
 //  * seconds_between across month, year and leap-day boundaries, against add_seconds.
 //
 // usage: test_lbc <scratch dir>
 #include <cstdio>
 #include <fstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "core/error.hpp"
@@ -164,12 +166,54 @@ int main(int argc, char** argv) {
   {  // the suites of a limited-area restart
     expect(runs([&] { check_lbc_restart_supported(true, "mesoscale_reference"); }),
            "a limited-area restart with mesoscale_reference is accepted");
-    expect(throws_with([&] { check_lbc_restart_supported(true, "convection_permitting"); }, "has no verified port"),
-           "a limited-area restart with convection_permitting is refused");
+    expect(runs([&] { check_lbc_restart_supported(true, "convection_permitting"); }),
+           "a limited-area restart with convection_permitting is accepted");
     expect(throws_with([&] { check_lbc_restart_supported(true, "none"); }, "has no verified port"),
            "a limited-area restart without physics is refused");
     expect(runs([&] { check_lbc_restart_supported(false, "convection_permitting"); }),
            "a limited-area cold start is not restricted here");
+  }
+  {  // the physics of a limited-area run: each suite with its own schemes and scalars, nothing else
+    using Schemes = std::vector<std::pair<std::string, std::string>>;
+    const Schemes mr = {{"config_microp_scheme", "mp_wsm6"},          {"config_convection_scheme", "cu_ntiedtke"},
+                        {"config_pbl_scheme", "bl_ysu"},              {"config_gwdo_scheme", "bl_ysu_gwdo"},
+                        {"config_radt_lw_scheme", "rrtmg_lw"},        {"config_radt_sw_scheme", "rrtmg_sw"},
+                        {"config_radt_cld_scheme", "cld_fraction"},   {"config_sfclayer_scheme", "sf_monin_obukhov_rev"},
+                        {"config_lsm_scheme", "sf_noah"}};
+    const Schemes cp = {{"config_microp_scheme", "mp_thompson"},      {"config_convection_scheme", "cu_grell_freitas"},
+                        {"config_pbl_scheme", "bl_mynn"},             {"config_gwdo_scheme", "bl_ysu_gwdo"},
+                        {"config_radt_lw_scheme", "rrtmg_lw"},        {"config_radt_sw_scheme", "rrtmg_sw"},
+                        {"config_radt_cld_scheme", "cld_fraction"},   {"config_sfclayer_scheme", "sf_mynn"},
+                        {"config_lsm_scheme", "sf_noah"}};
+    const std::vector<std::string> wsm6 = {"qv", "qc", "qr", "qi", "qs", "qg"};
+    const std::vector<std::string> thom = {"qv", "qc", "qr", "qi", "qs", "qg", "ni", "nr"};
+    expect(runs([&] { check_lbc_physics_supported("mesoscale_reference", mr, wsm6); }),
+           "a limited-area run with mesoscale_reference (RGL) is accepted");
+    expect(runs([&] { check_lbc_physics_supported("convection_permitting", cp, thom); }),
+           "a limited-area run with convection_permitting (RGCPL) is accepted");
+    Schemes off(9);
+    for (int i = 0; i < 9; ++i) off[i] = {mr[i].first, "off"};
+    expect(throws_with([&] { check_lbc_physics_supported("none", off, {"qv"}); }, "config_physics_suite = 'none'"),
+           "a limited-area run without physics is refused");
+    expect(throws_with([&] { check_lbc_physics_supported("convection_permitting", mr, wsm6); },
+                       "config_microp_scheme = 'mp_wsm6'"),
+           "convection_permitting with mesoscale_reference's schemes is refused");
+    for (int i = 0; i < 9; ++i) {  // each override of each suite
+      Schemes a = mr, b = cp;
+      a[i].second = "off";
+      b[i].second = "off";
+      expect(throws_with([&] { check_lbc_physics_supported("mesoscale_reference", a, wsm6); }, a[i].first + " = 'off'"),
+             "a scheme override of mesoscale_reference is refused");
+      expect(throws_with([&] { check_lbc_physics_supported("convection_permitting", b, thom); }, b[i].first + " = 'off'"),
+             "a scheme override of convection_permitting is refused");
+    }
+    Schemes missing(cp.begin(), cp.end() - 1);
+    expect(throws_with([&] { check_lbc_physics_supported("convection_permitting", missing, thom); }, "(not given)"),
+           "a scheme not given is refused");
+    expect(throws_with([&] { check_lbc_physics_supported("convection_permitting", cp, wsm6); }, "other scalars"),
+           "convection_permitting without ni and nr is refused");
+    expect(throws_with([&] { check_lbc_physics_supported("mesoscale_reference", mr, thom); }, "other scalars"),
+           "mesoscale_reference with ni and nr is refused");
   }
   {  // seconds_between
     expect(seconds_between("2026-10-12_00:00:00", "2026-10-12_09:00:00") == 9 * h, "seconds_between: same day");

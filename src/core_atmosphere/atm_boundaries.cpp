@@ -104,9 +104,60 @@ void read_lbc(const Mesh& m, LbcFields& l, long long t_s, std::vector<std::strin
 long long seconds_between(const std::string& a, const std::string& b) { return stamp_seconds(b) - stamp_seconds(a); }
 
 void check_lbc_restart_supported(bool do_restart, const std::string& physics_suite) {
-  if (do_restart && physics_suite != "mesoscale_reference")
+  const bool verified = physics_suite == "mesoscale_reference" || physics_suite == "convection_permitting";
+  if (do_restart && !verified)
     throw Error("run: config_apply_lbcs = true with config_do_restart = true and config_physics_suite = '" +
-                physics_suite + "' has no verified port (mesoscale_reference has: RGLR)");
+                physics_suite + "' has no verified port (mesoscale_reference has: RGLR; convection_permitting: RGCPLR)");
+}
+
+void check_lbc_physics_supported(const std::string& physics_suite,
+                                 const std::vector<std::pair<std::string, std::string>>& schemes,
+                                 const std::vector<std::string>& scalar_names) {
+  struct Suite {
+    const char* name;
+    std::vector<std::pair<std::string, std::string>> schemes;  // mpas_atmphys_control.F:157-178
+    std::vector<std::string> scalars;                          // Registry.xml:1701-1748 for these schemes
+  };
+  static const Suite suites[] = {
+      {"mesoscale_reference",  // RGL, RGLR
+       {{"config_microp_scheme", "mp_wsm6"},
+        {"config_convection_scheme", "cu_ntiedtke"},
+        {"config_pbl_scheme", "bl_ysu"},
+        {"config_gwdo_scheme", "bl_ysu_gwdo"},
+        {"config_radt_lw_scheme", "rrtmg_lw"},
+        {"config_radt_sw_scheme", "rrtmg_sw"},
+        {"config_radt_cld_scheme", "cld_fraction"},
+        {"config_sfclayer_scheme", "sf_monin_obukhov_rev"},
+        {"config_lsm_scheme", "sf_noah"}},
+       {"qv", "qc", "qr", "qi", "qs", "qg"}},
+      {"convection_permitting",  // RGCPL, RGCPLR
+       {{"config_microp_scheme", "mp_thompson"},
+        {"config_convection_scheme", "cu_grell_freitas"},
+        {"config_pbl_scheme", "bl_mynn"},
+        {"config_gwdo_scheme", "bl_ysu_gwdo"},
+        {"config_radt_lw_scheme", "rrtmg_lw"},
+        {"config_radt_sw_scheme", "rrtmg_sw"},
+        {"config_radt_cld_scheme", "cld_fraction"},
+        {"config_sfclayer_scheme", "sf_mynn"},
+        {"config_lsm_scheme", "sf_noah"}},
+       {"qv", "qc", "qr", "qi", "qs", "qg", "ni", "nr"}},
+  };
+  const Suite* s = nullptr;
+  for (const Suite& x : suites)
+    if (physics_suite == x.name) s = &x;
+  if (!s)
+    throw Error("run: config_apply_lbcs = true with config_physics_suite = '" + physics_suite +
+                "' has no verified port (mesoscale_reference has: RGL; convection_permitting: RGCPL)");
+  for (const auto& [name, value] : s->schemes) {
+    std::string got = "(not given)";
+    for (const auto& [n, v] : schemes)
+      if (n == name) got = v;
+    if (got != value)
+      throw Error("run: config_apply_lbcs = true with " + name + " = '" + got + "' has no verified port (" +
+                  physics_suite + " with '" + value + "' has)");
+  }
+  if (scalar_names != s->scalars)
+    throw Error("run: config_apply_lbcs = true with other scalars than " + physics_suite + "'s has no verified port");
 }
 
 bool lbc_alarm_ringing(const LbcFields& l, long long now_s) {

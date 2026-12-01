@@ -2402,6 +2402,28 @@ MUTATIONS += [
     (BD, "  if (m <= 2) --y;", "  ;", ["unit_lbc"]),
 ]
 
+# --- the limited-area runs with convection_permitting (RGCPL, mpas842-dbl-rgcpl-001; RGCPLR, mpas842-dbl-rgcplr-001):
+# the suites and schemes a limited-area run accepts (check_lbc_physics_supported) and the restart's suites
+RGCPLF, RGCPLRR = ["dycore_run_RGCPL_streams"], ["dycore_run_RGCPLR_restart"]
+MUTATIONS += [
+    # the limited-area restart with convection_permitting refused again; every suite's restart accepted
+    (BD, '  const bool verified = physics_suite == "mesoscale_reference" || physics_suite == "convection_permitting";',
+     '  const bool verified = physics_suite == "mesoscale_reference";', ["unit_lbc"] + RGCPLRR),
+    (BD, "  if (do_restart && !verified)\n", "  if (false)\n", ["unit_lbc"]),
+    # convection_permitting refused on a limited-area mesh (the acceptance)
+    (BD, '      {"convection_permitting",  // RGCPL, RGCPLR', '      {"convection_permitting_x",  // RGCPL, RGCPLR',
+     ["unit_lbc"] + RGCPLF),
+    # an unknown suite ('none') checked as mesoscale_reference: refused by its schemes instead of by the suite
+    (BD, "  const Suite* s = nullptr;", "  const Suite* s = &suites[0];", ["unit_lbc", "err_lbc_physics_none"]),
+    # scheme overrides accepted; other scalars accepted
+    (BD, "    if (got != value)\n", "    if (false)\n", ["unit_lbc", "err_lbc_physics_kf"]),
+    (BD, "  if (scalar_names != s->scalars)\n", "  if (false)\n", ["unit_lbc"]),
+    # the driver no longer checks the physics of a limited-area run
+    (X, "      check_lbc_physics_supported(pr.cfg.config_physics_suite,\n",
+     "      if (false) check_lbc_physics_supported(pr.cfg.config_physics_suite,\n",
+     ["err_lbc_physics_none", "err_lbc_physics_kf"]),
+]
+
 def ctest(build, regex):
     """CTest on the tests the regex selects, one at a time (-j 1 overrides CTEST_PARALLEL_LEVEL)"""
     # without CTEST_OUTPUT_ON_FAILURE: a failing test's own output could hold a line that reads as another test's status

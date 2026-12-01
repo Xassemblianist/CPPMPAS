@@ -1005,6 +1005,23 @@ endforeach()
 add_test(NAME dycore_RGL_streams_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
   ${REF_RGL}/forecast ${W}/dycore_RGL_streams ${W}/dycore_RGL_streams.json 15 1772)
 set_tests_properties(dycore_RGL_streams_all PROPERTIES FIXTURES_REQUIRED dycore_RGL_streams)
+# The physics of a limited-area run (check_lbc_physics_supported): mesoscale_reference (RGL) and convection_permitting
+# (RGCPL), each with its own schemes; no physics and a scheme override (here RGKF's Kain-Fritsch, which
+# check_physics_supported accepts on a global mesh) are refused before the run, on RGL's input.
+foreach(kind none kf)
+  if(kind STREQUAL "none")
+    set(edit "s/config_physics_suite = 'mesoscale_reference'/config_physics_suite = 'none'/")
+    set(sc qv)
+    set(text "config_apply_lbcs = true with config_physics_suite = 'none' has no verified port")
+  else()
+    set(edit "s/config_physics_suite = 'mesoscale_reference'/&\\n    config_convection_scheme = 'cu_kain_fritsch'/")
+    set(sc qv,qc,qr,qi,qs,qg)
+    set(text "config_apply_lbcs = true with config_convection_scheme = 'cu_kain_fritsch' has no verified port")
+  endif()
+  add_test(NAME err_lbc_physics_${kind} COMMAND ${CMAKE_COMMAND} -E env sh -c
+    "mkdir -p '${W}' && sed \"${edit}\" '${REF_RGL}/steps/namelist.atmosphere' > '${W}/err_lbc_physics_${kind}.nml' && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"${text}\" '${EXE}' run '${REF_RGL}/init/rgl.init.nc' '${W}/err_lbc_physics_${kind}' --namelist '${W}/err_lbc_physics_${kind}.nml' --lbc-streams '${REF_RGL}/steps/streams.atmosphere' --lbc-dir '${REF_RGL}/lbc' --scalars ${sc} --steps 1 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
+  set_tests_properties(err_lbc_physics_${kind} PROPERTIES FIXTURES_REQUIRED inputs)
+endforeach()
 
 # RGLR (mpas842-dbl-rglr-001, cppmpas-data ci/rglr): the restart of a limited-area forecast between two boundary
 # records. RGL's package with the restart every 9 h: its 24 h forecast (RGL's, plus the checkpoints at 09:00 and
