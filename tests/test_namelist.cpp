@@ -539,7 +539,7 @@ int main(int argc, char** argv) {
       expect(refuses_cp(q, "config_microp_scheme = 'mp_thompson_aerosols' (convection_permitting: 'mp_thompson')"),
              "check_physics_supported refuses mp_thompson_aerosols with convection_permitting");
       // config_microp_re = true is proven as the single change to mesoscale_reference (RGRE) and to
-      // convection_permitting (RGCPRE, no restart)
+      // convection_permitting (RGCPRE; its restart RGCPRRE)
       phys::PhysicsConfig re = th;
       re.config_microp_scheme = "mp_wsm6";
       re.config_microp_re = true;
@@ -551,8 +551,15 @@ int main(int argc, char** argv) {
       q.config_microp_re = true;
       expect(accepts(q), "check_physics_supported accepts RGCPRE's convection_permitting with config_microp_re");
       q.config_do_restart = true;
-      expect(refuses_cp(q, "config_do_restart = true with convection_permitting"),
-             "check_physics_supported refuses a convection_permitting restart with config_microp_re");
+      expect(accepts(q), "check_physics_supported accepts RGCPRRE's convection_permitting restart with config_microp_re");
+      // the convection_permitting restart with the effective radii still refuses an override and another single change
+      q.config_conv_interval = "00:30:00";
+      expect(refuses_cp(q, "config_conv_interval = '00:30:00' with config_microp_re = true"),
+             "check_physics_supported refuses a convection_permitting restart with config_microp_re and an override");
+      q.config_conv_interval = "none";
+      q.config_microp_scheme = "mp_thompson_aerosols";
+      expect(refuses_cp(q, "config_microp_scheme = 'mp_thompson_aerosols' (convection_permitting: 'mp_thompson')"),
+             "check_physics_supported refuses a convection_permitting restart with config_microp_re and another scheme");
       const char* re_other = "config_microp_re = true with another single change";
       for (int s = 0; s < 6; ++s) {  // KF, Noah-MP, cu_tiedtke, RGCFT, RGSFC, RGTHA
         q = re;

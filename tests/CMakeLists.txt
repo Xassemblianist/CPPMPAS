@@ -1206,8 +1206,7 @@ cppmpas_rg_override(RGRE mpas842-dbl-rgre-001 2068 1128)
 # RGCPRE (mpas842-dbl-rgcpre-001, cppmpas-data ci/rgcpre): RGCP24 with config_microp_re = true: Thompson's
 # calc_effectRad (physics/mp_thompson.hpp) after each substep and the radii in RRTMG. Steps 0-10 of the steps run and
 # (label long) the 24 h forecast as the reference made it: history and diag every 3 h, the restart at 12:10. The
-# Thompson tables are the reference trial's (RGCPRE/tables); no restart run (a convection_permitting restart is
-# refused).
+# Thompson tables are the reference trial's (RGCPRE/tables); its restart run is RGCPRRE's (below).
 set(REF_RGCPRE ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgcpre-001/RGCPRE)
 add_test(NAME namelist_copy_RGCPRE COMMAND ${CMAKE_COMMAND} -E env sh -c
   "cmp '${CMAKE_SOURCE_DIR}/tests/namelists/RGCPRE/steps/namelist.atmosphere' '${REF_RGCPRE}/steps/namelist.atmosphere' && cmp '${CMAKE_SOURCE_DIR}/tests/namelists/RGCPRE/forecast/namelist.atmosphere' '${REF_RGCPRE}/forecast/namelist.atmosphere'")
@@ -1232,6 +1231,30 @@ endforeach()
 add_test(NAME dycore_RGCPRE_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
   ${REF_RGCPRE}/forecast ${W}/dycore_long_RGCPRE ${W}/dycore_long_RGCPRE.json 19 2227)
 set_tests_properties(dycore_RGCPRE_all PROPERTIES FIXTURES_REQUIRED dycore_long_RGCPRE LABELS long)
+# RGCPRRE (mpas842-dbl-rgcprre-001, cppmpas-data ci/rgcpre; label "long"): the restart of RGCPRE as RGCPR is RGCP24's:
+# RGCPRE's forecast (the same as rgcpre-001's, restart_recipe_RGCPRRE, its 12:10 checkpoint too) restarted from its
+# 12:10 checkpoint to 24:00 (71 steps) with config_microp_re = true and the trial's Thompson tables: the checkpoint's
+# re_cloud / re_ice / re_snow (restart stream, Registry.xml:696-698) go into the first radiation step after the
+# restart (RL:416-428, RS:497-509); history and diagnostics every 3 h from the restart (15:10, 18:10, 21:10) and the
+# checkpoint at the end (24:00); every file of the reference's restart/ directory, every variable and attribute, and
+# restart_timestamp
+set(REF_RGCPRRE ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgcprre-001/RGCPRRE)
+set(RGCPRRE_VARIABLES 967)  # the variables of the 7 files of rgcprre-001 restart/
+add_test(NAME restart_recipe_RGCPRRE COMMAND ${PY} ${T}/check_restart_recipe.py
+  ${REF_RGCPRE} ${REF_RGCPRRE} ${CMAKE_SOURCE_DIR}/tests/namelists/RGCPRRE_restart/namelist.atmosphere
+  forecast/restart.2026-10-12_12.10.00.nc)
+set_tests_properties(restart_recipe_RGCPRRE PROPERTIES LABELS long)
+add_test(NAME dycore_run_long_RGCPRRE COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/dycore_long_RGCPRRE' && mkdir -p '${W}/dycore_long_RGCPRRE' && '${EXE}' run '${REF_RGCPRRE}/forecast/restart.2026-10-12_12.10.00.nc' '${W}/dycore_long_RGCPRRE' --namelist '${REF_RGCPRRE}/restart/namelist.atmosphere' --streams '${REF_RGCPRRE}/restart/streams.atmosphere' --scalars ${RGCP_SCALARS} --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' --thompson '${REF_RGCPRRE}/tables'")
+set_tests_properties(dycore_run_long_RGCPRRE PROPERTIES FIXTURES_SETUP dycore_long_RGCPRRE TIMEOUT 7200 LABELS long)
+foreach(file IN LISTS RGR24_STREAM_FILES)
+  add_test(NAME dycore_RGCPRRE_restart_${file} COMMAND ${PY} ${CPPMPAS_MPAS_COMPARE}
+    ${REF_RGCPRRE}/restart/${file}.nc ${W}/dycore_long_RGCPRRE/${file}.nc)
+  set_tests_properties(dycore_RGCPRRE_restart_${file} PROPERTIES FIXTURES_REQUIRED dycore_long_RGCPRRE LABELS long)
+endforeach()
+add_test(NAME dycore_RGCPRRE_restart_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+  ${REF_RGCPRRE}/restart ${W}/dycore_long_RGCPRRE ${W}/dycore_long_RGCPRRE.json 7 ${RGCPRRE_VARIABLES})
+set_tests_properties(dycore_RGCPRRE_restart_all PROPERTIES FIXTURES_REQUIRED dycore_long_RGCPRRE LABELS long)
 
 # RGCPOV (mpas842-dbl-rgcpov-001, cppmpas-data ci/rgcpov) and RGCPOFF (mpas842-dbl-rgcpoff-001, ci/rgcpoff): RGOV's
 # cadences and buckets and RGOFF's schemes off and table albedos (without config_ysu_pblmix, which only YSU reads)
@@ -2240,6 +2263,23 @@ foreach(c RGRE RGCPRE)
     cppmpas_gpu_props(gpu_dycore_${c}_${phase}_all FIXTURES_REQUIRED gpu_dycore_${c}_${phase} LABELS long)
   endforeach()
 endforeach()
+# RGCPRRE on the GPU (label long): dycore_run_long_RGCPRRE with cppmpas_gpu, against mpas842-dbl-rgcprre-001 and the
+# CPU build's files
+add_test(NAME gpu_dycore_run_long_RGCPRRE COMMAND ${GPU} --clean ${W}/gpu_dycore_long_RGCPRRE -- ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/gpu_dycore_long_RGCPRRE' && mkdir -p '${W}/gpu_dycore_long_RGCPRRE' && '${GEXE}' run '${REF_RGCPRRE}/forecast/restart.2026-10-12_12.10.00.nc' '${W}/gpu_dycore_long_RGCPRRE' --namelist '${REF_RGCPRRE}/restart/namelist.atmosphere' --streams '${REF_RGCPRRE}/restart/streams.atmosphere' --scalars ${RGCP_SCALARS} --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' --thompson '${REF_RGCPRRE}/tables'")
+cppmpas_gpu_props(gpu_dycore_run_long_RGCPRRE FIXTURES_SETUP gpu_dycore_long_RGCPRRE LABELS long)
+set_tests_properties(gpu_dycore_run_long_RGCPRRE PROPERTIES TIMEOUT 7200)
+foreach(file IN LISTS RGR24_STREAM_FILES)
+  add_test(NAME gpu_dycore_RGCPRRE_restart_${file} COMMAND ${GPU} -- ${PY} ${CPPMPAS_MPAS_COMPARE}
+    ${REF_RGCPRRE}/restart/${file}.nc ${W}/gpu_dycore_long_RGCPRRE/${file}.nc)
+  cppmpas_gpu_props(gpu_dycore_RGCPRRE_restart_${file} FIXTURES_REQUIRED gpu_dycore_long_RGCPRRE LABELS long)
+endforeach()
+add_test(NAME gpu_dycore_RGCPRRE_restart_all COMMAND ${GPU} -- ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+  ${REF_RGCPRRE}/restart ${W}/gpu_dycore_long_RGCPRRE ${W}/gpu_dycore_long_RGCPRRE.json 7 ${RGCPRRE_VARIABLES})
+cppmpas_gpu_props(gpu_dycore_RGCPRRE_restart_all FIXTURES_REQUIRED gpu_dycore_long_RGCPRRE LABELS long)
+add_test(NAME gpu_dycore_RGCPRRE_vs_cpu COMMAND ${GPU} -- ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+  ${W}/dycore_long_RGCPRRE ${W}/gpu_dycore_long_RGCPRRE ${W}/gpu_dycore_RGCPRRE_vs_cpu.json 7 ${RGCPRRE_VARIABLES})
+cppmpas_gpu_props(gpu_dycore_RGCPRRE_vs_cpu FIXTURES_REQUIRED "gpu_dycore_long_RGCPRRE;dycore_long_RGCPRRE" LABELS long)
 # cppmpas_gpu_mesh_long(case tag mesh restart nfiles nvars stamp...): cppmpas_mesh_long's run and files on the GPU
 function(cppmpas_gpu_mesh_long case tag mesh restart nfiles nvars)
   set(ref ${CPPMPAS_REFS_DIR}/${tag}/${case})

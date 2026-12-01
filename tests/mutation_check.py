@@ -2350,6 +2350,20 @@ MUTATIONS += [
      '  for (const char* suite : {"mesoscale_reference"})', ["namelist_free"]),
 ]
 
+# --- the convection_permitting restart with the effective radii (RGCPRRE, mpas842-dbl-rgcprre-001): the acceptance,
+# and the checkpoint's radii (restart stream, Registry.xml:696-698) in the first radiation step after the restart
+# (RL:416-428, RS:497-509)
+MUTATIONS += [
+    # the convection_permitting restart with config_microp_re refused again
+    (CTL, '    overrides(" with config_microp_re = true");\n  }',
+     '    overrides(" with config_microp_re = true");\n    if (cp && c.config_do_restart) no("a restart");\n  }',
+     ["unit_namelist"]),
+    # re_cloud not read from the checkpoint (the first radiation step after the restart sees zeros)
+    ("src/io/mpas_reader.cpp", "    return std::find(done.begin(), done.end(), n) != done.end() ||",
+     "    return n == \"re_cloud\" || std::find(done.begin(), done.end(), n) != done.end() ||",
+     ["dycore_RGCPRRE_restart_all"]),
+]
+
 def ctest(build, regex):
     """CTest on the tests the regex selects, one at a time (-j 1 overrides CTEST_PARALLEL_LEVEL)"""
     # without CTEST_OUTPUT_ON_FAILURE: a failing test's own output could hold a line that reads as another test's status
