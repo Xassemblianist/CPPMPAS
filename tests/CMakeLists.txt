@@ -258,6 +258,16 @@ add_test(NAME unit_lbc COMMAND test_lbc ${W})
 set_tests_properties(unit_lbc PROPERTIES FIXTURES_REQUIRED work_dir)
 # the namelist reader's values and refusals (bit patterns of reals, 32-bit integers, groups, StrKIND), the scalars the
 # namelist activates, and the table generator's refusals
+# the soundings (mpas_soundings.F): the stations file, gfortran's F / I output, the level arithmetic, the
+# nearest-cell walk, the alarm and the files (tests/test_soundings.cpp)
+add_executable(test_soundings test_soundings.cpp)
+target_link_libraries(test_soundings PRIVATE cppmpas)
+add_test(NAME unit_soundings COMMAND test_soundings ${W})
+set_tests_properties(unit_soundings PROPERTIES FIXTURES_REQUIRED work_dir)
+# the soundings without the physics suite (MW's dycore-only run with a &soundings record added): no verified port
+add_test(NAME err_sounding_no_physics COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/err_sounding_no_physics' && mkdir -p '${W}/err_sounding_no_physics' && cp '${REF_MW}/forecast/namelist.atmosphere' '${W}/err_sounding_no_physics/' && printf \"&soundings\\n    config_sounding_interval = '01:00:00'\\n/\\n\" >> '${W}/err_sounding_no_physics/namelist.atmosphere' && ${Python3_EXECUTABLE} -I '${T}/expect_error.py' \"config_sounding_interval = '01:00:00' without the physics suite has no verified port\" '${EXE}' run '${INIT_MW}' '${W}/err_sounding_no_physics' --namelist '${W}/err_sounding_no_physics/namelist.atmosphere' --scalars qv --steps 1 --every 0")
+
 add_executable(test_namelist test_namelist.cpp)
 target_link_libraries(test_namelist PRIVATE cppmpas)
 add_test(NAME unit_namelist COMMAND ${CMAKE_COMMAND} -E env sh -c
@@ -809,6 +819,38 @@ endforeach()
 add_test(NAME dycore_RG24_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
   ${REF_RG24}/forecast ${W}/dycore_long_RG24 ${W}/dycore_long_RG24.json 19 2168)
 set_tests_properties(dycore_RG24_all PROPERTIES FIXTURES_REQUIRED dycore_long_RG24 LABELS long)
+
+# RGSND (mpas842-dbl-rgsnd-001, cppmpas-data ci/rgsnd; label "long"): RG24's forecast with
+# config_sounding_interval = '01:00:00' and the eleven stations of the reference's forecast/sounding_locations.txt
+# (read from the namelist's directory, MPAS's run directory): the 19 stream files as RG24's, and the 275 sounding
+# files (one per station every hour from 00:00 to 24:00, mpas_soundings.F) byte for byte.
+set(REF_RGSND ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgsnd-001/RGSND)
+add_test(NAME dycore_run_long_RGSND COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/dycore_long_RGSND' && mkdir -p '${W}/dycore_long_RGSND' && '${EXE}' run '${REF_RGSND}/init/x1.10242.init.nc' '${W}/dycore_long_RGSND' --namelist '${REF_RGSND}/forecast/namelist.atmosphere' --streams '${REF_RGSND}/forecast/streams.atmosphere' --scalars qv,qc,qr,qi,qs,qg --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
+set_tests_properties(dycore_run_long_RGSND PROPERTIES FIXTURES_SETUP dycore_long_RGSND LABELS long TIMEOUT 7200)
+foreach(file IN LISTS RG24_STREAM_FILES)
+  add_test(NAME dycore_RGSND_${file} COMMAND ${PY} ${CPPMPAS_MPAS_COMPARE}
+    ${REF_RGSND}/forecast/${file}.nc ${W}/dycore_long_RGSND/${file}.nc)
+  set_tests_properties(dycore_RGSND_${file} PROPERTIES FIXTURES_REQUIRED dycore_long_RGSND LABELS long)
+endforeach()
+add_test(NAME dycore_RGSND_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+  ${REF_RGSND}/forecast ${W}/dycore_long_RGSND ${W}/dycore_long_RGSND.json 19 2168)
+set_tests_properties(dycore_RGSND_all PROPERTIES FIXTURES_REQUIRED dycore_long_RGSND LABELS long)
+add_test(NAME dycore_RGSND_soundings COMMAND ${PY} ${T}/compare_soundings.py ${REF_RGSND}/forecast
+  ${W}/dycore_long_RGSND 275)
+set_tests_properties(dycore_RGSND_soundings PROPERTIES FIXTURES_REQUIRED dycore_long_RGSND LABELS long)
+# the soundings' refusals at the start of a run (one step, no streams): a station name longer than the 10 characters
+# MPAS writes into its station id (mpas_soundings.F:279), in a copy of RGSND's run directory; a restart; an interval
+# that is not a whole number of time steps
+function(cppmpas_rgsnd_error name text stations sed_expr)
+  add_test(NAME err_RGSND_${name} COMMAND ${CMAKE_COMMAND} -E env sh -c
+    "rm -rf '${W}/err_RGSND_${name}' && mkdir -p '${W}/err_RGSND_${name}/out' && sed -e \"${sed_expr}\" '${REF_RGSND}/forecast/namelist.atmosphere' > '${W}/err_RGSND_${name}/namelist.atmosphere' && printf '${stations}' > '${W}/err_RGSND_${name}/sounding_locations.txt' && ${Python3_EXECUTABLE} -I '${T}/expect_error.py' \"${text}\" '${EXE}' run '${REF_RGSND}/init/x1.10242.init.nc' '${W}/err_RGSND_${name}/out' --namelist '${W}/err_RGSND_${name}/namelist.atmosphere' --scalars qv,qc,qr,qi,qs,qg --steps 1 --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' && test ! -e '${W}/err_RGSND_${name}/out/BOULDER.202610120000.snd'")
+endfunction()
+cppmpas_rgsnd_error(long_name "the station name 'ABCDEFGHIJK' is longer than 10 characters"
+  "40.015 -105.27 BOULDER\\n1 2 ABCDEFGHIJK\\n" "s/x/x/")
+cppmpas_rgsnd_error(blank_line "a blank line before a station" "40.015 -105.27 BOULDER\\n\\n1 2 B\\n" "s/x/x/")
+cppmpas_rgsnd_error(interval "(not a whole number of time steps of config_dt)" "40.015 -105.27 BOULDER\\n"
+  "s/'01:00:00'/'00:15:00'/")
 
 # ---------------------------------------------------------------------------------------------------------------
 # RGCP (mpas842-dbl-rgcp-001): RG with config_physics_suite = 'convection_permitting' (Thompson with n_microp = 7
@@ -2060,6 +2102,17 @@ endforeach()
 add_test(NAME gpu_dycore_RG24_all COMMAND ${GPU} -- ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
   ${REF_RG24}/forecast ${W}/gpu_dycore_long_RG24 ${W}/gpu_dycore_long_RG24.json 19 2168)
 cppmpas_gpu_props(gpu_dycore_RG24_all FIXTURES_REQUIRED gpu_dycore_long_RG24 LABELS long)
+# RGSND on the GPU: the soundings read the managed arrays on the host after the step's launches (no device code)
+add_test(NAME gpu_dycore_run_long_RGSND COMMAND ${GPU} --clean ${W}/gpu_dycore_long_RGSND -- ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/gpu_dycore_long_RGSND' && mkdir -p '${W}/gpu_dycore_long_RGSND' && '${GEXE}' run '${REF_RGSND}/init/x1.10242.init.nc' '${W}/gpu_dycore_long_RGSND' --namelist '${REF_RGSND}/forecast/namelist.atmosphere' --streams '${REF_RGSND}/forecast/streams.atmosphere' --scalars qv,qc,qr,qi,qs,qg --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
+cppmpas_gpu_props(gpu_dycore_run_long_RGSND FIXTURES_SETUP gpu_dycore_long_RGSND LABELS long)
+set_tests_properties(gpu_dycore_run_long_RGSND PROPERTIES TIMEOUT 7200)
+add_test(NAME gpu_dycore_RGSND_all COMMAND ${GPU} -- ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+  ${REF_RGSND}/forecast ${W}/gpu_dycore_long_RGSND ${W}/gpu_dycore_long_RGSND.json 19 2168)
+cppmpas_gpu_props(gpu_dycore_RGSND_all FIXTURES_REQUIRED gpu_dycore_long_RGSND LABELS long)
+add_test(NAME gpu_dycore_RGSND_soundings COMMAND ${GPU} -- ${PY} ${T}/compare_soundings.py ${REF_RGSND}/forecast
+  ${W}/gpu_dycore_long_RGSND 275)
+cppmpas_gpu_props(gpu_dycore_RGSND_soundings FIXTURES_REQUIRED gpu_dycore_long_RGSND LABELS long)
 # RGR on the GPU: the restart run of dycore_run_RGR_restart with cppmpas_gpu (the restart stream's mesh, state and
 # physics pools read on the host into managed memory, io/mpas_reader.hpp read_restart_pools; physics_init's restart
 # branches), every file of mpas842-dbl-rgr-001's restart/ directory, and the five files against the CPU build's

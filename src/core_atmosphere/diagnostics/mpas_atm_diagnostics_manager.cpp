@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// mpas_atm_diagnostics_manager.F (MG) and the diagnostics without a port (cloud, PV, soundings): see
-// mpas_atm_diagnostics.hpp.
+// mpas_atm_diagnostics_manager.F (MG) and the diagnostics without a port (cloud, PV): see mpas_atm_diagnostics.hpp.
 #include <initializer_list>
 
 #include "core/error.hpp"
@@ -22,9 +21,7 @@ void refuse_unported(DiagnosticsContext& c, const char* what, std::initializer_l
 void mpas_atm_diag_setup(DiagnosticsContext& c, const std::string& config_sounding_interval) {
   // MG:51-61: diagnostic_template_setup and isobaric / cloud / pv_diagnostics_setup only keep pool pointers
   convective_diagnostics_setup(c);
-  // soundings_setup (mpas_soundings.F:86-...): soundings only for config_sounding_interval /= 'none'
-  if (config_sounding_interval != "none")
-    throw Error("config_sounding_interval = '" + config_sounding_interval + "': the soundings have no verified port");
+  soundings_setup(c, config_sounding_interval);  // MG:61
 }
 
 void mpas_atm_diag_update(DiagnosticsContext& c) {
@@ -33,8 +30,7 @@ void mpas_atm_diag_update(DiagnosticsContext& c) {
 }
 
 void mpas_atm_diag_compute(DiagnosticsContext& c) {
-  // MG:114-119 in this order; diagnostic_template_compute is empty, soundings_compute returns at once when the
-  // soundings are off (refused in setup otherwise)
+  // MG:114-119 in this order; diagnostic_template_compute is empty
   isobaric_diagnostics_compute(c);
   refuse_unported(c, "cloud_diagnostics_compute (mpas_cloud_diagnostics.F)",
                   {"cldfrac_low_UPP", "cldfrac_mid_UPP", "cldfrac_high_UPP", "cldfrac_tot_UPP"});
@@ -43,6 +39,7 @@ void mpas_atm_diag_compute(DiagnosticsContext& c) {
                   {"ertel_pv", "u_pv", "v_pv", "theta_pv", "vort_pv", "iLev_DT", "depv_dt_lw", "depv_dt_sw",
                    "depv_dt_bl", "depv_dt_cu", "depv_dt_mp", "dtheta_dt_mix", "depv_dt_mix", "depv_dt_diab",
                    "depv_dt_fric", "tend_u_phys", "depv_dt_diab_pv", "depv_dt_fric_pv", "inTropo"});
+  soundings_compute(c);
 }
 
 void mpas_atm_diag_reset(DiagnosticsContext& c) {

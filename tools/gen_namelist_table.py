@@ -97,7 +97,7 @@ def read_namelist(path):
 
 
 FREE = ("config_dt", "config_start_time", "config_stop_time", "config_run_duration", "config_len_disp",
-        "config_block_decomp_file_prefix")
+        "config_block_decomp_file_prefix", "config_sounding_interval")
 # The explicit names of the schemes that mesoscale_reference, convection_permitting and none resolve 'suite' to
 # (mpas_atmphys_control.F:131-166), 'off', and 'cld_incidence', the cloud fraction physics_namelist_check gives the
 # radiation when config_radt_cld_scheme is 'off' (mpas_atmphys_control.F:279-289).

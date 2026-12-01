@@ -94,6 +94,16 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   step after the restart reads the checkpoint's `re_cloud`, `re_ice` and `re_snow`. The CPU build matches
   `mpas842-dbl-rgcprre-001` in all 967 variables of its 7 stream files (history and diagnostics at 15:10, 18:10
   and 21:10, restart at 24:00). CTest also defines CUDA comparisons with the same reference and the CPU output.
+- **RGSND (soundings).** RG24's forecast with `config_sounding_interval = '01:00:00'` and eleven stations in
+  `sounding_locations.txt` (MPAS's run directory, the namelist's directory for `cppmpas run`): MPAS's soundings
+  (`mpas_soundings.F`: the list-directed stations file, the nearest-cell walk, the alarm and gfortran's formatted
+  writes) in `src/core_atmosphere/diagnostics/mpas_soundings.cpp`. The CPU build matches `mpas842-dbl-rgsnd-001` in
+  its 19 stream files and, byte for byte, in all 275 sounding files (one per station every hour from 00:00 to
+  24:00). Accepted with either physics suite on a cold start with an interval of whole time steps; refused in a
+  restart run, with an interval that is not a whole number of steps, without the physics suite and with
+  `config_apply_lbcs`. A stations file whose two MPAS reading passes would disagree (or that stops MPAS: a name
+  longer than 10 characters, a blank line before a station, fewer than three values, repeat counts, slashes) is an
+  error; a missing file gives MPAS's log line and no soundings. CTest also defines CUDA comparisons.
 - **RGR (restart with physics).** A restart run with `mesoscale_reference` physics from the 01:10 checkpoint
   matches `mpas842-dbl-rgr-001` in all 712 variables of its 5 stream files (history and diagnostics at 02:00 and
   02:50, restart at 02:10) on the CPU and the GPU. RGR24, the long restart from RG24's 12:10 checkpoint to 24:00,
