@@ -73,9 +73,9 @@ The table gives representative verification cases. Release tags point to the [re
 | Original MM5 surface layer | `sf_monin_obukhov` | RGSFC (`mpas842-dbl-rgsfc-001`) |
 | Noah land surface | `sf_noah` | RG24 (`mpas842-dbl-rg24-001`), RGCP24 (`mpas842-dbl-rgcp24-001`) |
 | Noah-MP land surface | `sf_noahmp` with Registry defaults | RGNMP (`mpas842-dbl-rgnmp-001`) |
-| Surface updates | SST, diurnal SST and deep-soil temperature updates | RGSST (`mpas842-dbl-rgsst-001`) |
-| Physics intervals and buckets | Alternate physics intervals and rain and radiation bucket rollover | RGOV (`mpas842-dbl-rgov-001`) |
-| Scheme and surface switches | Convection and gravity-wave drag off, `cld_incidence`, albedo and YSU mixing switches | RGOFF (`mpas842-dbl-rgoff-001`) |
+| Surface updates | SST, diurnal SST and deep-soil temperature updates, with either suite | RGSST (`mpas842-dbl-rgsst-001`), RGCPSST (`mpas842-dbl-rgcpsst-001`) |
+| Physics intervals and buckets | Alternate physics intervals and rain and radiation bucket rollover, with either suite | RGOV (`mpas842-dbl-rgov-001`), RGCPOV (`mpas842-dbl-rgcpov-001`) |
+| Scheme and surface switches | Convection and gravity-wave drag off, `cld_incidence`, albedo and YSU mixing switches, with either suite | RGOFF (`mpas842-dbl-rgoff-001`), RGCPOFF (`mpas842-dbl-rgcpoff-001`) |
 | Global meshes | Quasi-uniform 240 km `x1.10242` and 120 km `x1.40962` | RG24 (`mpas842-dbl-rg24-001`), RG120L (`mpas842-dbl-rg120l-001`) |
 | Variable-resolution mesh | 240–48 km `x5.30210` with mesh scaling | RGV48 (`mpas842-dbl-rgv48-001`), RGV48L (`mpas842-dbl-rgv48l-001`) |
 | Limited-area mesh | 3,621-cell cut of `x1.40962` with `lbc_in`, cold start | RGL (`mpas842-dbl-rgl-001`) |
@@ -86,7 +86,7 @@ The table gives representative verification cases. Release tags point to the [re
 | GPU status | One NVIDIA GPU. The documented A100 suite includes steps, forecasts and restarts | RGTHA (`mpas842-dbl-rgtha-001`), RG24 (`mpas842-dbl-rg24-001`), RGR24 (`mpas842-dbl-rgr24-001`) |
 
 The single-scheme overrides are verified one at a time with `mesoscale_reference`. RGSST, RGOV and RGOFF each
-verify a complete set of switches. See the [case catalog](docs/STATUS.md) for exact options and restart limits.
+verify a complete set of switches, and RGCPSST, RGCPOV and RGCPOFF the same sets with `convection_permitting`. See the [case catalog](docs/STATUS.md) for exact options and restart limits.
 
 ## Documentation
 

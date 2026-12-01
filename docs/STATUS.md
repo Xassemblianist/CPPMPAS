@@ -69,6 +69,11 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   resolves to `cld_incidence` with radiation active), `config_sfc_albedo` and `config_sfc_snowalbedo` are false,
   and `config_ysu_pblmix` is true. Both builds match `mpas842-dbl-rgoff-001` at steps 0 through 10, in the 24 h
   forecast and in the restart run from 12:00.
+- **RGCPSST, RGCPOV, RGCPOFF (the override sets with `convection_permitting`).** RGSST's surface updates, RGOV's
+  intervals and buckets (Grell-Freitas runs when the convection alarm rings; Thompson's `rainnc` rolls over as WSM6's)
+  and RGOFF's switches without `config_ysu_pblmix`, each with `config_physics_suite = 'convection_permitting'` on
+  the same packages. The CPU build matches `mpas842-dbl-rgcpsst-001`, `rgcpov-001` and `rgcpoff-001` at steps 0
+  through 10, in the forecast and in the restart run.
 - **RGTHA (aerosol-aware Thompson).** RG's mesh with MPAS's generated default namelist and streams and
   `config_microp_scheme = 'mp_thompson_aerosols'`: MPAS's Thompson scheme with its aerosol-aware paths (droplet
   activation from `CCN_ACTIVATE_DATA`, DeMott and Koop ice nucleation, wet scavenging, `src/physics/mp_thompson.hpp`),
@@ -130,8 +135,8 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   in that suite, and `config_microp_re = true` (RGRE; with `convection_permitting`, RGCPRE) is one more single change.
   The port refuses combinations of these changes with one another or with the RGSST, RGOV or RGOFF sets.
   Both real-data suites require microphysics, PBL, longwave and shortwave radiation, the land surface and
-  the surface layer. `convection_permitting` also requires convection, GWDO and cloud fraction. It refuses DA
-  cycling, surface updates, non-default physics intervals, bucket rollover and fixed albedos.
+  the surface layer. With `convection_permitting` the same three sets are accepted the same way (RGCPSST,
+  RGCPOV, RGCPOFF; RGCPOFF's set has no `config_ysu_pblmix`, which only YSU reads); that suite also refuses DA cycling.
 - **CPU suites.** With the Intel `libmvec` preload, run `ctest -LE long` and `ctest -L long` for the short and
   long suites, respectively. The CPU build skips the GPU tests.
 

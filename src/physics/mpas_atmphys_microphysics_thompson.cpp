@@ -131,7 +131,7 @@ void init_thompson_aerosols_forMPAS(int nCellsSolve, int nVertLevels, FView<cons
 void driver_microphysics_thompson(const thompson::ThompsonView& tv, MicrophysicsPools& mp, int its, int ite) {
   using namespace physics_constants;
   MicrophysicsPools m = mp;  // the kernels capture the pool views by value
-  if (m.l_acrain) throw Error("driver_microphysics: l_acrain (config_bucket_update) has no verified port");
+  if (m.l_acrain && !m.i_rainnc.p) throw Error("driver_microphysics: l_acrain without i_rainnc");
   if (its != 1) throw Error("driver_microphysics: its /= 1");
   // an inactive constituent has MPAS's index -1 (scalar_index)
   if (m.index_qv <= 0 || m.index_qc <= 0 || m.index_qr <= 0 || m.index_qi <= 0 || m.index_qs <= 0 ||
@@ -436,7 +436,7 @@ void driver_microphysics_thompson(const thompson::ThompsonView& tv, Microphysics
     });
   }
 
-  // precip_to_MPAS (DRV:567-653), l_acrain = .false.
+  // precip_to_MPAS (DRV:567-653)
   parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {
     m.precipw(i) = 0.;
     for (int k = kts; k <= kte; ++k) {
@@ -445,6 +445,10 @@ void driver_microphysics_thompson(const thompson::ThompsonView& tv, Microphysics
     }
     m.rainncv(i) = rainnc_p[i - 1];
     m.rainnc(i) = m.rainnc(i) + m.rainncv(i);
+    if (m.l_acrain && m.config_bucket_rainnc > 0. && m.rainnc(i) > m.config_bucket_rainnc) {  // DRV:625-629
+      m.i_rainnc(i) = m.i_rainnc(i) + 1;
+      m.rainnc(i) = m.rainnc(i) - m.config_bucket_rainnc;
+    }
     m.snowncv(i) = snownc_p[i - 1];  // DRV:636-648
     m.graupelncv(i) = graupelnc_p[i - 1];
     m.sr(i) = (snownc_p[i - 1] + graupelnc_p[i - 1]) / (rainnc_p[i - 1] + 1.e-12);

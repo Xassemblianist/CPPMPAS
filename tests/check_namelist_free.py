@@ -97,8 +97,14 @@ CASES = [
     ("mr_cld_incidence", physics("mesoscale_reference", radt_cld="cld_incidence"),
      ("same as", physics("mesoscale_reference", radt_cld="off"))),
     ("mr_pbl_off", physics("mesoscale_reference", pbl="off"), ("refused", "config_pbl_scheme = off")),
+    # convection_permitting with the same single schemes off (RGCPOFF)
     ("cp_cu_off", physics("convection_permitting", convection="off"),
-     ("refused", "config_microp_scheme = mp_thompson, config_convection_scheme = off")),
+     {"config_convection_scheme": "off", "config_physics_suite": "convection_permitting"}),
+    ("cp_rgcpoff", physics("convection_permitting", convection="off", gwdo="off", radt_cld="off"),
+     {"config_convection_scheme": "off", "config_gwdo_scheme": "off", "config_radt_cld_scheme": "off",
+      "config_microp_scheme": "suite", "config_physics_suite": "convection_permitting"}),
+    ("cp_cld_incidence", physics("convection_permitting", radt_cld="cld_incidence"),
+     ("same as", physics("convection_permitting", radt_cld="off"))),
     ("mr_sfclayer_mynn", physics("mesoscale_reference", sfclayer="sf_mynn"), ("refused", "config_sfclayer_scheme = sf_mynn, config_lsm_scheme = sf_noah (sfclayer package on)")),
     ("mr_cld_off", physics("mesoscale_reference", radt_cld="off"), {"config_radt_cld_scheme": "off"}),
     # with bl_mynn MPAS runs sf_mynn whatever the selector says, but 'off' leaves the sfclayer package off

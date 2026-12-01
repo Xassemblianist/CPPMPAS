@@ -84,7 +84,8 @@ CPPMPAS_HD real rsif(real p, real t);
 // compute_radar_reflectivity (DRV:738-791, calc_refl10cm) and compute_relhum (DRV:798-850), precip_to_MPAS
 // (DRV:567-653), microphysics_to_MPAS (PI:826-1138 with ni, nr and their tendencies). tv: thompson_init's tables
 // (physics/mp_thompson_init.hpp). With has_reqc = has_reqi = has_reqs = 1 (config_microp_re) mp_gt_driver sets
-// re_cloud / re_ice / re_snow after each substep (thompson::calc_effectRad). Refused: l_acrain.
+// re_cloud / re_ice / re_snow after each substep (thompson::calc_effectRad). With l_acrain precip_to_MPAS rolls rainnc
+// over config_bucket_rainnc into i_rainnc (DRV:625-629), as for WSM6.
 void driver_microphysics_thompson(const thompson::ThompsonView& tv, MicrophysicsPools& m, int its, int ite);
 
 // physics_run_init's cloud microphysics time step (mpas_atmphys_manager.F:685-694): dt_microp = dt_dyn and

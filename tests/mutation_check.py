@@ -2331,6 +2331,25 @@ MUTATIONS += [
 MUTATIONS += [(CTL, "    if (cp && c.config_do_restart) no(\"config_do_restart = true with convection_permitting and config_microp_re",
                "    if (false) no(\"config_do_restart = true with convection_permitting and config_microp_re", ["unit_namelist"])]
 
+# --- RGSST's, RGOV's and RGOFF's overrides with convection_permitting (RGCPSST, RGCPOV, RGCPOFF; mpas842-dbl-rgcpsst-001,
+# rgcpov-001, rgcpoff-001): Thompson's rainnc bucket (precip_to_MPAS, DRV:625-629), the whole-set acceptance and the
+# scheme-off combinations of the suite
+MPT = "src/physics/mpas_atmphys_microphysics_thompson.cpp"
+MUTATIONS += [
+    # Thompson's rainnc rolls over twice the bucket
+    (MPT, "      m.rainnc(i) = m.rainnc(i) - m.config_bucket_rainnc;",
+     "      m.rainnc(i) = m.rainnc(i) - 2. * m.config_bucket_rainnc;", ["dycore_RGCPOV_streams_all"]),
+    # Thompson's i_rainnc not counted
+    (MPT, "      m.i_rainnc(i) = m.i_rainnc(i) + 1;", "      m.i_rainnc(i) = m.i_rainnc(i);", ["dycore_RGCPOV_streams_all"]),
+    # the scheme-off selectors refused with convection_permitting again
+    (CTL, "    if (v == off) return;", "    if (!cp && v == off) return;", ["unit_namelist"]),
+    # RGCPOFF's set needs config_ysu_pblmix (YSU's only) as RGOFF's does
+    (CTL, "f6 = cp || c.config_ysu_pblmix;", "f6 = c.config_ysu_pblmix;", ["unit_namelist"]),
+    # convection_permitting's scheme-off combinations left out of canonical_physics
+    ("src/core/namelist.cpp", '  for (const char* suite : {"mesoscale_reference", "convection_permitting"})',
+     '  for (const char* suite : {"mesoscale_reference"})', ["namelist_free"]),
+]
+
 def ctest(build, regex):
     """CTest on the tests the regex selects, one at a time (-j 1 overrides CTEST_PARALLEL_LEVEL)"""
     # without CTEST_OUTPUT_ON_FAILURE: a failing test's own output could hold a line that reads as another test's status

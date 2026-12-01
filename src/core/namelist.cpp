@@ -375,23 +375,26 @@ void canonical_physics(std::map<std::string, std::string>& out, const std::strin
   // each is a gate of its own in MPAS (mpas_atmphys_driver.F:308-341, mpas_atmphys_driver_cloudiness.F:202-232,
   // mpas_atmphys_todynamics.F:430-465; with the convection off the rain of the land surface and the sea ice has no
   // convective part, mpas_atmphys_driver_lsm.F:460-467, mpas_atmphys_driver_seaice.F:305-310)
-  for (int mask = 1; mask < 8; ++mask) {
-    std::vector<std::string> off(9, "suite");
-    std::string what = "mesoscale_reference with";
-    if (mask & 1) {
-      off[kCu] = "off";
-      what += " convection";
+  // convection_permitting with the same three 'off' (RGCPOFF has all three off: Grell-Freitas, its package
+  // cu_grell_freitas_in, and the GWDO and the cloud fraction, by the same gates)
+  for (const char* suite : {"mesoscale_reference", "convection_permitting"})
+    for (int mask = 1; mask < 8; ++mask) {
+      std::vector<std::string> off(9, "suite");
+      std::string what = std::string(suite) + " with";
+      if (mask & 1) {
+        off[kCu] = "off";
+        what += " convection";
+      }
+      if (mask & 2) {
+        off[kGwdo] = "off";
+        what += " gwdo";
+      }
+      if (mask & 4) {
+        off[kCld] = "off";
+        what += " cloud fraction";
+      }
+      verified.push_back({what + (suite[0] == 'm' ? " off (RGOFF)" : " off (RGCPOFF)"), suite, off});
     }
-    if (mask & 2) {
-      off[kGwdo] = "off";
-      what += " gwdo";
-    }
-    if (mask & 4) {
-      off[kCld] = "off";
-      what += " cloud fraction";
-    }
-    verified.push_back({what + " off (RGOFF)", "mesoscale_reference", off});
-  }
   // mesoscale_reference with the Noah-MP land surface (RGNMP): config_lsm_scheme = 'sf_noahmp', every other selector
   // the suite's (mpas_atmphys_driver.F:294-299, mpas_atmphys_init.F:421-422)
   {
