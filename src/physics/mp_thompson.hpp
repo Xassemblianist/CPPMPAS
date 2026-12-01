@@ -239,7 +239,8 @@ CPPMPAS_HD inline void calc_effectRad(const ThompsonView& P, double Nt_c, bool a
     const double ni = c_max(R2, ni1d[k] * rho);
     if (ri > R1 && ni > R2) has_qi = true;
     const double rs = c_max(R1, qs1d[k] * rho);
-    if (rs > R1) has_qs = true;
+    // nvcc sm_120 compiles the unrolled loop's rs > R1 tests to max.f64(rs, rs') > R1 (gpu_no_fp_minmax): cmp_gt
+    if (cmp_gt(rs, R1)) has_qs = true;
   }
   for (int k = kts; k <= kte; ++k) {
     const double rho = rho_of(k);

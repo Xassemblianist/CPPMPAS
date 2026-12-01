@@ -57,6 +57,32 @@ CPPMPAS_HD inline T sel_gt(T a, T b) {
   return a > b ? a : b;
 #endif
 }
+// a < b and a > b, for a comparison that nvcc must not merge with another one: nvcc 13.0 for sm_120 compiles
+// `x < c || y < c` to min.f64(x, y) < c and `x > c || y > c` to max.f64(x, y) > c (also across the iterations of an
+// unrolled `if (x > c) flag = true;` loop), which gpu_no_fp_minmax refuses; sm_80 keeps the two comparisons. The
+// result is the C++ comparison's (false on a NaN operand) on the CPU and the GPU alike: setp + selp of the predicate.
+template <typename T>
+CPPMPAS_HD inline bool cmp_lt(T a, T b) {
+#if defined(__CUDA_ARCH__)
+  if constexpr (std::is_same_v<T, double>) {
+    unsigned r;
+    asm("{\n\t.reg .pred p;\n\tsetp.lt.f64 p, %1, %2;\n\tselp.u32 %0, 1, 0, p;\n\t}" : "=r"(r) : "d"(a), "d"(b));
+    return r != 0;
+  } else if constexpr (std::is_same_v<T, float>) {
+    unsigned r;
+    asm("{\n\t.reg .pred p;\n\tsetp.lt.f32 p, %1, %2;\n\tselp.u32 %0, 1, 0, p;\n\t}" : "=r"(r) : "f"(a), "f"(b));
+    return r != 0;
+  } else {
+    return a < b;
+  }
+#else
+  return a < b;
+#endif
+}
+template <typename T>
+CPPMPAS_HD inline bool cmp_gt(T a, T b) {
+  return cmp_lt(b, a);
+}
 // std::min(a, b) and std::max(a, b) (libstdc++ bits/stl_algobase.h: b < a ? b : a and a < b ? b : a)
 template <typename T>
 CPPMPAS_HD inline T sel_min(T a, T b) {

@@ -506,7 +506,8 @@ struct Wsm6Params {
             } else {
                 qpi[k] = qa[k] + wlit<Real>(0.5) * (dip + dim) * dza[k];
                 qmi[k] = wlit<Real>(2.0) * qa[k] - qpi[k];
-                if (qpi[k] < wlit<Real>(0.0) || qmi[k] < wlit<Real>(0.0)) {
+                // nvcc sm_120 compiles the two comparisons to min.f64(qpi, qmi) < 0 (gpu_no_fp_minmax); cmp_lt keeps them apart
+                if (cmp_lt(qpi[k], wlit<Real>(0.0)) || cmp_lt(qmi[k], wlit<Real>(0.0))) {
                     qpi[k] = qa[k];
                     qmi[k] = qa[k];
                 }
@@ -739,7 +740,8 @@ struct Wsm6Params {
                 } else {
                     qpi[k] = cur_qa[k] + wlit<Real>(0.5) * (dip + dim) * dza[k];
                     qmi[k] = wlit<Real>(2.0) * cur_qa[k] - qpi[k];
-                    if (qpi[k] < wlit<Real>(0.0) || qmi[k] < wlit<Real>(0.0)) {
+                    // nvcc sm_120 compiles the two comparisons to min.f64(qpi, qmi) < 0 (gpu_no_fp_minmax); cmp_lt keeps them apart
+                    if (cmp_lt(qpi[k], wlit<Real>(0.0)) || cmp_lt(qmi[k], wlit<Real>(0.0))) {
                         qpi[k] = cur_qa[k];
                         qmi[k] = cur_qa[k];
                     }

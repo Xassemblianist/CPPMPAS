@@ -906,7 +906,8 @@ struct NoahKernel {
     real tsurf = (yy + (zz1 - real(1.0)) * stc[0]) / zz1;
     real tbk;
     tbnd(stc[0], stc[1], zsoil, zbot, 0, nsoil, tbk);
-    if ((sice > real(0.0)) || (stc[0] < t0) || (tsurf < t0) || (tbk < t0)) {
+    // nvcc sm_120 compiles the comparisons to min.f64(...) < t0 (gpu_no_fp_minmax); cmp_lt keeps them apart
+    if ((sice > real(0.0)) || cmp_lt(stc[0], t0) || cmp_lt(tsurf, t0) || cmp_lt(tbk, t0)) {
       real tavg, tsnsr;
       tmpavg(tavg, tsurf, stc[0], tbk, zsoil, nsoil, 0);
       snksrc(tsnsr, tavg, smc[0], sh2o[0], zsoil, nsoil, smcmax, psisat, bexp, dt, 0, qtot);
@@ -942,7 +943,8 @@ struct NoahKernel {
       sice = smc[k] - sh2o[k];
       real tavg, tsnsr;
       tmpavg(tavg, tbk, stc[k], tbk1, zsoil, nsoil, k);
-      if ((sice > real(0.0)) || (stc[k] < t0) || (tbk < t0) || (tbk1 < t0)) {
+      // nvcc sm_120 compiles the comparisons to min.f64(...) < t0 (gpu_no_fp_minmax); cmp_lt keeps them apart
+      if ((sice > real(0.0)) || cmp_lt(stc[k], t0) || cmp_lt(tbk, t0) || cmp_lt(tbk1, t0)) {
         snksrc(tsnsr, tavg, smc[k], sh2o[k], zsoil, nsoil, smcmax, psisat, bexp, dt, k, qtot);
         rhsts[k] -= tsnsr / denom;
       }

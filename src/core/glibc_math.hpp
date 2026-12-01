@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later AND LGPL-2.1-or-later
-// Shared with CPPWRF: copied unchanged from CPPWRF 7fac5bf src/core/glibc_math.hpp (SHARED_WITH_CPPWRF.md); fixes go to both.
+// Shared with CPPWRF: copied from CPPWRF 7fac5bf src/core/glibc_math.hpp (SHARED_WITH_CPPWRF.md); fixes go to both.
+// Changed here: atan2's two range tests through detail::cmp_lt (nvcc sm_120 min/max merge), to be reported to CPPWRF.
 #pragma once
 // glibc's libm and libmvec (Debian 13, glibc 2.41-12, x86-64) on host and device, bit for bit.
 //
@@ -42,6 +43,18 @@ namespace detail {
 #else
 #define CPPWRF_GT(name) ::cppwrf::glibc_tables::name
 #endif
+// x < y kept a comparison of its own on the device: nvcc 13.0 for sm_120 merges `ax < c || ay < c` into
+// min.f64(ax, ay) < c (and > into max.f64), which CPPMPAS's gpu_no_fp_minmax refuses; setp + selp gives the C++
+// comparison's result (false on NaN) without the merge. Host: the plain comparison.
+CPPWRF_GM bool cmp_lt(double x, double y) {
+#if defined(__CUDA_ARCH__)
+  unsigned r;
+  asm("{\n\t.reg .pred p;\n\tsetp.lt.f64 p, %1, %2;\n\tselp.u32 %0, 1, 0, p;\n\t}" : "=r"(r) : "d"(x), "d"(y));
+  return r != 0;
+#else
+  return x < y;
+#endif
+}
 CPPWRF_GM double asd(std::uint64_t b) {
 #if defined(CPPWRF_DEVICE_CODE)
   return __longlong_as_double(static_cast<long long>(b));
@@ -1249,11 +1262,12 @@ CPPWRF_GM double atan2(double y, double x) {
     if (x > 0) return copysign(ay / ax, y);
     return y > 0 ? opi : -opi;
   }
-  if (ax < twom500 || ay < twom500) {
+  // nvcc sm_120 compiles each pair to min.f64 / max.f64 and one comparison (gpu_no_fp_minmax): cmp_lt
+  if (cmp_lt(ax, twom500) || cmp_lt(ay, twom500)) {
     ax *= two500;
     ay *= two500;
   }
-  if (ax > two500 || ay > two500) {
+  if (cmp_lt(two500, ax) || cmp_lt(two500, ay)) {
     ax *= twom500;
     ay *= twom500;
   }
