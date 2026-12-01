@@ -617,6 +617,42 @@ int main(int argc, char** argv) {
       q.config_ysu_pblmix = true;
       expect(refuses_cp(q, "config_sfc_albedo = false with config_microp_re = true"),
              "check_physics_supported refuses RGOFF's switches with config_microp_re");
+      // the incremental analysis update (RGIAU, mpas842-dbl-rgiau-001): plain mesoscale_reference, forecast and
+      // restart; nothing else with it
+      phys::PhysicsConfig iau = re;
+      iau.config_microp_re = false;
+      iau.config_IAU_option = "on";
+      expect(accepts(iau), "check_physics_supported accepts RGIAU's mesoscale_reference with config_IAU_option = 'on'");
+      expect(phys::physics_packages(iau).on.count("iau") == 1 && phys::physics_packages(re).on.count("iau") == 0,
+             "the package iau is active exactly when config_IAU_option is not 'off'");
+      q = iau;
+      q.config_do_restart = true;
+      expect(accepts(q), "check_physics_supported accepts RGIAU's restart");
+      q = p;
+      q.config_IAU_option = "on";
+      expect(refuses_cp(q, "config_physics_suite = 'convection_permitting' with config_IAU_option = 'on'"),
+             "check_physics_supported refuses the IAU with convection_permitting");
+      q = iau;
+      q.config_convection_scheme = "cu_kain_fritsch";
+      expect(refuses_cp(q, "a single scheme change of mesoscale_reference with config_IAU_option = 'on'"),
+             "check_physics_supported refuses the IAU with a single scheme change");
+      q = iau;  // RGOV's whole set (accepted alone)
+      q.config_radtlw_interval = "01:00:00";
+      q.config_radtsw_interval = "00:20:00";
+      q.config_bucket_update = "00:50:00";
+      q.config_conv_interval = "00:30:00";
+      q.config_pbl_interval = "00:24:00";
+      expect(refuses_cp(q, "config_bucket_update = '00:50:00' with config_IAU_option = 'on'"),
+             "check_physics_supported refuses the IAU with an override set");
+      q = iau;
+      q.config_microp_re = true;
+      expect(refuses_cp(q, "config_microp_re = true with config_IAU_option = 'on'"),
+             "check_physics_supported refuses the IAU with config_microp_re");
+      q = iau;
+      q.config_dt = 600.0;
+      q.config_sounding_interval = "01:00:00";
+      expect(refuses_cp(q, "config_sounding_interval = '01:00:00' with config_IAU_option = 'on'"),
+             "check_physics_supported refuses the IAU with soundings");
     }
     // each of the other physics choices is an error
     auto refuses = [&](InitConfig x, const std::string& text) {

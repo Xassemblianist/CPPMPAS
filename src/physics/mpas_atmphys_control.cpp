@@ -72,6 +72,7 @@ PhysicsConfig read_physics_config(const std::string& namelist_path, const InitCo
   c.config_bucket_rainc = r("config_bucket_rainc");
   c.config_bucket_rainnc = r("config_bucket_rainnc");
   c.config_sounding_interval = get("config_sounding_interval");
+  c.config_IAU_option = get("config_iau_option");
   c.config_gfconv_closure_deep = i("config_gfconv_closure_deep");
   c.config_gfconv_closure_shallow = i("config_gfconv_closure_shallow");
   c.config_do_DAcycling = l("config_do_dacycling");
@@ -206,7 +207,9 @@ ActivePackages physics_packages(const PhysicsConfig& c) {
   if ((c.config_physics_suite != "none" && sl == "suite") || sl == "sf_monin_obukhov" ||
       sl == "sf_monin_obukhov_rev" || sl == "sf_mynn")
     p.on.insert("sfclayer");
-  // mpas_atm_core_interface.F:145-255: iau, limited_area, jedi_da off; no_invariant_stream (no invariant stream with
+  // mpas_atm_core_interface.F:145-155: iau with config_IAU_option /= 'off' (core_atmosphere/atm_iau.hpp)
+  if (c.config_IAU_option != "off") p.on.insert("iau");
+  // mpas_atm_core_interface.F:156-255: limited_area, jedi_da off; no_invariant_stream (no invariant stream with
   // input_interval initial_only in the run's streams); the UGWP streams with bl_ugwp_gwdo only (refused)
   p.on.insert("no_invariant_stream");
   return p;
@@ -374,6 +377,18 @@ void check_physics_supported(const PhysicsConfig& c) {
             : "a part of RGOFF's switches (the convection, the GWDO and the cloud fraction off, config_sfc_albedo and "
               "config_sfc_snowalbedo false, config_ysu_pblmix true are proven together)");
     if (int(sst) + int(ov) + int(off) > 1) no("the overrides of RGSST, RGOV and RGOFF together");
+  }
+  // the incremental analysis update (core_atmosphere/atm_iau.hpp; RGIAU, mpas842-dbl-rgiau-001): proven on
+  // mesoscale_reference with its own schemes and options only (its forecast and its restart run inside the window);
+  // with convection_permitting, a single scheme change, an override set, config_microp_re or soundings no run
+  // verifies it (the option's value and window: atm_iau.hpp check_iau_supported)
+  if (c.config_IAU_option != "off") {
+    const std::string w = " with config_IAU_option = '" + c.config_IAU_option + "'";
+    if (cp) no("config_physics_suite = 'convection_permitting'" + w);
+    if (nmp || kf || tdk || cft || sfc || tha) no("a single scheme change of mesoscale_reference" + w);
+    overrides(w);
+    if (c.config_microp_re) no("config_microp_re = true" + w);
+    if (c.config_sounding_interval != "none") no("config_sounding_interval = '" + c.config_sounding_interval + "'" + w);
   }
   // the soundings (mpas_soundings.F, RGSND: mpas842-dbl-rgsnd-001) on a cold start, with an interval of whole time
   // steps, so that the alarm rings exactly at the start and every interval after it (SD:130-132); a restart (the

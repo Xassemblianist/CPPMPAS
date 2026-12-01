@@ -56,6 +56,9 @@
 //   namelists/RGRE/restart/namelist.atmosphere
 //   namelists/RGCPRE/steps/namelist.atmosphere
 //   namelists/RGCPRE/forecast/namelist.atmosphere
+//   namelists/RGIAU/steps/namelist.atmosphere
+//   namelists/RGIAU/forecast/namelist.atmosphere
+//   namelists/RGIAU/restart/namelist.atmosphere
 // Do not edit by hand. Columns: record, option, type, Registry default, accepted values (normalised, one
 // per line: reals as the shortest round-trip decimal, logicals true / false; "*": any value that
 // src/core/namelist.cpp free_option_error accepts).
@@ -128,7 +131,7 @@ CPPMPAS_NML_OPTION("restart", "config_do_DAcycling", "logical", "false", "false"
 CPPMPAS_NML_OPTION("printout", "config_print_global_minmax_vel", "logical", "true", "true")
 CPPMPAS_NML_OPTION("printout", "config_print_detailed_minmax_vel", "logical", "false", "false")
 CPPMPAS_NML_OPTION("printout", "config_print_global_minmax_sca", "logical", "false", "false\ntrue")
-CPPMPAS_NML_OPTION("IAU", "config_IAU_option", "character", "off", "off")
+CPPMPAS_NML_OPTION("IAU", "config_IAU_option", "character", "off", "off\non")
 CPPMPAS_NML_OPTION("IAU", "config_IAU_window_length_s", "real", "21600.0", "21600.0")
 CPPMPAS_NML_OPTION("assimilation", "config_jedi_da", "logical", "false", "false")
 CPPMPAS_NML_OPTION("development", "config_halo_exch_method", "character", "mpas_halo", "mpas_halo")

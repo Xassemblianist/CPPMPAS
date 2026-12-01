@@ -172,7 +172,8 @@ set(CPPMPAS_MESH_NAMELIST_CASES RG120/steps RG120/forecast RGV48/steps RGV48/for
   RG120L/forecast RGL/steps RGL/forecast RGSST/steps RGSST/forecast RGSST/restart RGOV/steps RGOV/forecast
   RGOV/restart RGOFF/steps RGOFF/forecast RGOFF/restart RGKF/steps RGKF/forecast RGKF/restart RGNMP/steps RGNMP/forecast RGNMP/restart
   RGCFT/steps RGCFT/forecast RGCFT/restart RGSFC/steps RGSFC/forecast RGSFC/restart RGTDK/steps RGTDK/forecast RGTDK/restart
-  RGTHA/steps RGTHA/forecast RGTHA/restart RGRE/steps RGRE/forecast RGRE/restart RGCPRE/steps RGCPRE/forecast)
+  RGTHA/steps RGTHA/forecast RGTHA/restart RGRE/steps RGRE/forecast RGRE/restart RGCPRE/steps RGCPRE/forecast
+  RGIAU/steps RGIAU/forecast RGIAU/restart)
 set(CPPMPAS_MESH_NAMELISTS)
 foreach(c IN LISTS CPPMPAS_MESH_NAMELIST_CASES)
   list(APPEND CPPMPAS_MESH_NAMELISTS "'${CMAKE_SOURCE_DIR}/tests/namelists/${c}/namelist.atmosphere'")
@@ -1297,6 +1298,86 @@ cppmpas_rg_override(RGTHA mpas842-dbl-rgtha-001 2121 1162 SCALARS qv,qc,qr,qi,qs
 # WSM6's mp_wsm6_effectRad_run (physics/module_mp_wsm6.cpp) gives re_cloud / re_ice / re_snow, which RRTMG LW and SW
 # read (has_reqc = has_reqi = has_reqs = 1, inflg = iceflg = 5, physics/module_ra_rrtmg.cpp); the restart carries them
 cppmpas_rg_override(RGRE mpas842-dbl-rgre-001 2068 1128)
+# RGIAU (mpas842-dbl-rgiau-001, cppmpas-data ci/rgiau): RG's mesoscale_reference package with config_IAU_option = 'on'
+# and the default 6 h window (core_atmosphere/atm_iau.hpp). The increment file is the reference's
+# iau/x1.10242.AmB.2026-10-12_00.00.00.nc (0.25 times the difference of the 06 UTC and 00 UTC initial states);
+# iau_links_RGIAU links it under the names the runs read: the start time and, for the restart run, the restart time
+# 03:10 (the 'iau' stream's file is named after the clock's time when atm_core_init reads it). The tests: steps 0-10
+# (inside the window), the 12 h forecast (history and diag every 3 h, the restart every 3:10) and the restart run from
+# the 03:10 checkpoint to 12:00, where the step counter starts again at 1 and the increments are added for another
+# 6 h (history and diag at 06:10 and 09:10, the checkpoint at 12:00); both long runs have the label long.
+set(REF_RGIAU ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgiau-001/RGIAU)
+set(RGIAU_AMB x1.10242.AmB.2026-10-12_00.00.00.nc)
+set(RGIAU_LINKS ${W}/iau_RGIAU)
+set(RGIAU_FORECAST_FILES restart.2026-10-12_03.10.00 restart.2026-10-12_06.20.00 restart.2026-10-12_09.30.00)
+foreach(h 00 03 06 09 12)
+  list(APPEND RGIAU_FORECAST_FILES history.2026-10-12_${h}.00.00 diag.2026-10-12_${h}.00.00)
+endforeach()
+set(RGIAU_RESTART_FILES restart.2026-10-12_12.00.00 history.2026-10-12_06.10.00 diag.2026-10-12_06.10.00
+  history.2026-10-12_09.10.00 diag.2026-10-12_09.10.00)
+# variables of the forecast's and the restart run's files (mpas_compare.py's count over each directory)
+set(RGIAU_FORECAST_VARS 1928)
+set(RGIAU_RESTART_VARS 712)
+add_test(NAME namelist_copy_RGIAU COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "cmp '${CMAKE_SOURCE_DIR}/tests/namelists/RGIAU/steps/namelist.atmosphere' '${REF_RGIAU}/steps/namelist.atmosphere' && cmp '${CMAKE_SOURCE_DIR}/tests/namelists/RGIAU/forecast/namelist.atmosphere' '${REF_RGIAU}/forecast/namelist.atmosphere' && cmp '${CMAKE_SOURCE_DIR}/tests/namelists/RGIAU/restart/namelist.atmosphere' '${REF_RGIAU}/restart/namelist.atmosphere'")
+add_test(NAME iau_links_RGIAU COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${RGIAU_LINKS}' && mkdir -p '${RGIAU_LINKS}' && test -f '${REF_RGIAU}/iau/${RGIAU_AMB}' && ln -s '${REF_RGIAU}/iau/${RGIAU_AMB}' '${RGIAU_LINKS}/${RGIAU_AMB}' && ln -s '${REF_RGIAU}/iau/${RGIAU_AMB}' '${RGIAU_LINKS}/x1.10242.AmB.2026-10-12_03.10.00.nc'")
+set_tests_properties(iau_links_RGIAU PROPERTIES FIXTURES_SETUP iau_RGIAU FIXTURES_REQUIRED work_dir)
+set(RGIAU_OPTS "--scalars qv,qc,qr,qi,qs,qg --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' --iau-dir '${RGIAU_LINKS}'")
+add_test(NAME dycore_run_RGIAU COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/dycore_RGIAU' && mkdir -p '${W}/dycore_RGIAU' && '${EXE}' run '${REF_RGIAU}/init/x1.10242.init.nc' '${W}/dycore_RGIAU' --namelist '${REF_RGIAU}/steps/namelist.atmosphere' --iau-streams '${REF_RGIAU}/steps/streams.atmosphere' --steps 10 ${RGIAU_OPTS}")
+set_tests_properties(dycore_run_RGIAU PROPERTIES FIXTURES_SETUP dycore_RGIAU FIXTURES_REQUIRED iau_RGIAU TIMEOUT 3600)
+add_test(NAME dycore_RGIAU_steps COMMAND ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE} ${REF_RGIAU}/steps
+  ${W}/dycore_RGIAU ${W}/dycore_RGIAU_compare.json 165)
+set_tests_properties(dycore_RGIAU_steps PROPERTIES FIXTURES_REQUIRED dycore_RGIAU)
+foreach(phase streams restart)
+  if(phase STREQUAL "streams")
+    set(input ${REF_RGIAU}/init/x1.10242.init.nc)
+    set(dir forecast)
+    set(files ${RGIAU_FORECAST_FILES})
+    set(nvars ${RGIAU_FORECAST_VARS})
+  else()
+    set(input ${REF_RGIAU}/forecast/restart.2026-10-12_03.10.00.nc)
+    set(dir restart)
+    set(files ${RGIAU_RESTART_FILES})
+    set(nvars ${RGIAU_RESTART_VARS})
+  endif()
+  add_test(NAME dycore_run_RGIAU_${phase} COMMAND ${CMAKE_COMMAND} -E env sh -c
+    "rm -rf '${W}/dycore_RGIAU_${phase}' && mkdir -p '${W}/dycore_RGIAU_${phase}' && '${EXE}' run '${input}' '${W}/dycore_RGIAU_${phase}' --namelist '${REF_RGIAU}/${dir}/namelist.atmosphere' --streams '${REF_RGIAU}/${dir}/streams.atmosphere' --every 0 ${RGIAU_OPTS}")
+  set_tests_properties(dycore_run_RGIAU_${phase} PROPERTIES FIXTURES_SETUP dycore_RGIAU_${phase}
+    FIXTURES_REQUIRED iau_RGIAU TIMEOUT 7200 LABELS long)
+  foreach(file IN LISTS files)
+    add_test(NAME dycore_RGIAU_${phase}_${file} COMMAND ${PY} ${CPPMPAS_MPAS_COMPARE}
+      ${REF_RGIAU}/${dir}/${file}.nc ${W}/dycore_RGIAU_${phase}/${file}.nc)
+    set_tests_properties(dycore_RGIAU_${phase}_${file} PROPERTIES FIXTURES_REQUIRED dycore_RGIAU_${phase} LABELS long)
+  endforeach()
+  list(LENGTH files nfiles)
+  add_test(NAME dycore_RGIAU_${phase}_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+    ${REF_RGIAU}/${dir} ${W}/dycore_RGIAU_${phase} ${W}/dycore_RGIAU_${phase}.json ${nfiles} ${nvars})
+  set_tests_properties(dycore_RGIAU_${phase}_all PROPERTIES FIXTURES_REQUIRED dycore_RGIAU_${phase} LABELS long)
+endforeach()
+# the IAU's refusals on RGIAU's run directory: a window other than RGIAU's, a missing increment file (MPAS: 'Error
+# reading IAU files', mpas_atm_core.F:228-232) and an increment file with a field missing
+foreach(case window nofile nofield)
+  set(nml "'${REF_RGIAU}/steps/namelist.atmosphere'")
+  set(dir "'${RGIAU_LINKS}'")
+  set(prep "true")
+  if(case STREQUAL "window")
+    set(text "config_IAU_window_length_s")
+    set(prep "sed -e 's/config_IAU_window_length_s = 21600./config_IAU_window_length_s = 10800./' ${nml} > '${W}/err_RGIAU_window/namelist.atmosphere'")
+    set(nml "'${W}/err_RGIAU_window/namelist.atmosphere'")
+  elseif(case STREQUAL "nofile")
+    set(text "${RGIAU_AMB}")
+    set(dir "'${W}/err_RGIAU_nofile'")
+  else()
+    set(text "lacks qg_amb")
+    set(prep "${Python3_EXECUTABLE} -I '${T}/iau_drop_field.py' '${REF_RGIAU}/iau/${RGIAU_AMB}' '${W}/err_RGIAU_nofield/${RGIAU_AMB}' qg_amb")
+    set(dir "'${W}/err_RGIAU_nofield'")
+  endif()
+  add_test(NAME err_RGIAU_${case} COMMAND ${CMAKE_COMMAND} -E env sh -c
+    "rm -rf '${W}/err_RGIAU_${case}' && mkdir -p '${W}/err_RGIAU_${case}/out' && ${prep} && ${Python3_EXECUTABLE} -I '${T}/expect_error.py' \"${text}\" '${EXE}' run '${REF_RGIAU}/init/x1.10242.init.nc' '${W}/err_RGIAU_${case}/out' --namelist ${nml} --iau-streams '${REF_RGIAU}/steps/streams.atmosphere' --iau-dir ${dir} --scalars qv,qc,qr,qi,qs,qg --steps 1 --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
+  set_tests_properties(err_RGIAU_${case} PROPERTIES FIXTURES_REQUIRED iau_RGIAU TIMEOUT 600)
+endforeach()
 
 # RGCPRE (mpas842-dbl-rgcpre-001, cppmpas-data ci/rgcpre): RGCP24 with config_microp_re = true: Thompson's
 # calc_effectRad (physics/mp_thompson.hpp) after each substep and the radii in RRTMG. Steps 0-10 of the steps run and
@@ -2082,6 +2163,16 @@ cppmpas_gpu_rg_case(RGSST ${REF_RGSST}
   restart.2026-10-13_00.00.00.nc 28 3336 17 1960)
 cppmpas_gpu_rg_case(RGOV ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgov-001/RGOV "" "" restart.2026-10-12_12.00.00.nc 16 2068 9 1128)
 cppmpas_gpu_rg_case(RGOFF ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgoff-001/RGOFF "" "" restart.2026-10-12_12.00.00.nc 16 2022 9 1101)
+# RGIAU on the GPU: atm_add_tend_anal_incr's three kernels (core_atmosphere/atm_iau.cpp) on the device; the increments
+# read on the host into managed memory; the links of iau_links_RGIAU
+list(LENGTH RGIAU_FORECAST_FILES _nf)
+list(LENGTH RGIAU_RESTART_FILES _nrf)
+cppmpas_gpu_rg_case(RGIAU ${REF_RGIAU}
+  "--iau-streams '${REF_RGIAU}/steps/streams.atmosphere' --iau-dir '${RGIAU_LINKS}'" "--iau-dir '${RGIAU_LINKS}'"
+  restart.2026-10-12_03.10.00.nc ${_nf} ${RGIAU_FORECAST_VARS} ${_nrf} ${RGIAU_RESTART_VARS})
+foreach(_t gpu_dycore_run_RGIAU gpu_dycore_run_RGIAU_streams gpu_dycore_run_RGIAU_restart)
+  set_tests_properties(${_t} PROPERTIES FIXTURES_REQUIRED iau_RGIAU)
+endforeach()
 # the same three sets with convection_permitting (RGCPSST, RGCPOV, RGCPOFF)
 cppmpas_gpu_rg_case(RGCPSST ${REF_RGCPSST}
   "--sfc-streams '${REF_RGCPSST}/steps/streams.atmosphere' --sfc-dir '${REF_RGCPSST}/sfc'" "--sfc-dir '${REF_RGCPSST}/sfc'"

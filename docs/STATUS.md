@@ -104,6 +104,15 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   `config_apply_lbcs`. A stations file whose two MPAS reading passes would disagree (or that stops MPAS: a name
   longer than 10 characters, a blank line before a station, fewer than three values, repeat counts, slashes) is an
   error; a missing file gives MPAS's log line and no soundings. CTest also defines CUDA comparisons.
+- **RGIAU (incremental analysis update).** RG's `mesoscale_reference` package with `config_IAU_option = 'on'` and
+  the default 6 h window (`mpas_atm_iau.F` in `src/core_atmosphere/atm_iau.cpp`): the increments of the `iau`
+  stream (`x1.10242.AmB.<time>.nc`, read once at the start, on a restart at the restart time) are added to the
+  physics tendencies of the first 36 steps. The CPU build matches `mpas842-dbl-rgiau-001` in steps 0-10, in all
+  1928 variables of the 12 h forecast's 13 stream files, and in all 712 variables of the 5 files of the restart run
+  from 03:10, inside the window (MPAS's step counter starts again at 1 there, so the increments are added for
+  another 6 h). Refused: any other option value or window, another physics suite, a single scheme change or an
+  override set, `config_microp_re`, soundings, `config_apply_lbcs`, and an increment file with more than one record
+  or a missing field. CTest also defines CUDA comparisons.
 - **RGR (restart with physics).** A restart run with `mesoscale_reference` physics from the 01:10 checkpoint
   matches `mpas842-dbl-rgr-001` in all 712 variables of its 5 stream files (history and diagnostics at 02:00 and
   02:50, restart at 02:10) on the CPU and the GPU. RGR24, the long restart from RG24's 12:10 checkpoint to 24:00,
