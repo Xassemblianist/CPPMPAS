@@ -141,6 +141,15 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   one rank), and the output intervals can vary. Physics schemes may be named explicitly when both the resolved
   schemes and the surface-layer package match a verified configuration (src/core/namelist.cpp). Every other
   namelist value still needs a verified port.
+- **Several MPI ranks (CPU, `cppmpas_mpi`, CMake option `CPPMPAS_MPI`).** `mpiexec -n N cppmpas_mpi run ...
+  --partition <config_block_decomp_file_prefix>N` builds each rank's block as MPAS does (owned cells ascending, two
+  halo layers of cells sorted, edges and vertices first seen with the first layer's ghosts reversed, three halo
+  layers), exchanges the halos at MPAS's call sites with the layers of `mpas_atm_halos.F`, and rank 0 writes the
+  owned elements of every rank in global order. MW, JW and SC on 2 and 4 ranks match MPAS's own runs on as many
+  ranks (`mpas842-dbl-{mw,jw,sc}p{2,4}-001`, the steps and the forecast's restart and history), whose values equal
+  the one-rank references'. Only the dycore runs from an init file are ported on several ranks: a restart, the physics
+  suites, the limited-area LBCs, `--streams` and every command other than `run` are refused. MPAS's own RG on 4 ranks
+  (`mpas842-dbl-rgp4-001`) differs from its one-rank run from step 2 on (the physics, not yet ported on several ranks).
 - **Refused configurations.** The port refuses `config_start_time = 'file'` and `config_stop_time` other than
   `'none'`. With `mesoscale_reference`, the RGSST switches, RGOV intervals and RGOFF switches are each accepted
   only as a complete set, one set at a time. RGKF, RGNMP, RGCFT, RGSFC, RGTDK and RGTHA each change one scheme
