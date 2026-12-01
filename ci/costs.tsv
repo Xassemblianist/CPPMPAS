@@ -21,6 +21,7 @@ dycore_run_MW	10
 wsm6_column	180
 pbl_column	180
 radiation_column	240
+cam_column	420
 noah_column	180
 cu_gwdo_column	180
 compare_mutants	120

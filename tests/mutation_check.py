@@ -2401,6 +2401,24 @@ MUTATIONS += [
     # seconds_between without the March-based year
     (BD, "  if (m <= 2) --y;", "  ;", ["unit_lbc"]),
 ]
+# the CAM radiation (cam_lw, cam_sw; physics/mpas_atmphys_radiation_cam.hpp, physics/cam): its acceptance and the
+# CUDA build's refusal, the explicit spelling, the ozone pressures, the libmvec lanes, the stored absorptivities and
+# the CAM alarm
+CTL_CAM, DRV_CAM = "src/physics/mpas_atmphys_control.cpp", "src/physics/mpas_atmphys_radiation_cam.cpp"
+LW_CAM = "src/physics/cam/cam_lw.cpp"
+RGCAMT = ["dycore_RGCAM_streams_all"]
+MUTATIONS += [
+    (CTL_CAM, '  const bool cam = !cp && c.config_radt_lw_scheme == "cam_lw" && c.config_radt_sw_scheme == "cam_sw";',
+     "  const bool cam = false;", ["unit_namelist"]),
+    (CTL_CAM, '  if (c.config_radt_lw_scheme == "cam_lw" || c.config_radt_sw_scheme == "cam_sw")\n    throw Error("physics: c',
+     '  if (false)\n    throw Error("physics: c', ["unit_namelist"]),
+    (NL, '    verified.push_back({"mesoscale_reference with cam_lw and cam_sw (RGCAM)", "mesoscale_reference", cam});',
+     "", ["namelist_free"]),
+    (DRV_CAM, "  for (int k = 1; k <= m.nOznLevels; ++k) m.pin(k) = m.pin(k) * 100.;", "", ["cam_column"] + RGCAMT),
+    (DRV_CAM, "    col.lv = lane(ii - 1, ncol);", "    col.lv = false;", ["cam_column"] + RGCAMT),
+    (LW_CAM, "  if (c.doabsems) {\n    radoz2();", "  if (true) {\n    radoz2();", ["cam_column"] + RGCAMT),
+    ("src/physics/mpas_atmphys_driver.cpp", "      r.cam.doabsems = true;\n", "", RGCAMT),
+]
 
 def ctest(build, regex):
     """CTest on the tests the regex selects, one at a time (-j 1 overrides CTEST_PARALLEL_LEVEL)"""
