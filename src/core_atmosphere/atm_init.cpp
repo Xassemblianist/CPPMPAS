@@ -11,6 +11,7 @@
 #include <sstream>
 
 #include "core/error.hpp"
+#include "core/mpas_timekeeping.hpp"
 #include "core/libm.hpp"
 #include "core/views.hpp"
 #include "operators/geometry_utils.hpp"
@@ -687,24 +688,27 @@ void atm_core_init_len_disp(Mesh& m, InitConfig& cfg, std::vector<std::string>& 
   }
 }
 
-// mpas_atm_core.F:238-239: startTimeStamp, the start time of the clock (atm_simulation_clock_init, :329-338, from
-// config_start_time) as mpas_get_time's dateTimeString. Only a start time already in that form is handled:
-// 'file' (start time from the restart_timestamp file) and other spellings need the clock port, as do fields out of
-// their range (month 13, day 32, hour 24, ...), which ESMF_TimeSet normalises or refuses (mpas_set_time's error is
-// not checked, :338). February 29 is refused as well (the calendar's leap-year rule is not ported).
+// mpas_atm_core.F:238-239: startTimeStamp, the start time of the clock (atm_simulation_clock_init, :329-338) as
+// mpas_get_time's dateTimeString: config_start_time, or for 'file' the time read from the restart_timestamp file
+// (:329-334, core/mpas_timekeeping.hpp read_restart_timestamp; cfg.restart_timestamp_path). Only a time already in
+// the form YYYY-MM-DD_hh:mm:ss with every field in its range in the gregorian calendar (February 29 in a leap year)
+// is handled: other spellings and fields out of their range (month 13, day 32, February 29 of 2001, hour 24, ...),
+// which ESMF_TimeSet normalises or refuses (mpas_set_time's error is not checked, :338), have no verified port.
 std::string atm_start_time_stamp(const InitConfig& cfg) {
-  static const std::regex canonical(R"((\d{4})-(\d{2})-(\d{2})_(\d{2}):(\d{2}):(\d{2}))");
-  std::smatch f;
-  if (!std::regex_match(cfg.config_start_time, f, canonical))
+  std::string stamp = cfg.config_start_time;
+  if (stamp == "file") {
+    if (cfg.restart_timestamp_path.empty())
+      throw Error("config_start_time = 'file': no restart_timestamp file is given (InitConfig::restart_timestamp_path)");
+    stamp = read_restart_timestamp(cfg.restart_timestamp_path);
+  }
+  static const std::regex canonical(R"(\d{4}-\d{2}-\d{2}_\d{2}:\d{2}:\d{2})");
+  if (!std::regex_match(stamp, canonical))
     throw Error("config_start_time = '" + cfg.config_start_time +
-                "': only YYYY-MM-DD_hh:mm:ss is handled (the MPAS clock / timekeeping is not ported)");
-  const auto v = [&](int i) { return std::stoi(f[i].str()); };
-  static const int days[13] = {0, 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
-  const int mo = v(2);
-  if (mo < 1 || mo > 12 || v(3) < 1 || v(3) > days[mo] || v(4) > 23 || v(5) > 59 || v(6) > 59)
+                "': only YYYY-MM-DD_hh:mm:ss is handled (other spellings of mpas_set_time have no verified port)");
+  if (!is_time_stamp(stamp))
     throw Error("config_start_time = '" + cfg.config_start_time +
-                "': a field out of its range is not handled (the MPAS clock / timekeeping is not ported)");
-  return cfg.config_start_time;
+                "': a field out of its range is not handled (ESMF_TimeSet's handling of it has no verified port)");
+  return stamp;
 }
 
 // mpas_atm_core.F:1578-1617 without physics_compatibility_check (:1597-1603: it tests only

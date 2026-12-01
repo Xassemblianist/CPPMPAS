@@ -8,7 +8,8 @@
 //  * mpas_atm_setup_bdy_masks (mpas_atm_boundaries.F:659-753): specZoneMask* = 1 where bdyMask* > nRelaxZone, the
 //    nearest relaxation cell of the two specified rows, nCells+1 elsewhere;
 //  * atm_core_init_len_disp (mpas_atm_core.F:155-201): both branches and the error;
-//  * atm_start_time_stamp: YYYY-MM-DD_hh:mm:ss only;
+//  * atm_start_time_stamp: YYYY-MM-DD_hh:mm:ss in the gregorian calendar (February 29 of leap years), and for 'file'
+//    the restart_timestamp file atm_core_run writes; other spellings and contents are refused;
 //  * mpas_atm_run_compatibility (mpas_atm_core.F:1578-1617): the two limited-area errors, a limited-area mesh with
 //    config_apply_lbcs accepted, and the warnings;
 //  * atm_compute_solve_diagnostics refuses config_apvm_upwinding <= 0 (no APVM, mpas_atm_time_integration.F:7372);
@@ -195,16 +196,50 @@ int main(int argc, char** argv) {
     expect(atm_start_time_stamp(cfg) == "2010-12-31_23:59:59", "last second of a year");
     cfg.config_start_time = "2010-02-28_00:00:00";
     expect(atm_start_time_stamp(cfg) == "2010-02-28_00:00:00", "February 28");
-    for (const char* bad : {"file", "0000-01-01", "0000-01-01_00:00:00.5", "2010-10-23 00:00:00"}) {
+    // February 29 of a gregorian leap year (ESMF_CalendarMod.F90:475-499): 2024, 2000 and year 0
+    for (const char* leap : {"2024-02-29_06:10:00", "2000-02-29_00:00:00", "0000-02-29_23:59:59"}) {
+      cfg.config_start_time = leap;
+      expect(atm_start_time_stamp(cfg) == leap, leap);
+    }
+    for (const char* bad : {"0000-01-01", "0000-01-01_00:00:00.5", "2010-10-23 00:00:00", "File"}) {
       cfg.config_start_time = bad;
       expect(throws_with([&] { (void)atm_start_time_stamp(cfg); }, "only YYYY-MM-DD_hh:mm:ss is handled"), bad);
     }
     for (const char* bad : {"0000-13-01_00:00:00", "0000-00-01_00:00:00", "0000-01-00_00:00:00", "0000-01-32_00:00:00",
-                            "0000-04-31_00:00:00", "2000-02-29_00:00:00", "0000-01-01_24:00:00", "0000-01-01_00:60:00",
-                            "0000-01-01_00:00:60"}) {
+                            "0000-04-31_00:00:00", "2023-02-29_00:00:00", "1900-02-29_00:00:00", "2024-02-30_00:00:00",
+                            "0000-01-01_24:00:00", "0000-01-01_00:60:00", "0000-01-01_00:00:60"}) {
       cfg.config_start_time = bad;
       expect(throws_with([&] { (void)atm_start_time_stamp(cfg); }, "a field out of its range is not handled"), bad);
     }
+    // config_start_time = 'file' (mpas_atm_core.F:329-334): the time stamp atm_core_run writes to restart_timestamp
+    // (a list-directed write: a blank, the stamp), read from cfg.restart_timestamp_path
+    cfg.config_start_time = "file";
+    expect(throws_with([&] { (void)atm_start_time_stamp(cfg); }, "no restart_timestamp file is given"),
+           "'file' without a restart_timestamp path");
+    const std::string rts = "restart_timestamp.unit_init_guards";  // in the test's working directory
+    auto write = [&](const std::string& text) {
+      std::FILE* f = std::fopen(rts.c_str(), "wb");
+      std::fputs(text.c_str(), f);
+      std::fclose(f);
+    };
+    cfg.restart_timestamp_path = rts + ".missing";
+    expect(throws_with([&] { (void)atm_start_time_stamp(cfg); }, "cannot open the restart_timestamp file"),
+           "'file' with no file");
+    cfg.restart_timestamp_path = rts;
+    write(" 2024-02-29_06:10:00\n");
+    expect(atm_start_time_stamp(cfg) == "2024-02-29_06:10:00", "'file': atm_core_run's form");
+    write("2024-02-29_06:10:00");
+    expect(atm_start_time_stamp(cfg) == "2024-02-29_06:10:00", "'file': no blank, no end of line");
+    write("   2026-10-12_12:10:00   \nmore\n");
+    expect(atm_start_time_stamp(cfg) == "2026-10-12_12:10:00", "'file': blanks around, the first line only");
+    for (const char* bad : {"", "\n 2024-02-29_06:10:00\n", " '2024-02-29_06:10:00'\n", " 2024-02-29_06:10:00,\n",
+                            " 2024-02-29_06:10:00 x\n", " 2024-02-29_06:10:00\r\n", "\t2024-02-29_06:10:00\n",
+                            " 2023-02-29_06:10:00\n", " 2024-02-29_06:10\n", " file\n"}) {
+      write(bad);
+      expect(throws_with([&] { (void)atm_start_time_stamp(cfg); }, "is not blanks, a YYYY-MM-DD_hh:mm:ss time stamp"),
+             (std::string("'file' refuses ") + bad).c_str());
+    }
+    std::remove(rts.c_str());
   }
   // --- mpas_atm_run_compatibility
   {

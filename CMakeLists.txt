@@ -146,6 +146,7 @@ set(CPPMPAS_SOURCES
   src/core/backend.cpp
   src/core/decomp.cpp
   src/core/mesh.cpp
+  src/core/mpas_timekeeping.cpp
   src/core/namelist.cpp
   src/core_atmosphere/atm_advance_scalars.cpp
   src/core_atmosphere/atm_boundaries.cpp

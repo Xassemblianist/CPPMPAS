@@ -2402,6 +2402,40 @@ MUTATIONS += [
     (BD, "  if (m <= 2) --y;", "  ;", ["unit_lbc"]),
 ]
 
+# OPM64: MPAS's clock (core/mpas_timekeeping.hpp): the gregorian calendar, config_start_time = 'file', config_stop_time
+TK = "src/core/mpas_timekeeping.cpp"
+RGLYF = ["dycore_RGLY_all"]
+RGLYR = ["dycore_RGLY_restart_all"]
+MUTATIONS += [
+    # the 100-year exception of the leap-year rule lost (1900 a leap year)
+    (TK, "      leap = false;\n      if (lyear % 400 == 0) leap = true;", "      if (lyear % 400 == 0) leap = true;",
+     ["unit_dycore"]),
+    # February of a leap year with 28 days (the forecast's clock goes from February 28 to March 1)
+    (TK, "  return is_leap_year(year) ? mdayleap[month - 1] : mday[month - 1];", "  return mday[month - 1];",
+     ["unit_dycore", "unit_init_guards"] + RGLYF),
+    # the day of the year without the leap day (March 1 of 2024 day 60: the restart run's julian day after midnight)
+    (TK, "  for (int k = 1; k < f[1]; ++k) doy += days_in_month(f[0], k);",
+     "  for (int k = 1; k < f[1]; ++k) doy += days_in_month(1, k);", ["unit_dycore"] + RGLYR),
+    # restart_timestamp: text after the time stamp accepted
+    (TK, "  if (value.empty() || !blanks_after || !is_time_stamp(value))", "  if (value.empty() || !is_time_stamp(value))",
+     ["unit_init_guards"]),
+    # config_start_time = 'file' not read (the start time 'file' refused again)
+    (A, '  if (stamp == "file") {', "  if (false) {", ["unit_init_guards"] + RGLYR),
+    # 'file' refused by the namelist check again
+    (NL, '    if (v == "file") return "";\n    return clock_time_error(v);', "    return clock_time_error(v);",
+     ["namelist_free"] + RGLYR),
+    # the physics' start time from config_start_time again ('file' on a restart)
+    ("src/physics/mpas_atmphys_driver.cpp", "  r.start_time = clock_now.substr(0, 19);",
+     "  r.start_time = c.config_start_time.substr(0, 19);", RGLYR),
+    # a stop time that disagrees with the duration accepted
+    (X, "        if (stop_time != \"none\" && seconds_between(start, stop_time) != dur)",
+     "        if (false)", ["err_clock_inconsistent"]),
+    # the stop time before the start accepted
+    (X, "        if (dur <= 0)\n", "        if (false)\n", ["err_clock_stop_at_start"]),
+    # the run's length from the stop time ignored (the forecast's 'none' duration)
+    (X, "        dur = seconds_between(start, stop_time);", "        dur = 0;", RGLYF),
+]
+
 def ctest(build, regex):
     """CTest on the tests the regex selects, one at a time (-j 1 overrides CTEST_PARALLEL_LEVEL)"""
     # without CTEST_OUTPUT_ON_FAILURE: a failing test's own output could hold a line that reads as another test's status

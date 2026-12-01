@@ -10,6 +10,7 @@
 
 #include "core/error.hpp"
 #include "core/libm.hpp"
+#include "core/mpas_timekeeping.hpp"
 #include "core/timers.hpp"
 #include "physics/module_mp_wsm6.hpp"
 #include "physics/mpas_atmphys_constants.hpp"
@@ -61,16 +62,6 @@ long long interval_seconds(const std::string& t) {
 }
 
 int num(const std::string& ts, std::size_t p, std::size_t n) { return std::atoi(ts.substr(p, n).c_str()); }
-
-// mpas_get_time(..., DoY=): the day of the year of a YYYY-MM-DD_hh:mm:ss stamp (gregorian)
-int day_of_year(const std::string& ts) {
-  const int y = num(ts, 0, 4), mo = num(ts, 5, 2), d = num(ts, 8, 2);
-  static const int md[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
-  const bool leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
-  int doy = d;
-  for (int k = 1; k < mo; ++k) doy += (k == 2 && leap) ? 29 : md[k - 1];
-  return doy;
-}
 
 int scalar_index(const State& s, const char* n) {
   for (std::size_t k = 0; k < s.scalar_names.size(); ++k)
@@ -370,7 +361,9 @@ void physics_core_init(PhysicsRun& r, const Mesh& m, State& s, Diag& d, Registry
   }
   // ---- MG:378-766 physics_run_init
   const real dt = c.config_dt;  // the clock's time step
-  r.start_time = c.config_start_time.substr(0, 19);
+  // MG:455-461: the clock's start time (mpas_get_clock_time MPAS_START_TIME), which is clock_now here: the start
+  // time stamp, or the time read from restart_timestamp for config_start_time = 'file' (mpas_atm_core.F:329-334)
+  r.start_time = clock_now.substr(0, 19);
   {
     const std::string& st = r.start_time;
     physics_radiation_time_init(r.rad, num(st, 0, 4), day_of_year(st), num(st, 11, 2), num(st, 14, 2),
@@ -628,10 +621,8 @@ void physics_timetracker(PhysicsRun& r, const Mesh& m, RegistryPools& p, const s
     if (c.config_sst_update) physics_update_sst(c.config_frac_seaice, r.xice_threshold, m.nCellsSolve(), p);
   }
   if (c.config_sstdiurn_update) physics_update_sstskin(r.dt_dyn, m.nCellsSolve(), p);  // MG:247-249
-  if (c.config_deepsoiltemp_update) {  // MG:251-254 (LeapYear = isLeapYear(year), MG:207)
-    const int y = r.rad.year;
-    const bool leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;  // mpas_timekeeping.F isLeapYear
-    physics_update_deepsoiltemp(leap, r.dt_dyn, r.rad.curr_julday, m.nCellsSolve(), p);
+  if (c.config_deepsoiltemp_update) {  // MG:251-254 (LeapYear = isLeapYear(year), MG:213; mpas_timekeeping.F:2187-2205)
+    physics_update_deepsoiltemp(is_leap_year(r.rad.year), r.dt_dyn, r.rad.curr_julday, m.nCellsSolve(), p);
   }
   auto radt = [&](const std::string& scheme, const std::string& interval, ClockAlarm& al, bool& l, const char* what) {
     if (scheme == "off") return;  // MG:257-283 (the LW and SW radiation and the convection)
