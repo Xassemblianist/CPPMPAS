@@ -1225,12 +1225,12 @@ foreach(phase streams restart)
     set(input ${REF_RGCPSST}/init/x1.10242.init.nc)
     set(dir forecast)
     set(files ${RGSST_FILES})
-    set(nvars @RGCPSST_F@)
+    set(nvars 3436)
   else()
     set(input ${REF_RGCPSST}/forecast/restart.2026-10-13_00.00.00.nc)
     set(dir restart)
     set(files ${RGSST_RESTART_FILES})
-    set(nvars @RGCPSST_R@)
+    set(nvars 2017)
   endif()
   add_test(NAME dycore_run_RGCPSST_${phase} COMMAND ${CMAKE_COMMAND} -E env sh -c
     "rm -rf '${W}/dycore_RGCPSST_${phase}' && mkdir -p '${W}/dycore_RGCPSST_${phase}' && '${EXE}' run '${input}' '${W}/dycore_RGCPSST_${phase}' --namelist '${REF_RGCPSST}/${dir}/namelist.atmosphere' --streams '${REF_RGCPSST}/${dir}/streams.atmosphere' --sfc-dir '${REF_RGCPSST}/sfc' --every 0 ${RGCPSST_OPTS}")
@@ -1833,7 +1833,7 @@ cppmpas_gpu_rg_case(RGOFF ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgoff-001/RGOFF "" "" 
 # the same three sets with convection_permitting (RGCPSST, RGCPOV, RGCPOFF)
 cppmpas_gpu_rg_case(RGCPSST ${REF_RGCPSST}
   "--sfc-streams '${REF_RGCPSST}/steps/streams.atmosphere' --sfc-dir '${REF_RGCPSST}/sfc'" "--sfc-dir '${REF_RGCPSST}/sfc'"
-  restart.2026-10-13_00.00.00.nc 28 @RGCPSST_F@ 17 @RGCPSST_R@ SCALARS ${RGCP_SCALARS} THOMPSON STEPVARS 187)
+  restart.2026-10-13_00.00.00.nc 28 3436 17 2017 SCALARS ${RGCP_SCALARS} THOMPSON STEPVARS 187)
 cppmpas_gpu_rg_case(RGCPOV ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgcpov-001/RGCPOV "" "" restart.2026-10-12_12.00.00.nc 16
   2160 9 1177 SCALARS ${RGCP_SCALARS} THOMPSON STEPVARS 187)
 cppmpas_gpu_rg_case(RGCPOFF ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgcpoff-001/RGCPOFF "" "" restart.2026-10-12_12.00.00.nc 16
