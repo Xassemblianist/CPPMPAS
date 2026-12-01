@@ -62,5 +62,7 @@ ActivePackages physics_packages(const PhysicsConfig& c);
 // mesoscale_reference also with the convection, the GWDO or the cloud fraction 'off' (RGOFF), the background and
 // snow albedo switches false (RGOFF), and the convection and PBL intervals and the bucket rollover (RGOV).
 void check_physics_supported(const PhysicsConfig& c);
+// The CUDA build's refusals on top of check_physics_supported: cam_lw / cam_sw (the CAM radiation runs on the CPU only)
+void check_physics_supported_device(const PhysicsConfig& c);
 
 }  // namespace cppmpas::phys

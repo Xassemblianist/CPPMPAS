@@ -164,7 +164,9 @@ void check_dycore_supported(const DycoreConfig& c, const Mesh& m, const State& s
     for (const std::string* x : {&c.config_microp_scheme, &c.config_pbl_scheme, &c.config_radt_lw_scheme,
                                  &c.config_radt_sw_scheme, &c.config_sfclayer_scheme})
       if (*x != "suite" && !(x == &c.config_sfclayer_scheme && !cp && *x == "sf_monin_obukhov") &&  // RGSFC
-          !(x == &c.config_microp_scheme && !cp && *x == "mp_thompson_aerosols"))                   // RGTHA
+          !(x == &c.config_microp_scheme && !cp && *x == "mp_thompson_aerosols") &&                 // RGTHA
+          !(x == &c.config_radt_lw_scheme && !cp && *x == "cam_lw") &&                              // RGCAM
+          !(x == &c.config_radt_sw_scheme && !cp && *x == "cam_sw"))
         no("a scheme other than 'suite' with config_physics_suite = '" + c.config_physics_suite + "'");
     // mesoscale_reference with the Noah-MP land surface (RGNMP): physics/mpas_atmphys_control.hpp
     if (c.config_lsm_scheme != "suite" && !(c.config_lsm_scheme == "sf_noahmp" && !cp))

@@ -141,6 +141,13 @@ CASES = [
      ("refused", "config_microp_scheme = mp_thompson_aerosols, config_convection_scheme = cu_kain_fritsch")),
     ("cp_thompson_aerosols", physics("convection_permitting", microp="mp_thompson_aerosols"),
      ("refused", "config_microp_scheme = mp_thompson_aerosols, config_convection_scheme = cu_grell_freitas")),
+    # mesoscale_reference with the CAM radiation (RGCAM): cam_lw and cam_sw together
+    ("mr_cam", physics("mesoscale_reference", radt_lw="cam_lw", radt_sw="cam_sw"),
+     {"config_radt_lw_scheme": "cam_lw", "config_radt_sw_scheme": "cam_sw"}),
+    ("mr_cam_lw_only", physics("mesoscale_reference", radt_lw="cam_lw"),
+     ("refused", "config_radt_lw_scheme = cam_lw, config_radt_sw_scheme = rrtmg_sw")),
+    ("cp_cam", physics("convection_permitting", radt_lw="cam_lw", radt_sw="cam_sw"),
+     ("refused", "config_radt_lw_scheme = cam_lw, config_radt_sw_scheme = cam_sw")),
 ]
 
 
