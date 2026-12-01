@@ -45,21 +45,6 @@ std::string stamp_at(const LbcFields& l, long long s) {
   return add_seconds(l.reference, s + l.ref_off);
 }
 
-// days from 0000-03-01 of the proleptic Gregorian calendar (the civil-date day count), for seconds_between
-long long day_number(int y, int m, int d) {
-  if (m <= 2) --y;
-  const long long era = (y >= 0 ? y : y - 399) / 400;
-  const long long yoe = y - era * 400;
-  const long long doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
-  const long long doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-  return era * 146097 + doe;
-}
-long long stamp_seconds(const std::string& ts) {
-  (void)add_seconds(ts, 0);  // the form and a valid date, or an error
-  auto num = [&](std::size_t p, std::size_t n) { return std::stoi(ts.substr(p, n)); };
-  return day_number(num(0, 4), num(5, 2), num(8, 2)) * 86400 + num(11, 2) * 3600LL + num(14, 2) * 60LL + num(17, 2);
-}
-
 // read the 'lbc_in' fields of the file of time t_s into time level 2 (MPAS_stream_mgr_read, timeLevel=2). The file
 // holds the record of that time (its xtime); the fields of the stream are lbc_u, lbc_w, lbc_rho, lbc_theta and the
 // active constituents of lbc_scalars (Registry.xml:1194-1198). Values 1..n are the file's; the garbage element keeps
@@ -100,8 +85,6 @@ void read_lbc(const Mesh& m, LbcFields& l, long long t_s, std::vector<std::strin
 }
 
 }  // namespace
-
-long long seconds_between(const std::string& a, const std::string& b) { return stamp_seconds(b) - stamp_seconds(a); }
 
 void check_lbc_restart_supported(bool do_restart, const std::string& physics_suite) {
   if (do_restart && physics_suite != "mesoscale_reference")

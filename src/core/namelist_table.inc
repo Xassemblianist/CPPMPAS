@@ -64,7 +64,7 @@ CPPMPAS_NML_OPTION("nhyd_model", "config_time_integration_order", "integer", "2"
 CPPMPAS_NML_OPTION("nhyd_model", "config_dt", "real", "720.0", "*")
 CPPMPAS_NML_OPTION("nhyd_model", "config_calendar_type", "character", "gregorian", "gregorian")
 CPPMPAS_NML_OPTION("nhyd_model", "config_start_time", "character", "2010-10-23_00:00:00", "*")
-CPPMPAS_NML_OPTION("nhyd_model", "config_stop_time", "character", "none", "none")
+CPPMPAS_NML_OPTION("nhyd_model", "config_stop_time", "character", "none", "*")
 CPPMPAS_NML_OPTION("nhyd_model", "config_run_duration", "character", "5_00:00:00", "*")
 CPPMPAS_NML_OPTION("nhyd_model", "config_split_dynamics_transport", "logical", "true", "false\ntrue")
 CPPMPAS_NML_OPTION("nhyd_model", "config_number_of_sub_steps", "integer", "4", "6\n4")

@@ -33,6 +33,10 @@ struct InitConfig {
   bool config_do_DAcycling = false;                // Registry.xml:400
   real config_len_disp = 0.0;                      // Registry.xml:174
   std::string config_start_time = "2010-10-23_00:00:00";  // Registry.xml:84
+  // the file config_start_time = 'file' reads (mpas_atm_core.F:329-334): config_restart_timestamp_name (Registry.xml:356,
+  // only its default 'restart_timestamp' is accepted) in MPAS's run directory, which read_init_config takes to be the
+  // namelist file's directory; cppmpas run --restart-timestamp FILE names another
+  std::string restart_timestamp_path;
   real config_epssm = 0.0;                         // Registry.xml:259
   bool config_positive_definite = false;           // Registry.xml:234
   bool config_apply_lbcs = false;                  // Registry.xml:349
