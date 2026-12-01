@@ -9,12 +9,14 @@
 //    mpas_cloud_diagnostics.F, mpas_convective_diagnostics.F, mpas_pv_diagnostics.F, mpas_soundings.F.
 // The diagnostics read and write MPAS's state / diag pools: the arrays CPPMPAS holds in State and Diag (core/mesh.hpp)
 // and every other diag field in the Registry pools (io/registry_pools.hpp; mslp, cape, relhum, ...).
-// Ported: isobaric and convective diagnostics. Cloud and PV diagnostics and soundings have no verified port: a run in
-// which one of their fields would be written (or config_sounding_interval /= 'none') is an error.
+// Ported: isobaric and convective diagnostics and the soundings (mpas_soundings.hpp). Cloud and PV diagnostics have no
+// verified port: a run in which one of their fields would be written is an error.
 #include <functional>
 #include <string>
+#include <vector>
 
 #include "core/mesh.hpp"
+#include "core_atmosphere/diagnostics/mpas_soundings.hpp"
 #include "io/registry_pools.hpp"
 
 namespace cppmpas::diag {
@@ -36,6 +38,18 @@ struct DiagnosticsContext {
   // uh_first(c) .. uh_first(c + 1) - 1 of uh_vertex / uh_j. Built once from the mesh.
   FArray<int> uh_first, uh_vertex, uh_j;
   bool uh_built = false;
+  // mpas_soundings.F: what soundings_setup and soundings_compute take from MPAS's run. sounding_dir: the directory
+  // of sounding_locations.txt (MPAS's working directory, SD:121); output_dir: where the .snd files go (the same,
+  // SD:277); start_time and *clock_s: the clock (YYYY-MM-DD_hh:mm:ss, seconds after it); log: MPAS's log lines.
+  std::string sounding_dir, output_dir, start_time;
+  const long long* clock_s = nullptr;
+  std::vector<std::string>* log = nullptr;
+  // the module variables (SD:24-31) and the soundingAlarm (interval and prevRingTime, seconds after the start)
+  bool soundings_on = false;
+  long long sounding_interval = 0, sounding_prev_ring = 0;
+  std::vector<snd::Station> stations;
+  std::vector<int> station_cells;
+  std::vector<bool> station_owned;
 };
 
 // MG:31-62 (diagnostic_template_setup ... soundings_setup); config_sounding_interval from the namelist
@@ -52,5 +66,9 @@ void convective_diagnostics_setup(DiagnosticsContext& c);    // CV:53-85
 void convective_diagnostics_update(DiagnosticsContext& c);   // CV:99-198
 void convective_diagnostics_compute(DiagnosticsContext& c);  // CV:227-487
 void convective_diagnostics_reset(DiagnosticsContext& c);    // CV:501-525
+
+// mpas_soundings.F
+void soundings_setup(DiagnosticsContext& c, const std::string& config_sounding_interval);  // SD:51-213
+void soundings_compute(DiagnosticsContext& c);                                            // SD:228-330
 
 }  // namespace cppmpas::diag

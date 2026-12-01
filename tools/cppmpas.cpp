@@ -9,7 +9,8 @@
 //   cppmpas run       <init> <outdir> --namelist namelist.atmosphere --steps N [--scalars ...] [--file-id ID]
 //                     [--every K] [--write-at N1,N2,... --write-fields a,b,...] [--tables DIR --rrtmg DIR]
 //                     [--thompson DIR] [--streams streams.atmosphere] [--lbc-streams streams.atmosphere]
-//                     [--lbc-dir DIR] [--sfc-streams streams.atmosphere] [--sfc-dir DIR] [--partition FILE]
+//                     [--lbc-dir DIR] [--sfc-streams streams.atmosphere] [--sfc-dir DIR] [--restart-timestamp FILE]
+//                     [--partition FILE]
 // With config_physics_suite = 'mesoscale_reference', run reads the input stream's physics fields and runs MPAS's
 // physics (physics/mpas_atmphys_driver.hpp): --tables names the directory with LANDUSE.TBL, VEGPARM.TBL, SOILPARM.TBL,
 // GENPARM.TBL and OZONE_*.TBL (the reference build's tables), --rrtmg the one with rrtmg_lw_tables.bin and
@@ -42,8 +43,10 @@
 // --streams streams.atmosphere (with the physics suite) writes MPAS's output streams instead, as atm_core_run does
 // (io/mpas_streams.hpp: every active output stream whose alarm rings, its fields, file names and the namelist options
 // as global attributes; the physics diagnostics alarm from the output / diagnostics intervals, MG:615-645; the
-// diagnostics manager; atm_reset_diagnostics; restart_timestamp). The run lasts config_run_duration (--steps may be
-// left out). Without --streams a --write-at file stands for a ringing output stream of the diagnostics manager.
+// diagnostics manager; atm_reset_diagnostics; restart_timestamp). The run lasts config_run_duration, or with
+// config_run_duration = 'none' runs to config_stop_time (atm_simulation_clock_init; --steps may be left out).
+// config_start_time = 'file' takes the start time from the restart_timestamp file in the namelist's directory (MPAS's
+// run directory), or from the file --restart-timestamp FILE names. Without --streams a --write-at file stands for a ringing output stream of the diagnostics manager.
 // With config_apply_lbcs = true (a limited-area mesh), run reads the lateral boundary conditions of the 'lbc_in' stream
 // (core_atmosphere/atm_boundaries.hpp) as atm_core_run does (mpas_atm_core.F:735-781): its definition comes from
 // --streams, or from --lbc-streams when no other stream is written, and its files from that streams file's directory
@@ -53,6 +56,9 @@
 // as atm_core_run does (mpas_atm_core.F:785-812) and the physics updates the SST and sea ice when MPAS's sfcbdy alarm
 // rings (physics/mpas_atmphys_update_surface.hpp): the stream's definition comes from --streams, or from --sfc-streams
 // when no other stream is written, and its file from that streams file's directory or from --sfc-dir.
+// With config_sounding_interval other than 'none' (the physics suite), run writes MPAS's soundings
+// (core_atmosphere/diagnostics/mpas_soundings.hpp): the stations of sounding_locations.txt in the namelist's directory
+// (MPAS's run directory), one <name>.YYYYMMDDhhmm.snd file per station in <outdir> each time the alarm rings.
 // cppmpas_mpi (CMake option CPPMPAS_MPI, tools/par_mpi.cpp) is the same program on MPI_COMM_WORLD: started by mpiexec on
 // N > 1 ranks, run decomposes the mesh as MPAS does (core/decomp.hpp, core/halo.hpp) from the partition file
 // --partition, whose name must be the namelist's config_block_decomp_file_prefix followed by N (MPAS reads that file
@@ -122,7 +128,8 @@ struct Args {
   std::vector<std::string> pos;
   bool init = false, unverified = false;
   std::vector<std::string> scalars{"qv"}, fields;
-  std::string file_id, namelist, tables, rrtmg, streams, thompson, lbc_streams, lbc_dir, sfc_streams, sfc_dir;
+  std::string file_id, namelist, tables, rrtmg, streams, thompson, lbc_streams, lbc_dir, sfc_streams, sfc_dir,
+      restart_timestamp;
   std::string partition;
   long steps = -1, every = 1;
   std::vector<long> write_at;
@@ -151,6 +158,7 @@ Args parse(int argc, char** argv) {
     else if (s == "--lbc-dir") a.lbc_dir = next();
     else if (s == "--sfc-streams") a.sfc_streams = next();
     else if (s == "--sfc-dir") a.sfc_dir = next();
+    else if (s == "--restart-timestamp") a.restart_timestamp = next();
     else if (s == "--partition") a.partition = next();
     else if (s == "--steps") {
       a.steps = whole(s, next());
@@ -325,6 +333,19 @@ int run(int argc, char** argv) {
     std::optional<timers::Scope> t_init(std::in_place, "initialize");
     a.init = true;
     InitConfig cfg = read_init_config(a.namelist);
+    // config_start_time = 'file' reads restart_timestamp in MPAS's run directory (mpas_atm_core.F:329-334): by
+    // default the namelist's directory, or the file --restart-timestamp names
+    if (!a.restart_timestamp.empty()) {
+      if (cfg.config_start_time != "file") throw Error("run: --restart-timestamp goes with config_start_time = 'file'");
+      cfg.restart_timestamp_path = a.restart_timestamp;
+    }
+    // atm_simulation_clock_init (mpas_atm_core.F:341-357): the run lasts config_run_duration, or without one runs to
+    // config_stop_time; without either MPAS stops with this error
+    const auto clock_nml = effective_namelist(a.namelist);
+    if (clock_nml.at("config_run_duration") == "none" && clock_nml.at("config_stop_time") == "none")
+      throw Error("Neither config_run_duration nor config_stop_time were specified.");
+    if (a.streams.empty() && clock_nml.at("config_stop_time") != "none")
+      throw Error("run: config_stop_time without --streams has no verified port (--steps gives the run's length)");
     const std::vector<std::string> want = active_scalars(cfg);
     if (a.scalars != want) throw Error("--scalars must be the scalars the namelist activates");
     // several ranks: the partition file MPAS would read, config_block_decomp_file_prefix + N in the run directory
@@ -372,6 +393,17 @@ int run(int argc, char** argv) {
     phys::PhysicsRun pr;
     pr.cfg = phys::read_physics_config(a.namelist, cfg, log);
     const bool physics = pr.cfg.config_physics_suite != "none";
+    // the soundings (mpas_soundings.F) run in the diagnostics manager, which this driver calls with the physics suite
+    // only; on a limited-area mesh the nearest-cell search meets the cells' missing neighbours (SD:393), a branch no
+    // reference has taken
+    if (pr.cfg.config_sounding_interval != "none") {
+      if (!physics)
+        throw Error("run: config_sounding_interval = '" + pr.cfg.config_sounding_interval +
+                    "' without the physics suite has no verified port");
+      if (cfg.config_apply_lbcs)
+        throw Error("run: config_sounding_interval = '" + pr.cfg.config_sounding_interval +
+                    "' with config_apply_lbcs = true has no verified port");
+    }
     if (physics) {
       if (a.tables.empty() || a.rrtmg.empty()) throw Error("run: the physics suite needs --tables and --rrtmg");
       phys::check_physics_supported(pr.cfg);
@@ -547,14 +579,30 @@ int run(int argc, char** argv) {
         pr.diag_alarm.ring = 0;
         pr.diag_alarm.interval = step;
       }
-      // the clock runs from the start to the stop time (mpas_atm_core.F:338-357, 723)
-      const auto eff = effective_namelist(a.namelist);
-      if (eff.at("config_stop_time") != "none")
-        throw Error("run --streams: config_stop_time has no verified port (config_run_duration does)");
-      const long long dur = interval_seconds(eff.at("config_run_duration"));
+      // the clock runs from the start to the stop time (atm_simulation_clock_init, mpas_atm_core.F:338-357) and
+      // atm_core_run steps until mpas_is_clock_stop_time (:723; mpas_timekeeping.F:280-302: currTime >= stopTime)
+      const std::string& run_duration = clock_nml.at("config_run_duration");
+      const std::string& stop_time = clock_nml.at("config_stop_time");
+      long long dur = 0;
+      if (run_duration != "none") {  // :341-350: the clock takes the duration
+        dur = interval_seconds(run_duration);
+        // :345-350: a stop time that disagrees is only a warning, and MPAS keeps the duration; verified (RGLY's
+        // restart run) only when the two agree
+        if (stop_time != "none" && seconds_between(start, stop_time) != dur)
+          throw Error("run --streams: config_run_duration and config_stop_time are inconsistent (MPAS warns and uses "
+                      "config_run_duration; that case has no verified port)");
+      } else {  // :351-353: the clock with the stop time (RGLY's forecast)
+        dur = seconds_between(start, stop_time);
+        if (dur <= 0)
+          throw Error("run --streams: config_stop_time is not after the start time (a clock that runs no step or "
+                      "backwards has no verified port)");
+      }
       const long long dts = static_cast<long long>(dcfg.config_dt);
       if (static_cast<real>(dts) != dcfg.config_dt || dur % dts != 0)
-        throw Error("run --streams: config_run_duration is not a whole number of time steps");
+        throw Error(run_duration != "none"
+                        ? "run --streams: config_run_duration is not a whole number of time steps"
+                        : "run --streams: config_stop_time is not a whole number of time steps after the start "
+                          "(MPAS's last step past it has no verified port)");
       if (a.steps >= 0 && a.steps != dur / dts)
         throw Error("run --streams: --steps differs from config_run_duration / config_dt");
       a.steps = dur / dts;
@@ -576,7 +624,18 @@ int run(int argc, char** argv) {
       if (streams_mode) return sm.output_inclusion_count(n);
       return static_cast<int>(std::find(a.write_fields.begin(), a.write_fields.end(), n) != a.write_fields.end());
     };
+    // the soundings: sounding_locations.txt in MPAS's run directory, the namelist's; the .snd files in <outdir>
+    {
+      const auto slash = a.namelist.find_last_of('/');
+      dc.sounding_dir = slash == std::string::npos ? std::string(".") : a.namelist.substr(0, slash);
+    }
+    dc.output_dir = a.pos[1];
+    dc.start_time = start;
+    dc.clock_s = &clock_s;
+    dc.log = &log;
     if (physics) diag::mpas_atm_diag_setup(dc, pr.cfg.config_sounding_interval);
+    for (const auto& l : log) std::cerr << "MPAS log: " << l << "\n";
+    log.clear();
     const long long dt_s = static_cast<long long>(dcfg.config_dt);
     auto write_step = [&](long n) {
       clock_s = n * dt_s;

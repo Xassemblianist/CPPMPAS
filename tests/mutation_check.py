@@ -2400,6 +2400,70 @@ MUTATIONS += [
      RGLRR),
     # seconds_between without the March-based year
     (BD, "  if (m <= 2) --y;", "  ;", ["unit_lbc"]),
+]
+
+# OPM64: MPAS's clock (core/mpas_timekeeping.hpp): the gregorian calendar, config_start_time = 'file', config_stop_time
+TK = "src/core/mpas_timekeeping.cpp"
+RGLYF = ["dycore_RGLY_all"]
+RGLYR = ["dycore_RGLY_restart_all"]
+MUTATIONS += [
+    # the 100-year exception of the leap-year rule lost (1900 a leap year)
+    (TK, "      leap = false;\n      if (lyear % 400 == 0) leap = true;", "      if (lyear % 400 == 0) leap = true;",
+     ["unit_dycore"]),
+    # February of a leap year with 28 days (the forecast's clock goes from February 28 to March 1)
+    (TK, "  return is_leap_year(year) ? mdayleap[month - 1] : mday[month - 1];", "  return mday[month - 1];",
+     ["unit_dycore", "unit_init_guards"] + RGLYF),
+    # the day of the year without the leap day (March 1 of 2024 day 60: the restart run's julian day after midnight)
+    (TK, "  for (int k = 1; k < f[1]; ++k) doy += days_in_month(f[0], k);",
+     "  for (int k = 1; k < f[1]; ++k) doy += days_in_month(1, k);", ["unit_dycore"] + RGLYR),
+    # restart_timestamp: text after the time stamp accepted
+    (TK, "  if (value.empty() || !blanks_after || !is_time_stamp(value))", "  if (value.empty() || !is_time_stamp(value))",
+     ["unit_init_guards"]),
+    # config_start_time = 'file' not read (the start time 'file' refused again)
+    (A, '  if (stamp == "file") {', "  if (false) {", ["unit_init_guards"] + RGLYR),
+    # 'file' refused by the namelist check again
+    (NL, '    if (v == "file") return "";\n    return clock_time_error(v);', "    return clock_time_error(v);",
+     ["namelist_free"] + RGLYR),
+    # the physics' start time from config_start_time again ('file' on a restart)
+    ("src/physics/mpas_atmphys_driver.cpp", "  r.start_time = clock_now.substr(0, 19);",
+     "  r.start_time = c.config_start_time.substr(0, 19);", RGLYR),
+    # a stop time that disagrees with the duration accepted
+    (X, "        if (stop_time != \"none\" && seconds_between(start, stop_time) != dur)",
+     "        if (false)", ["err_clock_inconsistent"]),
+    # the stop time before the start accepted
+    (X, "        if (dur <= 0)\n", "        if (false)\n", ["err_clock_stop_at_start"]),
+    # the run's length from the stop time ignored (the forecast's 'none' duration)
+    (X, "        dur = seconds_between(start, stop_time);", "        dur = 0;", RGLYF),
+]
+
+# --- the soundings (RGSND, mpas842-dbl-rgsnd-001): the stations file's refusals, the alarm, the refusals of a restart,
+# of a part step and of a run without the physics suite, the zero interval (mpas_soundings.cpp, mpas_atmphys_control.cpp,
+# tools/cppmpas.cpp, namelist.cpp)
+SND = "src/core_atmosphere/diagnostics/mpas_soundings.cpp"
+CT = "src/physics/mpas_atmphys_control.cpp"
+MUTATIONS += [
+    # a blank line before a station no longer refused (it falls through to "fewer than three values")
+    (SND, '    if (is_blank(l)) no("a blank line before a station");\n', "", ["unit_soundings"]),
+    # an 11-character station name accepted
+    (SND, "    if (name.size() > 10)\n", "    if (name.size() > 11)\n", ["unit_soundings", "err_RGSND_long_name"]),
+    # the alarm rings only after its time (mpas_in_ringing_envelope: threshold <= now)
+    (SND, "  if (!(c.sounding_prev_ring + c.sounding_interval <= now_s)) return;",
+     "  if (!(c.sounding_prev_ring + c.sounding_interval < now_s)) return;", ["unit_soundings"]),
+    # every station reads cell 1's water vapour (killed by the forecast's sounding files)
+    (SND, "st.scalars(index_qv, k, cell)", "st.scalars(index_qv, k, 1)", ["dycore_RGSND_soundings"]),
+    # the soundings accepted in a restart run, and with an interval that is not a whole number of steps
+    (CT, '    if (c.config_do_restart) no(what + " with config_do_restart = true");\n', "", ["unit_namelist"]),
+    (CT, "        s % static_cast<long long>(c.config_dt) != 0)", "        s % static_cast<long long>(c.config_dt) < 0)",
+     ["unit_namelist", "err_RGSND_interval"]),
+    # the soundings accepted without the physics suite (no diagnostics manager there: silently no soundings)
+    (X, "      if (!physics)\n        throw Error(\"run: config_sounding_interval = '\"",
+     "      if (false)\n        throw Error(\"run: config_sounding_interval = '\"", ["err_sounding_no_physics"]),
+    # a zero interval accepted by the namelist
+    (NL, '    if (s <= 0) return "not a positive interval";', '    if (s < 0) return "not a positive interval";',
+     ["namelist_free"]),
+]
+# --- several MPI ranks, phase 1 (opm65): the decomposition, the halo plan, the halo widths of atm_srk3, the writer
+MUTATIONS += [
     # several ranks (core/decomp.hpp block_elements, core/halo.hpp): a halo layer of cells left in first-seen order
     ("src/core/decomp.cpp", "    std::sort(halo.begin(), halo.end());  // :604", "    ;  // :604", ["unit_decomp"]),
     # every edge / vertex of the owned cells taken as owned (no ghost part of the first halo layer)
@@ -2425,6 +2489,7 @@ MUTATIONS += [
     ("src/core/decomp.cpp", "    b.cells.insert(b.cells.end(), halo.begin(), halo.end());",
      "    b.cells.insert(b.cells.end(), halo.rbegin(), halo.rend());", ["unit_decomp", "mpi_dycore_MWP2_local_order"]),
 ]
+
 
 def ctest(build, regex):
     """CTest on the tests the regex selects, one at a time (-j 1 overrides CTEST_PARALLEL_LEVEL)"""

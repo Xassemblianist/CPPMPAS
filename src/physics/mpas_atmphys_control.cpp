@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "physics/mpas_atmphys_control.hpp"
 
+#include <cmath>
 #include <cstdlib>
 #include <map>
 
 #include "core/error.hpp"
+#include "io/mpas_streams.hpp"
 
 namespace cppmpas::phys {
 
@@ -373,7 +375,18 @@ void check_physics_supported(const PhysicsConfig& c) {
               "config_sfc_snowalbedo false, config_ysu_pblmix true are proven together)");
     if (int(sst) + int(ov) + int(off) > 1) no("the overrides of RGSST, RGOV and RGOFF together");
   }
-  if (c.config_sounding_interval != "none") no("config_sounding_interval = '" + c.config_sounding_interval + "'");
+  // the soundings (mpas_soundings.F, RGSND: mpas842-dbl-rgsnd-001) on a cold start, with an interval of whole time
+  // steps, so that the alarm rings exactly at the start and every interval after it (SD:130-132); a restart (the
+  // alarm and the first soundings at the restart time) and an alarm that rings at the first step past its time have
+  // no reference
+  if (c.config_sounding_interval != "none") {
+    const std::string what = "config_sounding_interval = '" + c.config_sounding_interval + "'";
+    if (c.config_do_restart) no(what + " with config_do_restart = true");
+    const long long s = interval_seconds(c.config_sounding_interval);
+    if (!(c.config_dt > 0) || c.config_dt != std::floor(c.config_dt) ||
+        s % static_cast<long long>(c.config_dt) != 0)
+      no(what + " (not a whole number of time steps of config_dt)");
+  }
 }
 
 }  // namespace cppmpas::phys

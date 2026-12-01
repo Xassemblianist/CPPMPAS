@@ -94,6 +94,16 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   step after the restart reads the checkpoint's `re_cloud`, `re_ice` and `re_snow`. The CPU build matches
   `mpas842-dbl-rgcprre-001` in all 967 variables of its 7 stream files (history and diagnostics at 15:10, 18:10
   and 21:10, restart at 24:00). CTest also defines CUDA comparisons with the same reference and the CPU output.
+- **RGSND (soundings).** RG24's forecast with `config_sounding_interval = '01:00:00'` and eleven stations in
+  `sounding_locations.txt` (MPAS's run directory, the namelist's directory for `cppmpas run`): MPAS's soundings
+  (`mpas_soundings.F`: the list-directed stations file, the nearest-cell walk, the alarm and gfortran's formatted
+  writes) in `src/core_atmosphere/diagnostics/mpas_soundings.cpp`. The CPU build matches `mpas842-dbl-rgsnd-001` in
+  its 19 stream files and, byte for byte, in all 275 sounding files (one per station every hour from 00:00 to
+  24:00). Accepted with either physics suite on a cold start with an interval of whole time steps; refused in a
+  restart run, with an interval that is not a whole number of steps, without the physics suite and with
+  `config_apply_lbcs`. A stations file whose two MPAS reading passes would disagree (or that stops MPAS: a name
+  longer than 10 characters, a blank line before a station, fewer than three values, repeat counts, slashes) is an
+  error; a missing file gives MPAS's log line and no soundings. CTest also defines CUDA comparisons.
 - **RGR (restart with physics).** A restart run with `mesoscale_reference` physics from the 01:10 checkpoint
   matches `mpas842-dbl-rgr-001` in all 712 variables of its 5 stream files (history and diagnostics at 02:00 and
   02:50, restart at 02:10) on the CPU and the GPU. RGR24, the long restart from RG24's 12:10 checkpoint to 24:00,
@@ -130,13 +140,20 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   equals its forecast there (`continuity.txt`). A limited-area restart is accepted with `mesoscale_reference` only;
   `reference_time` is accepted on the `lbc_in` stream only, at or before the start, a whole number of time steps
   before it, and on a cold start only at the start. CTest also defines CUDA comparisons of the restart run.
+- **The clock in a leap year (RGLY).** RG's package from 2024-02-28 18 UTC: the forecast ends by `config_stop_time`
+  (`config_run_duration = 'none'`) at 2024-02-29 18 UTC, and the restart run takes its start time from the forecast's
+  `restart_timestamp` (`config_start_time = 'file'`; `cppmpas run` reads it from the namelist's directory or from
+  `--restart-timestamp`), with the duration and the matching stop time, from February 29 06:10 into March 1 (the
+  physics' julian day after February 29). Every date computation goes through one gregorian calendar
+  (`src/core/mpas_timekeeping.cpp`). Both runs match `mpas842-dbl-rgly-001` in every file and variable (forecast
+  19 files, 2,168 variables; restart run 15 files, 1,752 variables) on the CPU; CTest also defines CUDA comparisons.
 - **MPAS's own default configuration (RGDEF, RGDT; both builds).** `cppmpas run` takes the namelist.atmosphere and
   streams that MPAS's `namelist_gen` and `streams_gen` generate (dt 720 s, `config_len_disp` from the mesh, 6 h
   history, 3 h diagnostics, the daily restart) on the x1.40962 mesh, changed only in the start time and a 24 h run,
   and matches `mpas842-dbl-rgdef-001` in every file and variable; RGDT (dt 480 s, a 09 UTC start) matches
   `mpas842-dbl-rgdt-001`. `config_dt` takes whole seconds from 1 to 86400, the start time is
-  `YYYY-MM-DD_hh:mm:ss` with valid fields (February 29 is refused), and the run duration takes `[D_]hh:mm:ss`,
-  `mm:ss` or `ss` and must cover a positive whole number of steps. `config_len_disp` takes any finite value (zero
+  `YYYY-MM-DD_hh:mm:ss` with valid fields of the gregorian calendar, or `'file'` (RGLY), and the run duration takes
+  `[D_]hh:mm:ss`, `mm:ss` or `ss`, or `'none'` with a stop time (RGLY), and must cover a positive whole number of steps. `config_len_disp` takes any finite value (zero
   or negative uses the mesh's `nominalMinDc`), `config_block_decomp_file_prefix` takes any quoted string (unused on
   one rank), and the output intervals can vary. Physics schemes may be named explicitly when both the resolved
   schemes and the surface-layer package match a verified configuration (src/core/namelist.cpp). Every other
@@ -150,8 +167,9 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   the one-rank references'. Only the dycore runs from an init file are ported on several ranks: a restart, the physics
   suites, the limited-area LBCs, `--streams` and every command other than `run` are refused. MPAS's own RG on 4 ranks
   (`mpas842-dbl-rgp4-001`) differs from its one-rank run from step 2 on (the physics, not yet ported on several ranks).
-- **Refused configurations.** The port refuses `config_start_time = 'file'` and `config_stop_time` other than
-  `'none'`. With `mesoscale_reference`, the RGSST switches, RGOV intervals and RGOFF switches are each accepted
+- **Refused configurations.** The clock refuses a `config_stop_time` that disagrees with `config_run_duration`, one
+  that is not a positive whole number of steps after the start, a stop time in a run without `--streams`, and a
+  `restart_timestamp` file in any form other than the one MPAS writes. With `mesoscale_reference`, the RGSST switches, RGOV intervals and RGOFF switches are each accepted
   only as a complete set, one set at a time. RGKF, RGNMP, RGCFT, RGSFC, RGTDK and RGTHA each change one scheme
   in that suite, and `config_microp_re = true` (RGRE; with `convection_permitting`, RGCPRE and its restart RGCPRRE) is one more single change.
   The port refuses combinations of these changes with one another or with the RGSST, RGOV or RGOFF sets.

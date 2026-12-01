@@ -23,6 +23,7 @@
 #include <vector>
 
 #include "core/mesh.hpp"
+#include "core/mpas_timekeeping.hpp"
 
 namespace cppmpas {
 
@@ -57,8 +58,7 @@ void setup_lbc_stream(LbcFields& lbc, const std::string& streams_path, const std
 // a restart with config_apply_lbcs and another suite (or none) has no verified port.
 void check_lbc_restart_supported(bool do_restart, const std::string& physics_suite);
 
-// Seconds from time stamp a to time stamp b (YYYY-MM-DD_hh:mm:ss, the Gregorian calendar of the real-data cases)
-long long seconds_between(const std::string& a, const std::string& b);
+// seconds_between, the clock's date arithmetic: core/mpas_timekeeping.hpp
 
 // The lbc_in input alarm at the step start now_s (seconds after the clock start), as atm_core_run checks it
 // (mpas_atm_core.F:735-781) after mpas_adjust_alarm_to_reference_time: it rings at the start (its previous ring time

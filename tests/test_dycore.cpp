@@ -3,7 +3,8 @@
 //  * check_dycore_supported accepts the MW reference configuration and refuses every configuration whose path is
 //    not ported and verified (one option or mesh property changed at a time, each with its own message), including
 //    values the namelist reader would already refuse (the dycore check must not rely on it);
-//  * add_seconds: the clock's YYYY-MM-DD_hh:mm:ss arithmetic (gregorian, year 0 a leap year), and its refusals;
+//  * add_seconds: the clock's YYYY-MM-DD_hh:mm:ss arithmetic (gregorian, year 0 a leap year), and its refusals; the
+//    calendar of core/mpas_timekeeping.hpp (is_leap_year, days_in_month, day_of_year, seconds_between, is_time_stamp);
 //  * read_dycore_config takes the options of the namelist file and config_len_disp / config_coef_3rd_order /
 //    config_apvm_upwinding / config_dt from the InitConfig that atm_core_init left.
 //
@@ -481,6 +482,39 @@ int main(int argc, char** argv) {
   expect(throws_with([] { add_seconds("0000-01-01_00:00:00", 2 * 9999LL * 366 * 86400); }, "longer than 9999 years"),
          "add_seconds twice the interval bound");
   expect(add_seconds("0000-01-01_23:59:59", 86400LL * 365 + 1) == "0001-01-01_00:00:00", "add_seconds a year (0 leap)");
+  // the rest of the clock's calendar (core/mpas_timekeeping.hpp): the gregorian leap-year rule, month lengths, the
+  // day of the year (MPAS's DoY, the physics' julian day) and differences across February 29 and year ends
+  for (int y : {0, 4, 400, 1600, 2000, 2024, 2400}) expect(is_leap_year(y), "is_leap_year " + std::to_string(y));
+  for (int y : {1, 100, 1700, 1800, 1900, 2023, 2100, 2200, 2300, 2026})
+    expect(!is_leap_year(y), "not is_leap_year " + std::to_string(y));
+  expect(days_in_month(2024, 2) == 29 && days_in_month(2023, 2) == 28 && days_in_month(1900, 2) == 28 &&
+             days_in_month(2000, 2) == 29 && days_in_month(2024, 1) == 31 && days_in_month(2024, 4) == 30 &&
+             days_in_month(2024, 12) == 31,
+         "days_in_month");
+  expect(throws_with([] { (void)days_in_month(2024, 13); }, "month out of range"), "days_in_month 13");
+  expect(day_of_year("2024-01-01_00:00:00") == 1 && day_of_year("2024-02-29_06:10:00") == 60 &&
+             day_of_year("2024-03-01_00:00:00") == 61 && day_of_year("2023-03-01_00:00:00") == 60 &&
+             day_of_year("2024-12-31_23:59:59") == 366 && day_of_year("2023-12-31_00:00:00") == 365 &&
+             day_of_year("1900-03-01_00:00:00") == 60 && day_of_year("2000-03-01_00:00:00") == 61,
+         "day_of_year");
+  expect(throws_with([] { (void)day_of_year("2023-02-29_00:00:00"); }, "is not a valid date"), "day_of_year Feb 29 2023");
+  expect(add_seconds("2024-02-28_18:00:00", 86400) == "2024-02-29_18:00:00", "add_seconds RGLY's forecast");
+  expect(add_seconds("2024-02-29_06:10:00", 75600) == "2024-03-01_03:10:00", "add_seconds RGLY's restart run");
+  expect(seconds_between("2024-02-28_18:00:00", "2024-02-29_18:00:00") == 86400 &&
+             seconds_between("2024-02-29_06:10:00", "2024-03-01_03:10:00") == 75600 &&
+             seconds_between("2023-02-28_00:00:00", "2023-03-01_00:00:00") == 86400 &&
+             seconds_between("2100-02-28_00:00:00", "2100-03-01_00:00:00") == 86400 &&
+             seconds_between("2024-01-01_00:00:00", "2025-01-01_00:00:00") == 366LL * 86400 &&
+             seconds_between("2023-01-01_00:00:00", "2024-01-01_00:00:00") == 365LL * 86400 &&
+             seconds_between("2024-03-01_03:10:00", "2024-02-29_06:10:00") == -75600,
+         "seconds_between across February 29 and year ends");
+  expect(throws_with([] { (void)seconds_between("2024-02-29_00:00:00", "2023-02-29_00:00:00"); }, "is not a valid date"),
+         "seconds_between Feb 29 2023");
+  for (const char* t : {"2024-02-29_00:00:00", "0000-02-29_00:00:00", "9999-12-31_23:59:59"})
+    expect(is_time_stamp(t), std::string("is_time_stamp ") + t);
+  for (const char* t : {"2023-02-29_00:00:00", "2024-02-30_00:00:00", "2024-02-29 00:00:00", "2024-02-29_00:00:00.0",
+                        "file", "none", ""})
+    expect(!is_time_stamp(t), std::string("not is_time_stamp ") + t);
   // write_history: a Time without initial_time is refused before the file is created (review F8)
   {
     const std::string path = std::string(argv[3]) + "/keep.nc";

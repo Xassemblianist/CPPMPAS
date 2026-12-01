@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "core/error.hpp"
+#include "core/mpas_timekeeping.hpp"
 #include "io/mpas_streams.hpp"
 
 namespace cppmpas {
@@ -116,6 +117,14 @@ bool same_value(const NmlOption& o, const std::string& a, const std::string& b) 
   return a == b;
 }
 
+// why a clock time (config_start_time, config_stop_time) is refused, or ""
+std::string clock_time_error(const std::string& v) {
+  if (!std::regex_match(v, std::regex(R"(\d{4}-\d{2}-\d{2}_\d{2}:\d{2}:\d{2})")))
+    return "not of the form YYYY-MM-DD_hh:mm:ss (other forms are not ported)";
+  if (!is_time_stamp(v)) return "a date or time field out of its range (ESMF_TimeSet's handling of it is not ported)";
+  return "";
+}
+
 // The accepted value "*" of the table (tools/gen_namelist_table.py FREE): the option takes any value MPAS takes that
 // the port handles. Returns why v (normalised) is refused, or "" when it is accepted.
 std::string free_option_error(const NmlOption& o, const std::string& v) {
@@ -137,24 +146,24 @@ std::string free_option_error(const NmlOption& o, const std::string& v) {
     return "";
   }
   if (name == "config_start_time") {
-    // mpas_atm_core.F:329-338 mpas_set_time(dateTimeString=config_start_time): only YYYY-MM-DD_hh:mm:ss with every
-    // field in its range is handled (atm_init.cpp atm_start_time_stamp); 'file' (the restart_timestamp file,
-    // mpas_atm_core.F:317-327) and the other spellings ESMF_TimeSet takes need the clock port
-    if (v == "file") return "'file' (the start time from the restart_timestamp file) is not ported";
-    static const std::regex canonical(R"((\d{4})-(\d{2})-(\d{2})_(\d{2}):(\d{2}):(\d{2}))");
-    std::smatch f;
-    if (!std::regex_match(v, f, canonical)) return "not of the form YYYY-MM-DD_hh:mm:ss (other forms are not ported)";
-    const auto n = [&](int i) { return std::stoi(f[i].str()); };
-    static const int days[13] = {0, 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
-    const int mo = n(2);
-    // February 29 is refused as atm_start_time_stamp refuses it
-    if (mo < 1 || mo > 12 || n(3) < 1 || n(3) > days[mo] || n(4) > 23 || n(5) > 59 || n(6) > 59)
-      return "a date or time field out of its range (ESMF_TimeSet's handling of it is not ported)";
-    return "";
+    // mpas_atm_core.F:329-338: 'file' (the start time from the restart_timestamp file, read by atm_start_time_stamp),
+    // or mpas_set_time(dateTimeString=config_start_time): only YYYY-MM-DD_hh:mm:ss with every field in its range in
+    // the gregorian calendar (core/mpas_timekeeping.hpp) is handled; the other spellings ESMF_TimeSet takes and the
+    // out-of-range fields it normalises or refuses have no verified port
+    if (v == "file") return "";
+    return clock_time_error(v);
+  }
+  if (name == "config_stop_time") {
+    // mpas_atm_core.F:341-353: 'none', or mpas_set_time(dateTimeString=config_stop_time) as for the start time (the
+    // run's checks of the stop time against the start time and the duration: cppmpas run --streams)
+    if (v == "none") return "";
+    return clock_time_error(v);
   }
   if (name == "config_run_duration") {
-    // mpas_atm_core.F:342-357 mpas_set_timeInterval(timeString=config_run_duration): [D_]hh:mm:ss, mm:ss or ss
-    // (io/mpas_streams.cpp interval_seconds); a run of whole time steps is checked by cppmpas run
+    // mpas_atm_core.F:341-357: 'none' (the clock then runs to config_stop_time), or
+    // mpas_set_timeInterval(timeString=config_run_duration): [D_]hh:mm:ss, mm:ss or ss (io/mpas_streams.cpp
+    // interval_seconds); a run of whole time steps is checked by cppmpas run
+    if (v == "none") return "";
     long long s = 0;
     try {
       s = interval_seconds(v);
@@ -162,6 +171,22 @@ std::string free_option_error(const NmlOption& o, const std::string& v) {
       return e.what();
     }
     if (s <= 0) return "not a positive duration";
+    if (s > 9999LL * 366 * 86400) return "longer than 9999 years";
+    return "";
+  }
+  if (name == "config_sounding_interval") {
+    // mpas_soundings.F:116-132: 'none' (compared as written) turns the soundings off; any other value is the
+    // interval of mpas_set_timeInterval(timeString=...): [D_]hh:mm:ss, mm:ss or ss (io/mpas_streams.cpp
+    // interval_seconds). A zero interval would ring the alarm at every step and divide by zero in its reset
+    // (mpas_timekeeping.F:965-967): refused.
+    if (v == "none") return "";
+    long long s = 0;
+    try {
+      s = interval_seconds(v);
+    } catch (const std::exception& e) {
+      return e.what();
+    }
+    if (s <= 0) return "not a positive interval";
     if (s > 9999LL * 366 * 86400) return "longer than 9999 years";
     return "";
   }
@@ -526,6 +551,11 @@ InitConfig read_init_config(const std::string& path) {
   l("config_do_dacycling", c.config_do_DAcycling);
   r("config_len_disp", c.config_len_disp);
   t("config_start_time", c.config_start_time);
+  {
+    const std::size_t slash = path.rfind('/');
+    c.restart_timestamp_path = (slash == std::string::npos ? std::string(".") : path.substr(0, slash)) + "/" +
+                               kv.at("config_restart_timestamp_name");
+  }
   r("config_epssm", c.config_epssm);
   l("config_positive_definite", c.config_positive_definite);
   l("config_apply_lbcs", c.config_apply_lbcs);

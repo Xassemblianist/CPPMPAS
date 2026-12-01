@@ -137,3 +137,11 @@ mpi_dycore_run_JWP2	60
 mpi_dycore_run_JWP4	60
 mpi_dycore_run_SCP2	60
 mpi_dycore_run_SCP4	60
+dycore_run_long_RGLY	1500
+dycore_run_long_RGLY_restart	1300
+dycore_RGLY_all	200
+dycore_RGLY_restart_all	150
+err_clock_inconsistent	40
+err_clock_stop_at_start	40
+err_clock_stop_steps	40
+dycore_run_long_RGSND	1500

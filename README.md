@@ -81,9 +81,11 @@ The table gives representative verification cases. Release tags point to the [re
 | Limited-area mesh | 3,621-cell cut of `x1.40962` with `lbc_in`, cold start | RGL (`mpas842-dbl-rgl-001`) |
 | Idealized meshes | Mountain wave, baroclinic wave and supercell | MW (`mpas842-dbl-mw-001`), JW (`mpas842-dbl-jw-001`), SC (`mpas842-dbl-sc-001`) |
 | Namelist and output streams | MPAS-generated defaults, with tested changes to time step and start time. History, diagnostics and restart output | RGDEF (`mpas842-dbl-rgdef-001`), RGDT (`mpas842-dbl-rgdt-001`) |
+| Clock | A leap-year run across February 29 that ends by `config_stop_time`, and a restart whose start time comes from `restart_timestamp` (`config_start_time = 'file'`). CPU match recorded, CUDA checks defined | RGLY (`mpas842-dbl-rgly-001`) |
 | Restart | Mountain wave and `mesoscale_reference`, including the supported single-scheme overrides | MW (`mpas842-dbl-mw-001`), RGR24 (`mpas842-dbl-rgr24-001`), RGNMP (`mpas842-dbl-rgnmp-001`) |
 | Limited-area restart | Restart of RGL from 09:00, between two boundary records (`lbc_in` with `reference_time`). CPU match recorded, CUDA checks defined | RGLR (`mpas842-dbl-rglr-001`) |
 | `convection_permitting` restart | Restart from RGCP24’s 12:10 checkpoint with its options and Thompson tables, and from RGCPRE’s with `config_microp_re = true`. CPU match recorded, CUDA checks defined | RGCPR (`mpas842-dbl-rgcpr-001`), RGCPRRE (`mpas842-dbl-rgcprre-001`) |
+| Soundings | `config_sounding_interval` with the stations of `sounding_locations.txt`, text files byte for byte. CPU match recorded, CUDA checks defined | RGSND (`mpas842-dbl-rgsnd-001`) |
 | GPU status | One NVIDIA GPU. The documented A100 suite includes steps, forecasts and restarts | RGTHA (`mpas842-dbl-rgtha-001`), RG24 (`mpas842-dbl-rg24-001`), RGR24 (`mpas842-dbl-rgr24-001`) |
 
 The single-scheme overrides are verified one at a time with `mesoscale_reference`. RGSST, RGOV and RGOFF each
