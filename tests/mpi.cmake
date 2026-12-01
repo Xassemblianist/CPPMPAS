@@ -3,10 +3,10 @@
 # many ranks with the same partition (Xassemblianist/cppmpas-data mpas842-dbl-{mw,jw,sc}p{2,4}-001: MPAS's steps and
 # forecast on N ranks with NCAR's graph.info.part.N of the case archive; the init on one rank, so the init file is the
 # one-rank case's). Label "mpi" (and "long" for the forecast runs); PROCESSORS = the ranks.
-#   mpi_dycore_run_<C>P<N>          ten steps, every step written (the references' steps/ run), and at the start
-#                                   the three init fields MPAS writes as local indices of the rank that owns the
-#                                   edge / cell (advCellsForEdge, nAdvCellsForEdge, nearestRelaxationCell = nCells+1:
-#                                   not reindexed on output), which only MPAS's own block numbering reproduces
+#   mpi_dycore_run_<C>P<N>          ten steps, every step written (the references' steps/ run)
+#   mpi_dycore_order_run_<C>P<N>    no step: the three init fields MPAS writes as local indices of the rank that owns
+#                                   the edge / cell (advCellsForEdge, nAdvCellsForEdge, nearestRelaxationCell =
+#                                   nCells+1: not reindexed on output), which only MPAS's own block numbering reproduces
 #   mpi_dycore_<C>P<N>_local_order  those fields against MPAS's N-rank initdump.nc
 #   mpi_dycore_<C>P<N>_mpas_compare every step file against MPAS's N-rank run, tools/mpas_compare.py and the global
 #                                   attributes (history = 'mpirun -n N ./atmosphere_model')
@@ -61,17 +61,23 @@ foreach(case MW JW SC)
     set(part ${ref}/package/${MPI_PART_${case}}${n})
     set(out ${W}/mpi_dycore_${id})
     add_test(NAME mpi_dycore_run_${id} COMMAND ${CMAKE_COMMAND} -E env ${MPI_ENV} sh -c
-      "rm -rf '${out}' && mkdir -p '${out}' && ${MPIRUN} ${n} '${MPI_EXE}' run '${init}' '${out}' --namelist '${ref}/steps/namelist.atmosphere' --scalars ${SCAL_${case}} --steps 10 --write-at 0 --write-fields advCellsForEdge,nAdvCellsForEdge,nearestRelaxationCell --partition '${part}'")
+      "rm -rf '${out}' && mkdir -p '${out}' && ${MPIRUN} ${n} '${MPI_EXE}' run '${init}' '${out}' --namelist '${ref}/steps/namelist.atmosphere' --scalars ${SCAL_${case}} --steps 10 --partition '${part}'")
     set_tests_properties(mpi_dycore_run_${id} PROPERTIES FIXTURES_SETUP mpi_dycore_${id} LABELS mpi PROCESSORS ${n}
       TIMEOUT 1800)
     add_test(NAME mpi_dycore_${id}_mpas_compare COMMAND ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE}
       ${ref}/steps ${out} ${W}/mpi_dycore_${id}_compare.json ${MPI_STEPVARS_${case}})
     add_test(NAME mpi_dycore_${id}_vs_1rank COMMAND ${PY} ${T}/mpi_compare.py ${REF_${case}}/steps ${out} ${part}
       ${init} step.*.nc ${MPI_STEPVARS_${case}})
-    add_test(NAME mpi_dycore_${id}_local_order COMMAND ${PY} ${T}/compare_arrays.py ${ref}/steps/initdump.nc
-      ${out}/state.0000-01-01_00.00.00.nc advCellsForEdge,nAdvCellsForEdge,nearestRelaxationCell)
-    set_tests_properties(mpi_dycore_${id}_mpas_compare mpi_dycore_${id}_vs_1rank mpi_dycore_${id}_local_order PROPERTIES
+    set_tests_properties(mpi_dycore_${id}_mpas_compare mpi_dycore_${id}_vs_1rank PROPERTIES
       FIXTURES_REQUIRED mpi_dycore_${id} LABELS mpi)
+    set(oout ${W}/mpi_dycore_order_${id})
+    add_test(NAME mpi_dycore_order_run_${id} COMMAND ${CMAKE_COMMAND} -E env ${MPI_ENV} sh -c
+      "rm -rf '${oout}' && mkdir -p '${oout}' && ${MPIRUN} ${n} '${MPI_EXE}' run '${init}' '${oout}' --namelist '${ref}/steps/namelist.atmosphere' --scalars ${SCAL_${case}} --steps 0 --every 0 --write-at 0 --write-fields advCellsForEdge,nAdvCellsForEdge,nearestRelaxationCell --partition '${part}'")
+    set_tests_properties(mpi_dycore_order_run_${id} PROPERTIES FIXTURES_SETUP mpi_dycore_order_${id} LABELS mpi
+      PROCESSORS ${n} TIMEOUT 1800)
+    add_test(NAME mpi_dycore_${id}_local_order COMMAND ${PY} ${T}/compare_arrays.py ${ref}/steps/initdump.nc
+      ${oout}/state.0000-01-01_00.00.00.nc advCellsForEdge,nAdvCellsForEdge,nearestRelaxationCell)
+    set_tests_properties(mpi_dycore_${id}_local_order PROPERTIES FIXTURES_REQUIRED mpi_dycore_order_${id} LABELS mpi)
 
     list(GET MPI_LONG_${case} 0 steps)
     list(GET MPI_LONG_${case} 1 write_at)
