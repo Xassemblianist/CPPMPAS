@@ -1979,10 +1979,8 @@ MUTATIONS += [
     (NL, '  if (mynn || thompson) v.push_back("ni");', '  if (thompson) v.push_back("ni");', ["unit_namelist"]),
     ("src/core_atmosphere/atm_dycore.cpp", '  const bool suite = c.config_physics_suite == "mesoscale_reference" || cp;',
      '  const bool suite = c.config_physics_suite == "mesoscale_reference";', ["unit_dycore"]),
-    # a convection_permitting restart refused again (RGCPR proves it; the refusal this mutant first removed is gone)
-    ("src/physics/mpas_atmphys_control.cpp", "    // a restart run (config_do_restart = true) is proven with RGCP24's options",
-     "    if (c.config_do_restart) no(\"restart\"); // a restart run (config_do_restart = true) is proven with RGCP24's options",
-     ["unit_namelist"]),
+    ("src/physics/mpas_atmphys_control.cpp", "    if (c.config_do_restart) no(\"config_do_restart = true with convection_permitting",
+     "    if (false) no(\"config_do_restart = true with convection_permitting", ["unit_namelist"]),
 ]
 
 # The MYNN review's findings (tests/mynn_column, tests/sfmynn_column): MPAS_to_physics' ni_p odd-tail lane of the
