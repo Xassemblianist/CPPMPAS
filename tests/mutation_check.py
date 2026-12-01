@@ -2420,13 +2420,13 @@ MUTATIONS += [
     (TK, "  if (value.empty() || !blanks_after || !is_time_stamp(value))", "  if (value.empty() || !is_time_stamp(value))",
      ["unit_init_guards"]),
     # config_start_time = 'file' not read (the start time 'file' refused again)
-    (A, '  if (stamp == "file") {', "  if (false) {", ["unit_init_guards", "dycore_run_long_RGLY_restart"]),
+    (A, '  if (stamp == "file") {', "  if (false) {", ["unit_init_guards"] + RGLYR),
     # 'file' refused by the namelist check again
     (NL, '    if (v == "file") return "";\n    return clock_time_error(v);', "    return clock_time_error(v);",
-     ["namelist_free", "dycore_run_long_RGLY_restart"]),
+     ["namelist_free"] + RGLYR),
     # the physics' start time from config_start_time again ('file' on a restart)
     ("src/physics/mpas_atmphys_driver.cpp", "  r.start_time = clock_now.substr(0, 19);",
-     "  r.start_time = c.config_start_time.substr(0, 19);", ["dycore_run_long_RGLY_restart"]),
+     "  r.start_time = c.config_start_time.substr(0, 19);", RGLYR),
     # a stop time that disagrees with the duration accepted
     (X, "        if (stop_time != \"none\" && seconds_between(start, stop_time) != dur)",
      "        if (false)", ["err_clock_inconsistent"]),
