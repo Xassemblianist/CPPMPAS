@@ -338,12 +338,12 @@ void check_physics_supported(const PhysicsConfig& c) {
   if (tha) overrides(" with config_microp_scheme = 'mp_thompson_aerosols'");
   // config_microp_re = true (the microphysics' effective radii in RRTMG): proven as the single change to
   // mesoscale_reference (RGRE: WSM6, mpas842-dbl-rgre-001, with its restart) and to convection_permitting (RGCPRE:
-  // Thompson, mpas842-dbl-rgcpre-001, a forecast), not together with another single change or an override
+  // Thompson, mpas842-dbl-rgcpre-001, a forecast; RGCPRRE, mpas842-dbl-rgcprre-001, its restart from the 12:10
+  // checkpoint: re_cloud / re_ice / re_snow are restart-stream fields, Registry.xml:696-698, which the first radiation
+  // step after the restart reads, RL:416-428, RS:497-509), not together with another single change or an override
   if (c.config_microp_re) {
     if (nmp || kf || tdk || cft || sfc || tha) no("config_microp_re = true with another single change");
     overrides(" with config_microp_re = true");
-    // RGCPRE is a forecast: no reference verifies a convection_permitting restart with the effective radii
-    if (cp && c.config_do_restart) no("config_do_restart = true with convection_permitting and config_microp_re = true");
   }
   // RGSST, RGOV and RGOFF each prove one set of overrides of mesoscale_reference, and RGCPSST, RGCPOV and RGCPOFF the
   // same sets with convection_permitting, all of it at once: a part of a set (e.g. only the convection off) or two

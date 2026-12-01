@@ -122,3 +122,4 @@ dycore_run_RGCPOFF_streams	2500
 dycore_run_RGCPOFF_restart	1300
 dycore_RGCPOFF_streams_all	150
 dycore_RGCPOFF_restart_all	100
+dycore_run_long_RGCPRRE	2400

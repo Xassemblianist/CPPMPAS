@@ -88,8 +88,12 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   generated default namelist and streams (WSM6); against `mpas842-dbl-rgre-001`: steps 0 through 10 (165
   variables), the 24 h forecast (16 files, 2068 variables) and the restart run from the 12:00 checkpoint (9 files,
   1128 variables). RGCPRE is RGCP24 with the same option (Thompson); against `mpas842-dbl-rgcpre-001`: steps 0
-  through 10 (187 variables) and the 24 h forecast (19 files, 2227 variables). RGCPRE has no separate restart
-  reference. RGCPR verifies `convection_permitting` restart with `config_microp_re = false`.
+  through 10 (187 variables) and the 24 h forecast (19 files, 2227 variables).
+- **RGCPRRE (`convection_permitting` restart with the effective radii).** RGCPRE's forecast restarted from its
+  12:10 checkpoint to 24:00 with `config_microp_re = true` and the trial's Thompson tables; the first radiation
+  step after the restart reads the checkpoint's `re_cloud`, `re_ice` and `re_snow`. The CPU build matches
+  `mpas842-dbl-rgcprre-001` in all 967 variables of its 7 stream files (history and diagnostics at 15:10, 18:10
+  and 21:10, restart at 24:00). CTest also defines CUDA comparisons with the same reference and the CPU output.
 - **RGR (restart with physics).** A restart run with `mesoscale_reference` physics from the 01:10 checkpoint
   matches `mpas842-dbl-rgr-001` in all 712 variables of its 5 stream files (history and diagnostics at 02:00 and
   02:50, restart at 02:10) on the CPU and the GPU. RGR24, the long restart from RG24's 12:10 checkpoint to 24:00,
@@ -132,7 +136,7 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
 - **Refused configurations.** The port refuses `config_start_time = 'file'` and `config_stop_time` other than
   `'none'`. With `mesoscale_reference`, the RGSST switches, RGOV intervals and RGOFF switches are each accepted
   only as a complete set, one set at a time. RGKF, RGNMP, RGCFT, RGSFC, RGTDK and RGTHA each change one scheme
-  in that suite, and `config_microp_re = true` (RGRE; with `convection_permitting`, RGCPRE) is one more single change.
+  in that suite, and `config_microp_re = true` (RGRE; with `convection_permitting`, RGCPRE and its restart RGCPRRE) is one more single change.
   The port refuses combinations of these changes with one another or with the RGSST, RGOV or RGOFF sets.
   Both real-data suites require microphysics, PBL, longwave and shortwave radiation, the land surface and
   the surface layer. With `convection_permitting` the same three sets are accepted the same way (RGCPSST,
