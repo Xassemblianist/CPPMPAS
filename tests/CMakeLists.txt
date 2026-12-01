@@ -172,7 +172,8 @@ set(CPPMPAS_MESH_NAMELIST_CASES RG120/steps RG120/forecast RGV48/steps RGV48/for
   RG120L/forecast RGL/steps RGL/forecast RGSST/steps RGSST/forecast RGSST/restart RGOV/steps RGOV/forecast
   RGOV/restart RGOFF/steps RGOFF/forecast RGOFF/restart RGKF/steps RGKF/forecast RGKF/restart RGNMP/steps RGNMP/forecast RGNMP/restart
   RGCFT/steps RGCFT/forecast RGCFT/restart RGSFC/steps RGSFC/forecast RGSFC/restart RGTDK/steps RGTDK/forecast RGTDK/restart
-  RGTHA/steps RGTHA/forecast RGTHA/restart RGRE/steps RGRE/forecast RGRE/restart RGCPRE/steps RGCPRE/forecast)
+  RGTHA/steps RGTHA/forecast RGTHA/restart RGRE/steps RGRE/forecast RGRE/restart RGCPRE/steps RGCPRE/forecast
+  RGOML/steps RGOML/forecast RGOML/restart)
 set(CPPMPAS_MESH_NAMELISTS)
 foreach(c IN LISTS CPPMPAS_MESH_NAMELIST_CASES)
   list(APPEND CPPMPAS_MESH_NAMELISTS "'${CMAKE_SOURCE_DIR}/tests/namelists/${c}/namelist.atmosphere'")
@@ -809,6 +810,52 @@ endforeach()
 add_test(NAME dycore_RG24_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
   ${REF_RG24}/forecast ${W}/dycore_long_RG24 ${W}/dycore_long_RG24.json 19 2168)
 set_tests_properties(dycore_RG24_all PROPERTIES FIXTURES_REQUIRED dycore_long_RG24 LABELS long)
+# RGOML (mpas842-dbl-rgoml-001, cppmpas-data ci/rgoml): RG24 with config_oml1d = true, MPAS's 1-d ocean mixed layer
+# (physics/mpas_atmphys_driver_oml.hpp, physics/sf_oml.hpp: driver_oml1d after the surface layer on the water cells,
+# sst and skintemp from the layer's temperature; config_oml_hml0, config_oml_gamma, config_oml_relaxation_time at
+# their defaults). Steps 0-10 of the steps run; (label long) the 24 h forecast as RG24's (19 files) and the restart
+# run from its 12:10 checkpoint to 24:00 as RGR24's (7 files): t_oml, t_oml_initial, t_oml_200m_initial, h_oml,
+# h_oml_initial, hu_oml and hv_oml go through the checkpoint (restart stream, Registry.xml:916-922). Every file and
+# variable of the reference's forecast/ and restart/ directories and restart_timestamp; the namelists in
+# tests/namelists/RGOML are the reference's
+set(REF_RGOML ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgoml-001/RGOML)
+set(RGOML_STEPVARS 165)
+set(RGOML_FORECAST_VARIABLES 2168)  # the variables of the 19 files of rgoml-001 forecast/
+set(RGOML_RESTART_VARIABLES 920)  # the variables of the 7 files of rgoml-001 restart/
+set(RGOML_OPTS "--scalars qv,qc,qr,qi,qs,qg --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
+add_test(NAME namelist_copy_RGOML COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "cmp '${CMAKE_SOURCE_DIR}/tests/namelists/RGOML/steps/namelist.atmosphere' '${REF_RGOML}/steps/namelist.atmosphere' && cmp '${CMAKE_SOURCE_DIR}/tests/namelists/RGOML/forecast/namelist.atmosphere' '${REF_RGOML}/forecast/namelist.atmosphere' && cmp '${CMAKE_SOURCE_DIR}/tests/namelists/RGOML/restart/namelist.atmosphere' '${REF_RGOML}/restart/namelist.atmosphere'")
+add_test(NAME dycore_run_RGOML COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/dycore_RGOML' && mkdir -p '${W}/dycore_RGOML' && '${EXE}' run '${REF_RGOML}/init/x1.10242.init.nc' '${W}/dycore_RGOML' --namelist '${REF_RGOML}/steps/namelist.atmosphere' --steps 10 ${RGOML_OPTS}")
+set_tests_properties(dycore_run_RGOML PROPERTIES FIXTURES_SETUP dycore_RGOML TIMEOUT 3600)
+add_test(NAME dycore_RGOML_steps COMMAND ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE} ${REF_RGOML}/steps
+  ${W}/dycore_RGOML ${W}/dycore_RGOML_compare.json ${RGOML_STEPVARS})
+set_tests_properties(dycore_RGOML_steps PROPERTIES FIXTURES_REQUIRED dycore_RGOML)
+foreach(phase forecast restart)
+  if(phase STREQUAL "forecast")
+    set(input ${REF_RGOML}/init/x1.10242.init.nc)
+    set(files ${RG24_STREAM_FILES})
+    set(nvars ${RGOML_FORECAST_VARIABLES})
+  else()
+    set(input ${REF_RGOML}/forecast/restart.2026-10-12_12.10.00.nc)
+    set(files ${RGR24_STREAM_FILES})
+    set(nvars ${RGOML_RESTART_VARIABLES})
+  endif()
+  add_test(NAME dycore_run_long_RGOML_${phase} COMMAND ${CMAKE_COMMAND} -E env sh -c
+    "rm -rf '${W}/dycore_long_RGOML_${phase}' && mkdir -p '${W}/dycore_long_RGOML_${phase}' && '${EXE}' run '${input}' '${W}/dycore_long_RGOML_${phase}' --namelist '${REF_RGOML}/${phase}/namelist.atmosphere' --streams '${REF_RGOML}/${phase}/streams.atmosphere' --every 0 ${RGOML_OPTS}")
+  set_tests_properties(dycore_run_long_RGOML_${phase} PROPERTIES FIXTURES_SETUP dycore_long_RGOML_${phase}
+    TIMEOUT 7200 LABELS long)
+  foreach(file IN LISTS files)
+    add_test(NAME dycore_RGOML_${phase}_${file} COMMAND ${PY} ${CPPMPAS_MPAS_COMPARE}
+      ${REF_RGOML}/${phase}/${file}.nc ${W}/dycore_long_RGOML_${phase}/${file}.nc)
+    set_tests_properties(dycore_RGOML_${phase}_${file} PROPERTIES FIXTURES_REQUIRED dycore_long_RGOML_${phase}
+      LABELS long)
+  endforeach()
+  list(LENGTH files nfiles)
+  add_test(NAME dycore_RGOML_${phase}_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+    ${REF_RGOML}/${phase} ${W}/dycore_long_RGOML_${phase} ${W}/dycore_long_RGOML_${phase}.json ${nfiles} ${nvars})
+  set_tests_properties(dycore_RGOML_${phase}_all PROPERTIES FIXTURES_REQUIRED dycore_long_RGOML_${phase} LABELS long)
+endforeach()
 
 # ---------------------------------------------------------------------------------------------------------------
 # RGCP (mpas842-dbl-rgcp-001): RG with config_physics_suite = 'convection_permitting' (Thompson with n_microp = 7
@@ -2009,6 +2056,40 @@ cppmpas_gpu_props(gpu_dycore_RGR24_restart_all FIXTURES_REQUIRED gpu_dycore_long
 add_test(NAME gpu_dycore_RGR24_vs_cpu COMMAND ${GPU} -- ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
   ${W}/dycore_long_RGR24 ${W}/gpu_dycore_long_RGR24 ${W}/gpu_dycore_RGR24_vs_cpu.json 7 ${RGR24_VARIABLES})
 cppmpas_gpu_props(gpu_dycore_RGR24_vs_cpu FIXTURES_REQUIRED "gpu_dycore_long_RGR24;dycore_long_RGR24" LABELS long)
+# RGOML on the GPU (driver_oml1d's kernel, physics/mpas_atmphys_driver_oml.cpp): the steps against the reference and
+# the CPU build's; (label long) the forecast and the restart run against the reference and the CPU build's files
+add_test(NAME gpu_dycore_run_RGOML COMMAND ${GPU} --clean ${W}/gpu_dycore_RGOML -- ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/gpu_dycore_RGOML' && mkdir -p '${W}/gpu_dycore_RGOML' && '${GEXE}' run '${REF_RGOML}/init/x1.10242.init.nc' '${W}/gpu_dycore_RGOML' --namelist '${REF_RGOML}/steps/namelist.atmosphere' --steps 10 ${RGOML_OPTS}")
+cppmpas_gpu_props(gpu_dycore_run_RGOML FIXTURES_SETUP gpu_dycore_RGOML)
+add_test(NAME gpu_dycore_RGOML_steps COMMAND ${GPU} -- ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE}
+  ${REF_RGOML}/steps ${W}/gpu_dycore_RGOML ${W}/gpu_dycore_RGOML_compare.json ${RGOML_STEPVARS})
+cppmpas_gpu_props(gpu_dycore_RGOML_steps FIXTURES_REQUIRED gpu_dycore_RGOML)
+add_test(NAME gpu_dycore_RGOML_vs_cpu COMMAND ${GPU} -- ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE}
+  ${W}/dycore_RGOML ${W}/gpu_dycore_RGOML ${W}/gpu_dycore_RGOML_vs_cpu.json ${RGOML_STEPVARS})
+cppmpas_gpu_props(gpu_dycore_RGOML_vs_cpu FIXTURES_REQUIRED "gpu_dycore_RGOML;dycore_RGOML")
+foreach(phase forecast restart)
+  if(phase STREQUAL "forecast")
+    set(input ${REF_RGOML}/init/x1.10242.init.nc)
+    set(n 19)
+    set(nvars ${RGOML_FORECAST_VARIABLES})
+  else()
+    set(input ${REF_RGOML}/forecast/restart.2026-10-12_12.10.00.nc)
+    set(n 7)
+    set(nvars ${RGOML_RESTART_VARIABLES})
+  endif()
+  set(d ${W}/gpu_dycore_long_RGOML_${phase})
+  add_test(NAME gpu_dycore_run_long_RGOML_${phase} COMMAND ${GPU} --clean ${d} -- ${CMAKE_COMMAND} -E env sh -c
+    "rm -rf '${d}' && mkdir -p '${d}' && '${GEXE}' run '${input}' '${d}' --namelist '${REF_RGOML}/${phase}/namelist.atmosphere' --streams '${REF_RGOML}/${phase}/streams.atmosphere' --every 0 ${RGOML_OPTS}")
+  cppmpas_gpu_props(gpu_dycore_run_long_RGOML_${phase} FIXTURES_SETUP gpu_dycore_long_RGOML_${phase} LABELS long)
+  set_tests_properties(gpu_dycore_run_long_RGOML_${phase} PROPERTIES TIMEOUT 7200)
+  add_test(NAME gpu_dycore_RGOML_${phase}_all COMMAND ${GPU} -- ${PY} ${T}/streams_compare.py
+    ${CPPMPAS_MPAS_COMPARE} ${REF_RGOML}/${phase} ${d} ${d}.json ${n} ${nvars})
+  cppmpas_gpu_props(gpu_dycore_RGOML_${phase}_all FIXTURES_REQUIRED gpu_dycore_long_RGOML_${phase} LABELS long)
+  add_test(NAME gpu_dycore_RGOML_${phase}_vs_cpu COMMAND ${GPU} -- ${PY} ${T}/streams_compare.py
+    ${CPPMPAS_MPAS_COMPARE} ${W}/dycore_long_RGOML_${phase} ${d} ${d}_vs_cpu.json ${n} ${nvars})
+  cppmpas_gpu_props(gpu_dycore_RGOML_${phase}_vs_cpu FIXTURES_REQUIRED
+    "gpu_dycore_long_RGOML_${phase};dycore_long_RGOML_${phase}" LABELS long)
+endforeach()
 
 # RGCP with the convection_permitting physics on the GPU (Thompson, Grell-Freitas, MYNN PBL and surface layer as
 # kernels; their level arrays in the column work buffer, core/column_work.hpp): the tests of dycore_run_RGCP on the

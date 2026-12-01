@@ -127,3 +127,6 @@ dycore_run_RGCPOFF_restart	1300
 dycore_RGCPOFF_streams_all	150
 dycore_RGCPOFF_restart_all	100
 dycore_run_long_RGCPRRE	2400
+dycore_run_RGOML	80
+dycore_run_long_RGOML_forecast	1500
+dycore_run_long_RGOML_restart	800

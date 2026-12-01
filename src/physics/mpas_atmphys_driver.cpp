@@ -16,6 +16,7 @@
 #include "physics/mpas_atmphys_convection.hpp"
 #include "physics/mpas_atmphys_driver_lsm.hpp"
 #include "physics/mpas_atmphys_driver_lsm_noahmp.hpp"
+#include "physics/mpas_atmphys_driver_oml.hpp"
 #include "physics/mpas_atmphys_gwdo.hpp"
 #include "physics/mpas_atmphys_landuse.hpp"
 #include "physics/mpas_atmphys_update_surface.hpp"
@@ -529,6 +530,7 @@ void physics_core_init(PhysicsRun& r, const Mesh& m, State& s, Diag& d, Registry
     for (int iCell = 1; iCell <= nCellsSolve; ++iCell) xicem(iCell) = xice(iCell);
     for (int iCell = 1; iCell <= nCellsSolve; ++iCell) sstsk(iCell) = sst(iCell);
   }
+  if (c.config_oml1d) physics_init_oml1d(c.config_do_restart, c.config_oml_hml0, nCellsSolve, p);  // IN:346-380
   if (!c.config_do_restart) {  // IN:301-314
     auto &nsteps_accum = p.R("nsteps_accum"), &ndays_accum = p.R("ndays_accum"), &tday_accum = p.R("tday_accum");
     auto &tyear_accum = p.R("tyear_accum"), &tyear_mean = p.R("tyear_mean"), &tmn = p.R("tmn");
@@ -783,7 +785,10 @@ void physics_driver(PhysicsRun& r, const Mesh& m, State& s, Diag& d, RegistryPoo
     timers::Scope t_(c.config_sfclayer_scheme == "sf_mynn" ? "sf_mynn" : "sf_monin_obukhov_rev");
     driver_sfclayer(itimestep, r.sfclayrev_tables, q, v, its, ite, &sea);
   }
-  // DR:259: config_oml1d = false
+  if (c.config_oml1d) {  // mpas_atmphys_driver.F:279-280: the 1-d ocean mixed layer after the surface layer
+    driver_oml1d(oml_pools(p, d.uReconstructZonal, d.uReconstructMeridional, m.latCell), m.nCellsSolve(), r.dt_pbl,
+                 c.config_oml_gamma, c.config_oml_relaxation_time);
+  }
   if (c.config_lsm_scheme != "off") {  // DR:262-294
     LsmConfig lc = lsm_config(r);
     LsmPools lp = lsm_pools(m, s, p, c.config_convection_scheme != "off", r.isice);

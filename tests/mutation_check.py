@@ -2402,6 +2402,25 @@ MUTATIONS += [
     (BD, "  if (m <= 2) --y;", "  ;", ["unit_lbc"]),
 ]
 
+# --- the 1-d ocean mixed layer (RGOML, mpas842-dbl-rgoml-001): the acceptance and its refusals
+# (mpas_atmphys_control.cpp, atm_dycore.cpp), the driver's sst update (DO:138) and the init's restart branch (IN:348)
+OML = "src/physics/mpas_atmphys_driver_oml.cpp"
+MUTATIONS += [
+    # config_oml1d refused again with mesoscale_reference
+    (CTL, "  if (c.config_oml1d) {\n    if (cp) no(", "  if (c.config_oml1d) {\n    no(\"x\");\n    if (cp) no(",
+     ["unit_namelist"]),
+    # config_oml1d accepted with another single change
+    (CTL, '        c.config_sfclayer_scheme == "sf_monin_obukhov" || c.config_lsm_scheme == "sf_noahmp" || c.config_microp_re)',
+     '        false)', ["unit_namelist"]),
+    # config_oml1d accepted by the dycore with the suite 'none'
+    ("src/core_atmosphere/atm_dycore.cpp", "  if (c.config_oml1d && (!suite || cp)) no(", "  if (c.config_oml1d && cp) no(",
+     ["unit_dycore"]),
+    # sst not set to the mixed layer's temperature
+    (OML, "      q.sst(iCell) = q.skintemp(iCell);  // DO:138", "      ;", ["dycore_RGOML_forecast_all"]),
+    # the cold-start init on a restart too (the checkpoint's mixed layer overwritten from sst and config_oml_hml0)
+    (OML, "  if (config_do_restart) return;", "  if (false) return;", ["dycore_RGOML_restart_all"]),
+]
+
 def ctest(build, regex):
     """CTest on the tests the regex selects, one at a time (-j 1 overrides CTEST_PARALLEL_LEVEL)"""
     # without CTEST_OUTPUT_ON_FAILURE: a failing test's own output could hold a line that reads as another test's status
