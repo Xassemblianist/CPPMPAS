@@ -2,6 +2,7 @@
 #pragma once
 // MPAS's local element numbering on one MPI rank with one block, ported routine by routine. All lists hold MPAS
 // global IDs (1-based); arrays are Fortran order as in MPAS.
+#include <string>
 #include <vector>
 
 #include "core/field.hpp"
@@ -33,5 +34,38 @@ int mpas_binary_search(const std::vector<std::pair<int, int>>& sorted, int n2, i
 // indexSpaceDim+1 when the ID is not local (0 included). The garbage column outerDim+1 is not touched.
 void postread_reindex(FArray<int>& field, int innerDim, int outerDim, const FArray<int>& indexToID,
                       int indexSpaceDim);
+
+// src/framework/mpas_block_decomp.F:107-250 mpas_block_decomp_cells_for_proc with config_number_of_blocks = 0 and
+// config_explicit_proc_decomp = .false. (MPAS's defaults: total_blocks = nProcs, one block per rank, block ID b on
+// rank b, mpas_block_decomp.F:798-824): the 0-based block ID of every global cell, read list-directed from the
+// partition file, one per cell (fewer or more values than nCellsGlobal: MPAS's MPAS_LOG_CRIT, :170-181). A block ID
+// outside 0..nprocs-1, or a rank with no cell (MPAS's no_blocks branch, :258-266), is not ported: an error.
+std::vector<int> read_block_decomp_file(const std::string& path, int nCellsGlobal, int nprocs);
+
+// The elements of one block with its halos, as mpas_bootstrapping.F:236-283 builds them for nHalos halo layers of
+// cells (config_num_halos = 2, Registry.xml:279) and nHalos+1 of edges and vertices. All lists are global IDs in
+// MPAS's local order:
+//  * cells (mpas_block_creator.F:55-119, 473-720): the owned cells ascending (mpas_quicksort, :102), then each halo
+//    layer: the neighbours (cellsOnCell, 0 skipped) of every cell so far not yet listed, first seen
+//    (mpas_block_decomp_add_halo, mpas_block_decomp.F:698-770), sorted ascending (:604);
+//  * edges (vertices: verticesOnCell, cellsOnVertex; mpas_bootstrapping.F:261-266, 279-283): the edges of the owned
+//    cells first seen (mpas_block_creator.F:269-456 -> mpas_block_decomp_all_edges_in_block), the owned ones (first
+//    nonzero cellsOnEdge an owned cell) in that order, the others from the end backwards
+//    (mpas_block_decomp_partitioned_edge_list); then halo layer k = 2..nHalos+1: the edges of cells
+//    1..nCellsArray(k) first seen that are not yet listed (mpas_block_creator.F:738-942).
+// n*Array(k): the number of elements of the owned set and the first k-1 halo layers (nCellsArray(1) = nCellsSolve,
+// mpas_block_creator.F:1027-1033). Global arrays are Fortran order with global IDs: nEdgesOnCell(nCells),
+// cellsOnCell / edgesOnCell / verticesOnCell (maxEdges, nCells), cellsOnEdge (2, nEdges), cellsOnVertex
+// (vertexDegree, nVertices).
+struct BlockElements {
+  std::vector<int> cells, edges, vertices;
+  std::vector<int> nCellsArray;                  // nHalos+1 entries
+  std::vector<int> nEdgesArray, nVerticesArray;  // nHalos+2 entries
+};
+BlockElements block_elements(const std::vector<int>& block_of_cell, int block, int nHalos, int maxEdges,
+                             int vertexDegree, const std::vector<int>& nEdgesOnCell,
+                             const std::vector<int>& cellsOnCell, const std::vector<int>& edgesOnCell,
+                             const std::vector<int>& verticesOnCell, const std::vector<int>& cellsOnEdge,
+                             const std::vector<int>& cellsOnVertex);
 
 }  // namespace cppmpas

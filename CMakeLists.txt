@@ -98,6 +98,10 @@ if(CPPMPAS_CUDA)
   set(CPPMPAS_ENABLE_CUDA ON)
 endif()
 option(CPPMPAS_OPENMP "CPU kernels run with OpenMP (src/core/backend.hpp parallel_for)" OFF)
+# cppmpas_mpi: the CPU executable on MPI_COMM_WORLD (tools/par_mpi.cpp, core/par.hpp), for runs on several ranks
+# (mpiexec -n N cppmpas_mpi run ... --partition FILE). The library and the other executables hold no MPI and are
+# unchanged; MPI with the CUDA backend is not ported.
+option(CPPMPAS_MPI "Also build cppmpas_mpi (MPI, CPU backend)" OFF)
 
 # Strict IEEE, as CPPWRF (CMakeLists.txt of CPPWRF 7fac5bf): no FMA contraction (the gfortran reference on x86-64
 # without -march emits none), no fast-math. Release keeps CMake's -O3 -DNDEBUG, without -march: the reference is
@@ -145,7 +149,9 @@ endif()
 set(CPPMPAS_SOURCES
   src/core/backend.cpp
   src/core/decomp.cpp
+  src/core/halo.cpp
   src/core/mesh.cpp
+  src/core/par.cpp
   src/core/namelist.cpp
   src/core_atmosphere/atm_advance_scalars.cpp
   src/core_atmosphere/atm_boundaries.cpp
@@ -211,6 +217,14 @@ add_executable(cppmpas_cli tools/cppmpas.cpp)
 set_target_properties(cppmpas_cli PROPERTIES OUTPUT_NAME cppmpas)
 target_link_libraries(cppmpas_cli PRIVATE cppmpas)
 target_compile_options(cppmpas_cli PRIVATE -Wall -Wextra)
+
+if(CPPMPAS_MPI)
+  find_package(MPI REQUIRED COMPONENTS CXX)
+  add_executable(cppmpas_mpi tools/cppmpas.cpp tools/par_mpi.cpp)
+  target_compile_definitions(cppmpas_mpi PRIVATE CPPMPAS_WITH_MPI)
+  target_link_libraries(cppmpas_mpi PRIVATE cppmpas MPI::MPI_CXX)
+  target_compile_options(cppmpas_mpi PRIVATE -Wall -Wextra)
+endif()
 
 # The CUDA build of the same sources: each source is compiled by nvcc through a one-line .cu that includes it
 # (a source file has one language per directory in CMake, and the CPU library keeps g++). Separable compilation:

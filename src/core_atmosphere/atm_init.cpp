@@ -11,7 +11,9 @@
 #include <sstream>
 
 #include "core/error.hpp"
+#include "core/halo.hpp"
 #include "core/libm.hpp"
+#include "core/par.hpp"
 #include "core/views.hpp"
 #include "operators/geometry_utils.hpp"
 #include "core_atmosphere/atm_solve_diagnostics.hpp"
@@ -717,6 +719,7 @@ void mpas_atm_run_compatibility(const Mesh& m, const InitConfig& cfg, std::vecto
   if (!m.bdyMaskCell.allocated()) throw Error("mpas_atm_run_compatibility: bdyMaskCell was not read");
   int maxmask = -2147483647;
   for (int iCell = 1; iCell <= m.nCellsSolve(); ++iCell) maxmask = std::max(maxmask, m.bdyMaskCell(iCell));
+  maxmask = par::comm().max_int(maxmask);  // mpas_atm_boundaries.F:822 mpas_dmpar_max_int
   log.push_back(" - Maximum value in bdyMaskCell = " + std::to_string(maxmask));
   if (!cfg.config_apply_lbcs && maxmask > 0)
     throw Error("Boundary cells found in the bdyMaskCell field, but config_apply_lbcs = false. Please ensure that "
@@ -743,10 +746,15 @@ void atm_core_init(Mesh& m, State& s, Diag& d, InitConfig& cfg, std::vector<std:
   // the clock is set up from config_start_time before atm_core_init (mpas_subdriver.F:288): checked first
   const std::string stamp = atm_start_time_stamp(cfg);  // :238-239
   atm_core_init_len_disp(m, cfg, log);                // :155-201
+  halo_exchange(m, s.u, Element::Edge, {1, 2, 3});    // :241 'initialization:u' (mpas_atm_halos.F:186)
   mpas_atm_run_compatibility(m, cfg, log);            // :247-251
   atm_mpas_init_block(m, s, d, cfg, log);             // :259
   s.xtime = stamp;                                    // :261-262, xtime = startTimeStamp (blank-padded)
   s.xtime.resize(64, ' ');
+  // :279 'initialization:pv_edge,ru,rw' (mpas_atm_halos.F:190-192): pv_edge and ru layers 1-3, rw layers 1 and 2
+  halo_exchange(m, d.pv_edge, Element::Edge, {1, 2, 3});
+  halo_exchange(m, d.ru, Element::Edge, {1, 2, 3});
+  halo_exchange(m, d.rw, Element::Cell, {1, 2});
 }
 
 const std::vector<std::string>& init_block_computed_fields() {

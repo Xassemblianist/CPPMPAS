@@ -2400,6 +2400,27 @@ MUTATIONS += [
      RGLRR),
     # seconds_between without the March-based year
     (BD, "  if (m <= 2) --y;", "  ;", ["unit_lbc"]),
+    # several ranks (core/decomp.hpp block_elements, core/halo.hpp): a halo layer of cells left in first-seen order
+    ("src/core/decomp.cpp", "    std::sort(halo.begin(), halo.end());  // :604", "    ;  // :604", ["unit_decomp"]),
+    # every edge / vertex of the owned cells taken as owned (no ghost part of the first halo layer)
+    ("src/core/decomp.cpp", "    nArray[0] = haloStart - 1;", "    nArray[0] = n;", ["unit_decomp"]),
+    # an owner sends its elements in its own order, not in the order the receiving rank lists them
+    ("src/core/halo.cpp", "plan.send[e][L - 1][q].push_back(ownedLocal[lq[i - 1]]);",
+     "plan.send[e][L - 1][q].insert(plan.send[e][L - 1][q].begin(), ownedLocal[lq[i - 1]]);", ["unit_decomp"]),
+    # the halo widths of atm_srk3 (mpas_atm_halos.F): ru_p's layer 2 not exchanged; u's layer 3 not exchanged;
+    # rtheta_pp's layer 1 instead of 2 (MPI tests: run as mutated commits on GitHub, tools/ci/ci_submit.sh)
+    ("src/core_atmosphere/atm_dycore.cpp", "      halo_exchange(m, f.ru_p, Element::Edge, {2});", "      ;",
+     ["mpi_dycore_MWP2_mpas_compare", "mpi_dycore_MWP2_vs_1rank"]),
+    ("src/core_atmosphere/atm_dycore.cpp", "        halo_exchange(m, f.u2, Element::Edge, {3});", "        ;",
+     ["mpi_dycore_MWP2_mpas_compare", "mpi_dycore_MWP2_vs_1rank"]),
+    ("src/core_atmosphere/atm_dycore.cpp", "      halo_exchange(m, f.rtheta_pp, Element::Cell, {2});",
+     "      halo_exchange(m, f.rtheta_pp, Element::Cell, {1});",
+     ["mpi_dycore_MWP2_mpas_compare", "mpi_dycore_MWP2_vs_1rank"]),
+    # the writer gathers the halo cells too (each global cell then arrives twice)
+    (W, "  const int nOwned = e == Element::Cell ? m.nCellsSolve() :", "  const int nOwned = e == Element::Cell ? m.nCells :",
+     ["mpi_dycore_run_MWP2"]),
+    # a restart on several ranks no longer refused
+    (X, '      if (cfg.config_do_restart) refuse("a restart (config_do_restart = true)");', "      ;", ["mpi_err_restart"]),
 ]
 
 def ctest(build, regex):

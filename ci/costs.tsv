@@ -127,3 +127,13 @@ dycore_run_RGCPOFF_restart	1300
 dycore_RGCPOFF_streams_all	150
 dycore_RGCPOFF_restart_all	100
 dycore_run_long_RGCPRRE	2400
+mpi_dycore_run_long_MWP2	400
+mpi_dycore_run_long_MWP4	400
+mpi_dycore_run_long_JWP2	500
+mpi_dycore_run_long_JWP4	400
+mpi_dycore_run_long_SCP2	1800
+mpi_dycore_run_long_SCP4	1200
+mpi_dycore_run_JWP2	60
+mpi_dycore_run_JWP4	60
+mpi_dycore_run_SCP2	60
+mpi_dycore_run_SCP4	60

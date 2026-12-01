@@ -9,7 +9,7 @@
 //   cppmpas run       <init> <outdir> --namelist namelist.atmosphere --steps N [--scalars ...] [--file-id ID]
 //                     [--every K] [--write-at N1,N2,... --write-fields a,b,...] [--tables DIR --rrtmg DIR]
 //                     [--thompson DIR] [--streams streams.atmosphere] [--lbc-streams streams.atmosphere]
-//                     [--lbc-dir DIR] [--sfc-streams streams.atmosphere] [--sfc-dir DIR]
+//                     [--lbc-dir DIR] [--sfc-streams streams.atmosphere] [--sfc-dir DIR] [--partition FILE]
 // With config_physics_suite = 'mesoscale_reference', run reads the input stream's physics fields and runs MPAS's
 // physics (physics/mpas_atmphys_driver.hpp): --tables names the directory with LANDUSE.TBL, VEGPARM.TBL, SOILPARM.TBL,
 // GENPARM.TBL and OZONE_*.TBL (the reference build's tables), --rrtmg the one with rrtmg_lw_tables.bin and
@@ -53,6 +53,13 @@
 // as atm_core_run does (mpas_atm_core.F:785-812) and the physics updates the SST and sea ice when MPAS's sfcbdy alarm
 // rings (physics/mpas_atmphys_update_surface.hpp): the stream's definition comes from --streams, or from --sfc-streams
 // when no other stream is written, and its file from that streams file's directory or from --sfc-dir.
+// cppmpas_mpi (CMake option CPPMPAS_MPI, tools/par_mpi.cpp) is the same program on MPI_COMM_WORLD: started by mpiexec on
+// N > 1 ranks, run decomposes the mesh as MPAS does (core/decomp.hpp, core/halo.hpp) from the partition file
+// --partition, whose name must be the namelist's config_block_decomp_file_prefix followed by N (MPAS reads that file
+// in its run directory, mpas_block_decomp.F:107-124), exchanges the halos where atm_srk3 and atm_core_init do, and
+// rank 0 writes every file with the owned elements of all ranks (io/mpas_writer.hpp). Ported on several ranks: run of
+// the dycore (physics suite 'none', SC's Kessler microphysics) from an init file, with the step files and --write-at;
+// a restart, the physics suite, the limited-area LBCs, --streams and every other command are errors.
 // dump writes every array as MPAS holds it in memory on one rank: local order, local 1-based indices, the garbage
 // element included (dimensions <dim>_mem); compare with MPAS memory dumps after nothing more than a type change.
 // The var_array scalars is written whole, as "scalars" (num_scalars, nVertLevels, nCells+1) with the attribute
@@ -69,6 +76,7 @@
 
 #include "core/backend.hpp"
 #include "core/namelist.hpp"
+#include "core/par.hpp"
 #include "core/timers.hpp"
 #include "core/views.hpp"
 #include "core_atmosphere/atm_boundaries.hpp"
@@ -115,6 +123,7 @@ struct Args {
   bool init = false, unverified = false;
   std::vector<std::string> scalars{"qv"}, fields;
   std::string file_id, namelist, tables, rrtmg, streams, thompson, lbc_streams, lbc_dir, sfc_streams, sfc_dir;
+  std::string partition;
   long steps = -1, every = 1;
   std::vector<long> write_at;
   std::vector<std::string> write_fields;
@@ -142,6 +151,7 @@ Args parse(int argc, char** argv) {
     else if (s == "--lbc-dir") a.lbc_dir = next();
     else if (s == "--sfc-streams") a.sfc_streams = next();
     else if (s == "--sfc-dir") a.sfc_dir = next();
+    else if (s == "--partition") a.partition = next();
     else if (s == "--steps") {
       a.steps = whole(s, next());
     } else if (s == "--every") {
@@ -238,6 +248,9 @@ int run(int argc, char** argv) {
   if (argc < 2) throw Error("usage: cppmpas info|roundtrip|history|init|run|dump ...");
   const std::string cmd = argv[1];
   Args a = parse(argc, argv);
+  if (par::size() > 1 && cmd != "run")
+    throw Error("cppmpas " + cmd + " on " + std::to_string(par::size()) + " ranks: only run is ported on several ranks");
+  if (!a.partition.empty() && cmd != "run") throw Error("--partition goes with run");
   if (cmd == "info") {
     if (a.pos.size() != 1) throw Error("usage: cppmpas info <file> [--init] [--scalars ...]");
     MpasInput in = load(a, a.pos[0]);
@@ -314,6 +327,32 @@ int run(int argc, char** argv) {
     InitConfig cfg = read_init_config(a.namelist);
     const std::vector<std::string> want = active_scalars(cfg);
     if (a.scalars != want) throw Error("--scalars must be the scalars the namelist activates");
+    // several ranks: the partition file MPAS would read, config_block_decomp_file_prefix + N in the run directory
+    // (mpas_block_decomp.F:107-124), and the paths ported on several ranks
+    if (par::size() == 1 && !a.partition.empty())
+      throw Error("run: --partition on one rank (MPAS reads no partition file with one block, mpas_block_decomp.F:304)");
+    if (par::size() > 1) {
+      if (a.partition.empty())
+        throw Error("run on " + std::to_string(par::size()) + " ranks: --partition FILE (config_block_decomp_file_prefix + " +
+                    std::to_string(par::size()) + ") is required");
+      const std::string want_name = effective_namelist(a.namelist).at("config_block_decomp_file_prefix") +
+                                    std::to_string(par::size());
+      const std::string base = a.partition.substr(a.partition.find_last_of('/') + 1);
+      if (base != want_name)
+        throw Error("run: --partition " + a.partition + ": MPAS on " + std::to_string(par::size()) + " ranks reads " +
+                    want_name + " (config_block_decomp_file_prefix + N)");
+      par::set_partition_file(a.partition);
+      std::vector<std::string> unused_log;
+      const std::string suite = phys::read_physics_config(a.namelist, cfg, unused_log).config_physics_suite;
+      const auto refuse = [&](const std::string& what) {
+        throw Error("run on " + std::to_string(par::size()) + " ranks: " + what +
+                    " is not ported on several ranks (one rank only)");
+      };
+      if (cfg.config_do_restart) refuse("a restart (config_do_restart = true)");
+      if (suite != "none") refuse("the physics suite '" + suite + "'");
+      if (cfg.config_apply_lbcs) refuse("a limited-area run (config_apply_lbcs = true)");
+      if (!a.streams.empty() || !a.lbc_streams.empty() || !a.sfc_streams.empty()) refuse("--streams");
+    }
     // config_do_restart: <init> is the restart file, read as the restart stream (io/mpas_restart.hpp)
     RestartInput rst;
     if (cfg.config_do_restart) {
@@ -485,6 +524,7 @@ int run(int argc, char** argv) {
     }
     HistoryOptions stream_opt;
     stream_opt.file_id = a.file_id;
+    stream_opt.nprocs = par::size();
     stream_opt.config_atts = config_atts;
     if (streams_mode) {
       if (!physics) throw Error("run --streams: only the physics suite's runs have a verified port of the streams");
@@ -561,6 +601,7 @@ int run(int argc, char** argv) {
         if (c == ':') c = '.';
       HistoryOptions opt;
       opt.file_id = a.file_id;
+      opt.nprocs = par::size();  // the global attribute history, 'mpirun -n N ./atmosphere_model'
       HistoryOptions step_opt = opt;  // the reference's step stream: with the namelist options
       step_opt.config_atts = config_atts;
       if (step_file) write_history(in, a.pos[1] + "/step." + ts + ".nc", fields, step_opt);
@@ -693,7 +734,35 @@ int run(int argc, char** argv) {
 
 }  // namespace
 
+#if defined(CPPMPAS_WITH_MPI)
+namespace cppmpas::par {
+void init_mpi(int* argc, char*** argv);  // tools/par_mpi.cpp
+void finalize_mpi();
+void abort_mpi(int code);
+}  // namespace cppmpas::par
+#endif
+
 int main(int argc, char** argv) {
+#if defined(CPPMPAS_WITH_MPI)
+  // cppmpas_mpi: MPI_COMM_WORLD; an error on any rank ends every rank (MPI_Abort), as MPAS_LOG_CRIT does
+  try {
+    par::init_mpi(&argc, &argv);
+  } catch (const std::exception& e) {
+    std::cerr << "ERROR: " << e.what() << "\n";
+    return 1;
+  }
+  try {
+    const int rc = run(argc, argv);
+    par::finalize_mpi();
+    return rc;
+  } catch (const std::exception& e) {
+    std::cerr << "ERROR: " << (par::size() > 1 ? "rank " + std::to_string(par::rank()) + ": " : std::string()) << e.what()
+              << "\n";
+    if (par::size() > 1) par::abort_mpi(1);
+    par::finalize_mpi();
+    return 1;
+  }
+#else
   try {
 #if defined(CPPMPAS_USE_CUDA)
     std::string why;
@@ -707,4 +776,5 @@ int main(int argc, char** argv) {
     std::cerr << "ERROR: " << e.what() << "\n";
     return 1;
   }
+#endif
 }

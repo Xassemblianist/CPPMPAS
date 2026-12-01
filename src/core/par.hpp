@@ -1,0 +1,40 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+// The ranks of a multi-rank run, as MPAS's dminfo holds them (src/framework/mpas_dmpar.F): the number of ranks, this
+// rank's number, and the few collective operations the ported paths need (the halo exchanges of
+// src/framework/mpas_halo.F, the gather of the owned elements to the writing rank, MPI_Allreduce of an integer
+// maximum). The library itself holds no MPI: the default communicator is one rank, on which every operation is the
+// identity, so the CPU and CUDA executables (cppmpas, cppmpas_gpu) are unchanged. The executable cppmpas_mpi
+// (CMake option CPPMPAS_MPI, tools/par_mpi.cpp) installs MPI_COMM_WORLD at its start.
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace cppmpas::par {
+
+struct Comm {
+  virtual ~Comm() = default;
+  virtual int size() const { return 1; }
+  virtual int rank() const { return 0; }
+  // Point-to-point exchange between peers: send[p] goes to rank p, recv[p] (sized by the caller) comes from rank p;
+  // empty buffers are not sent. Every rank calls it with matching sizes (the halo exchange lists are symmetric).
+  virtual void exchange(const std::vector<std::vector<double>>& send, std::vector<std::vector<double>>& recv);
+  // The bytes of every rank to rank 0, in rank order (out is filled on rank 0 only).
+  virtual void gather_bytes(const std::vector<char>& mine, std::vector<std::vector<char>>& out);
+  // MPI_Allreduce(MPI_MAX) of an integer (mpas_dmpar_max_int, mpas_dmpar.F:990)
+  virtual int max_int(int v) { return v; }
+  virtual void barrier() {}
+};
+
+Comm& comm();
+void set_comm(std::unique_ptr<Comm> c);
+inline int size() { return comm().size(); }
+inline int rank() { return comm().rank(); }
+inline bool root() { return comm().rank() == 0; }
+
+// The partition file of a multi-rank run: config_block_decomp_file_prefix + N (mpas_block_decomp.F:107-124), as the
+// driver located it (cppmpas run --partition); empty on one rank, which reads no partition (mpas_block_decomp.F:304).
+void set_partition_file(const std::string& path);
+const std::string& partition_file();
+
+}  // namespace cppmpas::par

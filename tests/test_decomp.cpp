@@ -16,6 +16,7 @@
 
 #include "core/decomp.hpp"
 #include "core/error.hpp"
+#include "core/halo.hpp"
 
 using namespace cppmpas;
 
@@ -198,6 +199,78 @@ int main() {
     }
     expect(bad_alloc && x.rank() == 2 && x.extent(0) == 2 && x.extent(1) == 3 && x.size() == 6 && x(2, 3) == 1.5,
            "FArray: a failed allocation keeps the old array");
+  }
+
+  // Several ranks (core/decomp.hpp block_elements, core/halo.hpp make_halo_plan) on a ring of 6 cells, two blocks:
+  //   cells 1..6, cell i between edges e(i-1) and e(i), edge e(i) between cells i and i+1 (e6: 6 and 1), cellsOnEdge
+  //   (first cell first) except e3 = (4, 3); vertex v(i) on the same side as e(i), cellsOnVertex (0, i, i+1).
+  // Block 0 = cells 1-3, block 1 = cells 4-6. Expected (mpas_block_creator.F, worked by hand):
+  //   rank 0: cells 1 2 3 | 4 6 | 5 (halo layers sorted), edges 1 2 | 3 6 (ghosts from the end: e3 after e6 in
+  //   first-seen order 1 6 2 3, so reversed) | 4 5 | -, vertices 1 2 3 | 6 | 4 5 | -;
+  //   rank 1: cells 4 5 6 | 1 3 | 2, edges 4 3 5 6 (all owned: e3's first cell is 4) | - | 1 2 | -, vertices 4 5 6 | 3 |
+  //   1 2 | -.
+  {
+    const int maxE = 2, vdeg = 3;
+    const std::vector<int> nE = {2, 2, 2, 2, 2, 2};
+    const std::vector<int> cOnC = {2, 6, 3, 1, 4, 2, 5, 3, 6, 4, 1, 5};
+    const std::vector<int> eOnC = {1, 6, 2, 1, 3, 2, 4, 3, 5, 4, 6, 5};
+    const std::vector<int> vOnC = {6, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6};
+    const std::vector<int> cOnE = {1, 2, 2, 3, 4, 3, 4, 5, 5, 6, 6, 1};
+    const std::vector<int> cOnV = {0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 5, 0, 5, 6, 0, 6, 1};
+    const char* part = "/tmp/cppmpas_test_decomp_part.2";
+    if (std::FILE* pf = std::fopen(part, "w")) {
+      std::fputs("0\n0\n0\n1\n1\n1\n", pf);
+      std::fclose(pf);
+    }
+    const std::vector<int> blk = read_block_decomp_file(part, 6, 2);
+    expect(blk == std::vector<int>({0, 0, 0, 1, 1, 1}), "partition file read");
+    const BlockElements b0 = block_elements(blk, 0, 2, maxE, vdeg, nE, cOnC, eOnC, vOnC, cOnE, cOnV);
+    const BlockElements b1 = block_elements(blk, 1, 2, maxE, vdeg, nE, cOnC, eOnC, vOnC, cOnE, cOnV);
+    expect(b0.cells == std::vector<int>({1, 2, 3, 4, 6, 5}) && b0.nCellsArray == std::vector<int>({3, 5, 6}),
+           "rank 0 cells: owned ascending, each halo layer sorted");
+    expect(b0.edges == std::vector<int>({1, 2, 3, 6, 4, 5}) && b0.nEdgesArray == std::vector<int>({2, 4, 6, 6}),
+           "rank 0 edges: owned, first halo reversed, second halo first seen");
+    expect(b0.vertices == std::vector<int>({1, 2, 3, 6, 4, 5}) && b0.nVerticesArray == std::vector<int>({3, 4, 6, 6}),
+           "rank 0 vertices");
+    expect(b1.cells == std::vector<int>({4, 5, 6, 1, 3, 2}) && b1.nCellsArray == std::vector<int>({3, 5, 6}),
+           "rank 1 cells");
+    expect(b1.edges == std::vector<int>({4, 3, 5, 6, 1, 2}) && b1.nEdgesArray == std::vector<int>({4, 4, 6, 6}),
+           "rank 1 edges: owned by the first nonzero cellsOnEdge");
+    expect(b1.vertices == std::vector<int>({4, 5, 6, 3, 1, 2}) && b1.nVerticesArray == std::vector<int>({3, 4, 6, 6}),
+           "rank 1 vertices");
+    const HaloPlan h0 = make_halo_plan({b0, b1}, 0);
+    const auto C = static_cast<int>(Element::Cell), E = static_cast<int>(Element::Edge);
+    using L = std::vector<int>;
+    expect(h0.recv[C][0][1] == L({4, 5}) && h0.recv[C][1][1] == L({6}) && h0.send[C][0][1] == L({1, 3}) &&
+               h0.send[C][1][1] == L({2}) && h0.recv[C][0][0].empty(),
+           "rank 0 cell exchange lists");
+    expect(h0.recv[E][0][1] == L({3, 4}) && h0.recv[E][1][1] == L({5, 6}) && h0.recv[E][2][1].empty() &&
+               h0.send[E][0][1].empty() && h0.send[E][1][1] == L({1, 2}) && h0.send[E][2][1].empty(),
+           "rank 0 edge exchange lists");
+    const HaloPlan h1 = make_halo_plan({b0, b1}, 1);
+    // rank 1 receives cells 1, 3 (layer 1) and 2 (layer 2) from rank 0, in its local order; rank 0 sends them so
+    expect(h1.recv[C][0][0] == L({4, 5}) && h1.recv[C][1][0] == L({6}) && h1.send[C][0][0] == L({1, 3}) &&
+               h1.send[C][1][0] == L({2}),
+           "rank 1 cell exchange lists");
+    expect(h1.recv[E][1][0] == L({5, 6}) && h1.send[E][0][0] == L({2, 4}) && h1.send[E][1][0] == L({1, 3}),
+           "rank 1 edge exchange lists");
+    // the partition file's checks
+    auto write_part = [&](const char* text) {
+      if (std::FILE* pf = std::fopen(part, "w")) {
+        std::fputs(text, pf);
+        std::fclose(pf);
+      }
+    };
+    write_part("0\n0\n1\n");
+    expect(throws_with([&] { (void)read_block_decomp_file(part, 6, 2); }, "contains less than 6 cells"), "partition: too few");
+    write_part("0\n0\n0\n1\n1\n1\n1\n");
+    expect(throws_with([&] { (void)read_block_decomp_file(part, 6, 2); }, "contains more than 6 cells"), "partition: too many");
+    write_part("0\n0\n0\n1\n1\n2\n");
+    expect(throws_with([&] { (void)read_block_decomp_file(part, 6, 2); }, "block ID 2 of cell 6 outside 0..1"),
+           "partition: block ID past the ranks");
+    write_part("0\n0\n0\n0\n0\n0\n");
+    expect(throws_with([&] { (void)read_block_decomp_file(part, 6, 2); }, "block 1 has no cell"), "partition: empty block");
+    std::remove(part);
   }
 
   if (fails == 0) std::printf("OK decomp unit test\n");

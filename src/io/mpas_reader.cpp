@@ -7,6 +7,7 @@
 #include <set>
 
 #include "core/decomp.hpp"
+#include "core/par.hpp"
 #include "io/registry.hpp"
 
 namespace cppmpas {
@@ -51,12 +52,12 @@ Element element_of(const std::string& d) {
   return Element::Vertex;
 }
 
-// Dimension length in the file (garbage == false) or in memory (garbage == true: +1 on element dimensions).
+// Dimension length in the file (garbage == false: the global mesh) or in memory (garbage == true: the block, +1 on
+// element dimensions).
 std::size_t dim_size(const Mesh& m, const std::string& d, bool garbage) {
-  const int g = garbage ? 1 : 0;
-  if (d == "nCells") return m.nCells + g;
-  if (d == "nEdges") return m.nEdges + g;
-  if (d == "nVertices") return m.nVertices + g;
+  if (d == "nCells") return garbage ? m.nCells + 1 : m.nCellsFile();
+  if (d == "nEdges") return garbage ? m.nEdges + 1 : m.nEdgesFile();
+  if (d == "nVertices") return garbage ? m.nVertices + 1 : m.nVerticesFile();
   if (d == "maxEdges") return m.maxEdges;
   if (d == "maxEdges2") return m.maxEdges2;
   if (d == "vertexDegree") return m.vertexDegree;
@@ -405,7 +406,18 @@ void read_mesh(const NcFile& f, MpasInput& in, bool init) {
     check_slots(f, "edgesOnVertex", raw_int(f, m, "edgesOnVertex"), m.vertexDegree, m.nVertices, nullptr, m.nEdges,
                 nullptr, limited_area);
   }
-  build_one_rank_order(m, nEdgesOnCell, edgesOnCell, verticesOnCell, cellsOnEdge, cellsOnVertex);
+  if (par::size() == 1) {
+    build_one_rank_order(m, nEdgesOnCell, edgesOnCell, verticesOnCell, cellsOnEdge, cellsOnVertex);
+  } else {
+    // mpas_block_decomp_cells_for_proc reads config_block_decomp_file_prefix + N (mpas_block_decomp.F:107-250), then
+    // the block with its halos (mpas_bootstrapping.F:236-283)
+    if (par::partition_file().empty())
+      throw Error(f.path() + ": a run on " + std::to_string(par::size()) + " ranks needs the partition file "
+                  "config_block_decomp_file_prefix + N (cppmpas run --partition)");
+    const std::vector<int> block = read_block_decomp_file(par::partition_file(), m.nCells, par::size());
+    build_rank_order(m, block, par::rank(), par::size(), nEdgesOnCell, cellsOnCell, edgesOnCell, verticesOnCell,
+                     cellsOnEdge, cellsOnVertex);
+  }
 
   if (init) {
     if (!f.has_dim("nVertLevels")) throw Error(f.path() + ": dimension nVertLevels is missing (not an init file?)");
