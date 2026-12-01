@@ -250,6 +250,12 @@ set_tests_properties(init_scaled_mesh PROPERTIES FIXTURES_REQUIRED inputs)
 add_executable(test_init_guards test_init_guards.cpp)
 target_link_libraries(test_init_guards PRIVATE cppmpas)
 add_test(NAME unit_init_guards COMMAND test_init_guards ${INIT_MW} ${REF_MW}/steps/namelist.atmosphere)
+# the lbc_in stream's reference time, input alarm and record times, the limited-area restart's acceptance and refusals
+# (core_atmosphere/atm_boundaries.hpp)
+add_executable(test_lbc test_lbc.cpp)
+target_link_libraries(test_lbc PRIVATE cppmpas)
+add_test(NAME unit_lbc COMMAND test_lbc ${W})
+set_tests_properties(unit_lbc PROPERTIES FIXTURES_REQUIRED work_dir)
 # the namelist reader's values and refusals (bit patterns of reals, 32-bit integers, groups, StrKIND), the scalars the
 # namelist activates, and the table generator's refusals
 add_executable(test_namelist test_namelist.cpp)

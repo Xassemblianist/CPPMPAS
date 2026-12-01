@@ -121,7 +121,8 @@ std::vector<StreamSpec> read_streams_file(const std::string& path, const std::st
   StreamSpec* cur = nullptr;
   bool in_streams = false, skipping = false;
   static const std::set<std::string> kKnown = {"name", "type", "filename_template", "filename_interval",
-                                               "input_interval", "output_interval", "packages"};
+                                               "input_interval", "output_interval", "packages",
+                                               "reference_time"};
   for (const auto& t : tags) {
     if (t.name == "streams") {
       in_streams = !t.closing;
@@ -157,6 +158,9 @@ std::vector<StreamSpec> read_streams_file(const std::string& path, const std::st
       if (t.attrs.count("input_interval")) s.input_interval = get("input_interval");
       if (t.attrs.count("output_interval")) s.output_interval = get("output_interval");
       s.packages = get("packages");
+      s.reference_time = get("reference_time");
+      if (t.attrs.count("reference_time") && s.reference_time.empty())
+        throw Error("streams: stream '" + s.name + "' has an empty reference_time");
       if (s.immutable) {
         if (s.name == "input") s.fields = input_stream_vars();
         else if (s.name == "restart") s.fields = restart_stream_vars();
@@ -283,6 +287,10 @@ StreamManager make_stream_manager(const std::vector<StreamSpec>& specs, const Ac
     // (core_atmosphere/atm_boundaries.hpp setup_lbc_stream checks it), not by the stream loop of atm_core_run
     // (mpas_atm_core.F:779-781 resets its alarm first)
     const bool lbc_in = s.name == "lbc_in" && s.immutable && !s.output && s.packages == "limited_area";
+    // the stream's alarms and file names start at its reference_time (mpas_stream_manager.F:6254-6280): ported for
+    // the lbc_in stream only
+    if (!s.reference_time.empty() && !lbc_in)
+      throw Error("streams: the stream attribute reference_time (stream '" + s.name + "') has no verified port");
     if (s.input && active && !lbc_in) {
       // atm_core_init reads 'input' (a cold start) and atm_core_run reads every input stream whose input alarm
       // rings (mpas_atm_core.F:779-812): only initial_only / none intervals of 'input' and 'restart' are handled
@@ -355,6 +363,8 @@ SurfaceStream make_surface_stream(const std::string& streams_path, const std::st
     throw Error("streams: the 'surface' stream with filename_interval '" + s.filename_interval +
                 "' has no verified port ('none': one file)");
   if (!s.packages.empty()) throw Error("streams: the 'surface' stream with packages has no verified port");
+  if (!s.reference_time.empty())
+    throw Error("streams: the stream attribute reference_time (stream 'surface') has no verified port");
   if (s.filename_template.empty() || s.filename_template.find('$') != std::string::npos)
     throw Error("streams: the 'surface' stream's filename_template '" + s.filename_template +
                 "' has no verified port (a file name without $-tokens)");
