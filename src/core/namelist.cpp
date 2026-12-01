@@ -165,6 +165,22 @@ std::string free_option_error(const NmlOption& o, const std::string& v) {
     if (s > 9999LL * 366 * 86400) return "longer than 9999 years";
     return "";
   }
+  if (name == "config_sounding_interval") {
+    // mpas_soundings.F:116-132: 'none' (compared as written) turns the soundings off; any other value is the
+    // interval of mpas_set_timeInterval(timeString=...): [D_]hh:mm:ss, mm:ss or ss (io/mpas_streams.cpp
+    // interval_seconds). A zero interval would ring the alarm at every step and divide by zero in its reset
+    // (mpas_timekeeping.F:965-967): refused.
+    if (v == "none") return "";
+    long long s = 0;
+    try {
+      s = interval_seconds(v);
+    } catch (const std::exception& e) {
+      return e.what();
+    }
+    if (s <= 0) return "not a positive interval";
+    if (s > 9999LL * 366 * 86400) return "longer than 9999 years";
+    return "";
+  }
   if (name == "config_block_decomp_file_prefix") return "";  // read only with more than one block (one rank: unused)
   return std::string("an option without a free-value check");
 }

@@ -53,6 +53,9 @@
 // as atm_core_run does (mpas_atm_core.F:785-812) and the physics updates the SST and sea ice when MPAS's sfcbdy alarm
 // rings (physics/mpas_atmphys_update_surface.hpp): the stream's definition comes from --streams, or from --sfc-streams
 // when no other stream is written, and its file from that streams file's directory or from --sfc-dir.
+// With config_sounding_interval other than 'none' (the physics suite), run writes MPAS's soundings
+// (core_atmosphere/diagnostics/mpas_soundings.hpp): the stations of sounding_locations.txt in the namelist's directory
+// (MPAS's run directory), one <name>.YYYYMMDDhhmm.snd file per station in <outdir> each time the alarm rings.
 // dump writes every array as MPAS holds it in memory on one rank: local order, local 1-based indices, the garbage
 // element included (dimensions <dim>_mem); compare with MPAS memory dumps after nothing more than a type change.
 // The var_array scalars is written whole, as "scalars" (num_scalars, nVertLevels, nCells+1) with the attribute
@@ -333,6 +336,17 @@ int run(int argc, char** argv) {
     phys::PhysicsRun pr;
     pr.cfg = phys::read_physics_config(a.namelist, cfg, log);
     const bool physics = pr.cfg.config_physics_suite != "none";
+    // the soundings (mpas_soundings.F) run in the diagnostics manager, which this driver calls with the physics suite
+    // only; on a limited-area mesh the nearest-cell search meets the cells' missing neighbours (SD:393), a branch no
+    // reference has taken
+    if (pr.cfg.config_sounding_interval != "none") {
+      if (!physics)
+        throw Error("run: config_sounding_interval = '" + pr.cfg.config_sounding_interval +
+                    "' without the physics suite has no verified port");
+      if (cfg.config_apply_lbcs)
+        throw Error("run: config_sounding_interval = '" + pr.cfg.config_sounding_interval +
+                    "' with config_apply_lbcs = true has no verified port");
+    }
     if (physics) {
       if (a.tables.empty() || a.rrtmg.empty()) throw Error("run: the physics suite needs --tables and --rrtmg");
       phys::check_physics_supported(pr.cfg);
@@ -536,7 +550,18 @@ int run(int argc, char** argv) {
       if (streams_mode) return sm.output_inclusion_count(n);
       return static_cast<int>(std::find(a.write_fields.begin(), a.write_fields.end(), n) != a.write_fields.end());
     };
+    // the soundings: sounding_locations.txt in MPAS's run directory, the namelist's; the .snd files in <outdir>
+    {
+      const auto slash = a.namelist.find_last_of('/');
+      dc.sounding_dir = slash == std::string::npos ? std::string(".") : a.namelist.substr(0, slash);
+    }
+    dc.output_dir = a.pos[1];
+    dc.start_time = start;
+    dc.clock_s = &clock_s;
+    dc.log = &log;
     if (physics) diag::mpas_atm_diag_setup(dc, pr.cfg.config_sounding_interval);
+    for (const auto& l : log) std::cerr << "MPAS log: " << l << "\n";
+    log.clear();
     const long long dt_s = static_cast<long long>(dcfg.config_dt);
     auto write_step = [&](long n) {
       clock_s = n * dt_s;

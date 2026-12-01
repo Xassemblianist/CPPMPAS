@@ -2402,6 +2402,33 @@ MUTATIONS += [
     (BD, "  if (m <= 2) --y;", "  ;", ["unit_lbc"]),
 ]
 
+# --- the soundings (RGSND, mpas842-dbl-rgsnd-001): the stations file's refusals, the alarm, the refusals of a restart,
+# of a part step and of a run without the physics suite, the zero interval (mpas_soundings.cpp, mpas_atmphys_control.cpp,
+# tools/cppmpas.cpp, namelist.cpp)
+SND = "src/core_atmosphere/diagnostics/mpas_soundings.cpp"
+CT = "src/physics/mpas_atmphys_control.cpp"
+MUTATIONS += [
+    # a blank line before a station no longer refused (it falls through to "fewer than three values")
+    (SND, '    if (is_blank(l)) no("a blank line before a station");\n', "", ["unit_soundings"]),
+    # an 11-character station name accepted
+    (SND, "    if (name.size() > 10)\n", "    if (name.size() > 11)\n", ["unit_soundings", "err_RGSND_long_name"]),
+    # the alarm rings only after its time (mpas_in_ringing_envelope: threshold <= now)
+    (SND, "  if (!(c.sounding_prev_ring + c.sounding_interval <= now_s)) return;",
+     "  if (!(c.sounding_prev_ring + c.sounding_interval < now_s)) return;", ["unit_soundings"]),
+    # every station reads cell 1's water vapour (killed by the forecast's sounding files)
+    (SND, "st.scalars(index_qv, k, cell)", "st.scalars(index_qv, k, 1)", ["dycore_RGSND_soundings"]),
+    # the soundings accepted in a restart run, and with an interval that is not a whole number of steps
+    (CT, '    if (c.config_do_restart) no(what + " with config_do_restart = true");\n', "", ["unit_namelist"]),
+    (CT, "        s % static_cast<long long>(c.config_dt) != 0)", "        s % static_cast<long long>(c.config_dt) < 0)",
+     ["unit_namelist", "err_RGSND_interval"]),
+    # the soundings accepted without the physics suite (no diagnostics manager there: silently no soundings)
+    (X, "      if (!physics)\n        throw Error(\"run: config_sounding_interval = '\"",
+     "      if (false)\n        throw Error(\"run: config_sounding_interval = '\"", ["err_sounding_no_physics"]),
+    # a zero interval accepted by the namelist
+    (NL, '    if (s <= 0) return "not a positive interval";', '    if (s < 0) return "not a positive interval";',
+     ["namelist_free"]),
+]
+
 def ctest(build, regex):
     """CTest on the tests the regex selects, one at a time (-j 1 overrides CTEST_PARALLEL_LEVEL)"""
     # without CTEST_OUTPUT_ON_FAILURE: a failing test's own output could hold a line that reads as another test's status
