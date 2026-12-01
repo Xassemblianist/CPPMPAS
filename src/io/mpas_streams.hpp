@@ -13,7 +13,7 @@
 //    mpas_expand_string), one file per output time (filename_interval = output_interval, the default of an output
 //    stream, mpas_stream_manager.F:550-560).
 // One rank, one block. Anything else the stream manager can do (input streams other than the initial 'input' and
-// 'restart' reads, clobber modes, precision, reference_time, io_type, filename_interval for output streams, output
+// 'restart' reads, clobber modes, precision, reference_time other than the lbc_in stream's, io_type, filename_interval for output streams, output
 // at 'initial_only', 'none'-interval streams with active packages that something would write) is an error naming
 // the stream and the attribute.
 #include <string>
@@ -28,6 +28,9 @@ struct StreamSpec {
   std::string name;
   bool immutable = false, input = false, output = false;
   std::string filename_template, filename_interval, input_interval = "none", output_interval = "none", packages;
+  // reference_time (xml_stream_parser.c:1112, 1291-1296; empty: 'initial_time', the clock's start time): handled for
+  // the lbc_in stream only (core_atmosphere/atm_boundaries.hpp setup_lbc_stream); any other stream refuses it
+  std::string reference_time;
   std::vector<std::string> fields;  // as listed (var_array names unexpanded); immutable streams: the Registry's
 };
 

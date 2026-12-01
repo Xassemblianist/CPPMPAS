@@ -47,7 +47,8 @@
 // With config_apply_lbcs = true (a limited-area mesh), run reads the lateral boundary conditions of the 'lbc_in' stream
 // (core_atmosphere/atm_boundaries.hpp) as atm_core_run does (mpas_atm_core.F:735-781): its definition comes from
 // --streams, or from --lbc-streams when no other stream is written, and its files from that streams file's directory
-// (MPAS's run directory) or from --lbc-dir.
+// (MPAS's run directory) or from --lbc-dir. A restart run (config_do_restart) reads the boundary records again at the
+// restart time, from the lbc_in stream's reference time on (its reference_time, by default the restart time).
 // With config_sst_update = true, run reads the periodic 'surface' stream (sst, xice; io/mpas_streams.hpp SurfaceStream)
 // as atm_core_run does (mpas_atm_core.F:785-812) and the physics updates the SST and sea ice when MPAS's sfcbdy alarm
 // rings (physics/mpas_atmphys_update_surface.hpp): the stream's definition comes from --streams, or from --sfc-streams
@@ -372,14 +373,15 @@ int run(int argc, char** argv) {
     // interval is checked here, before it)
     LbcFields lbc;
     if (cfg.config_apply_lbcs) {
-      if (cfg.config_do_restart) throw Error("run: config_apply_lbcs = true with config_do_restart = true has no verified port");
+      // a restart re-reads the boundary records at the restart time (core_atmosphere/atm_boundaries.hpp)
+      check_lbc_restart_supported(cfg.config_do_restart, pr.cfg.config_physics_suite);
       const std::string& ls = !a.streams.empty() ? a.streams : a.lbc_streams;
       if (!a.streams.empty() && !a.lbc_streams.empty()) throw Error("run: --lbc-streams goes without --streams");
       if (ls.empty()) throw Error("run: config_apply_lbcs = true needs the lbc_in stream (--streams or --lbc-streams)");
       const real dt0 = cfg.config_dt;
       if (!(dt0 > 0.0) || dt0 != static_cast<real>(static_cast<long long>(dt0)))
         throw Error("run: config_apply_lbcs = true needs a whole-second config_dt");
-      setup_lbc_stream(lbc, ls, in.state.xtime.substr(0, 19), static_cast<long long>(dt0));
+      setup_lbc_stream(lbc, ls, in.state.xtime.substr(0, 19), static_cast<long long>(dt0), cfg.config_do_restart);
       if (!a.lbc_dir.empty()) lbc.dir = a.lbc_dir;
       in.pools.packages.on.insert("limited_area");  // mpas_atm_core_interface.F:160-168
     } else if (!a.lbc_streams.empty() || !a.lbc_dir.empty()) {
@@ -604,6 +606,7 @@ int run(int argc, char** argv) {
     write_step(0);
     // mpas_atm_core.F:735-748: the initial boundary state (the lbc_in alarm rings at the start time)
     if (cfg.config_apply_lbcs) {
+      if (!lbc_alarm_ringing(lbc, 0)) throw Error("run: the lbc_in alarm does not ring at the start");
       mpas_atm_update_bdy_tend(in.mesh, lbc, 0, true, log);
       for (const auto& l : log) std::cerr << "MPAS log: " << l << "\n";
       log.clear();
@@ -613,9 +616,10 @@ int run(int argc, char** argv) {
       itimestep = static_cast<int>(n);  // atm_core_run's itimestep (mpas_atm_core.F:722, 832)
       if (cfg.config_apply_lbcs) {
         // mpas_atm_core.F:765-781: the next boundary state and the tendencies when the lbc_in alarm rings (at the
-        // start, not reset by the first read, and every input interval after it); the alarm is then reset
+        // start, not reset by the first read, and at every reference time + k * input interval after it); the alarm
+        // is then reset
         const long long now_s = (n - 1) * dt_s;
-        if (now_s % lbc.interval == 0) mpas_atm_update_bdy_tend(in.mesh, lbc, now_s, false, log);
+        if (lbc_alarm_ringing(lbc, now_s)) mpas_atm_update_bdy_tend(in.mesh, lbc, now_s, false, log);
         f.now_s = now_s;  // MPAS_NOW in atm_srk3
         for (const auto& l : log) std::cerr << "MPAS log: " << l << "\n";
         log.clear();

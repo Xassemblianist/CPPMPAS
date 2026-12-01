@@ -250,6 +250,12 @@ set_tests_properties(init_scaled_mesh PROPERTIES FIXTURES_REQUIRED inputs)
 add_executable(test_init_guards test_init_guards.cpp)
 target_link_libraries(test_init_guards PRIVATE cppmpas)
 add_test(NAME unit_init_guards COMMAND test_init_guards ${INIT_MW} ${REF_MW}/steps/namelist.atmosphere)
+# the lbc_in stream's reference time, input alarm and record times, the limited-area restart's acceptance and refusals
+# (core_atmosphere/atm_boundaries.hpp)
+add_executable(test_lbc test_lbc.cpp)
+target_link_libraries(test_lbc PRIVATE cppmpas)
+add_test(NAME unit_lbc COMMAND test_lbc ${W})
+set_tests_properties(unit_lbc PROPERTIES FIXTURES_REQUIRED work_dir)
 # the namelist reader's values and refusals (bit patterns of reals, 32-bit integers, groups, StrKIND), the scalars the
 # namelist activates, and the table generator's refusals
 add_executable(test_namelist test_namelist.cpp)
@@ -999,6 +1005,53 @@ endforeach()
 add_test(NAME dycore_RGL_streams_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
   ${REF_RGL}/forecast ${W}/dycore_RGL_streams ${W}/dycore_RGL_streams.json 15 1772)
 set_tests_properties(dycore_RGL_streams_all PROPERTIES FIXTURES_REQUIRED dycore_RGL_streams)
+
+# RGLR (mpas842-dbl-rglr-001, cppmpas-data ci/rglr): the restart of a limited-area forecast between two boundary
+# records. RGL's package with the restart every 9 h: its 24 h forecast (RGL's, plus the checkpoints at 09:00 and
+# 18:00), then the restart run from the 09:00 checkpoint to 24:00 (history and diagnostics every 3 h, the checkpoint at
+# 24:00) with the lbc_in stream's reference_time at the forecast's start: the first boundary read is the 06:00 record,
+# then the 12:00 one at the first step, 18:00 at 12:00 and 24:00 at 18:00 (core_atmosphere/atm_boundaries.hpp). No
+# steps phase (RGL's). Both runs read the reference's lbc files (--lbc-dir); the long runs have the label long.
+set(REF_RGLR ${CPPMPAS_REFS_DIR}/mpas842-dbl-rglr-001/RGLR)
+add_test(NAME namelist_copy_RGLR COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "cmp '${CMAKE_SOURCE_DIR}/tests/namelists/RGLR/forecast/namelist.atmosphere' '${REF_RGLR}/forecast/namelist.atmosphere' && cmp '${CMAKE_SOURCE_DIR}/tests/namelists/RGLR/restart/namelist.atmosphere' '${REF_RGLR}/restart/namelist.atmosphere'")
+set(RGLR_FFILES restart.2026-10-12_09.00.00 restart.2026-10-12_18.00.00)
+foreach(h 2026-10-12_00 2026-10-12_06 2026-10-12_12 2026-10-12_18 2026-10-13_00)
+  list(APPEND RGLR_FFILES history.${h}.00.00)
+endforeach()
+foreach(h 2026-10-12_00 2026-10-12_03 2026-10-12_06 2026-10-12_09 2026-10-12_12 2026-10-12_15 2026-10-12_18
+          2026-10-12_21 2026-10-13_00)
+  list(APPEND RGLR_FFILES diag.${h}.00.00)
+endforeach()
+set(RGLR_RFILES restart.2026-10-13_00.00.00)
+foreach(h 2026-10-12_12 2026-10-12_15 2026-10-12_18 2026-10-12_21 2026-10-13_00)
+  list(APPEND RGLR_RFILES history.${h}.00.00 diag.${h}.00.00)
+endforeach()
+foreach(phase streams restart)
+  if(phase STREQUAL "streams")
+    set(input ${REF_RGLR}/init/rgl.init.nc)
+    set(dir forecast)
+    set(files ${RGLR_FFILES})
+    set(nvars 2068)
+  else()
+    set(input ${REF_RGLR}/forecast/restart.2026-10-12_09.00.00.nc)
+    set(dir restart)
+    set(files ${RGLR_RFILES})
+    set(nvars 1336)
+  endif()
+  add_test(NAME dycore_run_RGLR_${phase} COMMAND ${CMAKE_COMMAND} -E env sh -c
+    "rm -rf '${W}/dycore_RGLR_${phase}' && mkdir -p '${W}/dycore_RGLR_${phase}' && '${EXE}' run '${input}' '${W}/dycore_RGLR_${phase}' --namelist '${REF_RGLR}/${dir}/namelist.atmosphere' --streams '${REF_RGLR}/${dir}/streams.atmosphere' --lbc-dir '${REF_RGLR}/lbc' --scalars qv,qc,qr,qi,qs,qg --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
+  set_tests_properties(dycore_run_RGLR_${phase} PROPERTIES FIXTURES_SETUP dycore_RGLR_${phase} TIMEOUT 3600 LABELS long)
+  foreach(file IN LISTS files)
+    add_test(NAME dycore_RGLR_${phase}_${file} COMMAND ${PY} ${CPPMPAS_MPAS_COMPARE}
+      ${REF_RGLR}/${dir}/${file}.nc ${W}/dycore_RGLR_${phase}/${file}.nc)
+    set_tests_properties(dycore_RGLR_${phase}_${file} PROPERTIES FIXTURES_REQUIRED dycore_RGLR_${phase} LABELS long)
+  endforeach()
+  list(LENGTH files nfiles)
+  add_test(NAME dycore_RGLR_${phase}_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+    ${REF_RGLR}/${dir} ${W}/dycore_RGLR_${phase} ${W}/dycore_RGLR_${phase}.json ${nfiles} ${nvars})
+  set_tests_properties(dycore_RGLR_${phase}_all PROPERTIES FIXTURES_REQUIRED dycore_RGLR_${phase} LABELS long)
+endforeach()
 
 # RGSST (mpas842-dbl-rgsst-001, cppmpas-data ci/rgsst): the SST and sea-ice update, the diurnal SST cycle and the
 # deep-soil temperature update (config_sst_update, config_sstdiurn_update, config_deepsoiltemp_update = true;
@@ -1810,6 +1863,19 @@ cppmpas_gpu_props(gpu_dycore_run_RGL_streams FIXTURES_SETUP gpu_dycore_RGL_strea
 add_test(NAME gpu_dycore_RGL_streams_all COMMAND ${GPU} -- ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
   ${REF_RGL}/forecast ${W}/gpu_dycore_RGL_streams ${W}/gpu_dycore_RGL_streams.json 15 1772)
 cppmpas_gpu_props(gpu_dycore_RGL_streams_all FIXTURES_REQUIRED gpu_dycore_RGL_streams)
+# RGLR on the GPU (label long): the restart run of dycore_run_RGLR_restart with cppmpas_gpu (the boundary records
+# re-read at 09:00 from the lbc_in stream's reference time), against mpas842-dbl-rglr-001 and the CPU build's files
+add_test(NAME gpu_dycore_run_RGLR_restart COMMAND ${GPU} --clean ${W}/gpu_dycore_RGLR_restart -- ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/gpu_dycore_RGLR_restart' && mkdir -p '${W}/gpu_dycore_RGLR_restart' && '${GEXE}' run '${REF_RGLR}/forecast/restart.2026-10-12_09.00.00.nc' '${W}/gpu_dycore_RGLR_restart' --namelist '${REF_RGLR}/restart/namelist.atmosphere' --streams '${REF_RGLR}/restart/streams.atmosphere' --lbc-dir '${REF_RGLR}/lbc' --scalars qv,qc,qr,qi,qs,qg --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
+cppmpas_gpu_props(gpu_dycore_run_RGLR_restart FIXTURES_SETUP gpu_dycore_RGLR_restart LABELS long)
+set_tests_properties(gpu_dycore_run_RGLR_restart PROPERTIES TIMEOUT 3600)
+add_test(NAME gpu_dycore_RGLR_restart_all COMMAND ${GPU} -- ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+  ${REF_RGLR}/restart ${W}/gpu_dycore_RGLR_restart ${W}/gpu_dycore_RGLR_restart.json 11 1336)
+cppmpas_gpu_props(gpu_dycore_RGLR_restart_all FIXTURES_REQUIRED gpu_dycore_RGLR_restart LABELS long)
+add_test(NAME gpu_dycore_RGLR_restart_vs_cpu COMMAND ${GPU} -- ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+  ${W}/dycore_RGLR_restart ${W}/gpu_dycore_RGLR_restart ${W}/gpu_dycore_RGLR_restart_vs_cpu.json 11 1336)
+cppmpas_gpu_props(gpu_dycore_RGLR_restart_vs_cpu FIXTURES_REQUIRED "gpu_dycore_RGLR_restart;dycore_RGLR_restart"
+  LABELS long)
 # RGKF on the GPU (Kain-Fritsch's column kernel, one thread per column with its arrays in the column work buffer,
 # the launch's columns interleaved):
 # the steps run against mpas842-dbl-rgkf-001 and the CPU build's, the 24 h forecast and the restart run from 12:00

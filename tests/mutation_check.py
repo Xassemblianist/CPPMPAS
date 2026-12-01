@@ -2364,6 +2364,44 @@ MUTATIONS += [
      ["dycore_RGCPRRE_restart_all"]),
 ]
 
+# --- the limited-area restart (RGLR, mpas842-dbl-rglr-001): the lbc_in stream's reference_time, its input alarm and
+# record times relative to it, the restart's acceptance and the refusals (atm_boundaries.cpp, mpas_streams.cpp)
+MS = "src/io/mpas_streams.cpp"
+RGLRR = ["dycore_run_RGLR_restart"]
+MUTATIONS += [
+    # the record times without the reference time's offset
+    (BD, "  const long long t = now_s + l.ref_off;\n", "  const long long t = now_s;\n", ["unit_lbc"]),
+    # the record after the next one (as the stale RGL mutant of read_s did)
+    (BD, "(t / l.interval + 1) * l.interval)", "(t / l.interval + 2) * l.interval)", ["unit_lbc", "dycore_RGL_steps"]),
+    # the alarm at the clock start's multiples of the interval instead of the reference time's
+    (BD, "  return now_s == 0 || (now_s > 0 && (now_s + l.ref_off) % l.interval == 0);",
+     "  return now_s == 0 || (now_s > 0 && now_s % l.interval == 0);", ["unit_lbc"] + RGLRR),
+    # reference_time ignored
+    (BD, "  l.reference = s->reference_time.empty() ? start : s->reference_time;", "  l.reference = start;",
+     ["unit_lbc"] + RGLRR),
+    # the refusals of reference_time: after the start, off the step grid, on a cold start, empty, on other streams
+    (BD, "  if (l.ref_off < 0)\n", "  if (false)\n", ["unit_lbc"]),
+    (BD, "  if (l.ref_off % dt_s != 0)\n", "  if (false)\n", ["unit_lbc"]),
+    (BD, "  if (!do_restart && l.ref_off != 0)\n", "  if (false)\n", ["unit_lbc"]),
+    (MS, '      if (t.attrs.count("reference_time") && s.reference_time.empty())',
+     '      if (false && s.reference_time.empty())', ["unit_lbc"]),
+    (MS, "    if (!s.reference_time.empty() && !lbc_in)\n", "    if (!s.reference_time.empty() && false)\n", ["unit_lbc"]),
+    (MS, "  if (!s.reference_time.empty())\n    throw Error(\"streams: the stream attribute reference_time (stream 'surface')",
+     "  if (false)\n    throw Error(\"streams: the stream attribute reference_time (stream 'surface')", ["unit_lbc"]),
+    # the suites of a limited-area restart: every suite refused (the acceptance), every suite accepted (the refusal)
+    (BD, '  if (do_restart && physics_suite != "mesoscale_reference")', "  if (do_restart)", ["unit_lbc"]),
+    (BD, '  if (do_restart && physics_suite != "mesoscale_reference")', "  if (false)", ["unit_lbc"]),
+    # the driver refuses the limited-area restart again
+    (X, "      check_lbc_restart_supported(cfg.config_do_restart, pr.cfg.config_physics_suite);",
+     '      if (cfg.config_do_restart) throw Error("run: config_apply_lbcs = true with config_do_restart = true");',
+     RGLRR),
+    # the time stamps of the records from the clock start instead of the reference time (the file of another time)
+    (BD, "  return add_seconds(l.reference, s + l.ref_off);", "  return add_seconds(l.start, s + l.ref_off);",
+     RGLRR),
+    # seconds_between without the March-based year
+    (BD, "  if (m <= 2) --y;", "  ;", ["unit_lbc"]),
+]
+
 def ctest(build, regex):
     """CTest on the tests the regex selects, one at a time (-j 1 overrides CTEST_PARALLEL_LEVEL)"""
     # without CTEST_OUTPUT_ON_FAILURE: a failing test's own output could hold a line that reads as another test's status

@@ -121,7 +121,15 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   on a 3,621-cell region cut from x1.40962. The CPU also matches the checked initial fields. With
   `config_apply_lbcs = .true.`, the `lbc_in` stream requires `packages="limited_area"`,
   `filename_interval="input_interval"` and an input interval that is a whole multiple of the time step (6 h in RGL).
-  The port refuses lateral boundaries with restart runs, coupled dynamics and transport, or scalar advection disabled.
+  The port refuses lateral boundaries with coupled dynamics and transport, or scalar advection disabled.
+- **RGLR (limited-area restart).** RGL's forecast with the restart every 9 h, restarted from its 09:00 checkpoint
+  (between the 06:00 and 12:00 boundary records) to 24:00. The restart stream holds no boundary field: the run reads
+  the `lbc_in` records again, timed from the stream's `reference_time` (RGLR: the forecast's start), so the first
+  read is the 06:00 record and the first step's the 12:00 one. The CPU build matches `mpas842-dbl-rglr-001` in the
+  24 h forecast (16 files, 2068 variables) and the restart run (11 files, 1336 variables); MPAS's own restart run
+  equals its forecast there (`continuity.txt`). A limited-area restart is accepted with `mesoscale_reference` only;
+  `reference_time` is accepted on the `lbc_in` stream only, at or before the start, a whole number of time steps
+  before it, and on a cold start only at the start. CTest also defines CUDA comparisons of the restart run.
 - **MPAS's own default configuration (RGDEF, RGDT; both builds).** `cppmpas run` takes the namelist.atmosphere and
   streams that MPAS's `namelist_gen` and `streams_gen` generate (dt 720 s, `config_len_disp` from the mesh, 6 h
   history, 3 h diagnostics, the daily restart) on the x1.40962 mesh, changed only in the start time and a 24 h run,

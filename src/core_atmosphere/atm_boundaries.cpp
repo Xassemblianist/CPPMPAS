@@ -39,7 +39,26 @@ FArray<real>& level(LbcFields& l, LbcField f, int t) {
 }
 const FArray<real>& level(const LbcFields& l, LbcField f, int t) { return level(const_cast<LbcFields&>(l), f, t); }
 
-std::string stamp_at(const LbcFields& l, long long s) { return add_seconds(l.start, s); }
+// the stamp of a time s seconds after the clock start that is at or after the reference time
+std::string stamp_at(const LbcFields& l, long long s) {
+  if (s + l.ref_off < 0) throw Error("lbc: a time before the lbc_in stream's reference time");
+  return add_seconds(l.reference, s + l.ref_off);
+}
+
+// days from 0000-03-01 of the proleptic Gregorian calendar (the civil-date day count), for seconds_between
+long long day_number(int y, int m, int d) {
+  if (m <= 2) --y;
+  const long long era = (y >= 0 ? y : y - 399) / 400;
+  const long long yoe = y - era * 400;
+  const long long doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+  const long long doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+  return era * 146097 + doe;
+}
+long long stamp_seconds(const std::string& ts) {
+  (void)add_seconds(ts, 0);  // the form and a valid date, or an error
+  auto num = [&](std::size_t p, std::size_t n) { return std::stoi(ts.substr(p, n)); };
+  return day_number(num(0, 4), num(5, 2), num(8, 2)) * 86400 + num(11, 2) * 3600LL + num(14, 2) * 60LL + num(17, 2);
+}
 
 // read the 'lbc_in' fields of the file of time t_s into time level 2 (MPAS_stream_mgr_read, timeLevel=2). The file
 // holds the record of that time (its xtime); the fields of the stream are lbc_u, lbc_w, lbc_rho, lbc_theta and the
@@ -82,7 +101,27 @@ void read_lbc(const Mesh& m, LbcFields& l, long long t_s, std::vector<std::strin
 
 }  // namespace
 
-void setup_lbc_stream(LbcFields& l, const std::string& streams_path, const std::string& start, long long dt_s) {
+long long seconds_between(const std::string& a, const std::string& b) { return stamp_seconds(b) - stamp_seconds(a); }
+
+void check_lbc_restart_supported(bool do_restart, const std::string& physics_suite) {
+  if (do_restart && physics_suite != "mesoscale_reference")
+    throw Error("run: config_apply_lbcs = true with config_do_restart = true and config_physics_suite = '" +
+                physics_suite + "' has no verified port (mesoscale_reference has: RGLR)");
+}
+
+bool lbc_alarm_ringing(const LbcFields& l, long long now_s) {
+  return now_s == 0 || (now_s > 0 && (now_s + l.ref_off) % l.interval == 0);
+}
+
+long long lbc_read_time(const LbcFields& l, long long now_s, bool firstCall) {
+  if (l.interval <= 0) throw Error("lbc_read_time: the lbc_in stream is not set up");
+  const long long t = now_s + l.ref_off;
+  if (t < 0) throw Error("lbc_read_time: the clock is before the lbc_in stream's reference time");
+  return (firstCall ? t / l.interval * l.interval : (t / l.interval + 1) * l.interval) - l.ref_off;
+}
+
+void setup_lbc_stream(LbcFields& l, const std::string& streams_path, const std::string& start, long long dt_s,
+                      bool do_restart) {
   const auto specs = read_streams_file(streams_path, "lbc_in");
   const StreamSpec* s = nullptr;
   for (const auto& x : specs)
@@ -109,6 +148,16 @@ void setup_lbc_stream(LbcFields& l, const std::string& streams_path, const std::
   if (l.filename_template.empty()) throw Error("streams: the 'lbc_in' stream has no filename_template");
   l.dir = streams_path.find('/') == std::string::npos ? "." : streams_path.substr(0, streams_path.rfind('/'));
   l.start = start;
+  // the reference time: 'initial_time' (the clock's start) unless the stream sets reference_time
+  l.reference = s->reference_time.empty() ? start : s->reference_time;
+  l.ref_off = seconds_between(l.reference, start);
+  if (l.ref_off < 0)
+    throw Error("streams: an lbc_in reference_time after the start time has no verified port");
+  if (l.ref_off % dt_s != 0)
+    throw Error("streams: an lbc_in reference_time that is not a whole multiple of config_dt before the start time has "
+                "no verified port");
+  if (!do_restart && l.ref_off != 0)
+    throw Error("streams: an lbc_in reference_time other than the start time of a cold start has no verified port");
 }
 
 void allocate_lbc_fields(const Mesh& m, const std::vector<std::string>& scalar_names, LbcFields& l) {
@@ -130,16 +179,12 @@ void allocate_lbc_fields(const Mesh& m, const std::vector<std::string>& scalar_n
 // BD:78-339
 void mpas_atm_update_bdy_tend(Mesh& m, LbcFields& l, long long now_s, bool firstCall, std::vector<std::string>& log) {
   if (l.interval <= 0) throw Error("mpas_atm_update_bdy_tend: the lbc_in stream is not set up");
-  long long read_s;
-  if (firstCall) {
-    // BD:144-151: MPAS_STREAM_LATEST_BEFORE, the latest file time at or before now
-    read_s = now_s / l.interval * l.interval;
-  } else {
-    // BD:153-160: shift the time levels, then MPAS_STREAM_EARLIEST_STRICTLY_AFTER
+  // BD:144-151: MPAS_STREAM_LATEST_BEFORE, the latest file time at or before now; BD:153-160: shift the time levels,
+  // then MPAS_STREAM_EARLIEST_STRICTLY_AFTER (file times: the reference time + k * interval, lbc_read_time)
+  const long long read_s = lbc_read_time(l, now_s, firstCall);
+  if (!firstCall)
     for (FArray<real>* a : {l.u, l.ru, l.rho_edge, l.w, l.theta, l.rtheta_m, l.rho_zz, l.rho, l.scalars})
       std::swap(a[1], a[2]);
-    read_s = (now_s / l.interval + 1) * l.interval;
-  }
   std::vector<std::string> warnings;
   read_lbc(m, l, read_s, warnings);  // currTime = read_time (BD:166)
   for (const auto& w : warnings) log.push_back("WARNING: " + w);

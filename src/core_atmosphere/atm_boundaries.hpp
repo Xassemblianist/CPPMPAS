@@ -8,9 +8,17 @@
 //    lbc_rho_edge, lbc_ru, lbc_rtheta_m from it and, after the first call, the tendencies into time level 1;
 //  * mpas_atm_get_bdy_tend (BD:375-426) and mpas_atm_get_bdy_state (BD:462-642): the tendency of time level 1, and the
 //    state delta_t after the clock time, state(2) - (LBC_intv_end - now - delta_t) * tend(1).
-// The stream: filename_template with filename_interval = input_interval (one file per interval, at the clock start and
-// every input_interval after it, the stream's reference time being the start time), files read from the directory
-// of the streams file, as MPAS reads them from its run directory. Every other stream setup is refused.
+// The stream: filename_template with filename_interval = input_interval (one file per interval, at the stream's
+// reference time and every input_interval after it), files read from the directory of the streams file, as MPAS reads
+// them from its run directory. Every other stream setup is refused.
+// The reference time (reference_time, by default 'initial_time': the clock's start time, xml_stream_parser.c:
+// 1291-1296, mpas_stream_manager.F:385-392) is the origin of the stream's input alarm (stream_mgr_add_alarm_c,
+// mpas_stream_manager.F:6254-6280, mpas_adjust_alarm_to_reference_time, mpas_timekeeping.F:992-1062) and of its file
+// names (mpas_build_stream_filename, mpas_stream_manager.F:4136-4199). On a restart run (config_do_restart) the clock
+// starts at the restart time, and the restart stream holds no 'lbc' field (Registry.xml restart stream): the boundary
+// state and tendencies are read again from the lbc_in files at the restart time, as at a cold start
+// (mpas_atm_core.F:735-781). A restart between two boundary records needs reference_time at a record time (RGLR: the
+// forecast's start), else MPAS looks for a file at the restart time.
 #include <string>
 #include <vector>
 
@@ -30,15 +38,40 @@ struct LbcFields {
   int index_qv = 1;
   // the lbc_in stream (streams.atmosphere): files in dir, one every interval seconds after the clock start
   std::string dir, filename_template, start;
+  std::string reference;  // the stream's reference time (YYYY-MM-DD_hh:mm:ss): the start unless reference_time is set
+  long long ref_off = 0;  // seconds from the reference time to the clock start (>= 0, a multiple of dt)
   long long interval = 0;
-  long long intv_end = -1;  // LBC_intv_end (BD:55), seconds after the clock start; -1: not yet read
+  long long intv_end = 0;  // LBC_intv_end (BD:55), seconds after the clock start (< 0 before it); valid if read_once
   bool read_once = false;
 };
 
 // The lbc_in stream of a streams file (its directory holds the files): checks what MPAS's limited-area run needs
 // (filename_interval = input_interval, an input interval other than 'none', BD:852-868, that is a whole multiple of
-// dt: the lbc_in alarm then rings at step starts only).
-void setup_lbc_stream(LbcFields& lbc, const std::string& streams_path, const std::string& start, long long dt_s);
+// dt: the lbc_in alarm then rings at step starts only). reference_time: a time stamp at or before the start, a whole
+// multiple of dt before it; on a cold start (do_restart false) only the start itself (the other cases have no
+// verified port).
+void setup_lbc_stream(LbcFields& lbc, const std::string& streams_path, const std::string& start, long long dt_s,
+                      bool do_restart);
+
+// The limited-area restart is proven with RGL's options (RGLR, mpas842-dbl-rglr-001: the mesoscale_reference suite);
+// a restart with config_apply_lbcs and another suite (or none) has no verified port.
+void check_lbc_restart_supported(bool do_restart, const std::string& physics_suite);
+
+// Seconds from time stamp a to time stamp b (YYYY-MM-DD_hh:mm:ss, the Gregorian calendar of the real-data cases)
+long long seconds_between(const std::string& a, const std::string& b);
+
+// The lbc_in input alarm at the step start now_s (seconds after the clock start), as atm_core_run checks it
+// (mpas_atm_core.F:735-781) after mpas_adjust_alarm_to_reference_time: it rings at the start (its previous ring time
+// is set an interval or more before it) and, after each reset (mpas_reset_clock_alarm, mpas_timekeeping.F:925-985),
+// at the next reference time + k * interval.
+bool lbc_alarm_ringing(const LbcFields& lbc, long long now_s);
+
+// The time (seconds after the clock start) of the lbc_in record mpas_atm_update_bdy_tend reads at now_s: the first
+// call MPAS_STREAM_LATEST_BEFORE (BD:144-151), the record of the file of the latest reference time + k * interval at
+// or before now; later calls MPAS_STREAM_EARLIEST_STRICTLY_AFTER (BD:153-160): the next file's (the file of now holds
+// no later record, so MPAS_stream_mgr_read retests the file of now + filename_interval, mpas_stream_manager.F:
+// 3787-3818).
+long long lbc_read_time(const LbcFields& lbc, long long now_s, bool firstCall);
 
 // Allocates the pool with MPAS's extents (garbage element) and the Registry default 0; the constituents are the
 // state's (the lbc_scalars of the active packages are the same list in the same order for the supported suites).

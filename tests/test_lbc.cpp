@@ -1,0 +1,189 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Unit tests of the lbc_in stream's set-up, input alarm and record times (src/core_atmosphere/atm_boundaries.cpp) and
+// of the reference_time attribute (src/io/mpas_streams.cpp):
+//  * a cold start: the reference time is the start; the alarm rings at the start and every interval after it; the first
+//    read is the start's record, the later ones the next record (RGL);
+//  * a restart between two records with reference_time at the forecast's start (RGLR: 09:00, records every 6 h from
+//    00:00): the alarm rings at the start, then at 12:00, 18:00, ...; the first read is 06:00, then 12:00, 18:00;
+//  * a restart without reference_time: the reference time is the restart time (MPAS's 'initial_time');
+//  * the refusals: reference_time after the start, not a whole multiple of config_dt before it, other than the start
+//    on a cold start, not a time stamp, empty, and on any stream other than lbc_in (output streams, 'surface');
+//  * check_lbc_restart_supported: a limited-area restart with mesoscale_reference only;
+//  * seconds_between across month, year and leap-day boundaries, against add_seconds.
+//
+// usage: test_lbc <scratch dir>
+#include <cstdio>
+#include <fstream>
+#include <string>
+#include <vector>
+
+#include "core/error.hpp"
+#include "core_atmosphere/atm_boundaries.hpp"
+#include "core_atmosphere/atm_dycore.hpp"
+#include "io/mpas_streams.hpp"
+
+using namespace cppmpas;
+
+static int fails = 0;
+static void expect(bool ok, const char* what) {
+  if (!ok) {
+    std::printf("FAIL %s\n", what);
+    ++fails;
+  }
+}
+template <class F> static bool throws_with(F f, const std::string& text) {
+  try {
+    f();
+  } catch (const Error& e) {
+    if (std::string(e.what()).find(text) != std::string::npos) return true;
+    std::printf("  unexpected error: %s\n", e.what());
+    return false;
+  }
+  return false;
+}
+template <class F> static bool runs(F f) {
+  try {
+    f();
+  } catch (const Error& e) {
+    std::printf("  error: %s\n", e.what());
+    return false;
+  }
+  return true;
+}
+
+static std::string dir;
+// a streams file with the lbc_in stream of RGL (6 h) and the attribute text extra
+static std::string streams(const std::string& name, const std::string& extra, const std::string& more = "") {
+  const std::string path = dir + "/" + name;
+  std::ofstream f(path);
+  f << "<streams>\n<immutable_stream name=\"lbc_in\"\n type=\"input\"\n filename_template=\"lbc.$Y-$M-$D_$h.$m.$s.nc\"\n"
+       " filename_interval=\"input_interval\"\n packages=\"limited_area\"\n input_interval=\"6:00:00\" "
+    << extra << " />\n"
+    << more << "</streams>\n";
+  return path;
+}
+
+int main(int argc, char** argv) {
+  if (argc != 2) {
+    std::fprintf(stderr, "usage: test_lbc <scratch dir>\n");
+    return 2;
+  }
+  dir = argv[1];
+  const long long dt = 720, h = 3600;
+
+  {  // a cold start (RGL)
+    LbcFields l;
+    expect(runs([&] { setup_lbc_stream(l, streams("cold.xml", ""), "2026-10-12_00:00:00", dt, false); }),
+           "a cold start is accepted");
+    expect(l.reference == "2026-10-12_00:00:00" && l.ref_off == 0 && l.interval == 6 * h, "cold start: reference");
+    expect(lbc_alarm_ringing(l, 0) && !lbc_alarm_ringing(l, dt) && lbc_alarm_ringing(l, 6 * h) &&
+               !lbc_alarm_ringing(l, 3 * h) && lbc_alarm_ringing(l, 12 * h),
+           "cold start: the alarm rings at the start and every 6 h");
+    expect(lbc_read_time(l, 0, true) == 0 && lbc_read_time(l, 0, false) == 6 * h &&
+               lbc_read_time(l, 6 * h, false) == 12 * h,
+           "cold start: the records read");
+    LbcFields l2;
+    expect(runs([&] {
+             setup_lbc_stream(l2, streams("cold_ref.xml", "reference_time=\"2026-10-12_00:00:00\""),
+                              "2026-10-12_00:00:00", dt, false);
+           }) && l2.ref_off == 0,
+           "a cold start with reference_time at the start is accepted");
+  }
+  {  // RGLR: the restart at 09:00, reference_time at the forecast's start
+    LbcFields l;
+    expect(runs([&] {
+             setup_lbc_stream(l, streams("rglr.xml", "reference_time=\"2026-10-12_00:00:00\""), "2026-10-12_09:00:00",
+                              dt, true);
+           }),
+           "the restart between two records with reference_time is accepted");
+    expect(l.reference == "2026-10-12_00:00:00" && l.ref_off == 9 * h && l.start == "2026-10-12_09:00:00",
+           "restart: reference time and offset");
+    expect(lbc_alarm_ringing(l, 0), "restart: the alarm rings at the restart time (its ring time 06:00 is past)");
+    bool rings_ok = true;
+    for (long long s = dt; s <= 15 * h; s += dt)
+      rings_ok = rings_ok && lbc_alarm_ringing(l, s) == (s == 3 * h || s == 9 * h || s == 15 * h);
+    expect(rings_ok, "restart: the alarm rings at 12:00, 18:00 and 24:00 only after the start");
+    expect(lbc_read_time(l, 0, true) == -3 * h, "restart: the first read is the 06:00 record");
+    expect(lbc_read_time(l, 0, false) == 3 * h, "restart: the first step reads the 12:00 record");
+    expect(lbc_read_time(l, 3 * h, false) == 9 * h, "restart: at 12:00 the 18:00 record");
+    expect(lbc_read_time(l, 9 * h, false) == 15 * h, "restart: at 18:00 the 24:00 record");
+  }
+  {  // a restart on a record time without reference_time: the reference is the restart time
+    LbcFields l;
+    expect(runs([&] { setup_lbc_stream(l, streams("r12.xml", ""), "2026-10-12_12:00:00", dt, true); }),
+           "a restart without reference_time is accepted");
+    expect(l.reference == "2026-10-12_12:00:00" && l.ref_off == 0 && lbc_read_time(l, 0, true) == 0 &&
+               lbc_read_time(l, 0, false) == 6 * h,
+           "restart without reference_time: the restart time is the reference");
+  }
+  {  // the refusals of reference_time
+    LbcFields l;
+    expect(throws_with([&] {
+             setup_lbc_stream(l, streams("after.xml", "reference_time=\"2026-10-12_12:00:00\""),
+                              "2026-10-12_09:00:00", dt, true);
+           }, "reference_time after the start time has no verified port"),
+           "reference_time after the start is refused");
+    expect(throws_with([&] {
+             setup_lbc_stream(l, streams("off.xml", "reference_time=\"2026-10-12_00:05:00\""),
+                              "2026-10-12_09:00:00", dt, true);
+           }, "not a whole multiple of config_dt"),
+           "reference_time off the step grid is refused");
+    expect(throws_with([&] {
+             setup_lbc_stream(l, streams("coldoff.xml", "reference_time=\"2026-10-11_18:00:00\""),
+                              "2026-10-12_00:00:00", dt, false);
+           }, "other than the start time of a cold start"),
+           "reference_time before the start of a cold start is refused");
+    expect(throws_with([&] {
+             setup_lbc_stream(l, streams("bad.xml", "reference_time=\"2026-10-12\""), "2026-10-12_09:00:00", dt, true);
+           }, "is not YYYY-MM-DD_hh:mm:ss"),
+           "a reference_time that is not a time stamp is refused");
+    expect(throws_with([&] {
+             setup_lbc_stream(l, streams("empty.xml", "reference_time=\"\""), "2026-10-12_09:00:00", dt, true);
+           }, "has an empty reference_time"),
+           "an empty reference_time is refused");
+    const std::string out =
+        "<stream name=\"output\" type=\"output\" filename_template=\"history.$Y-$M-$D_$h.$m.$s.nc\" "
+        "output_interval=\"6:00:00\" reference_time=\"2026-10-12_00:00:00\" >\n<var name=\"u\"/>\n</stream>\n";
+    ActivePackages pk;
+    pk.on.insert("limited_area");
+    expect(throws_with([&] { make_stream_manager(read_streams_file(streams("out.xml", "", out)), pk, {"qv"}, true); },
+                       "reference_time (stream 'output') has no verified port"),
+           "reference_time on an output stream is refused");
+    expect(runs([&] {
+             make_stream_manager(read_streams_file(streams("lbcref.xml", "reference_time=\"2026-10-12_00:00:00\"")), pk,
+                                 {"qv"}, true);
+           }),
+           "reference_time on the lbc_in stream passes the stream manager");
+    const std::string sfc = "<stream name=\"surface\" type=\"input\" filename_template=\"sfc.nc\" filename_interval=\"none\" "
+                            "input_interval=\"6:00:00\" reference_time=\"2026-10-12_00:00:00\" >\n<var name=\"sst\"/>\n"
+                            "</stream>\n";
+    expect(throws_with([&] { make_surface_stream(streams("sfc.xml", "", sfc), dir, pk, dt); },
+                       "reference_time (stream 'surface') has no verified port"),
+           "reference_time on the surface stream is refused");
+  }
+  {  // the suites of a limited-area restart
+    expect(runs([&] { check_lbc_restart_supported(true, "mesoscale_reference"); }),
+           "a limited-area restart with mesoscale_reference is accepted");
+    expect(throws_with([&] { check_lbc_restart_supported(true, "convection_permitting"); }, "has no verified port"),
+           "a limited-area restart with convection_permitting is refused");
+    expect(throws_with([&] { check_lbc_restart_supported(true, "none"); }, "has no verified port"),
+           "a limited-area restart without physics is refused");
+    expect(runs([&] { check_lbc_restart_supported(false, "convection_permitting"); }),
+           "a limited-area cold start is not restricted here");
+  }
+  {  // seconds_between
+    expect(seconds_between("2026-10-12_00:00:00", "2026-10-12_09:00:00") == 9 * h, "seconds_between: same day");
+    expect(seconds_between("2024-02-28_00:00:00", "2024-03-01_00:00:00") == 2 * 86400, "seconds_between: leap day");
+    expect(seconds_between("2025-12-31_23:59:59", "2026-01-01_00:00:01") == 2, "seconds_between: new year");
+    expect(seconds_between("2026-10-12_09:00:00", "2026-10-12_00:00:00") == -9 * h, "seconds_between: negative");
+    const long long s = 400LL * 86400 + 12345;
+    expect(seconds_between("2023-11-30_06:00:00", add_seconds("2023-11-30_06:00:00", s)) == s,
+           "seconds_between agrees with add_seconds");
+  }
+  if (fails) {
+    std::printf("%d failures\n", fails);
+    return 1;
+  }
+  std::printf("all lbc tests passed\n");
+  return 0;
+}
