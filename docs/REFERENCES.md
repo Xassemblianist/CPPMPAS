@@ -2,7 +2,8 @@
 
 The tests use double-precision MPAS-Atmosphere 8.4.2 releases from [Xassemblianist/cppmpas-data](https://github.com/Xassemblianist/cppmpas-data).
 MPAS was built in Debian 13 with gfortran 14.2 and the flags `-O3`, `-fdefault-real-8` and
-`-fdefault-double-8`. Each run used one MPI rank.
+`-fdefault-double-8`. Each run used one MPI rank, except the steps and forecast runs of the multi-rank references
+(`*p2-*`, `*p4-*`: 2 or 4 ranks with the partition file named in `provenance.json`; their init ran on one rank).
 The Intel `libmvec` preload provides the reference vector `log` and `log10` on either CPU vendor.
 
 The size and SHA-256 are for the complete compressed archive. For a split archive, verify the joined archive
