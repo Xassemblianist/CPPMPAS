@@ -2421,6 +2421,9 @@ MUTATIONS += [
      ["mpi_dycore_run_MWP2"]),
     # a restart on several ranks no longer refused
     (X, '      if (cfg.config_do_restart) refuse("a restart (config_do_restart = true)");', "      ;", ["mpi_err_restart"]),
+    # a halo layer of cells appended in descending order: MPAS's local cell numbers of the halo change
+    ("src/core/decomp.cpp", "    b.cells.insert(b.cells.end(), halo.begin(), halo.end());",
+     "    b.cells.insert(b.cells.end(), halo.rbegin(), halo.rend());", ["unit_decomp", "mpi_dycore_MWP2_local_order"]),
 ]
 
 def ctest(build, regex):
