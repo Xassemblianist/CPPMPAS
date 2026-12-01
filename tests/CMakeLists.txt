@@ -1320,7 +1320,7 @@ set_tests_properties(dycore_RGCPRRE_restart_all PROPERTIES FIXTURES_REQUIRED dyc
 # restart_timestamp
 set(REF_RGLY ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgly-001/RGLY)
 set(RGLY_FORECAST_VARIABLES 2168)  # the variables of the 19 files of rgly-001 forecast/
-set(RGLY_RESTART_VARIABLES 0)  # the variables of the 15 files of rgly-001 restart/
+set(RGLY_RESTART_VARIABLES 1752)  # the variables of the 15 files of rgly-001 restart/
 set(RGLY_OPTS "--scalars qv,qc,qr,qi,qs,qg --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
 set(RGLY_RUN_FORECAST "'${EXE}' run '${REF_RGLY}/init/x1.10242.init.nc' '${W}/dycore_long_RGLY' --namelist '${REF_RGLY}/forecast/namelist.atmosphere' --streams '${REF_RGLY}/forecast/streams.atmosphere' ${RGLY_OPTS}")
 set(RGLY_RUN_RESTART "'${EXE}' run '${REF_RGLY}/forecast/restart.2024-02-29_06.10.00.nc' '${W}/dycore_long_RGLY_restart' --namelist '${REF_RGLY}/restart/namelist.atmosphere' --streams '${REF_RGLY}/restart/streams.atmosphere' --restart-timestamp '${REF_RGLY}/forecast/restart_timestamp' ${RGLY_OPTS}")
@@ -2432,6 +2432,31 @@ cppmpas_gpu_props(gpu_dycore_RGCPRRE_restart_all FIXTURES_REQUIRED gpu_dycore_lo
 add_test(NAME gpu_dycore_RGCPRRE_vs_cpu COMMAND ${GPU} -- ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
   ${W}/dycore_long_RGCPRRE ${W}/gpu_dycore_long_RGCPRRE ${W}/gpu_dycore_RGCPRRE_vs_cpu.json 7 ${RGCPRRE_VARIABLES})
 cppmpas_gpu_props(gpu_dycore_RGCPRRE_vs_cpu FIXTURES_REQUIRED "gpu_dycore_long_RGCPRRE;dycore_long_RGCPRRE" LABELS long)
+# RGLY on the GPU (label long): the forecast to config_stop_time and the restart run from restart_timestamp, every
+# file against the reference and against the CPU build's files
+foreach(phase forecast restart)
+  string(TOUPPER ${phase} PHASE)
+  if(phase STREQUAL "forecast")
+    set(dir dycore_long_RGLY)
+    set(input ${REF_RGLY}/init/x1.10242.init.nc)
+    set(extra "")
+  else()
+    set(dir dycore_long_RGLY_restart)
+    set(input ${REF_RGLY}/forecast/restart.2024-02-29_06.10.00.nc)
+    set(extra "--restart-timestamp '${REF_RGLY}/forecast/restart_timestamp'")
+  endif()
+  list(LENGTH RGLY_${PHASE}_FILES nfiles)
+  add_test(NAME gpu_${dir} COMMAND ${GPU} --clean ${W}/gpu_${dir} -- ${CMAKE_COMMAND} -E env sh -c
+    "rm -rf '${W}/gpu_${dir}' && mkdir -p '${W}/gpu_${dir}' && '${GEXE}' run '${input}' '${W}/gpu_${dir}' --namelist '${REF_RGLY}/${phase}/namelist.atmosphere' --streams '${REF_RGLY}/${phase}/streams.atmosphere' ${extra} ${RGLY_OPTS}")
+  cppmpas_gpu_props(gpu_${dir} FIXTURES_SETUP gpu_${dir} LABELS long)
+  set_tests_properties(gpu_${dir} PROPERTIES TIMEOUT 7200)
+  add_test(NAME gpu_${dir}_all COMMAND ${GPU} -- ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+    ${REF_RGLY}/${phase} ${W}/gpu_${dir} ${W}/gpu_${dir}.json ${nfiles} ${RGLY_${PHASE}_VARIABLES})
+  cppmpas_gpu_props(gpu_${dir}_all FIXTURES_REQUIRED gpu_${dir} LABELS long)
+  add_test(NAME gpu_${dir}_vs_cpu COMMAND ${GPU} -- ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+    ${W}/${dir} ${W}/gpu_${dir} ${W}/gpu_${dir}_vs_cpu.json ${nfiles} ${RGLY_${PHASE}_VARIABLES})
+  cppmpas_gpu_props(gpu_${dir}_vs_cpu FIXTURES_REQUIRED "gpu_${dir};${dir}" LABELS long)
+endforeach()
 # cppmpas_gpu_mesh_long(case tag mesh restart nfiles nvars stamp...): cppmpas_mesh_long's run and files on the GPU
 function(cppmpas_gpu_mesh_long case tag mesh restart nfiles nvars)
   set(ref ${CPPMPAS_REFS_DIR}/${tag}/${case})

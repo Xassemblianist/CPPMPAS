@@ -127,3 +127,10 @@ dycore_run_RGCPOFF_restart	1300
 dycore_RGCPOFF_streams_all	150
 dycore_RGCPOFF_restart_all	100
 dycore_run_long_RGCPRRE	2400
+dycore_run_long_RGLY	1500
+dycore_run_long_RGLY_restart	1300
+dycore_RGLY_all	200
+dycore_RGLY_restart_all	150
+err_clock_inconsistent	40
+err_clock_stop_at_start	40
+err_clock_stop_steps	40
