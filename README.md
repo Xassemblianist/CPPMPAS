@@ -18,7 +18,7 @@ CPPWRF v1.6.0 passed 567 CPU suite checks (519 FP64 and 48 FP32). [CPPWRF verifi
 - **CPU.** Verified configurations match the pinned single-rank MPAS-Atmosphere v8.4.2 FP64 reference at tolerance 0.
   The reference uses gfortran 14.2 with `-O3 -fdefault-real-8 -fdefault-double-8` on Debian 13 (glibc 2.41).
   Real-data references use the Intel `libmvec` preload for vector `log` and `log10`. [Reference releases](docs/REFERENCES.md)
-- **CUDA.** At `6fb43ae`, all 2,067 GPU tests passed on one NVIDIA A100-SXM4-40GB (`sm_80`), including RGTHA.
+- **CUDA.** At `6d8cdbc`, all 2,110 GPU tests passed on one NVIDIA RTX PRO 6000 Blackwell Server Edition (`sm_120`).
   Reference comparisons used tolerance 0. [Verification results](docs/VERIFICATION.md)
 - **Scope.** Builds are FP64 only and run on one rank. CUDA builds use one NVIDIA GPU. MPI, multi-GPU runs and HIP
   are outside that scope. The startup checks reject unported namelist values and enforce scheme restrictions.

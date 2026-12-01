@@ -13,9 +13,9 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   builds match `mpas842-dbl-rg24-001` bit for bit across all 19 history, diagnostics and restart files and
   all 2168 variables. The comparison excludes only the value of the random `file_id` global attribute.
   It compares the attribute's presence, type and position, and it compares `parent_id`.
-- **GPU.** At `6fb43ae`, all 2,067 GPU tests passed on an NVIDIA A100-SXM4-40GB (`sm_80`), including RGTHA's
-  steps, forecast and restart. The Release build used nvcc 13.0 and g++ 14.4. The run used CUDA runtime 13.0,
-  CUDA driver API 13.1 and driver 590.48.01. See [verification results](VERIFICATION.md).
+- **GPU.** At `6d8cdbc`, all 2,110 GPU tests passed on an NVIDIA RTX PRO 6000 Blackwell Server Edition
+  (`sm_120`), including the convection_permitting restart and override sets. The Release build used nvcc 13.0.88
+  and g++ 14.4. The run used CUDA runtime 13.0, CUDA driver API 13.0 and driver 580.82.07. See [verification results](VERIFICATION.md).
   The dycore, physics schemes, radiation kernels and diagnostics kernels run on the device. Physics
   initialization, the greenness update, scalar solar setup (`radconst`), the isobaric level arrays,
   the `refl10cm_1km_max` reset, the clock and stream I/O (including LBC and surface updates) run on the host.
