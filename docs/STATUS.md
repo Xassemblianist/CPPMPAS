@@ -218,10 +218,16 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   loop 30, `_ZGVbN2vv_pow`) at cell 10230 (rank 0's last) in step 2: hfx, qfx, ust, then YSU's tendencies there, which
   the dynamics spreads within 21 cells in that step; then WSM6's diffac / venfac (mp_wsm6.F90:850-856) at cell 10236
   (rank 1's last). `updraft_helicity_max` at 00:00 differs through the vertex loop's scatter-add order
-  (mpas_convective_diagnostics.F:169-173: the block's local vertex order). Still refused on several ranks: the other
-  physics configurations (the scheme changes, the RGSST / RGOV / RGOFF sets and `--sfc-streams`, `config_microp_re`,
-  the soundings with `convection_permitting`), a restart, `--streams` or LBCs without the physics suite, and every
-  command other than `run`.
+  (mpas_convective_diagnostics.F:169-173: the block's local vertex order). Also on 4 ranks (MPAS's own 4-rank runs,
+  each with its steps, forecast and restart run): the single scheme changes of `mesoscale_reference` (Kain-Fritsch,
+  Noah-MP, the Thompson cloud fraction, the MM5 surface layer, the original Tiedtke, `mp_thompson_aerosols` with the
+  aerosols' initial minimum and maximum over the ranks, mpas_atmphys_init_microphysics.F:176-177, 207-208;
+  `mpas842-dbl-rg{kf,nmp,cft,sfc,tdk,tha}p4-001`), `config_microp_re` with either suite (`rgrep4`, `rgcprep4`,
+  `rgcprrep4`), the RGSST / RGOV / RGOFF sets with either suite (`rg{sst,ov,off}p4`, `rgcp{sst,ov,off}p4`; the
+  'surface' stream read per block element, `--sfc-streams` too) and the soundings with `convection_permitting`
+  (`rgcpsndp4`); and the dycore's restart (MW on 2 and 4 ranks from the checkpoint MPAS wrote on as many ranks,
+  against its forecast's 01:00 history). Still refused on several ranks: LBCs with anything but RG's own options or
+  without the physics suite, and every command other than `run`.
 - **Refused configurations.** The clock refuses a `config_stop_time` that disagrees with `config_run_duration`, one
   that is not a positive whole number of steps after the start, a stop time in a run without `--streams`, and a
   `restart_timestamp` file in any form other than the one MPAS writes. With `mesoscale_reference`, the RGSST switches, RGOV intervals and RGOFF switches are each accepted
