@@ -109,6 +109,30 @@
 //   namelists/RGMYT/steps/namelist.atmosphere
 //   namelists/RGMYT/forecast/namelist.atmosphere
 //   namelists/RGMYT/restart/namelist.atmosphere
+//   namelists/RGNMA/steps/namelist.atmosphere
+//   namelists/RGNMA/forecast/namelist.atmosphere
+//   namelists/RGNMA/restart/namelist.atmosphere
+//   namelists/RGNMB/steps/namelist.atmosphere
+//   namelists/RGNMB/forecast/namelist.atmosphere
+//   namelists/RGNMB/restart/namelist.atmosphere
+//   namelists/RGNMC/steps/namelist.atmosphere
+//   namelists/RGNMC/forecast/namelist.atmosphere
+//   namelists/RGNMC/restart/namelist.atmosphere
+//   namelists/RGNMD/steps/namelist.atmosphere
+//   namelists/RGNMD/forecast/namelist.atmosphere
+//   namelists/RGNMD/restart/namelist.atmosphere
+//   namelists/RGNME/steps/namelist.atmosphere
+//   namelists/RGNME/forecast/namelist.atmosphere
+//   namelists/RGNME/restart/namelist.atmosphere
+//   namelists/RGNMF/steps/namelist.atmosphere
+//   namelists/RGNMF/forecast/namelist.atmosphere
+//   namelists/RGNMF/restart/namelist.atmosphere
+//   namelists/RGNMG/steps/namelist.atmosphere
+//   namelists/RGNMG/forecast/namelist.atmosphere
+//   namelists/RGNMG/restart/namelist.atmosphere
+//   namelists/RGNMH/steps/namelist.atmosphere
+//   namelists/RGNMH/forecast/namelist.atmosphere
+//   namelists/RGNMH/restart/namelist.atmosphere
 // Do not edit by hand. Columns: record, option, type, Registry default, accepted values (normalised, one
 // per line: reals as the shortest round-trip decimal, logicals true / false; "*": any value that
 // src/core/namelist.cpp free_option_error accepts).
@@ -254,23 +278,23 @@ CPPMPAS_NML_OPTION("physics", "config_oml_hml0", "real", "30.0", "30.0")
 CPPMPAS_NML_OPTION("physics", "config_oml_gamma", "real", "0.14", "0.14")
 CPPMPAS_NML_OPTION("physics", "config_oml_relaxation_time", "real", "864000.0", "864000.0")
 CPPMPAS_NML_OPTION("soundings", "config_sounding_interval", "character", "none", "*")
-CPPMPAS_NML_OPTION("physics_lsm_noahmp", "config_noahmp_iopt_dveg", "integer", "4", "4")
-CPPMPAS_NML_OPTION("physics_lsm_noahmp", "config_noahmp_iopt_crs", "integer", "1", "1")
-CPPMPAS_NML_OPTION("physics_lsm_noahmp", "config_noahmp_iopt_btr", "integer", "1", "1")
-CPPMPAS_NML_OPTION("physics_lsm_noahmp", "config_noahmp_iopt_runsrf", "integer", "3", "3")
-CPPMPAS_NML_OPTION("physics_lsm_noahmp", "config_noahmp_iopt_runsub", "integer", "3", "3")
-CPPMPAS_NML_OPTION("physics_lsm_noahmp", "config_noahmp_iopt_sfc", "integer", "1", "1")
-CPPMPAS_NML_OPTION("physics_lsm_noahmp", "config_noahmp_iopt_frz", "integer", "1", "1")
-CPPMPAS_NML_OPTION("physics_lsm_noahmp", "config_noahmp_iopt_inf", "integer", "1", "1")
-CPPMPAS_NML_OPTION("physics_lsm_noahmp", "config_noahmp_iopt_rad", "integer", "3", "3")
-CPPMPAS_NML_OPTION("physics_lsm_noahmp", "config_noahmp_iopt_alb", "integer", "1", "1")
-CPPMPAS_NML_OPTION("physics_lsm_noahmp", "config_noahmp_iopt_snf", "integer", "1", "1")
-CPPMPAS_NML_OPTION("physics_lsm_noahmp", "config_noahmp_iopt_tksno", "integer", "1", "1")
-CPPMPAS_NML_OPTION("physics_lsm_noahmp", "config_noahmp_iopt_tbot", "integer", "2", "2")
-CPPMPAS_NML_OPTION("physics_lsm_noahmp", "config_noahmp_iopt_stc", "integer", "1", "1")
-CPPMPAS_NML_OPTION("physics_lsm_noahmp", "config_noahmp_iopt_gla", "integer", "1", "1")
-CPPMPAS_NML_OPTION("physics_lsm_noahmp", "config_noahmp_iopt_rsf", "integer", "4", "4")
-CPPMPAS_NML_OPTION("physics_lsm_noahmp", "config_noahmp_iopt_soil", "integer", "1", "1")
+CPPMPAS_NML_OPTION("physics_lsm_noahmp", "config_noahmp_iopt_dveg", "integer", "4", "4\n1\n2\n3\n5\n6\n7\n8\n9")
+CPPMPAS_NML_OPTION("physics_lsm_noahmp", "config_noahmp_iopt_crs", "integer", "1", "1\n2")
+CPPMPAS_NML_OPTION("physics_lsm_noahmp", "config_noahmp_iopt_btr", "integer", "1", "1\n2\n3")
+CPPMPAS_NML_OPTION("physics_lsm_noahmp", "config_noahmp_iopt_runsrf", "integer", "3", "3\n1\n2\n4\n5\n6\n7")
+CPPMPAS_NML_OPTION("physics_lsm_noahmp", "config_noahmp_iopt_runsub", "integer", "3", "3\n1\n2\n4\n6\n7\n8")
+CPPMPAS_NML_OPTION("physics_lsm_noahmp", "config_noahmp_iopt_sfc", "integer", "1", "1\n2")
+CPPMPAS_NML_OPTION("physics_lsm_noahmp", "config_noahmp_iopt_frz", "integer", "1", "1\n2")
+CPPMPAS_NML_OPTION("physics_lsm_noahmp", "config_noahmp_iopt_inf", "integer", "1", "1\n2")
+CPPMPAS_NML_OPTION("physics_lsm_noahmp", "config_noahmp_iopt_rad", "integer", "3", "3\n1\n2")
+CPPMPAS_NML_OPTION("physics_lsm_noahmp", "config_noahmp_iopt_alb", "integer", "1", "1\n2")
+CPPMPAS_NML_OPTION("physics_lsm_noahmp", "config_noahmp_iopt_snf", "integer", "1", "1\n2\n3\n4\n5")
+CPPMPAS_NML_OPTION("physics_lsm_noahmp", "config_noahmp_iopt_tksno", "integer", "1", "1\n2\n3\n4\n5")
+CPPMPAS_NML_OPTION("physics_lsm_noahmp", "config_noahmp_iopt_tbot", "integer", "2", "2\n1")
+CPPMPAS_NML_OPTION("physics_lsm_noahmp", "config_noahmp_iopt_stc", "integer", "1", "1\n2\n3")
+CPPMPAS_NML_OPTION("physics_lsm_noahmp", "config_noahmp_iopt_gla", "integer", "1", "1\n2")
+CPPMPAS_NML_OPTION("physics_lsm_noahmp", "config_noahmp_iopt_rsf", "integer", "4", "4\n1\n2\n3")
+CPPMPAS_NML_OPTION("physics_lsm_noahmp", "config_noahmp_iopt_soil", "integer", "1", "1\n2\n3")
 CPPMPAS_NML_OPTION("physics_lsm_noahmp", "config_noahmp_iopt_pedo", "integer", "1", "1")
 CPPMPAS_NML_OPTION("physics_lsm_noahmp", "config_noahmp_iopt_crop", "integer", "0", "0")
 CPPMPAS_NML_OPTION("physics_lsm_noahmp", "config_noahmp_iopt_irr", "integer", "0", "0")

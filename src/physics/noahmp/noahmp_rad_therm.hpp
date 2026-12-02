@@ -751,8 +751,15 @@ CPPMPAS_HD inline void SnowThermalProperty(NoahmpType& noahmp) {
           real(2.576e-6) * (SnowDensBulk(LoopInd) * SnowDensBulk(LoopInd)) + real(0.074);
     }
     if (nml.OptSnowThermConduct == 5) {
-      energy.state.ThermConductSnow(LoopInd) =
-          real(2.22) * rpow(SnowDensBulk(LoopInd) / real(1000.0), real(1.88));
+      // MPAS's -O3 object vectorises this loop (SnowThermalPropertyMod.F90:74-75): _ZGVbN2vv_pow for the pairs of
+      // layers from the top one, the scalar pow for an odd last layer and a single layer (vm::pow's lane rule)
+      if (domain.MpasRevision)
+        energy.state.ThermConductSnow(LoopInd) =
+            real(2.22) * vm::pow(SnowDensBulk(LoopInd) / real(1000.0), real(1.88), LoopInd - (domain.NumSnowLayerNeg + 1),
+                                 -domain.NumSnowLayerNeg);
+      else
+        energy.state.ThermConductSnow(LoopInd) =
+            real(2.22) * rpow(SnowDensBulk(LoopInd) / real(1000.0), real(1.88));
     }
   }
 }

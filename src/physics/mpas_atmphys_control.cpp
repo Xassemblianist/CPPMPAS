@@ -99,6 +99,29 @@ PhysicsConfig read_physics_config(const std::string& namelist_path, const InitCo
   c.config_mynn_mixscalars = i("config_mynn_mixscalars");
   c.config_mynn_mixclouds = i("config_mynn_mixclouds");
   c.config_mynn_mixqt = i("config_mynn_mixqt");
+  c.noahmp.dveg = i("config_noahmp_iopt_dveg");
+  c.noahmp.crs = i("config_noahmp_iopt_crs");
+  c.noahmp.btr = i("config_noahmp_iopt_btr");
+  c.noahmp.runsrf = i("config_noahmp_iopt_runsrf");
+  c.noahmp.runsub = i("config_noahmp_iopt_runsub");
+  c.noahmp.sfc = i("config_noahmp_iopt_sfc");
+  c.noahmp.frz = i("config_noahmp_iopt_frz");
+  c.noahmp.inf = i("config_noahmp_iopt_inf");
+  c.noahmp.rad = i("config_noahmp_iopt_rad");
+  c.noahmp.alb = i("config_noahmp_iopt_alb");
+  c.noahmp.snf = i("config_noahmp_iopt_snf");
+  c.noahmp.tksno = i("config_noahmp_iopt_tksno");
+  c.noahmp.tbot = i("config_noahmp_iopt_tbot");
+  c.noahmp.stc = i("config_noahmp_iopt_stc");
+  c.noahmp.gla = i("config_noahmp_iopt_gla");
+  c.noahmp.rsf = i("config_noahmp_iopt_rsf");
+  c.noahmp.soil = i("config_noahmp_iopt_soil");
+  c.noahmp.pedo = i("config_noahmp_iopt_pedo");
+  c.noahmp.crop = i("config_noahmp_iopt_crop");
+  c.noahmp.irr = i("config_noahmp_iopt_irr");
+  c.noahmp.irrm = i("config_noahmp_iopt_irrm");
+  c.noahmp.infdv = i("config_noahmp_iopt_infdv");
+  c.noahmp.tdrn = i("config_noahmp_iopt_tdrn");
   c.config_sfclayer_scheme_namelist = c.config_sfclayer_scheme;
   physics_namelist_check(c, log);
   return c;
@@ -299,6 +322,44 @@ std::string mynn_options_refused(const PhysicsConfig& c) {
   return "";
 }
 }  // namespace
+// The config_noahmp_iopt_* values of a Noah-MP run with no verified port, or "" (check_physics_supported).
+// Verified: the Registry defaults (RGNMP, mpas842-dbl-rgnmp-001) and every other value MPAS's code has, set
+// several at a time where their code is independent (RGNMA ... RGNMH, cppmpas-data ci/rgnm/README.md: every dveg
+// 1-9, crs 2, btr 2-3, runsrf 1-7, runsub 1-4 and 6-8, sfc 2, frz 2, inf 2, rad 1-2, alb 2, snf 2-5, tksno 2-5, tbot 1,
+// stc 2-3, gla 2, rsf 1-3, soil 2-3), each with its restart from 12:00. Refused:
+//  * soil 4, crop, irr, irrm, tdrn > 0: MPAS stops (mpas_atmphys_lsm_noahmpinit.F:208-212);
+//  * runsrf 8 (and so infdv /= 1, read only there, RunoffSurfaceDynamicVicMod.F90:102-106): the dynamic VIC runoff
+//    reads its local DepthYTmp before setting it when the infiltration capacity is below the water input
+//    (RunoffSurfaceDynamicVicMod.F90), so MPAS's result is not defined;
+//  * runsub 5: the MMF groundwater needs NoahmpGroundwaterInitMain and its fields (fdepth, eqzwt, rivercond, smoiseq),
+//    which MPAS never calls or reads (they stay undefined_real, drivers/mpas/NoahmpIOVarInitMod.F90:657-668);
+//  * pedo /= 1: read only with soil 3 (drivers/mpas/WaterVarInTransferMod.F90:230), and no run has another value;
+//  * values outside the branches of the code (e.g. dveg 10: PhenologyMainMod.F90:141-143 stops; crs 3 computes no
+//    stomatal resistance).
+std::string noahmp_options_refused(const NoahmpIopt& o) {
+  if (o.soil == 4) return "config_noahmp_iopt_soil = 4 (MPAS: \"NOAHmp: iopt_soil = 4 is not an available option\")";
+  if (o.crop > 0) return "config_noahmp_iopt_crop > 0 (MPAS: \"NOAHmp: crop model is not an available option\")";
+  if (o.irr > 0) return "config_noahmp_iopt_irr > 0 (MPAS: \"NOAHmp: irrigation is not an available option\")";
+  if (o.irrm > 0) return "config_noahmp_iopt_irrm > 0 (MPAS: \"NOAHmp: irrigation is not an available option\")";
+  if (o.tdrn > 0) return "config_noahmp_iopt_tdrn > 0 (MPAS: \"NOAHmp: drainage is not an available option\")";
+  if (o.runsrf == 8) return "config_noahmp_iopt_runsrf = 8 (the dynamic VIC runoff reads an unset local in MPAS)";
+  if (o.runsub == 5) return "config_noahmp_iopt_runsub = 5 (MPAS never initialises the MMF groundwater)";
+  const auto in = [](int v, int lo, int hi) { return v >= lo && v <= hi; };
+  const struct {
+    const char* name;
+    bool ok;
+  } opts[] = {{"dveg", in(o.dveg, 1, 9)},     {"crs", in(o.crs, 1, 2)},     {"btr", in(o.btr, 1, 3)},
+              {"runsrf", in(o.runsrf, 1, 7)}, {"runsub", in(o.runsub, 1, 8)}, {"sfc", in(o.sfc, 1, 2)},
+              {"frz", in(o.frz, 1, 2)},       {"inf", in(o.inf, 1, 2)},     {"rad", in(o.rad, 1, 3)},
+              {"alb", in(o.alb, 1, 2)},       {"snf", in(o.snf, 1, 5)},     {"tksno", in(o.tksno, 1, 5)},
+              {"tbot", in(o.tbot, 1, 2)},     {"stc", in(o.stc, 1, 3)},     {"gla", in(o.gla, 1, 2)},
+              {"rsf", in(o.rsf, 1, 4)},       {"soil", in(o.soil, 1, 3)},   {"pedo", o.pedo == 1},
+              {"crop", o.crop == 0},          {"irr", o.irr == 0},          {"irrm", o.irrm == 0},
+              {"infdv", o.infdv == 1},        {"tdrn", o.tdrn == 0}};
+  for (const auto& x : opts)
+    if (!x.ok) return std::string("this value of config_noahmp_iopt_") + x.name;
+  return "";
+}
 
 void check_physics_supported(const PhysicsConfig& c) {
   auto no = [](const std::string& what) { throw Error("physics: " + what + " has no verified port"); };
@@ -341,8 +402,11 @@ void check_physics_supported(const PhysicsConfig& c) {
   if (cp || c.config_sfclayer_scheme != "sf_monin_obukhov")
     want(c.config_sfclayer_scheme, "config_sfclayer_scheme", cp ? "sf_mynn" : "sf_monin_obukhov_rev");
   // mesoscale_reference with config_lsm_scheme = 'sf_noahmp' (RGNMP, mpas842-dbl-rgnmp-001): Noah-MP with the
-  // Registry defaults of the config_noahmp_iopt_* options (physics/mpas_atmphys_driver_lsm_noahmp.hpp)
+  // Registry defaults of the config_noahmp_iopt_* options (physics/mpas_atmphys_driver_lsm_noahmp.hpp) and the
+  // other values of RGNMA ... RGNMH (noahmp_options_refused)
   if (!(c.config_lsm_scheme == "sf_noahmp" && !cp)) want(c.config_lsm_scheme, "config_lsm_scheme", "sf_noah");
+  if (c.config_lsm_scheme == "sf_noahmp")
+    if (const std::string r = noahmp_options_refused(c.noahmp); !r.empty()) no(r);
   if (cp) {  // RGCP's values (the Registry defaults): the ones the column checks and the RGCP runs verify
     if (c.config_gfconv_closure_deep != 0) no("config_gfconv_closure_deep /= 0 in the model run");
     if (c.config_gfconv_closure_shallow != 8) no("config_gfconv_closure_shallow /= 8 in the model run");

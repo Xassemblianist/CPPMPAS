@@ -76,6 +76,7 @@ The table gives representative verification cases. Release tags point to the [re
 | Original MM5 surface layer | `sf_monin_obukhov` | RGSFC (`mpas842-dbl-rgsfc-001`) |
 | Noah land surface | `sf_noah` | RG24 (`mpas842-dbl-rg24-001`), RGCP24 (`mpas842-dbl-rgcp24-001`) |
 | Noah-MP land surface | `sf_noahmp` with Registry defaults | RGNMP (`mpas842-dbl-rgnmp-001`) |
+| Noah-MP options | the `config_noahmp_iopt_*` values MPAS runs (not `runsrf` 8, `runsub` 5) | RGNMA ... RGNMH (`mpas842-dbl-rgnm{ab,cd,ef,gh}-001`) |
 | Surface updates | SST, diurnal SST and deep-soil temperature updates, with either suite | RGSST (`mpas842-dbl-rgsst-001`), RGCPSST (`mpas842-dbl-rgcpsst-001`) |
 | Ocean mixed layer | 1-d ocean mixed layer (`config_oml1d`) with `mesoscale_reference`, with its restart. CPU match recorded, CUDA checks defined | RGOML (`mpas842-dbl-rgoml-001`) |
 | Cloud overlap and small physics options | RRTMG cloud overlap `none`, `random`, `maximum`, `exponential`, `exponential_random`, the latitude-varying decorrelation length, `config_microphysics_top`, `config_n_microp`, `config_greeness_update` (with its restart), each alone with `mesoscale_reference`. CPU match recorded, CUDA checks defined | RGOVL* (`mpas842-dbl-rgovl-001`, `mpas842-dbl-rgove-001`), RGMPT, RGNMIC, RGGRN (`mpas842-dbl-rgmpg-001`) |

@@ -13,6 +13,14 @@
 
 namespace cppmpas::phys {
 
+// &physics_lsm_noahmp: the 23 config_noahmp_iopt_* options (Registry_noahmp.xml:52-165, their Registry defaults),
+// as noahmp_read_namelist reads them into mpas_noahmp (mpas_atmphys_lsm_noahmpinit.F:144-206)
+struct NoahmpIopt {
+  int dveg = 4, crs = 1, btr = 1, runsrf = 3, runsub = 3, sfc = 1, frz = 1, inf = 1, rad = 3, alb = 1, snf = 1,
+      tksno = 1, tbot = 2, stc = 1, gla = 1, rsf = 4, soil = 1, pedo = 1, crop = 0, irr = 0, irrm = 0, infdv = 1,
+      tdrn = 0;
+};
+
 struct PhysicsConfig {
   // &nhyd_model / &restart / &decomposition values the physics reads
   real config_dt = 0, config_len_disp = 0;
@@ -49,6 +57,7 @@ struct PhysicsConfig {
       config_mynn_edmf_dd = 0, config_mynn_edmf_mom = 0, config_mynn_edmf_tke = 0, config_mynn_edmf_output = 0,
       config_mynn_mixscalars = 1, config_mynn_mixclouds = 1, config_mynn_mixqt = 0;
   real config_mynn_closure = 2.5;
+  NoahmpIopt noahmp;  // read only with config_lsm_scheme = 'sf_noahmp' (mpas_atmphys_lsm_noahmpinit.F:52)
   // set by physics_namelist_check; the namelist's config_sfclayer_scheme before it (the 'sfclayer' package)
   bool moist_physics = false;
   std::string config_sfclayer_scheme_namelist;
@@ -78,5 +87,7 @@ void check_physics_supported(const PhysicsConfig& c);
 // config_microphysics_top, config_n_microp and the greenness cadence (no N-rank run); without the physics suite an
 // LES model and the restart with Kessler (SC's).
 void check_physics_supported_on_ranks(const PhysicsConfig& c, int nranks, bool lbcs = false);
+// The config_noahmp_iopt_* values of a Noah-MP run that have no verified port (why), or ""
+std::string noahmp_options_refused(const NoahmpIopt& o);
 
 }  // namespace cppmpas::phys
