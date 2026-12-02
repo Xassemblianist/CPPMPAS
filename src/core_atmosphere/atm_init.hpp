@@ -47,7 +47,8 @@ void atm_mpas_init_block(Mesh& mesh, State& state, Diag& diag, const InitConfig&
 // atm_core_init (mpas_atm_core.F:155-201): nominalMinDc = config_len_disp when that is > 0, else config_len_disp =
 // nominalMinDc; both <= 0 is an error. cfg.config_len_disp is updated as MPAS updates the config.
 void atm_core_init_len_disp(Mesh& mesh, InitConfig& cfg, std::vector<std::string>& log);
-// startTimeStamp of the clock (mpas_atm_core.F:238-239) for a config_start_time in YYYY-MM-DD_hh:mm:ss form.
+// startTimeStamp of the clock (mpas_atm_core.F:238-239): config_start_time in YYYY-MM-DD_hh:mm:ss form (a gregorian
+// date), or for 'file' the time stamp read from cfg.restart_timestamp_path (mpas_atm_core.F:329-334).
 std::string atm_start_time_stamp(const InitConfig& cfg);
 // mpas_atm_run_compatibility (mpas_atm_core.F:1578-1617): limited-area and dynamics checks.
 void mpas_atm_run_compatibility(const Mesh& mesh, const InitConfig& cfg, std::vector<std::string>& log);

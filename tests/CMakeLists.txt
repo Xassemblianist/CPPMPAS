@@ -259,6 +259,16 @@ add_test(NAME unit_lbc COMMAND test_lbc ${W})
 set_tests_properties(unit_lbc PROPERTIES FIXTURES_REQUIRED work_dir)
 # the namelist reader's values and refusals (bit patterns of reals, 32-bit integers, groups, StrKIND), the scalars the
 # namelist activates, and the table generator's refusals
+# the soundings (mpas_soundings.F): the stations file, gfortran's F / I output, the level arithmetic, the
+# nearest-cell walk, the alarm and the files (tests/test_soundings.cpp)
+add_executable(test_soundings test_soundings.cpp)
+target_link_libraries(test_soundings PRIVATE cppmpas)
+add_test(NAME unit_soundings COMMAND test_soundings ${W})
+set_tests_properties(unit_soundings PROPERTIES FIXTURES_REQUIRED work_dir)
+# the soundings without the physics suite (MW's dycore-only run with a &soundings record added): no verified port
+add_test(NAME err_sounding_no_physics COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/err_sounding_no_physics' && mkdir -p '${W}/err_sounding_no_physics' && cp '${REF_MW}/forecast/namelist.atmosphere' '${W}/err_sounding_no_physics/' && printf \"&soundings\\n    config_sounding_interval = '01:00:00'\\n/\\n\" >> '${W}/err_sounding_no_physics/namelist.atmosphere' && ${Python3_EXECUTABLE} -I '${T}/expect_error.py' \"config_sounding_interval = '01:00:00' without the physics suite has no verified port\" '${EXE}' run '${INIT_MW}' '${W}/err_sounding_no_physics' --namelist '${W}/err_sounding_no_physics/namelist.atmosphere' --scalars qv --steps 1 --every 0")
+
 add_executable(test_namelist test_namelist.cpp)
 target_link_libraries(test_namelist PRIVATE cppmpas)
 add_test(NAME unit_namelist COMMAND ${CMAKE_COMMAND} -E env sh -c
@@ -820,6 +830,38 @@ add_test(NAME dycore_RG24_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MP
   ${REF_RG24}/forecast ${W}/dycore_long_RG24 ${W}/dycore_long_RG24.json 19 2168)
 set_tests_properties(dycore_RG24_all PROPERTIES FIXTURES_REQUIRED dycore_long_RG24 LABELS long)
 
+# RGSND (mpas842-dbl-rgsnd-001, cppmpas-data ci/rgsnd; label "long"): RG24's forecast with
+# config_sounding_interval = '01:00:00' and the eleven stations of the reference's forecast/sounding_locations.txt
+# (read from the namelist's directory, MPAS's run directory): the 19 stream files as RG24's, and the 275 sounding
+# files (one per station every hour from 00:00 to 24:00, mpas_soundings.F) byte for byte.
+set(REF_RGSND ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgsnd-001/RGSND)
+add_test(NAME dycore_run_long_RGSND COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/dycore_long_RGSND' && mkdir -p '${W}/dycore_long_RGSND' && '${EXE}' run '${REF_RGSND}/init/x1.10242.init.nc' '${W}/dycore_long_RGSND' --namelist '${REF_RGSND}/forecast/namelist.atmosphere' --streams '${REF_RGSND}/forecast/streams.atmosphere' --scalars qv,qc,qr,qi,qs,qg --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
+set_tests_properties(dycore_run_long_RGSND PROPERTIES FIXTURES_SETUP dycore_long_RGSND LABELS long TIMEOUT 7200)
+foreach(file IN LISTS RG24_STREAM_FILES)
+  add_test(NAME dycore_RGSND_${file} COMMAND ${PY} ${CPPMPAS_MPAS_COMPARE}
+    ${REF_RGSND}/forecast/${file}.nc ${W}/dycore_long_RGSND/${file}.nc)
+  set_tests_properties(dycore_RGSND_${file} PROPERTIES FIXTURES_REQUIRED dycore_long_RGSND LABELS long)
+endforeach()
+add_test(NAME dycore_RGSND_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+  ${REF_RGSND}/forecast ${W}/dycore_long_RGSND ${W}/dycore_long_RGSND.json 19 2168)
+set_tests_properties(dycore_RGSND_all PROPERTIES FIXTURES_REQUIRED dycore_long_RGSND LABELS long)
+add_test(NAME dycore_RGSND_soundings COMMAND ${PY} ${T}/compare_soundings.py ${REF_RGSND}/forecast
+  ${W}/dycore_long_RGSND 275)
+set_tests_properties(dycore_RGSND_soundings PROPERTIES FIXTURES_REQUIRED dycore_long_RGSND LABELS long)
+# the soundings' refusals at the start of a run (one step, no streams): a station name longer than the 10 characters
+# MPAS writes into its station id (mpas_soundings.F:279), in a copy of RGSND's run directory; a restart; an interval
+# that is not a whole number of time steps
+function(cppmpas_rgsnd_error name text stations sed_expr)
+  add_test(NAME err_RGSND_${name} COMMAND ${CMAKE_COMMAND} -E env sh -c
+    "rm -rf '${W}/err_RGSND_${name}' && mkdir -p '${W}/err_RGSND_${name}/out' && sed -e \"${sed_expr}\" '${REF_RGSND}/forecast/namelist.atmosphere' > '${W}/err_RGSND_${name}/namelist.atmosphere' && printf '${stations}' > '${W}/err_RGSND_${name}/sounding_locations.txt' && ${Python3_EXECUTABLE} -I '${T}/expect_error.py' \"${text}\" '${EXE}' run '${REF_RGSND}/init/x1.10242.init.nc' '${W}/err_RGSND_${name}/out' --namelist '${W}/err_RGSND_${name}/namelist.atmosphere' --scalars qv,qc,qr,qi,qs,qg --steps 1 --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' && test ! -e '${W}/err_RGSND_${name}/out/BOULDER.202610120000.snd'")
+endfunction()
+cppmpas_rgsnd_error(long_name "the station name 'ABCDEFGHIJK' is longer than 10 characters"
+  "40.015 -105.27 BOULDER\\n1 2 ABCDEFGHIJK\\n" "s/x/x/")
+cppmpas_rgsnd_error(blank_line "a blank line before a station" "40.015 -105.27 BOULDER\\n\\n1 2 B\\n" "s/x/x/")
+cppmpas_rgsnd_error(interval "(not a whole number of time steps of config_dt)" "40.015 -105.27 BOULDER\\n"
+  "s/'01:00:00'/'00:15:00'/")
+
 # ---------------------------------------------------------------------------------------------------------------
 # RGCP (mpas842-dbl-rgcp-001): RG with config_physics_suite = 'convection_permitting' (Thompson with n_microp = 7
 # sub-steps, Grell-Freitas, MYNN PBL and surface layer, YSU's GWDO, Noah, RRTMG with cld_fraction; the scalars qv, qc,
@@ -1328,6 +1370,92 @@ endforeach()
 add_test(NAME dycore_RGCPRRE_restart_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
   ${REF_RGCPRRE}/restart ${W}/dycore_long_RGCPRRE ${W}/dycore_long_RGCPRRE.json 7 ${RGCPRRE_VARIABLES})
 set_tests_properties(dycore_RGCPRRE_restart_all PROPERTIES FIXTURES_REQUIRED dycore_long_RGCPRRE LABELS long)
+
+# RGLY (mpas842-dbl-rgly-001, cppmpas-data ci/rgly; label "long"): MPAS's clock in a leap year
+# (core/mpas_timekeeping.hpp). RG's package from 2024-02-28_18:00:00: the forecast ends by config_stop_time
+# (config_run_duration = 'none', atm_simulation_clock_init mpas_atm_core.F:351-353) at 2024-02-29_18:00:00, across
+# February 29, with history and diagnostics every 3 h and the restart at 06:10 on February 29; the restart run takes
+# its start time from the forecast's restart_timestamp (config_start_time = 'file', mpas_atm_core.F:329-334; here
+# --restart-timestamp names that file) and runs with config_run_duration and the consistent config_stop_time (:341-350)
+# into March 1 (the physics' julian day after February 29), history and diagnostics every 3 h, the checkpoint at
+# 18:00; every file of the reference's forecast/ and restart/ directories, every variable and attribute, and
+# restart_timestamp
+set(REF_RGLY ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgly-001/RGLY)
+set(RGLY_FORECAST_VARIABLES 2168)  # the variables of the 19 files of rgly-001 forecast/
+set(RGLY_RESTART_VARIABLES 1752)  # the variables of the 15 files of rgly-001 restart/
+set(RGLY_OPTS "--scalars qv,qc,qr,qi,qs,qg --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
+set(RGLY_RUN_FORECAST "'${EXE}' run '${REF_RGLY}/init/x1.10242.init.nc' '${W}/dycore_long_RGLY' --namelist '${REF_RGLY}/forecast/namelist.atmosphere' --streams '${REF_RGLY}/forecast/streams.atmosphere' ${RGLY_OPTS}")
+set(RGLY_RUN_RESTART "'${EXE}' run '${REF_RGLY}/forecast/restart.2024-02-29_06.10.00.nc' '${W}/dycore_long_RGLY_restart' --namelist '${REF_RGLY}/restart/namelist.atmosphere' --streams '${REF_RGLY}/restart/streams.atmosphere' --restart-timestamp '${REF_RGLY}/forecast/restart_timestamp' ${RGLY_OPTS}")
+set(RGLY_FORECAST_FILES restart.2024-02-29_06.10.00)
+foreach(stamp 2024-02-28_18.00.00 2024-02-28_21.00.00 2024-02-29_00.00.00 2024-02-29_03.00.00 2024-02-29_06.00.00
+              2024-02-29_09.00.00 2024-02-29_12.00.00 2024-02-29_15.00.00 2024-02-29_18.00.00)
+  list(APPEND RGLY_FORECAST_FILES history.${stamp} diag.${stamp})
+endforeach()
+set(RGLY_RESTART_FILES restart.2024-02-29_18.00.00)
+foreach(stamp 2024-02-29_09.10.00 2024-02-29_12.10.00 2024-02-29_15.10.00 2024-02-29_18.10.00 2024-02-29_21.10.00
+              2024-03-01_00.10.00 2024-03-01_03.10.00)
+  list(APPEND RGLY_RESTART_FILES history.${stamp} diag.${stamp})
+endforeach()
+add_test(NAME namelist_copy_RGLY COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "cmp '${CMAKE_SOURCE_DIR}/tests/namelists/RGLY/forecast/namelist.atmosphere' '${REF_RGLY}/forecast/namelist.atmosphere' && cmp '${CMAKE_SOURCE_DIR}/tests/namelists/RGLY/restart/namelist.atmosphere' '${REF_RGLY}/restart/namelist.atmosphere'")
+set_tests_properties(namelist_copy_RGLY PROPERTIES LABELS long)
+add_test(NAME dycore_run_long_RGLY COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/dycore_long_RGLY' && mkdir -p '${W}/dycore_long_RGLY' && ${RGLY_RUN_FORECAST}")
+set_tests_properties(dycore_run_long_RGLY PROPERTIES FIXTURES_SETUP dycore_long_RGLY LABELS long TIMEOUT 7200)
+add_test(NAME dycore_run_long_RGLY_restart COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/dycore_long_RGLY_restart' && mkdir -p '${W}/dycore_long_RGLY_restart' && ${RGLY_RUN_RESTART}")
+set_tests_properties(dycore_run_long_RGLY_restart PROPERTIES FIXTURES_SETUP dycore_long_RGLY_restart LABELS long
+  TIMEOUT 7200)
+foreach(phase forecast restart)
+  string(TOUPPER ${phase} PHASE)
+  set(dir dycore_long_RGLY)
+  set(name dycore_RGLY)
+  if(phase STREQUAL "restart")
+    set(dir dycore_long_RGLY_restart)
+    set(name dycore_RGLY_restart)
+  endif()
+  foreach(file IN LISTS RGLY_${PHASE}_FILES)
+    add_test(NAME ${name}_${file} COMMAND ${PY} ${CPPMPAS_MPAS_COMPARE} ${REF_RGLY}/${phase}/${file}.nc ${W}/${dir}/${file}.nc)
+    set_tests_properties(${name}_${file} PROPERTIES FIXTURES_REQUIRED ${dir} LABELS long)
+  endforeach()
+  list(LENGTH RGLY_${PHASE}_FILES nfiles)
+  add_test(NAME ${name}_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+    ${REF_RGLY}/${phase} ${W}/${dir} ${W}/${dir}.json ${nfiles} ${RGLY_${PHASE}_VARIABLES})
+  set_tests_properties(${name}_all PROPERTIES FIXTURES_REQUIRED ${dir} LABELS long)
+endforeach()
+# the clock's refusals on RGLY's namelists (mpas_atm_core.F:338-357), before any step: a stop time that disagrees
+# with the duration (MPAS warns and keeps the duration), one not after the start or not a whole number of steps after
+# it, neither a duration nor a stop time (MPAS's error), a stop time in a run without --streams, --restart-timestamp
+# without config_start_time = 'file'; and config_start_time = 'file' reading restart_timestamp from the namelist's
+# directory by default (a time the checkpoint does not hold, so the restart reader refuses it)
+function(cppmpas_clock_error name text namelist sed)
+  add_test(NAME err_clock_${name} COMMAND ${PY} ${T}/expect_error.py "${text}" sh -c
+    "mkdir -p '${W}/clock_${name}' && sed ${sed} '${namelist}' > '${W}/clock_${name}/namelist.atmosphere' && ${ARGN}")
+  set_tests_properties(err_clock_${name} PROPERTIES LABELS long)
+endfunction()
+set(RGLY_ERR_FORECAST "'${EXE}' run '${REF_RGLY}/init/x1.10242.init.nc' '${W}/clock_out' --namelist")
+set(RGLY_ERR_RESTART "'${EXE}' run '${REF_RGLY}/forecast/restart.2024-02-29_06.10.00.nc' '${W}/clock_out' --namelist")
+cppmpas_clock_error(inconsistent "config_run_duration and config_stop_time are inconsistent"
+  ${REF_RGLY}/restart/namelist.atmosphere "-e s/2024-03-01_03:10:00/2024-03-01_03:20:00/"
+  "mkdir -p '${W}/clock_out' && ${RGLY_ERR_RESTART} '${W}/clock_inconsistent/namelist.atmosphere' --streams '${REF_RGLY}/restart/streams.atmosphere' --restart-timestamp '${REF_RGLY}/forecast/restart_timestamp' ${RGLY_OPTS}")
+cppmpas_clock_error(stop_at_start "config_stop_time is not after the start time"
+  ${REF_RGLY}/forecast/namelist.atmosphere "-e s/2024-02-29_18:00:00/2024-02-28_18:00:00/"
+  "mkdir -p '${W}/clock_out' && ${RGLY_ERR_FORECAST} '${W}/clock_stop_at_start/namelist.atmosphere' --streams '${REF_RGLY}/forecast/streams.atmosphere' ${RGLY_OPTS}")
+cppmpas_clock_error(stop_steps "config_stop_time is not a whole number of time steps after the start"
+  ${REF_RGLY}/forecast/namelist.atmosphere "-e s/2024-02-29_18:00:00/2024-02-29_18:05:00/"
+  "mkdir -p '${W}/clock_out' && ${RGLY_ERR_FORECAST} '${W}/clock_stop_steps/namelist.atmosphere' --streams '${REF_RGLY}/forecast/streams.atmosphere' ${RGLY_OPTS}")
+cppmpas_clock_error(neither "Neither config_run_duration nor config_stop_time were specified."
+  ${REF_RGLY}/forecast/namelist.atmosphere "-e /config_stop_time/d"
+  "mkdir -p '${W}/clock_out' && ${RGLY_ERR_FORECAST} '${W}/clock_neither/namelist.atmosphere' --streams '${REF_RGLY}/forecast/streams.atmosphere' ${RGLY_OPTS}")
+cppmpas_clock_error(stop_without_streams "config_stop_time without --streams has no verified port"
+  ${REF_RGLY}/forecast/namelist.atmosphere "-e s/x/x/"
+  "mkdir -p '${W}/clock_out' && ${RGLY_ERR_FORECAST} '${W}/clock_stop_without_streams/namelist.atmosphere' --steps 1 ${RGLY_OPTS}")
+cppmpas_clock_error(option_without_file "--restart-timestamp goes with config_start_time = 'file'"
+  ${REF_RGLY}/forecast/namelist.atmosphere "-e s/x/x/"
+  "mkdir -p '${W}/clock_out' && ${RGLY_ERR_FORECAST} '${W}/clock_option_without_file/namelist.atmosphere' --streams '${REF_RGLY}/forecast/streams.atmosphere' --restart-timestamp '${REF_RGLY}/forecast/restart_timestamp' ${RGLY_OPTS}")
+cppmpas_clock_error(file_default_dir "does not contain the time 2024-02-29_06:20:00"
+  ${REF_RGLY}/restart/namelist.atmosphere "-e s/x/x/"
+  "echo ' 2024-02-29_06:20:00' > '${W}/clock_file_default_dir/restart_timestamp' && mkdir -p '${W}/clock_out' && ${RGLY_ERR_RESTART} '${W}/clock_file_default_dir/namelist.atmosphere' --streams '${REF_RGLY}/restart/streams.atmosphere' ${RGLY_OPTS}")
 
 # RGCPOV (mpas842-dbl-rgcpov-001, cppmpas-data ci/rgcpov) and RGCPOFF (mpas842-dbl-rgcpoff-001, ci/rgcpoff): RGOV's
 # cadences and buckets and RGOFF's schemes off and table albedos (without config_ysu_pblmix, which only YSU reads)
@@ -1994,6 +2122,17 @@ endforeach()
 add_test(NAME gpu_dycore_RG24_all COMMAND ${GPU} -- ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
   ${REF_RG24}/forecast ${W}/gpu_dycore_long_RG24 ${W}/gpu_dycore_long_RG24.json 19 2168)
 cppmpas_gpu_props(gpu_dycore_RG24_all FIXTURES_REQUIRED gpu_dycore_long_RG24 LABELS long)
+# RGSND on the GPU: the soundings read the managed arrays on the host after the step's launches (no device code)
+add_test(NAME gpu_dycore_run_long_RGSND COMMAND ${GPU} --clean ${W}/gpu_dycore_long_RGSND -- ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/gpu_dycore_long_RGSND' && mkdir -p '${W}/gpu_dycore_long_RGSND' && '${GEXE}' run '${REF_RGSND}/init/x1.10242.init.nc' '${W}/gpu_dycore_long_RGSND' --namelist '${REF_RGSND}/forecast/namelist.atmosphere' --streams '${REF_RGSND}/forecast/streams.atmosphere' --scalars qv,qc,qr,qi,qs,qg --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
+cppmpas_gpu_props(gpu_dycore_run_long_RGSND FIXTURES_SETUP gpu_dycore_long_RGSND LABELS long)
+set_tests_properties(gpu_dycore_run_long_RGSND PROPERTIES TIMEOUT 7200)
+add_test(NAME gpu_dycore_RGSND_all COMMAND ${GPU} -- ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+  ${REF_RGSND}/forecast ${W}/gpu_dycore_long_RGSND ${W}/gpu_dycore_long_RGSND.json 19 2168)
+cppmpas_gpu_props(gpu_dycore_RGSND_all FIXTURES_REQUIRED gpu_dycore_long_RGSND LABELS long)
+add_test(NAME gpu_dycore_RGSND_soundings COMMAND ${GPU} -- ${PY} ${T}/compare_soundings.py ${REF_RGSND}/forecast
+  ${W}/gpu_dycore_long_RGSND 275)
+cppmpas_gpu_props(gpu_dycore_RGSND_soundings FIXTURES_REQUIRED gpu_dycore_long_RGSND LABELS long)
 # RGR on the GPU: the restart run of dycore_run_RGR_restart with cppmpas_gpu (the restart stream's mesh, state and
 # physics pools read on the host into managed memory, io/mpas_reader.hpp read_restart_pools; physics_init's restart
 # branches), every file of mpas842-dbl-rgr-001's restart/ directory, and the five files against the CPU build's
@@ -2374,6 +2513,31 @@ cppmpas_gpu_props(gpu_dycore_RGCPRRE_restart_all FIXTURES_REQUIRED gpu_dycore_lo
 add_test(NAME gpu_dycore_RGCPRRE_vs_cpu COMMAND ${GPU} -- ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
   ${W}/dycore_long_RGCPRRE ${W}/gpu_dycore_long_RGCPRRE ${W}/gpu_dycore_RGCPRRE_vs_cpu.json 7 ${RGCPRRE_VARIABLES})
 cppmpas_gpu_props(gpu_dycore_RGCPRRE_vs_cpu FIXTURES_REQUIRED "gpu_dycore_long_RGCPRRE;dycore_long_RGCPRRE" LABELS long)
+# RGLY on the GPU (label long): the forecast to config_stop_time and the restart run from restart_timestamp, every
+# file against the reference and against the CPU build's files
+foreach(phase forecast restart)
+  string(TOUPPER ${phase} PHASE)
+  if(phase STREQUAL "forecast")
+    set(dir dycore_long_RGLY)
+    set(input ${REF_RGLY}/init/x1.10242.init.nc)
+    set(extra "")
+  else()
+    set(dir dycore_long_RGLY_restart)
+    set(input ${REF_RGLY}/forecast/restart.2024-02-29_06.10.00.nc)
+    set(extra "--restart-timestamp '${REF_RGLY}/forecast/restart_timestamp'")
+  endif()
+  list(LENGTH RGLY_${PHASE}_FILES nfiles)
+  add_test(NAME gpu_${dir} COMMAND ${GPU} --clean ${W}/gpu_${dir} -- ${CMAKE_COMMAND} -E env sh -c
+    "rm -rf '${W}/gpu_${dir}' && mkdir -p '${W}/gpu_${dir}' && '${GEXE}' run '${input}' '${W}/gpu_${dir}' --namelist '${REF_RGLY}/${phase}/namelist.atmosphere' --streams '${REF_RGLY}/${phase}/streams.atmosphere' ${extra} ${RGLY_OPTS}")
+  cppmpas_gpu_props(gpu_${dir} FIXTURES_SETUP gpu_${dir} LABELS long)
+  set_tests_properties(gpu_${dir} PROPERTIES TIMEOUT 7200)
+  add_test(NAME gpu_${dir}_all COMMAND ${GPU} -- ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+    ${REF_RGLY}/${phase} ${W}/gpu_${dir} ${W}/gpu_${dir}.json ${nfiles} ${RGLY_${PHASE}_VARIABLES})
+  cppmpas_gpu_props(gpu_${dir}_all FIXTURES_REQUIRED gpu_${dir} LABELS long)
+  add_test(NAME gpu_${dir}_vs_cpu COMMAND ${GPU} -- ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+    ${W}/${dir} ${W}/gpu_${dir} ${W}/gpu_${dir}_vs_cpu.json ${nfiles} ${RGLY_${PHASE}_VARIABLES})
+  cppmpas_gpu_props(gpu_${dir}_vs_cpu FIXTURES_REQUIRED "gpu_${dir};${dir}" LABELS long)
+endforeach()
 # cppmpas_gpu_mesh_long(case tag mesh restart nfiles nvars stamp...): cppmpas_mesh_long's run and files on the GPU
 function(cppmpas_gpu_mesh_long case tag mesh restart nfiles nvars)
   set(ref ${CPPMPAS_REFS_DIR}/${tag}/${case})

@@ -290,6 +290,25 @@ int main(int argc, char** argv) {
       cp_sets = cp_sets && accepts_cp(cpsst) && accepts_cp(cpov) && accepts_cp(cpoff);
       for (phys::PhysicsConfig* x : {&cpsst, &cpov, &cpoff}) x->config_do_restart = false;
       expect(cp_sets, "check_physics_supported accepts RGCPSST's, RGCPOV's and RGCPOFF's overrides each, also restarted");
+      {  // the soundings (RGSND, mpas842-dbl-rgsnd-001): an interval of whole time steps on a cold start
+        phys::PhysicsConfig snd = p;
+        snd.config_dt = 600.0;
+        snd.config_sounding_interval = "01:00:00";
+        expect(accepts_cp(snd), "check_physics_supported accepts config_sounding_interval = '01:00:00' with dt 600 s");
+        snd.config_sounding_interval = "1_00:00:00";
+        expect(accepts_cp(snd), "check_physics_supported accepts config_sounding_interval = '1_00:00:00'");
+        snd.config_sounding_interval = "00:15:00";
+        expect(refuses_cp(snd, "not a whole number of time steps"),
+               "check_physics_supported refuses a sounding interval of 15 min with dt 600 s");
+        snd.config_sounding_interval = "01:00:00";
+        snd.config_dt = 700.0;
+        expect(refuses_cp(snd, "not a whole number of time steps"),
+               "check_physics_supported refuses a sounding interval of 1 h with dt 700 s");
+        snd.config_dt = 600.0;
+        snd.config_do_restart = true;
+        expect(refuses_cp(snd, "with config_do_restart = true"),
+               "check_physics_supported refuses the soundings in a restart run");
+      }
       phys::PhysicsConfig q = p;
       q.config_bucket_update = "00:50:00";
       expect(refuses_cp(q, "a part of RGOV's cadences"),

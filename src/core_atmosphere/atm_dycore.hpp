@@ -24,6 +24,7 @@
 #include <vector>
 
 #include "core/mesh.hpp"
+#include "core/mpas_timekeeping.hpp"
 #include "core/namelist.hpp"
 #include "core_atmosphere/atm_boundaries.hpp"
 #include "core_atmosphere/atm_microphysics.hpp"
@@ -153,7 +154,6 @@ void shift_time_levels(State& s, DycoreFields& f);
 // here on the first call). MPAS calls it only when an output stream writes (mpas_atm_core.F:686, 848).
 void atm_compute_output_diagnostics(const Mesh& m, State& s, Diag& d);
 
-// "YYYY-MM-DD_hh:mm:ss" + seconds (proleptic Gregorian calendar, year >= 0; mpas_timekeeping's gregorian clock).
-std::string add_seconds(const std::string& timestamp, long long seconds);
+// add_seconds, the clock's date arithmetic: core/mpas_timekeeping.hpp
 
 }  // namespace cppmpas

@@ -146,6 +146,7 @@ set(CPPMPAS_SOURCES
   src/core/backend.cpp
   src/core/decomp.cpp
   src/core/mesh.cpp
+  src/core/mpas_timekeeping.cpp
   src/core/namelist.cpp
   src/core_atmosphere/atm_advance_scalars.cpp
   src/core_atmosphere/atm_boundaries.cpp
@@ -186,6 +187,7 @@ set(CPPMPAS_SOURCES
   src/core_atmosphere/diagnostics/mpas_atm_diagnostics_manager.cpp
   src/core_atmosphere/diagnostics/mpas_isobaric_diagnostics.cpp
   src/core_atmosphere/diagnostics/mpas_convective_diagnostics.cpp
+  src/core_atmosphere/diagnostics/mpas_soundings.cpp
   src/physics/mpas_atmphys_driver.cpp
   src/operators/vector_operations.cpp
   src/operators/vector_reconstruct.cpp
