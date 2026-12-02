@@ -59,6 +59,9 @@
 //   namelists/RGCAM/steps/namelist.atmosphere
 //   namelists/RGCAM/forecast/namelist.atmosphere
 //   namelists/RGCAM/restart/namelist.atmosphere
+//   namelists/RGOML/steps/namelist.atmosphere
+//   namelists/RGOML/forecast/namelist.atmosphere
+//   namelists/RGOML/restart/namelist.atmosphere
 // Do not edit by hand. Columns: record, option, type, Registry default, accepted values (normalised, one
 // per line: reals as the shortest round-trip decimal, logicals true / false; "*": any value that
 // src/core/namelist.cpp free_option_error accepts).
@@ -199,7 +202,7 @@ CPPMPAS_NML_OPTION("physics", "config_mynn_mixqt", "integer", "0", "0")
 CPPMPAS_NML_OPTION("physics", "config_bucket_radt", "real", "1000000000.0", "1000000000.0\n5000000.0")
 CPPMPAS_NML_OPTION("physics", "config_bucket_rainc", "real", "100.0", "100.0\n2.0")
 CPPMPAS_NML_OPTION("physics", "config_bucket_rainnc", "real", "100.0", "100.0\n2.0")
-CPPMPAS_NML_OPTION("physics", "config_oml1d", "logical", "false", "false")
+CPPMPAS_NML_OPTION("physics", "config_oml1d", "logical", "false", "false\ntrue")
 CPPMPAS_NML_OPTION("physics", "config_oml_hml0", "real", "30.0", "30.0")
 CPPMPAS_NML_OPTION("physics", "config_oml_gamma", "real", "0.14", "0.14")
 CPPMPAS_NML_OPTION("physics", "config_oml_relaxation_time", "real", "864000.0", "864000.0")

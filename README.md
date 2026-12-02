@@ -75,6 +75,7 @@ The table gives representative verification cases. Release tags point to the [re
 | Noah land surface | `sf_noah` | RG24 (`mpas842-dbl-rg24-001`), RGCP24 (`mpas842-dbl-rgcp24-001`) |
 | Noah-MP land surface | `sf_noahmp` with Registry defaults | RGNMP (`mpas842-dbl-rgnmp-001`) |
 | Surface updates | SST, diurnal SST and deep-soil temperature updates, with either suite | RGSST (`mpas842-dbl-rgsst-001`), RGCPSST (`mpas842-dbl-rgcpsst-001`) |
+| Ocean mixed layer | 1-d ocean mixed layer (`config_oml1d`) with `mesoscale_reference`, with its restart. CPU match recorded, CUDA checks defined | RGOML (`mpas842-dbl-rgoml-001`) |
 | Physics intervals and buckets | Alternate physics intervals and rain and radiation bucket rollover, with either suite | RGOV (`mpas842-dbl-rgov-001`), RGCPOV (`mpas842-dbl-rgcpov-001`) |
 | Scheme and surface switches | Convection and gravity-wave drag off, `cld_incidence`, albedo and YSU mixing switches, with either suite | RGOFF (`mpas842-dbl-rgoff-001`), RGCPOFF (`mpas842-dbl-rgcpoff-001`) |
 | Global meshes | Quasi-uniform 240 km `x1.10242` and 120 km `x1.40962` | RG24 (`mpas842-dbl-rg24-001`), RG120L (`mpas842-dbl-rg120l-001`) |

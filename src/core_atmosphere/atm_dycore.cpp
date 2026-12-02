@@ -191,7 +191,9 @@ void check_dycore_supported(const DycoreConfig& c, const Mesh& m, const State& s
     if (!off(c.config_sfclayer_scheme)) no("config_sfclayer_scheme = '" + c.config_sfclayer_scheme + "'");
     if (!off(c.config_gwdo_scheme)) no("config_gwdo_scheme = '" + c.config_gwdo_scheme + "'");
   }
-  if (c.config_oml1d) no("config_oml1d = true");
+  // the 1-d ocean mixed layer runs in the physics driver (mpas_atmphys_driver.F:280): with mesoscale_reference only
+  // (RGOML; physics/mpas_atmphys_control.hpp check_physics_supported)
+  if (c.config_oml1d && (!suite || cp)) no("config_oml1d = true without mesoscale_reference");
   // add_seconds is the gregorian clock (Registry.xml:79-82)
   if (c.config_calendar_type != "gregorian") no("config_calendar_type = '" + c.config_calendar_type + "'");
   // the clock's dt is config_dt through a 9-decimal string (mpas_timekeeping.F:1449-1498): exact for whole seconds

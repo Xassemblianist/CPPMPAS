@@ -170,6 +170,7 @@ set(CPPMPAS_SOURCES
   src/physics/mpas_atmphys_gwdo.cpp
   src/physics/mpas_atmphys_interface.cpp
   src/physics/mpas_atmphys_pbl.cpp
+  src/physics/mpas_atmphys_driver_oml.cpp
   src/physics/mpas_atmphys_sfclayer.cpp
   src/physics/mpas_atmphys_todynamics.cpp
   src/physics/module_ra_rrtmg.cpp
