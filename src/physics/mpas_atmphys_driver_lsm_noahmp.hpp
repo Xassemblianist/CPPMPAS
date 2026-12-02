@@ -23,14 +23,17 @@
 // initialisation of the first step, the sea-ice points' sh2o and lai) reach the pools through toMPAS and are written
 // there.
 //
-// Only the Registry defaults of the 23 config_noahmp_iopt_* options are ported (src/core/namelist_table.inc accepts no
-// other value): dveg 4, crs 1, btr 1, runsrf 3, runsub 3, sfc 1, frz 1, inf 1, rad 3, alb 1, snf 1, tksno 1, tbot 2,
-// stc 1, gla 1, rsf 4, soil 1, pedo 1, crop 0, irr 0, irrm 0, infdv 1, tdrn 0 (Registry_noahmp.xml:52-165), with
-// config_urban_physics = false (sf_urban_physics = 0).
+// The 23 config_noahmp_iopt_* options (NoahmpPools::iopt, physics/mpas_atmphys_control.hpp NoahmpIopt): the Registry
+// defaults (dveg 4, crs 1, btr 1, runsrf 3, runsub 3, sfc 1, frz 1, inf 1, rad 3, alb 1, snf 1, tksno 1, tbot 2, stc 1,
+// gla 1, rsf 4, soil 1, pedo 1, crop 0, irr 0, irrm 0, infdv 1, tdrn 0; Registry_noahmp.xml:52-165) and the other
+// values check_physics_supported accepts (noahmp_options_refused: every value MPAS's code has but runsrf 8, runsub 5,
+// soil 4, pedo /= 1, infdv /= 1, crop, irr, irrm, tdrn), with config_urban_physics = false (sf_urban_physics = 0). soil 2
+// and 3 read the soil composition of the mesh pool (soilcl1-4, soilcomp; LI:309-320).
 #include <string>
 
 #include "core/field.hpp"
 #include "core/precision.hpp"
+#include "physics/mpas_atmphys_control.hpp"
 #include "physics/mpas_atmphys_interface.hpp"
 #include "physics/noahmp/noahmp_tables.hpp"
 
@@ -70,6 +73,10 @@ struct NoahmpPools {
   CPPMPAS_NOAHMP_POOL_INT(CPPMPAS_X)
 #undef CPPMPAS_X
   FView<real> raincv;  // a field of the convection packages: read only with a convection scheme
+  NoahmpIopt iopt;     // &physics_lsm_noahmp (noahmp_read_namelist, LI:144-206)
+  // the soil composition (mesh pool, package sf_noahmp_in), read only with iopt.soil > 1 (LI:309-320): soilcl1-4
+  // (iCell), soilcomp (nSoilComps, iCell)
+  FView<const real> soilcl1, soilcl2, soilcl3, soilcl4, soilcomp;
   // mesh, state (time level 1) and diag of lsm_noahmp_sounding_fromMPAS and noahmp_init
   FView<const real> latCell, zgrid, theta_m, scalars, exner, pressure_base, pressure_p, uReconstructZonal,
       uReconstructMeridional;

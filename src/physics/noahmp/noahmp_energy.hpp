@@ -303,9 +303,21 @@ CPPMPAS_HD inline void ResistanceAboveCanopyChen97(NoahmpType& noahmp, int Itera
   constexpr real RFAC   = RIC / (FHNEU * RFC * RFC);
 
   auto PSLMU = [](real ZZ) -> real { return real(-0.96) * rlog(real(1.0) - real(4.5) * ZZ); };
-  auto PSLMS = [&](real ZZ) -> real { return ZZ / RFC - real(2.076) * (real(1.0) - real(1.0) / (ZZ + real(1.0))); };
+  // MPAS's revision (ResistanceAboveCanopyChen97Mod.F90:65, ResistanceBareGroundChen97Mod.F90:66): ZZ * RRIC with the
+  // parameter RRIC = 1.0 / RIC (folded at compile time) for WRF's ZZ / RFC
+  constexpr real RRIC = real(1.0) / RIC;
+  const bool MpasChen97 = noahmp.config.domain.MpasRevision;
+  auto PSLMS = [&](real ZZ) -> real {
+    if (MpasChen97) return ZZ * RRIC - real(2.076) * (real(1.0) - real(1.0) / (ZZ + real(1.0)));
+    return ZZ / RFC - real(2.076) * (real(1.0) - real(1.0) / (ZZ + real(1.0)));
+  };
   auto PSLHU = [](real ZZ) -> real { return real(-0.96) * rlog(real(1.0) - real(4.5) * ZZ); };
-  auto PSLHS = [&](real ZZ) -> real { return ZZ * RFAC - real(2.076) * (real(1.0) - rexp(real(-1.2) * ZZ)); };
+  // MPAS's revision (ResistanceAboveCanopyChen97Mod.F90:67, ResistanceBareGroundChen97Mod.F90:68):
+  // 1.0 - 1.0/(ZZ + 1.0) for WRF's 1.0 - exp(-1.2 * ZZ)
+  auto PSLHS = [&](real ZZ) -> real {
+    if (MpasChen97) return ZZ * RFAC - real(2.076) * (real(1.0) - real(1.0) / (ZZ + real(1.0)));
+    return ZZ * RFAC - real(2.076) * (real(1.0) - rexp(real(-1.2) * ZZ));
+  };
   auto PSPMU = [&](real XX) -> real {
     return real(-2.0) * rlog((XX + real(1.0)) * real(0.5)) -
            rlog((XX * XX + real(1.0)) * real(0.5)) + real(2.0) * libm::atan(XX) - PIHF;
@@ -569,9 +581,21 @@ CPPMPAS_HD inline void ResistanceBareGroundChen97(NoahmpType& noahmp, int IndIte
   constexpr real RFAC   = RIC / (FHNEU * RFC * RFC);
 
   auto PSLMU = [](real ZZ) -> real { return real(-0.96) * rlog(real(1.0) - real(4.5) * ZZ); };
-  auto PSLMS = [&](real ZZ) -> real { return ZZ / RFC - real(2.076) * (real(1.0) - real(1.0) / (ZZ + real(1.0))); };
+  // MPAS's revision (ResistanceAboveCanopyChen97Mod.F90:65, ResistanceBareGroundChen97Mod.F90:66): ZZ * RRIC with the
+  // parameter RRIC = 1.0 / RIC (folded at compile time) for WRF's ZZ / RFC
+  constexpr real RRIC = real(1.0) / RIC;
+  const bool MpasBare = noahmp.config.domain.MpasRevision;
+  auto PSLMS = [&](real ZZ) -> real {
+    if (MpasBare) return ZZ * RRIC - real(2.076) * (real(1.0) - real(1.0) / (ZZ + real(1.0)));
+    return ZZ / RFC - real(2.076) * (real(1.0) - real(1.0) / (ZZ + real(1.0)));
+  };
   auto PSLHU = [](real ZZ) -> real { return real(-0.96) * rlog(real(1.0) - real(4.5) * ZZ); };
-  auto PSLHS = [&](real ZZ) -> real { return ZZ * RFAC - real(2.076) * (real(1.0) - rexp(real(-1.2) * ZZ)); };
+  // MPAS's revision (ResistanceAboveCanopyChen97Mod.F90:67, ResistanceBareGroundChen97Mod.F90:68):
+  // 1.0 - 1.0/(ZZ + 1.0) for WRF's 1.0 - exp(-1.2 * ZZ)
+  auto PSLHS = [&](real ZZ) -> real {
+    if (MpasBare) return ZZ * RFAC - real(2.076) * (real(1.0) - real(1.0) / (ZZ + real(1.0)));
+    return ZZ * RFAC - real(2.076) * (real(1.0) - rexp(real(-1.2) * ZZ));
+  };
   auto PSPMU = [&](real XX) -> real {
     return real(-2.0) * rlog((XX + real(1.0)) * real(0.5)) -
            rlog((XX * XX + real(1.0)) * real(0.5)) + real(2.0) * libm::atan(XX) - PIHF;

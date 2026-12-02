@@ -23,14 +23,91 @@ namespace pc = physics_constants;
 
 namespace {
 
-// The namelist options of noahmp_read_namelist (LI:144-214): the Registry defaults (the only values ported)
+// The namelist options of noahmp_read_namelist (LI:144-214) are NoahmpPools::iopt (check_physics_supported accepts
+// the verified values only); sf_urban_physics is 0 (LI:268-269: config_urban_physics = false)
 struct NoahmpOpts {
-  static constexpr int iopt_dveg = 4, iopt_crs = 1, iopt_btr = 1, iopt_runsrf = 3, iopt_runsub = 3, iopt_sfc = 1,
-                       iopt_frz = 1, iopt_inf = 1, iopt_rad = 3, iopt_alb = 1, iopt_snf = 1, iopt_tksno = 1,
-                       iopt_tbot = 2, iopt_stc = 1, iopt_gla = 1, iopt_rsf = 4, iopt_soil = 1, iopt_pedo = 1,
-                       iopt_crop = 0, iopt_irr = 0, iopt_irrm = 0, iopt_infdv = 1, iopt_tdrn = 0;
-  static constexpr int sf_urban_physics = 0;  // LI:268-269: config_urban_physics = false
+  static constexpr int sf_urban_physics = 0;
 };
+
+// NINT of a REAL(8) to the default integer: the reference calls lround (ConfigVarInTransfer, CI:117-120)
+CPPMPAS_HD inline int nint_lround(real x) {
+#if defined(__CUDA_ARCH__)
+  return static_cast<int>(::lround(x));
+#else
+  return static_cast<int>(std::lround(x));
+#endif
+}
+
+// drivers/mpas/PedoTransferSR2006Mod.F90:13-208 PedoTransferSR2006 (WI:230-231, soil 3 with pedo 1): the soil
+// parameters of each layer from its sand and clay fractions (Sand, Clay, Orgm: 1..4 at [k - 1], intent inout). The
+// array statements over 1:NSOIL are elemental; MPAS's -O3 object vectorises the two logs of bexp (_ZGVbN2v_log) and the
+// power of dksat (_ZGVbN2vv_pow) with a scalar call for an odd last layer and a 1-trip loop (vm:: lane rule; NSOIL = 4)
+CPPMPAS_HD inline void pedotransfer_sr2006(const nm::NoahmpTables& tb, nm::NoahmpType& noahmp, int nsoil, real* Sand,
+                                           real* Clay, real* Orgm) {
+  real smcmax[4], smcref[4], smcwlt[4], smcdry[4], bexp[4], psisat[4], dksat[4], dwsat[4], quartz[4];
+  for (int k = 0; k < nsoil; ++k) {  // PT:116-124 (do k = 1,4)
+    if (Sand[k] <= 0 || Clay[k] <= 0) {
+      Sand[k] = 0.41;
+      Clay[k] = 0.18;
+    }
+    if (Orgm[k] <= 0) Orgm[k] = 0.0;
+  }
+  for (int k = 0; k < nsoil; ++k) {  // PT:127-183
+    const real theta_1500t = tb.sr2006_theta_1500t_a * Sand[k] + tb.sr2006_theta_1500t_b * Clay[k] +
+                             tb.sr2006_theta_1500t_c * Orgm[k] + tb.sr2006_theta_1500t_d * Sand[k] * Orgm[k] +
+                             tb.sr2006_theta_1500t_e * Clay[k] * Orgm[k] + tb.sr2006_theta_1500t_f * Sand[k] * Clay[k] +
+                             tb.sr2006_theta_1500t_g;
+    const real theta_1500 = theta_1500t + tb.sr2006_theta_1500_a * theta_1500t + tb.sr2006_theta_1500_b;
+    const real theta_33t = tb.sr2006_theta_33t_a * Sand[k] + tb.sr2006_theta_33t_b * Clay[k] +
+                           tb.sr2006_theta_33t_c * Orgm[k] + tb.sr2006_theta_33t_d * Sand[k] * Orgm[k] +
+                           tb.sr2006_theta_33t_e * Clay[k] * Orgm[k] + tb.sr2006_theta_33t_f * Sand[k] * Clay[k] +
+                           tb.sr2006_theta_33t_g;
+    const real theta_33 = theta_33t + tb.sr2006_theta_33_a * theta_33t * theta_33t + tb.sr2006_theta_33_b * theta_33t +
+                          tb.sr2006_theta_33_c;
+    const real theta_s33t = tb.sr2006_theta_s33t_a * Sand[k] + tb.sr2006_theta_s33t_b * Clay[k] +
+                            tb.sr2006_theta_s33t_c * Orgm[k] + tb.sr2006_theta_s33t_d * Sand[k] * Orgm[k] +
+                            tb.sr2006_theta_s33t_e * Clay[k] * Orgm[k] + tb.sr2006_theta_s33t_f * Sand[k] * Clay[k] +
+                            tb.sr2006_theta_s33t_g;
+    const real theta_s33 = theta_s33t + tb.sr2006_theta_s33_a * theta_s33t + tb.sr2006_theta_s33_b;
+    const real psi_et = tb.sr2006_psi_et_a * Sand[k] + tb.sr2006_psi_et_b * Clay[k] + tb.sr2006_psi_et_c * theta_s33 +
+                        tb.sr2006_psi_et_d * Sand[k] * theta_s33 + tb.sr2006_psi_et_e * Clay[k] * theta_s33 +
+                        tb.sr2006_psi_et_f * Sand[k] * Clay[k] + tb.sr2006_psi_et_g;
+    const real psi_e = psi_et + tb.sr2006_psi_e_a * psi_et * psi_et + tb.sr2006_psi_e_b * psi_et + tb.sr2006_psi_e_c;
+    smcwlt[k] = theta_1500;  // PT:186-198
+    smcref[k] = theta_33;
+    smcmax[k] = theta_33 + theta_s33 + tb.sr2006_smcmax_a * Sand[k] + tb.sr2006_smcmax_b;
+    bexp[k] = 3.816712826 / (nm::vm::log(theta_33, k, nsoil) - nm::vm::log(theta_1500, k, nsoil));
+    psisat[k] = psi_e;
+    dksat[k] = 1930.0 * nm::vm::pow(smcmax[k] - theta_33, 3.0 - 1.0 / bexp[k], k, nsoil);
+    quartz[k] = Sand[k];
+    psisat[k] = sel_max(real(0.1), psisat[k]);  // PT:192-197
+    psisat[k] = 0.101997 * psisat[k];
+    dksat[k] = dksat[k] / 3600000.0;
+    dwsat[k] = dksat[k] * psisat[k] * bexp[k] / smcmax[k];
+    smcdry[k] = smcwlt[k];
+    smcmax[k] = sel_max(real(0.32), sel_min(smcmax[k], real(0.50)));  // PT:200-208
+    smcref[k] = sel_max(real(0.17), sel_min(smcref[k], smcmax[k]));
+    smcwlt[k] = sel_max(real(0.01), sel_min(smcwlt[k], smcref[k]));
+    smcdry[k] = sel_max(real(0.01), sel_min(smcdry[k], smcref[k]));
+    bexp[k] = sel_max(real(2.50), sel_min(bexp[k], real(12.0)));
+    psisat[k] = sel_max(real(0.03), sel_min(psisat[k], real(1.00)));
+    dksat[k] = sel_max(real(5.e-7), sel_min(dksat[k], real(1.e-5)));
+    dwsat[k] = sel_max(real(1.e-6), sel_min(dwsat[k], real(3.e-5)));
+    quartz[k] = sel_max(real(0.05), sel_min(quartz[k], real(0.95)));
+  }
+  auto& wp = noahmp.water.param;  // PT:210-218
+  for (int k = 1; k <= nsoil; ++k) {
+    wp.SoilMoistureWilt(k) = smcwlt[k - 1];
+    wp.SoilMoistureFieldCap(k) = smcref[k - 1];
+    wp.SoilMoistureSat(k) = smcmax[k - 1];
+    wp.SoilMoistureDry(k) = smcdry[k - 1];
+    wp.SoilExpCoeffB(k) = bexp[k - 1];
+    wp.SoilMatPotentialSat(k) = psisat[k - 1];
+    wp.SoilWatConductivitySat(k) = dksat[k - 1];
+    wp.SoilWatDiffusivitySat(k) = dwsat[k - 1];
+    noahmp.energy.param.SoilQuartzFrac(k) = quartz[k - 1];
+  }
+}
 
 // The values of one step that NoahmpDriverMain and lsm_noahmp_fromMPAS compute once (DM:53-123, DL:120-130)
 struct StepScalars {
@@ -66,9 +143,8 @@ void init_lsm_noahmp(bool config_do_restart, const std::string& mminlu, const st
     throw Error("init_lsm_noahmp: Noah-MP is ported for nSoilLevels = " + std::to_string(nm::kMaxSoilLayers) +
                 " and nSnowLevels = " + std::to_string(nm::kMaxSnowLayers) + " (the run has " +
                 std::to_string(io.nsoil) + " and " + std::to_string(io.nsnow) + ")");
-  // LI:208-212: the options MPAS refuses (here all defaults, see NoahmpOpts)
-  static_assert(NoahmpOpts::iopt_soil != 4 && NoahmpOpts::iopt_crop == 0 && NoahmpOpts::iopt_irr == 0 &&
-                NoahmpOpts::iopt_irrm == 0 && NoahmpOpts::iopt_tdrn == 0);
+  // LI:208-212: the options MPAS stops on (soil 4, crop, irr, irrm, tdrn > 0) and the others without a verified port
+  // are refused by check_physics_supported (noahmp_options_refused)
   // NoahmpIOVarInitDefault (NoahmpIOVarInitMod.F90:466-480): t2mvxy, t2mbxy, t2mxy, q2mvxy, q2mbxy, q2mxy are
   // undefined_real until noahmp_init or a land step sets them
   for (WorkArray* a : {&io.t2mvxy, &io.t2mbxy, &io.t2mxy, &io.q2mvxy, &io.q2mbxy, &io.q2mxy})
@@ -85,9 +161,17 @@ void init_lsm_noahmp(bool config_do_restart, const std::string& mminlu, const st
   // LI:259-265: restart_flag, sf_urban_physics, fndsnowh = .true., dtbl = the time step
   io.restart_flag = config_do_restart;
   io.dtbl = dt;
-  // LI:293-305: areaxy, xlat, xlong (xlat from latCell, read in the kernel); iopt_soil = 1: no soil composition
+  // LI:293-305: areaxy, xlat, xlong (xlat from latCell, read in the kernel); LI:309-320: with iopt_soil > 1 the soil
+  // composition soilcl1-4, soilcomp (the mesh pool's, read in the kernel: NoahmpPools)
   // LI:310-321: isltyp, ivgtyp (the pools'), dzs(1:nsoil) of the first cell
   for (int ns = 1; ns <= io.nsoil; ++ns) io.dzs[ns - 1] = p.dzs(ns, its);
+  if (p.iopt.soil == 2) {  // CI:117-120 index the soil tables with nint(soilcl1-4): a category NoahmpTable.TBL has
+    for (int i = its; i <= ite; ++i)
+      for (const FView<const real>* cl : {&p.soilcl1, &p.soilcl2, &p.soilcl3, &p.soilcl4})
+        if (!((*cl)(i) >= 0.5 && (*cl)(i) < nm::kMaxSoilCats + 0.5))
+          throw Error("init_lsm_noahmp: config_noahmp_iopt_soil = 2 with a soil texture class (soilcl1-4) outside "
+                      "NoahmpTable.TBL at cell " + std::to_string(i));
+  }
   if (io.restart_flag) return;  // LI:336
 
   for (int i = its; i <= ite; ++i) {
@@ -204,7 +288,7 @@ void init_lsm_noahmp(bool config_do_restart, const std::string& mminlu, const st
     if ((snow > 0.0) && (tsk > t0)) t2m = t0;
     const real cmxy = 0.0, chxy = 0.0, fwetxy = 0.0, sneqvoxy = 0.0, alboldxy = 0.65, qsnowxy = 0.0, qrainxy = 0.0,
                wslakexy = 0.0;
-    real waxy, wtxy, zwtxy;  // iopt_runsub /= 5 (IM:130-137)
+    real waxy, wtxy, zwtxy;  // iopt_runsub /= 5 (IM:145-152; 5 is refused)
     waxy = 4900.0;
     wtxy = waxy;
     zwtxy = (25.0 + 2.0) - waxy / 1000 / 0.2;
@@ -489,29 +573,29 @@ void driver_lsm_noahmp(int itimestep, int year, int month, int day, real curr_ju
       real vegfra = P.vegfra(i), gvfmax = P.shdmax(i);
 
       // ConfigVarInTransfer (CI:16-163)
-      nml.OptDynamicVeg = NoahmpOpts::iopt_dveg;
-      nml.OptRainSnowPartition = NoahmpOpts::iopt_snf;
-      nml.OptSoilWaterTranspiration = NoahmpOpts::iopt_btr;
-      nml.OptGroundResistanceEvap = NoahmpOpts::iopt_rsf;
-      nml.OptSurfaceDrag = NoahmpOpts::iopt_sfc;
-      nml.OptStomataResistance = NoahmpOpts::iopt_crs;
-      nml.OptSnowAlbedo = NoahmpOpts::iopt_alb;
-      nml.OptCanopyRadiationTransfer = NoahmpOpts::iopt_rad;
-      nml.OptSnowSoilTempTime = NoahmpOpts::iopt_stc;
-      nml.OptSnowThermConduct = NoahmpOpts::iopt_tksno;
-      nml.OptSoilTemperatureBottom = NoahmpOpts::iopt_tbot;
-      nml.OptSoilSupercoolWater = NoahmpOpts::iopt_frz;
-      nml.OptSoilPermeabilityFrozen = NoahmpOpts::iopt_inf;
-      nml.OptDynVicInfiltration = NoahmpOpts::iopt_infdv;
-      nml.OptTileDrainage = NoahmpOpts::iopt_tdrn;
-      nml.OptIrrigation = NoahmpOpts::iopt_irr;
-      nml.OptIrrigationMethod = NoahmpOpts::iopt_irrm;
-      nml.OptCropModel = NoahmpOpts::iopt_crop;
-      nml.OptSoilProperty = NoahmpOpts::iopt_soil;
-      nml.OptPedotransfer = NoahmpOpts::iopt_pedo;
-      nml.OptRunoffSurface = NoahmpOpts::iopt_runsrf;
-      nml.OptRunoffSubsurface = NoahmpOpts::iopt_runsub;
-      nml.OptGlacierTreatment = NoahmpOpts::iopt_gla;
+      nml.OptDynamicVeg = P.iopt.dveg;
+      nml.OptRainSnowPartition = P.iopt.snf;
+      nml.OptSoilWaterTranspiration = P.iopt.btr;
+      nml.OptGroundResistanceEvap = P.iopt.rsf;
+      nml.OptSurfaceDrag = P.iopt.sfc;
+      nml.OptStomataResistance = P.iopt.crs;
+      nml.OptSnowAlbedo = P.iopt.alb;
+      nml.OptCanopyRadiationTransfer = P.iopt.rad;
+      nml.OptSnowSoilTempTime = P.iopt.stc;
+      nml.OptSnowThermConduct = P.iopt.tksno;
+      nml.OptSoilTemperatureBottom = P.iopt.tbot;
+      nml.OptSoilSupercoolWater = P.iopt.frz;
+      nml.OptSoilPermeabilityFrozen = P.iopt.inf;
+      nml.OptDynVicInfiltration = P.iopt.infdv;
+      nml.OptTileDrainage = P.iopt.tdrn;
+      nml.OptIrrigation = P.iopt.irr;
+      nml.OptIrrigationMethod = P.iopt.irrm;
+      nml.OptCropModel = P.iopt.crop;
+      nml.OptSoilProperty = P.iopt.soil;
+      nml.OptPedotransfer = P.iopt.pedo;
+      nml.OptRunoffSurface = P.iopt.runsrf;
+      nml.OptRunoffSubsurface = P.iopt.runsub;
+      nml.OptGlacierTreatment = P.iopt.gla;
       // MPAS's revision has no OptSnowCompaction / OptSnowCoverGround / OptWetlandModel: its code is option 1 /
       // option 1 / off (SnowWaterMainMod.F90: SnowpackCompaction; EnergyMainMod.F90:196: SnowCoverGroundNiu07)
       nml.OptSnowCompaction = 1;
@@ -548,7 +632,16 @@ void driver_lsm_noahmp(int itimestep, int year, int month, int day, real curr_ju
       dom.IndexEBLForest = tb.eblforest;
       dom.RunoffSlopeType = 1;  // NoahmpIO%slopetyp (NoahmpIOVarInitMod.F90:838)
       dom.DepthSoilTempBottom = tb.zbot;
-      for (int k = 1; k <= nsoil; ++k) dom.SoilType(k) = P.isltyp(i);  // OptSoilProperty = 1 (CI:114-116)
+      if (P.iopt.soil == 1) {  // CI:114-123
+        for (int k = 1; k <= nsoil; ++k) dom.SoilType(k) = P.isltyp(i);  // soil type same in all layers
+      } else if (P.iopt.soil == 2) {
+        dom.SoilType(1) = nint_lround(P.soilcl1(i));
+        dom.SoilType(2) = nint_lround(P.soilcl2(i));
+        dom.SoilType(3) = nint_lround(P.soilcl3(i));
+        dom.SoilType(4) = nint_lround(P.soilcl4(i));
+      } else if (P.iopt.soil == 3) {
+        for (int k = 1; k <= nsoil; ++k) dom.SoilType(k) = P.isltyp(i);  // to initialize with default
+      }
       for (int k = 1; k <= nsoil; ++k) dom.DepthSoilLayer(k) = s.zsoil[k - 1];
       for (int iz = -nsnow + 1; iz <= nsoil; ++iz) dom.DepthSnowSoilLayer(iz) = P.zsnsoxy(iz + nsnow, i);
       if ((P.ivgtyp(i) == tb.isurban) || (P.ivgtyp(i) > tb.urbtype_beg)) {  // CI:130-139
@@ -811,6 +904,15 @@ void driver_lsm_noahmp(int itimestep, int year, int month, int day, real curr_ju
       for (int iz = dom.NumSnowLayerNeg + 1; iz <= 0; ++iz)
         ws.SnowIceFracPrev(iz) =
             P.snicexy(iz + nsnow, i) / (P.snicexy(iz + nsnow, i) + P.snliqxy(iz + nsnow, i));
+      if ((P.iopt.soil == 3) && (!dom.FlagUrban)) {  // WI:223-235: soilcomp's sand (1:4) and clay (5:8), in percent
+        real SoilSand[4], SoilClay[4], SoilOrg[4];
+        for (int k = 1; k <= nsoil; ++k) {
+          SoilSand[k - 1] = 0.01 * P.soilcomp(k, i);
+          SoilClay[k - 1] = 0.01 * P.soilcomp(nsoil + k, i);
+          SoilOrg[k - 1] = 0.0;
+        }
+        if (P.iopt.pedo == 1) pedotransfer_sr2006(tb, noahmp, nsoil, SoilSand, SoilClay, SoilOrg);
+      }
 
       // BiochemVarInTransfer (BI:31-73): pgsxy is NoahmpIOVarInitDefault's undefined_int
       auto& bs = noahmp.biochem.state;

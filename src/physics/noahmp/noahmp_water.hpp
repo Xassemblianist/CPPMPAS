@@ -150,7 +150,9 @@ CPPMPAS_HD inline void ProcessAtmosForcing(NoahmpType& noahmp) {
   }
 
   if (OptRainSnowPartition == 5) {
-    if (TemperatureAirRefHeight >= (ConstFreezePoint + real(8.0))) {
+    // MPAS's revision (AtmosForcingMod.F90:154-168) has no warm-air limit: the wet-bulb iteration at every
+    // temperature
+    if (!noahmp.config.domain.MpasRevision && TemperatureAirRefHeight >= (ConstFreezePoint + real(8.0))) {
       FrozenPrecipFrac = real(0.0);
     } else {
       TemperatureDegC = sel_min(real(50.0), sel_max(real(-50.0), (TemperatureAirRefHeight - ConstFreezePoint)));
@@ -1928,7 +1930,8 @@ CPPMPAS_HD inline void GroundWaterTopModel(NoahmpType& noahmp) {
   // product with the real(kind=8) power is REAL(8), rounded on the assignment
   const double c001 = static_cast<double>(real(0.01));
   SatDegUnsatSoil = sel_max(SatDegUnsatSoil, c001);
-  if (SatDegUnsatSoil < c001) SatDegUnsatSoil = c001;
+  // WRF's extra lower limit; MPAS's revision has only the max (GroundWaterTopModelMod.F90:128-129)
+  if (!noahmp.config.domain.MpasRevision && SatDegUnsatSoil < c001) SatDegUnsatSoil = c001;
   SoilMatPotFrz = static_cast<real>(-SoilMatPotentialSat(IndUnsatSoil) * real(1000.0) *
                                     rpow(SatDegUnsatSoil, static_cast<double>(-SoilExpCoeffB(IndUnsatSoil))));
   SoilMatPotFrz = sel_max(real(-120000.0), MicroPoreContent * SoilMatPotFrz);

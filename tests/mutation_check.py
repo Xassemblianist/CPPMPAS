@@ -2573,6 +2573,31 @@ MUTATIONS += [
      "    if (false) throw Error(\"run: config_apply_lbcs = true with \" + name", ["unit_lbc"]),
 ]
 
+# --- the Noah-MP options (RGNMA ... RGNMH, mpas842-dbl-rgnm{ab,cd,ef,gh}-001): the checks of noahmp_options_refused,
+# MPAS's revision of the Chen97 surface functions and of the wet-bulb partition, the soil composition of soil 2 and 3
+MUTATIONS += [
+    # a Noah-MP run's options not checked any more
+    (CTL, '  if (c.config_lsm_scheme == "sf_noahmp")\n    if (const std::string r = noahmp_options_refused(c.noahmp); !r.empty()) no(r);',
+     '  if (false)\n    if (const std::string r = noahmp_options_refused(c.noahmp); !r.empty()) no(r);', ["unit_namelist"]),
+    # the dynamic VIC runoff (runsrf 8) accepted
+    (CTL, '  if (o.runsrf == 8) return', '  if (false) return', ["unit_namelist"]),
+    # WRF's PSLMS (ZZ / RFC) above the canopy with sfc 2 (RGNMA: sfc 2)
+    ("src/physics/noahmp/noahmp_energy.hpp",
+     "    if (MpasChen97) return ZZ * RRIC - real(2.076) * (real(1.0) - real(1.0) / (ZZ + real(1.0)));",
+     "    if (MpasChen97) return ZZ / RFC - real(2.076) * (real(1.0) - real(1.0) / (ZZ + real(1.0)));",
+     ["dycore_RGNMA_steps"]),
+    # WRF's warm-air limit of the wet-bulb partition (snf 5: RGNMD, RGNMH)
+    ("src/physics/noahmp/noahmp_water.hpp",
+     "    if (!noahmp.config.domain.MpasRevision && TemperatureAirRefHeight >= (ConstFreezePoint + real(8.0))) {",
+     "    if (TemperatureAirRefHeight >= (ConstFreezePoint + real(8.0))) {", ["dycore_RGNMD_streams_all"]),
+    # soil 2: the fourth layer's texture class from soilcl3 (RGNMA: soil 2)
+    (NMPD, "        dom.SoilType(4) = nint_lround(P.soilcl4(i));", "        dom.SoilType(4) = nint_lround(P.soilcl3(i));",
+     ["dycore_RGNMA_steps"]),
+    # soil 3: the clay fraction read from soilcomp's sand (RGNMB: soil 3, pedo 1)
+    (NMPD, "          SoilClay[k - 1] = 0.01 * P.soilcomp(nsoil + k, i);", "          SoilClay[k - 1] = 0.01 * P.soilcomp(k, i);",
+     ["dycore_RGNMB_steps"]),
+]
+
 def ctest(build, regex):
     """CTest on the tests the regex selects, one at a time (-j 1 overrides CTEST_PARALLEL_LEVEL)"""
     # without CTEST_OUTPUT_ON_FAILURE: a failing test's own output could hold a line that reads as another test's status

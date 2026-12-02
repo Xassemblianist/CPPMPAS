@@ -216,6 +216,14 @@ NoahmpPools noahmp_pools(const PhysicsRun& r, const Mesh& m, const State& s, con
     q.graupelncv = p.v("graupelncv");
   }
   if (q.convection) q.raincv = p.v("raincv");
+  q.iopt = c.noahmp;
+  if (q.iopt.soil > 1) {  // LI:309-320
+    q.soilcl1 = cv(p.R("soilcl1"));
+    q.soilcl2 = cv(p.R("soilcl2"));
+    q.soilcl3 = cv(p.R("soilcl3"));
+    q.soilcl4 = cv(p.R("soilcl4"));
+    q.soilcomp = cv(p.R("soilcomp"));
+  }
   q.latCell = cv(m.latCell);
   q.zgrid = cv(m.zgrid);
   q.theta_m = cv(s.theta_m);

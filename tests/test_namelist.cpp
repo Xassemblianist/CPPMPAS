@@ -363,6 +363,63 @@ int main(int argc, char** argv) {
         std::printf("  unexpected: %s\n", e.what());
       }
       expect(nmp_ok, "check_physics_supported accepts RGNMP's mesoscale_reference with sf_noahmp");
+      {  // the config_noahmp_iopt_* values of RGNMA ... RGNMH (cppmpas-data ci/rgnm/README.md), each case accepted
+        const int sets[8][17] = {{1, 2, 2, 1, 1, 2, 2, 2, 1, 2, 2, 2, 1, 2, 2, 1, 2}, {2, 1, 3, 2, 2, 1, 1, 1, 2, 1, 3, 3, 2, 3, 1, 2, 3},
+                                 {3, 2, 1, 4, 4, 2, 2, 1, 3, 2, 4, 4, 1, 1, 2, 3, 1}, {5, 1, 2, 5, 3, 1, 1, 2, 1, 1, 5, 5, 2, 2, 1, 4, 2},
+                                 {6, 2, 3, 6, 6, 1, 2, 1, 2, 2, 2, 2, 1, 3, 2, 1, 3}, {7, 1, 1, 7, 7, 2, 1, 2, 1, 1, 3, 3, 2, 1, 1, 2, 1},
+                                 {8, 2, 2, 3, 8, 1, 2, 2, 2, 2, 4, 4, 1, 2, 2, 3, 2}, {9, 1, 3, 1, 1, 2, 1, 1, 1, 1, 5, 5, 2, 3, 1, 1, 3}};
+        bool all_ok = true;
+        for (const auto& s : sets) {
+          q = m;
+          phys::NoahmpIopt& o = q.noahmp;
+          int* f[17] = {&o.dveg, &o.crs, &o.btr, &o.runsrf, &o.runsub, &o.sfc, &o.frz, &o.inf, &o.rad,
+                        &o.alb,  &o.snf, &o.tksno, &o.tbot, &o.stc,  &o.gla,    &o.rsf, &o.soil};
+          for (int k = 0; k < 17; ++k) *f[k] = s[k];
+          try {
+            phys::check_physics_supported(q);
+          } catch (const Error& e) {
+            all_ok = false;
+            std::printf("  unexpected: %s\n", e.what());
+          }
+        }
+        expect(all_ok, "check_physics_supported accepts the Noah-MP options of RGNMA ... RGNMH");
+        // MPAS's own stops (mpas_atmphys_lsm_noahmpinit.F:208-212) and the values with no verified port
+        auto nmp_refuses = [&](void (*set)(phys::NoahmpIopt&), const std::string& text, const char* what) {
+          q = m;
+          set(q.noahmp);
+          expect(refuses_cp(q, text), what);
+        };
+        nmp_refuses([](phys::NoahmpIopt& o) { o.soil = 4; }, "config_noahmp_iopt_soil = 4",
+                    "check_physics_supported refuses config_noahmp_iopt_soil = 4");
+        nmp_refuses([](phys::NoahmpIopt& o) { o.crop = 1; }, "config_noahmp_iopt_crop > 0",
+                    "check_physics_supported refuses config_noahmp_iopt_crop = 1");
+        nmp_refuses([](phys::NoahmpIopt& o) { o.irr = 1; }, "config_noahmp_iopt_irr > 0",
+                    "check_physics_supported refuses config_noahmp_iopt_irr = 1");
+        nmp_refuses([](phys::NoahmpIopt& o) { o.irrm = 2; }, "config_noahmp_iopt_irrm > 0",
+                    "check_physics_supported refuses config_noahmp_iopt_irrm = 2");
+        nmp_refuses([](phys::NoahmpIopt& o) { o.tdrn = 1; }, "config_noahmp_iopt_tdrn > 0",
+                    "check_physics_supported refuses config_noahmp_iopt_tdrn = 1");
+        nmp_refuses([](phys::NoahmpIopt& o) { o.runsrf = 8; }, "config_noahmp_iopt_runsrf = 8",
+                    "check_physics_supported refuses config_noahmp_iopt_runsrf = 8 (dynamic VIC)");
+        nmp_refuses([](phys::NoahmpIopt& o) { o.runsub = 5; }, "config_noahmp_iopt_runsub = 5",
+                    "check_physics_supported refuses config_noahmp_iopt_runsub = 5 (MMF groundwater)");
+        nmp_refuses([](phys::NoahmpIopt& o) { o.infdv = 2; }, "this value of config_noahmp_iopt_infdv",
+                    "check_physics_supported refuses config_noahmp_iopt_infdv = 2");
+        nmp_refuses([](phys::NoahmpIopt& o) { o.pedo = 2; }, "this value of config_noahmp_iopt_pedo",
+                    "check_physics_supported refuses config_noahmp_iopt_pedo = 2");
+        nmp_refuses([](phys::NoahmpIopt& o) { o.dveg = 10; }, "this value of config_noahmp_iopt_dveg",
+                    "check_physics_supported refuses config_noahmp_iopt_dveg = 10");
+        nmp_refuses([](phys::NoahmpIopt& o) { o.crs = 3; }, "this value of config_noahmp_iopt_crs",
+                    "check_physics_supported refuses config_noahmp_iopt_crs = 3");
+        nmp_refuses([](phys::NoahmpIopt& o) { o.runsrf = 0; }, "this value of config_noahmp_iopt_runsrf",
+                    "check_physics_supported refuses config_noahmp_iopt_runsrf = 0");
+        nmp_refuses([](phys::NoahmpIopt& o) { o.runsub = 9; }, "this value of config_noahmp_iopt_runsub",
+                    "check_physics_supported refuses config_noahmp_iopt_runsub = 9");
+        nmp_refuses([](phys::NoahmpIopt& o) { o.snf = 6; }, "this value of config_noahmp_iopt_snf",
+                    "check_physics_supported refuses config_noahmp_iopt_snf = 6");
+        nmp_refuses([](phys::NoahmpIopt& o) { o.alb = 3; }, "this value of config_noahmp_iopt_alb",
+                    "check_physics_supported refuses config_noahmp_iopt_alb = 3 (SNICAR, not in MPAS's revision)");
+      }
       // Noah-MP and Kain-Fritsch are each proven only as the single change to mesoscale_reference
       q = m;
       q.config_conv_interval = "00:30:00";
