@@ -565,9 +565,19 @@ void check_physics_supported(const PhysicsConfig& c) {
 }
 
 void check_physics_supported_on_ranks(const PhysicsConfig& c, int nranks, bool lbcs) {
-  if (nranks <= 1 || c.config_physics_suite == "none") return;
+  if (nranks <= 1) return;
   const std::string where = " on " + std::to_string(nranks) + " ranks";
   auto no = [&](const std::string& what) { throw Error("physics: " + what + where + " has no verified port"); };
+  // without the physics suite: MW, JW and SC (mpas842-dbl-{mw,jw,sc}p{2,4}-001) from their init files and MW's restart
+  // from MPAS's N-rank checkpoint (mwp{2,4}). The LES models (SCLES, SCTKE: the tke scalar, its dissipation and the
+  // LES fluxes, core_atmosphere/atm_dissipation_models.cpp) and SC's restart (Kessler's rainnc read from the
+  // checkpoint, mpas_atm_core.F:565-597) have one-rank runs only
+  if (c.config_les_model != "none") no("an LES model (config_les_model = '" + c.config_les_model + "')");
+  if (c.config_physics_suite == "none") {
+    if (c.config_do_restart && c.config_microp_scheme == "mp_kessler")
+      no("config_do_restart = true with config_microp_scheme = 'mp_kessler'");
+    return;
+  }
   // runs after check_physics_supported, which refuses every configuration that has no verified port on one rank; here
   // the scheme values whose N-rank runs are verified against MPAS's own 4-rank runs (rg_partition's sectors: ranks 0
   // and 1 own an odd number of cells, so every libmvec pair over its..ite ends in a scalar tail there):
@@ -609,6 +619,18 @@ void check_physics_supported_on_ranks(const PhysicsConfig& c, int nranks, bool l
     want(c.config_radt_lw_scheme, "config_radt_lw_scheme", {"rrtmg_lw"});
     want(c.config_radt_sw_scheme, "config_radt_sw_scheme", {"rrtmg_sw"});
   }
+  // the options check_physics_supported accepts on one rank and no N-rank run covers: the config_mynn_* sets (RGMYL ..
+  // RGMYT; MYNN's column loops run over its..ite, but with options no N-rank run has verified them), the cloud
+  // overlap and decorrelation length (RGOVL*), config_microphysics_top (RGMPT), config_n_microp (RGNMIC) and the
+  // greenness cadence (RGGRN). (mp_thompson_aerosols with convection_permitting, RGCPTHA, is refused by the scheme
+  // values above)
+  if (const std::vector<std::string> v = mynn_changes(c); !v.empty()) no("the MYNN option " + v[0]);
+  if (c.config_radt_cld_overlap != "maximum_random")
+    no("config_radt_cld_overlap = '" + c.config_radt_cld_overlap + "'");
+  if (c.config_radt_cld_dcorrlen != "constant") no("config_radt_cld_dcorrlen = '" + c.config_radt_cld_dcorrlen + "'");
+  if (c.config_microphysics_top != 45000.0) no("config_microphysics_top /= 45000");
+  if (c.config_n_microp != 1) no("config_n_microp = " + std::to_string(c.config_n_microp));
+  if (c.config_greeness_update != "24:00:00") no("config_greeness_update = '" + c.config_greeness_update + "'");
   // the limited-area runs on several ranks: RGL's and RGLR's mesoscale_reference with RG's options (an apply_lbcs
   // run with convection_permitting, a scheme change, an override set, config_microp_re, CAM or OML has no N-rank run)
   if (lbcs) {

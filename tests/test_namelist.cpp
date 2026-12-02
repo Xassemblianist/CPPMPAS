@@ -669,6 +669,85 @@ int main(int argc, char** argv) {
         }
         expect(all, "check_physics_supported refuses the MYNN options with convection_permitting and mp_thompson_aerosols");
       }
+      {  // check_physics_supported_on_ranks: options accepted on one rank without an N-rank run are refused on several
+        auto refuses_n = [&](const phys::PhysicsConfig& x, const std::string& text) {
+          try {
+            phys::check_physics_supported_on_ranks(x, 4);
+          } catch (const Error& e) {
+            return std::string(e.what()).find(text + " on 4 ranks has no verified port") != std::string::npos;
+          }
+          return false;
+        };
+        auto accepts_n = [&](const phys::PhysicsConfig& x, int n) {
+          try {
+            phys::check_physics_supported_on_ranks(x, n);
+          } catch (const Error& e) {
+            std::printf("  unexpected: %s\n", e.what());
+            return false;
+          }
+          return true;
+        };
+        phys::PhysicsConfig rg = m, rgcp = p;
+        rg.config_lsm_scheme = "sf_noah";
+        rgcp.config_do_restart = false;
+        expect(accepts_n(rg, 4) && accepts_n(rgcp, 4) && accepts_n(rgcp, 2),
+               "check_physics_supported_on_ranks accepts RG's and RGCP's options on several ranks");
+        bool all = true;
+        for (int s = 0; s < 6; ++s) {  // RGMYL, RGMYP's mixscalars, RGMYC, RGMYB's mixqt, RGMYM's stfunc, RGMYT
+          q = rgcp;
+          if (s == 0) q.config_mynn_closure = 3.0;
+          if (s == 1) q.config_mynn_mixscalars = 0;
+          if (s == 2) q.config_mynn_edmf = q.config_mynn_mixclouds = 0;
+          if (s == 3) q.config_mynn_mixqt = 1;
+          if (s == 4) q.config_mynn_stfunc = 0;
+          if (s == 5) q.config_mynn_tkeadvect = true;
+          const char* first[] = {"closure = 3.0", "mixscalars = 0", "edmf = 0", "mixqt = 1", "stfunc = 0", "tkeadvect = true"};
+          all = refuses_n(q, std::string("the MYNN option config_mynn_") + first[s]) && all;
+          expect(accepts_n(q, 1), "check_physics_supported_on_ranks accepts every option on one rank");
+        }
+        expect(all, "check_physics_supported_on_ranks refuses the config_mynn_* options on several ranks");
+        q = rg;
+        q.config_radt_cld_overlap = "exponential_random";
+        expect(refuses_n(q, "config_radt_cld_overlap = 'exponential_random'"),
+               "check_physics_supported_on_ranks refuses a cloud overlap (RGOVLX) on several ranks");
+        q = rg;
+        q.config_radt_cld_dcorrlen = "latitude_varying";
+        expect(refuses_n(q, "config_radt_cld_dcorrlen = 'latitude_varying'"),
+               "check_physics_supported_on_ranks refuses the latitude-varying decorrelation length on several ranks");
+        q = rg;
+        q.config_microphysics_top = 15000.0;
+        expect(refuses_n(q, "config_microphysics_top /= 45000"),
+               "check_physics_supported_on_ranks refuses config_microphysics_top (RGMPT) on several ranks");
+        q = rg;
+        q.config_n_microp = 3;
+        expect(refuses_n(q, "config_n_microp = 3"), "check_physics_supported_on_ranks refuses config_n_microp (RGNMIC) on several ranks");
+        q = rg;
+        q.config_greeness_update = "05:00:00";
+        expect(refuses_n(q, "config_greeness_update = '05:00:00'"),
+               "check_physics_supported_on_ranks refuses the greenness cadence (RGGRN) on several ranks");
+        expect(refuses_n(cth, "config_microp_scheme = 'mp_thompson_aerosols'"),
+               "check_physics_supported_on_ranks refuses RGCPTHA on several ranks");
+        // without the physics suite: MW / JW / SC and MW's restart accepted; an LES model and SC's Kessler restart not
+        phys::PhysicsConfig dy;
+        dy.config_physics_suite = "none";
+        dy.config_les_model = "none";
+        dy.config_microp_scheme = "mp_kessler";
+        bool dy_ok = accepts_n(dy, 4);
+        q = dy;
+        q.config_microp_scheme = "off";
+        q.config_do_restart = true;
+        dy_ok = accepts_n(q, 4) && dy_ok;
+        expect(dy_ok, "check_physics_supported_on_ranks accepts SC's run and a restart without Kessler on several ranks");
+        q = dy;
+        q.config_do_restart = true;
+        expect(refuses_n(q, "config_do_restart = true with config_microp_scheme = 'mp_kessler'"),
+               "check_physics_supported_on_ranks refuses SC's Kessler restart on several ranks");
+        expect(accepts_n(q, 1), "check_physics_supported_on_ranks accepts SC's Kessler restart on one rank");
+        q = dy;
+        q.config_les_model = "prognostic_1.5_order";
+        expect(refuses_n(q, "an LES model (config_les_model = 'prognostic_1.5_order')"),
+               "check_physics_supported_on_ranks refuses an LES model (SCTKE) on several ranks");
+      }
       // config_microp_re = true is proven as the single change to mesoscale_reference (RGRE) and to
       // convection_permitting (RGCPRE; its restart RGCPRRE)
       phys::PhysicsConfig re = th;

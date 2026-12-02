@@ -73,7 +73,10 @@ void check_physics_supported(const PhysicsConfig& c);
 // single scheme changes (RGKF, RGNMP, RGCFT, RGSFC, RGTDK, RGTHA), CAM, OML, IAU, the soundings, config_microp_re and
 // the override sets of RGSST, RGOV and RGOFF; convection_permitting with RGCP's options, config_microp_re, the three
 // sets and the soundings; each from an init file and (but the soundings) from a restart file. lbcs
-// (config_apply_lbcs = true): the limited-area runs, verified with RG's own options only (RGLP4, RGLRP4).
+// (config_apply_lbcs = true): the limited-area runs, verified with RG's own options only (RGLP4, RGLRP4). Refused on
+// several ranks although accepted on one: the config_mynn_* options, the cloud overlap and decorrelation length,
+// config_microphysics_top, config_n_microp and the greenness cadence (no N-rank run); without the physics suite an
+// LES model and the restart with Kessler (SC's).
 void check_physics_supported_on_ranks(const PhysicsConfig& c, int nranks, bool lbcs = false);
 
 }  // namespace cppmpas::phys

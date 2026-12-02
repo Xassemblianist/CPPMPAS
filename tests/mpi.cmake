@@ -518,3 +518,36 @@ foreach(c cp kf none)
     "mkdir -p '${MPI_LBC_ERR}/${c}' && sed \"${sed}\" '${ref}/steps/namelist.atmosphere' > '${MPI_LBC_ERR}/${c}/namelist.atmosphere' && grep -q \"${grep}\" '${MPI_LBC_ERR}/${c}/namelist.atmosphere' && ${MPIRUN} 4 '${MPI_EXE}' run '${ref}/init/rgl.init.nc' '${W}/x_dir' --namelist '${MPI_LBC_ERR}/${c}/namelist.atmosphere' ${extra} --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' --lbc-streams '${ref}/steps/streams.atmosphere' --lbc-dir '${ref}/lbc' --partition '${ref}/package/rgl.graph.info.part.4' --steps 1 || exit 1")
   set_tests_properties(mpi_err_lbc_${c} PROPERTIES LABELS mpi PROCESSORS 4 FIXTURES_REQUIRED work_dir)
 endforeach()
+
+# options accepted on one rank that no N-rank run covers, refused on several ranks (phys::check_physics_supported_on_ranks)
+# with the namelists of their one-rank references (tests/namelists): the config_mynn_* options (RGMYL), the cloud overlap
+# (RGOVLX), config_microphysics_top (RGMPT), config_n_microp (RGNMIC), the greenness cadence (RGGRN) and RGCPTHA on 4
+# ranks (RGP4's init and partition: the run is refused before the init file is read); an LES model (SCLES) and SC's
+# Kessler restart on 2 ranks (SCP2's)
+set(ref ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgp4-001/RGP4)
+set(NML ${CMAKE_SOURCE_DIR}/tests/namelists)
+foreach(item
+    "rgmyl|RGMYL|the MYNN option config_mynn_closure = 3.0|qv,qc,qr,qi,qs,qg,ni,nr"
+    "rgovlx|RGOVLX|config_radt_cld_overlap = 'exponential_random'|qv,qc,qr,qi,qs,qg"
+    "rgmpt|RGMPT|config_microphysics_top /= 45000|qv,qc,qr,qi,qs,qg"
+    "rgnmic|RGNMIC|config_n_microp = 3|qv,qc,qr,qi,qs,qg"
+    "rggrn|RGGRN|config_greeness_update = '05:00:00'|qv,qc,qr,qi,qs,qg"
+    "rgcptha|RGCPTHA|config_microp_scheme = 'mp_thompson_aerosols'|qv,qc,qr,qi,qs,qg,ni,nr,nc,nifa,nwfa")
+  string(REPLACE "|" ";" item "${item}")
+  list(GET item 0 name)
+  list(GET item 1 case)
+  list(GET item 2 text)
+  list(GET item 3 scalars)
+  add_test(NAME mpi_err_${name} COMMAND ${CMAKE_COMMAND} -E env ${MPI_ENV} ${PY} ${T}/expect_error.py
+    "physics: ${text} on 4 ranks has no verified port" sh -c
+    "${MPIRUN} 4 '${MPI_EXE}' run '${ref}/init/x1.10242.init.nc' '${W}/x_dir' --namelist '${NML}/${case}/steps/namelist.atmosphere' --scalars ${scalars} --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' --steps 1 --partition '${ref}/${MPI_RG_PART}' || exit 1")
+  set_tests_properties(mpi_err_${name} PROPERTIES LABELS mpi PROCESSORS 4 FIXTURES_REQUIRED work_dir)
+endforeach()
+set(ref ${CPPMPAS_REFS_DIR}/mpas842-dbl-scp2-001/SCP2)
+cppmpas_mpi_error_test(les "physics: an LES model (config_les_model = '3d_smagorinsky') on 2 ranks has no verified port" run
+  ${ref}/init/${MPI_INIT_SC} ${W}/x_dir --namelist ${NML}/SCLES/steps/namelist.atmosphere --scalars qv,qc,qr,tke
+  --steps 1 --partition ${ref}/package/${MPI_PART_SC}2)
+cppmpas_mpi_error_test(sc_restart
+  "physics: config_do_restart = true with config_microp_scheme = 'mp_kessler' on 2 ranks has no verified port" run
+  ${ref}/init/${MPI_INIT_SC} ${W}/x_dir --namelist ${NML}/SC_restart/namelist.atmosphere --scalars qv,qc,qr
+  --steps 1 --partition ${ref}/package/${MPI_PART_SC}2)

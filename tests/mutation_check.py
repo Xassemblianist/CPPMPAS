@@ -2793,6 +2793,31 @@ MUTATIONS += [
      '  if (false)\n    return all + " with config_microp_scheme', ["unit_namelist"]),
 ]
 
+# --- options accepted on one rank without an N-rank run, refused on several ranks (check_physics_supported_on_ranks;
+# the mpi_err_* tests run on GitHub, unit_namelist anywhere)
+MUTATIONS += [
+    # the config_mynn_* options accepted on several ranks
+    (CTL, '  if (const std::vector<std::string> v = mynn_changes(c); !v.empty()) no("the MYNN option " + v[0]);', "  ;",
+     ["unit_namelist"]),
+    # a cloud overlap, the latitude-varying decorrelation length, config_microphysics_top, config_n_microp and the
+    # greenness cadence accepted on several ranks
+    (CTL, '  if (c.config_radt_cld_overlap != "maximum_random")\n    no(', "  if (false)\n    no(", ["unit_namelist"]),
+    (CTL, '  if (c.config_radt_cld_dcorrlen != "constant") no(', "  if (false) no(", ["unit_namelist"]),
+    (CTL, '  if (c.config_microphysics_top != 45000.0) no("config_microphysics_top /= 45000");', "  ;", ["unit_namelist"]),
+    (CTL, '  if (c.config_n_microp != 1) no("config_n_microp = "', '  if (false) no("config_n_microp = "', ["unit_namelist"]),
+    (CTL, '  if (c.config_greeness_update != "24:00:00") no("config_greeness_update', '  if (false) no("config_greeness_update',
+     ["unit_namelist"]),
+    # mp_thompson_aerosols with convection_permitting (RGCPTHA) accepted on several ranks
+    (CTL, '    want(c.config_microp_scheme, "config_microp_scheme", {"mp_thompson"});',
+     '    want(c.config_microp_scheme, "config_microp_scheme", {"mp_thompson", "mp_thompson_aerosols"});', ["unit_namelist"]),
+    # an LES model and SC's Kessler restart accepted on several ranks
+    (CTL, '  if (c.config_les_model != "none") no("an LES model', '  if (false) no("an LES model', ["unit_namelist"]),
+    (CTL, '    if (c.config_do_restart && c.config_microp_scheme == "mp_kessler")', "    if (false)", ["unit_namelist"]),
+    # the driver does not check a run without the physics suite on several ranks
+    (X, '      if (suite == "none") phys::check_physics_supported_on_ranks(pcfg', '      if (false) phys::check_physics_supported_on_ranks(pcfg',
+     ["mpi_err_les", "mpi_err_sc_restart"]),
+]
+
 
 def ctest(build, regex):
     """CTest on the tests the regex selects, one at a time (-j 1 overrides CTEST_PARALLEL_LEVEL)"""

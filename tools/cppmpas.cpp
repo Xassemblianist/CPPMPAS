@@ -378,7 +378,8 @@ int run(int argc, char** argv) {
                     want_name + " (config_block_decomp_file_prefix + N)");
       par::set_partition_file(a.partition);
       std::vector<std::string> unused_log;
-      const std::string suite = phys::read_physics_config(a.namelist, cfg, unused_log).config_physics_suite;
+      const phys::PhysicsConfig pcfg = phys::read_physics_config(a.namelist, cfg, unused_log);
+      const std::string& suite = pcfg.config_physics_suite;
       const auto refuse = [&](const std::string& what) {
         throw Error("run on " + std::to_string(par::size()) + " ranks: " + what +
                     " is not ported on several ranks (one rank only)");
@@ -393,6 +394,9 @@ int run(int argc, char** argv) {
       // from their global record, mpas_atm_core.F:129-149), with the step files (--streams without the physics suite
       // has no verified port on one rank either)
       if (cfg.config_apply_lbcs && suite == "none") refuse("a limited-area run (config_apply_lbcs = true) without the physics suite");
+      // without the physics suite: an LES model and the Kessler restart (SC's) have one-rank runs only (with the suite
+      // the same function runs after check_physics_supported, below)
+      if (suite == "none") phys::check_physics_supported_on_ranks(pcfg, par::size(), cfg.config_apply_lbcs);
     }
     // config_do_restart: <init> is the restart file, read as the restart stream (io/mpas_restart.hpp)
     RestartInput rst;
