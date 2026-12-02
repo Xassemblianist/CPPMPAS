@@ -1,7 +1,8 @@
 # Port status and verification cases
 
 These cases document FP64 comparisons with MPAS-Atmosphere 8.4.2 at tolerance 0.
-The reference uses gfortran 14.2 with `-O3 -fdefault-real-8 -fdefault-double-8` on glibc 2.41 and one rank.
+The reference uses gfortran 14.2 with `-O3 -fdefault-real-8 -fdefault-double-8` on glibc 2.41 and one rank
+(the MPI cases: MPAS's own runs on as many ranks).
 The real-data references use the Intel `libmvec` preload.
 
 The preload is part of the reference. Unmodified MPAS itself gives different results on Intel and AMD CPUs, because
@@ -13,9 +14,12 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   builds match `mpas842-dbl-rg24-001` bit for bit across all 19 history, diagnostics and restart files and
   all 2168 variables. The comparison excludes only the value of the random `file_id` global attribute.
   It compares the attribute's presence, type and position, and it compares `parent_id`.
-- **GPU.** At `6d8cdbc`, all 2,110 GPU tests passed on an NVIDIA RTX PRO 6000 Blackwell Server Edition
-  (`sm_120`), including the convection_permitting restart and override sets. The Release build used nvcc 13.0.88
-  and g++ 14.4. The run used CUDA runtime 13.0, CUDA driver API 13.0 and driver 580.82.07. See [verification results](VERIFICATION.md).
+- **GPU.** At `b4a43b8`, all 2,309 GPU tests passed on an NVIDIA A100-SXM4-40GB (`sm_80`), and the
+  delayed-launch sweep passed 1,813 checks. The Release build used nvcc 13.0.48 and g++ 14; the run used CUDA 13.0
+  and driver 590.48.01. These include the CUDA comparisons that the cases below define: RGCAM (with
+  `gpu_cam_column`), RGCPR, RGCPRRE, RGCPTHA, RGOML, RGOVL*, RGMPT, RGNMIC, RGGRN, RGIAU, RGMY*, RGLR, RGCPL,
+  RGCPLR, RGLY, RGSND, SCLES and SCTKE. The CUDA build has no MPI: the several-rank cases run on the CPU build.
+  See [verification results](VERIFICATION.md).
   The dycore, physics schemes, radiation kernels and diagnostics kernels run on the device. Physics
   initialization, the greenness update, scalar solar setup (`radconst`), the isobaric level arrays,
   the `refl10cm_1km_max` reset, the clock and stream I/O (including LBC and surface updates) run on the host.
@@ -95,7 +99,7 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   variables), the 24 h forecast (16 files, 2068 variables) and the restart run from the 12:00 checkpoint (9 files,
   1128 variables). RGCPRE is RGCP24 with the same option (Thompson); against `mpas842-dbl-rgcpre-001`: steps 0
   through 10 (187 variables) and the 24 h forecast (19 files, 2227 variables).
-- **RGCAM (the CAM radiation; GPU proof pending).** `config_radt_lw_scheme = 'cam_lw'` with `config_radt_sw_scheme =
+- **RGCAM (the CAM radiation).** `config_radt_lw_scheme = 'cam_lw'` with `config_radt_sw_scheme =
   'cam_sw'` on RG24's set-up (radiation every 30 min, history every 3 h): `camradinit` (the absorptivity and
   emissivity tables of `CAM_ABS_DATA.DBL`, the aerosol optics of `CAM_AEROPT_DATA.DBL`, the ozone and aerosol
   climatologies) and `camrad` (`src/physics/cam`, `src/physics/mpas_atmphys_radiation_cam.cpp`), with the CAM
@@ -106,7 +110,7 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   2464 variables) and the restart run from the 12:00 checkpoint (9 files, 1128 variables). The CUDA
   build runs `camrad`'s columns as one kernel (one thread per column, the column's arrays in the column work buffer,
   the tables and the stored absorptivities in managed memory); its GPU tests (`gpu_cam_column` against the CPU port,
-  `gpu_dycore_RGCAM_*` against the reference and the CPU build) are defined and have not run on a GPU yet.
+  `gpu_dycore_RGCAM_*` against the reference and the CPU build) passed on the A100 at `b4a43b8`.
 - **RGCPRRE (`convection_permitting` restart with the effective radii).** RGCPRE's forecast restarted from its
   12:10 checkpoint to 24:00 with `config_microp_re = true` and the trial's Thompson tables; the first radiation
   step after the restart reads the checkpoint's `re_cloud`, `re_ice` and `re_snow`. The CPU build matches
@@ -298,6 +302,7 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   the surface layer. With `convection_permitting` the same three sets are accepted the same way (RGCPSST,
   RGCPOV, RGCPOFF; RGCPOFF's set has no `config_ysu_pblmix`, which only YSU reads); that suite also refuses DA cycling.
 - **CPU suites.** With the Intel `libmvec` preload, run `ctest -LE long` and `ctest -L long` for the short and
-  long suites, respectively. The CPU build skips the GPU tests.
+  long suites, respectively. The CPU build skips the GPU tests. At `b4a43b8`, the CPU workflow passed all 4,099
+  CPU tests (2,741 short, 1,358 long), the several-rank tests included.
 
-Open work includes MPI and multi-GPU runs, and performance work.
+Open work includes MPI with CUDA (not yet on main), multi-GPU runs and performance work.
