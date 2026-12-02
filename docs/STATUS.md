@@ -122,7 +122,18 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   - MW matches the checked output fields at 30 and 60 min and the restart fields at 00:30:06. A run that
     reads that restart matches the checked output fields at 01:00:00.
   - JW matches the checked output fields at 24 h and the restart fields at 24:07:30.
-  - SC matches the checked output fields at 30 min and the restart fields at 00:30:03.
+  - SC matches the checked output fields at 30 min and the restart fields at 00:30:03. A run that reads that
+    restart (Kessler's `rainnc` from the checkpoint) matches the checked output fields at 01:00:00.
+- **SCLES, SCTKE (LES models).** SC with `config_les_model = '3d_smagorinsky'` (SCLES) and
+  `'prognostic_1.5_order'` with the prognostic `tke`, `config_les_surface = 'specified'` (heat and moisture flux,
+  drag coefficient) and `config_mix_scalars = true` (SCTKE): `calculate_n2`, `les_models` and the LES fluxes of
+  `mpas_atm_dissipation_models.F` in `src/core_atmosphere/atm_dissipation_models.cpp`. The CPU build matches
+  `mpas842-dbl-scles-001` and `mpas842-dbl-sctke-001` at steps 0 through 10 (`tke` included), the checked output
+  fields at 30 min and the restart fields at 00:30:03, and a run restarted from that checkpoint matches the checked
+  output fields at 01:00:00. Only these two option sets are accepted, with no physics suite, Kessler,
+  `config_mix_full = false` and the coupled transport; `config_les_surface = 'varying'` (the surface layer's
+  `ustm`, `hfx`, `qfx`) and `config_mix_scalars = true` without an LES model are refused. CTest also defines CUDA
+  comparisons.
 - **RG120, RGV48.** Both builds match steps 0 through 10 and the forecast streams on the 120 km x1.40962
   mesh (RG120) and the 240–48 km x5.30210 variable-resolution mesh (RGV48), and the longer forecasts RG120L
   (48 h) and RGV48L (12 h). With `config_h_ScaleWithMesh = .true.`, the port refuses an odd number of cells

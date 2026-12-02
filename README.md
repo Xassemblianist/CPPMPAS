@@ -85,6 +85,7 @@ The table gives representative verification cases. Release tags point to the [re
 | Restart | Mountain wave and `mesoscale_reference`, including the supported single-scheme overrides | MW (`mpas842-dbl-mw-001`), RGR24 (`mpas842-dbl-rgr24-001`), RGNMP (`mpas842-dbl-rgnmp-001`) |
 | Limited-area restart | Restart of RGL from 09:00, between two boundary records (`lbc_in` with `reference_time`). CPU match recorded, CUDA checks defined | RGLR (`mpas842-dbl-rglr-001`) |
 | `convection_permitting` restart | Restart from RGCP24’s 12:10 checkpoint with its options and Thompson tables, and from RGCPRE’s with `config_microp_re = true`. CPU match recorded, CUDA checks defined | RGCPR (`mpas842-dbl-rgcpr-001`), RGCPRRE (`mpas842-dbl-rgcprre-001`) |
+| LES models | `config_les_model = '3d_smagorinsky'`, and `'prognostic_1.5_order'` with the `tke` scalar, specified surface fluxes and `config_mix_scalars`, on the supercell; restart from the 00:30:03 checkpoint. CPU match recorded, CUDA checks defined | SCLES (`mpas842-dbl-scles-001`), SCTKE (`mpas842-dbl-sctke-001`) |
 | Soundings | `config_sounding_interval` with the stations of `sounding_locations.txt`, text files byte for byte. CPU match recorded, CUDA checks defined | RGSND (`mpas842-dbl-rgsnd-001`) |
 | GPU status | One NVIDIA GPU. The documented A100 suite includes steps, forecasts and restarts | RGTHA (`mpas842-dbl-rgtha-001`), RG24 (`mpas842-dbl-rg24-001`), RGR24 (`mpas842-dbl-rgr24-001`) |
 
