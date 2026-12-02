@@ -138,7 +138,8 @@ CPPMPAS_HD inline void kernel_fail(const char* head, long value, const char* tai
 namespace gpu {
 // Exit status of a GPU executable when the machine has no CUDA device: CTest's SKIP_RETURN_CODE.
 inline constexpr int kNoDeviceExit = 77;
-// Selects device 0 and sets the kernel error slot. false, with the reason, only when the machine has no CUDA device
+// Selects the device (0 on one rank; on several, the rank's number on its node modulo the node's devices,
+// par::Comm::local_rank) and sets the kernel error slot. false, with the reason, only when the machine has no CUDA device
 // (cudaErrorNoDevice or a count of 0, core/gpu_probe.hpp); any other CUDA error (a driver older than the runtime, an
 // initialisation error, no memory) throws Error with the runtime's message.
 bool init(std::string& why_not);

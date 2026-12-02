@@ -16,6 +16,9 @@ struct Comm {
   virtual ~Comm() = default;
   virtual int size() const { return 1; }
   virtual int rank() const { return 0; }
+  // this rank's number among the ranks of its node (MPI_Comm_split_type MPI_COMM_TYPE_SHARED): the CUDA build runs
+  // rank r of a node on its GPU r modulo the node's GPUs (core/backend.hpp gpu::init); several ranks may share one
+  virtual int local_rank() const { return 0; }
   // Point-to-point exchange between peers: send[p] goes to rank p, recv[p] (sized by the caller) comes from rank p;
   // empty buffers are not sent. Every rank calls it with matching sizes (the halo exchange lists are symmetric).
   virtual void exchange(const std::vector<std::vector<double>>& send, std::vector<std::vector<double>>& recv);

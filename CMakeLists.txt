@@ -100,8 +100,9 @@ endif()
 option(CPPMPAS_OPENMP "CPU kernels run with OpenMP (src/core/backend.hpp parallel_for)" OFF)
 # cppmpas_mpi: the CPU executable on MPI_COMM_WORLD (tools/par_mpi.cpp, core/par.hpp), for runs on several ranks
 # (mpiexec -n N cppmpas_mpi run ... --partition FILE). The library and the other executables hold no MPI and are
-# unchanged; MPI with the CUDA backend is not ported.
-option(CPPMPAS_MPI "Also build cppmpas_mpi (MPI, CPU backend)" OFF)
+# unchanged. With CPPMPAS_ENABLE_CUDA too: cppmpas_mpi_gpu, the same on the CUDA backend (each rank's kernels on a
+# device of its node; ranks may share one).
+option(CPPMPAS_MPI "Also build cppmpas_mpi (MPI, CPU backend; and cppmpas_mpi_gpu with the CUDA backend)" OFF)
 
 # Strict IEEE, as CPPWRF (CMakeLists.txt of CPPWRF 7fac5bf): no FMA contraction (the gfortran reference on x86-64
 # without -march emits none), no fast-math. Release keeps CMake's -O3 -DNDEBUG, without -march: the reference is
@@ -257,6 +258,19 @@ if(CPPMPAS_ENABLE_CUDA)
   add_executable(cppmpas_gpu ${_cli_cu})
   target_link_libraries(cppmpas_gpu PRIVATE cppmpas_cuda)
   set_target_properties(cppmpas_gpu PROPERTIES CUDA_SEPARABLE_COMPILATION ON CUDA_RESOLVE_DEVICE_SYMBOLS ON)
+  if(CPPMPAS_MPI)
+    # MPI on the CUDA backend: the CLI compiled by nvcc as cppmpas_gpu's, tools/par_mpi.cpp by the C++ compiler (only
+    # it includes mpi.h; it calls no CUDA). The halo buffers MPI sends are host memory (no CUDA-aware MPI needed).
+    # MPI's compile options stay on par_mpi.cpp (nvcc would not take all of them); its libraries are linked
+    add_library(cppmpas_par_mpi OBJECT tools/par_mpi.cpp)
+    target_include_directories(cppmpas_par_mpi PRIVATE ${CMAKE_SOURCE_DIR}/src)
+    target_link_libraries(cppmpas_par_mpi PRIVATE MPI::MPI_CXX)
+    target_compile_options(cppmpas_par_mpi PRIVATE -Wall -Wextra)
+    add_executable(cppmpas_mpi_gpu ${_cli_cu} $<TARGET_OBJECTS:cppmpas_par_mpi>)
+    target_compile_definitions(cppmpas_mpi_gpu PRIVATE CPPMPAS_WITH_MPI)
+    target_link_libraries(cppmpas_mpi_gpu PRIVATE cppmpas_cuda $<LINK_ONLY:MPI::MPI_CXX>)
+    set_target_properties(cppmpas_mpi_gpu PROPERTIES CUDA_SEPARABLE_COMPILATION ON CUDA_RESOLVE_DEVICE_SYMBOLS ON)
+  endif()
 endif()
 
 enable_testing()

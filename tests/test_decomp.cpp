@@ -254,6 +254,16 @@ int main() {
            "rank 1 cell exchange lists");
     expect(h1.recv[E][1][0] == L({5, 6}) && h1.send[E][0][0] == L({2, 4}) && h1.send[E][1][0] == L({1, 3}),
            "rank 1 edge exchange lists");
+    // the same lists where the pack / unpack kernels read them: each layer's lists peer after peer, and where each
+    // peer's part starts (core/halo.hpp send_all / send_start)
+    using S = std::vector<std::size_t>;
+    auto flat = [](const auto& v) { return L(v.begin(), v.end()); };
+    expect(flat(h0.send_all[C][0]) == L({1, 3}) && h0.send_start[C][0] == S({0, 0, 2}) &&
+               flat(h0.recv_all[C][1]) == L({6}) && h0.recv_start[C][1] == S({0, 0, 1}) &&
+               flat(h1.send_all[E][1]) == L({1, 3}) && h1.send_start[E][1] == S({0, 2, 2}) &&
+               flat(h1.recv_all[E][1]) == L({5, 6}) && h1.recv_start[E][1] == S({0, 2, 2}) &&
+               h1.send_all[E][2].empty() && h1.send_start[E][2] == S({0, 0, 0}),
+           "flattened exchange lists");
     // the partition file's checks
     auto write_part = [&](const char* text) {
       if (std::FILE* pf = std::fopen(part, "w")) {

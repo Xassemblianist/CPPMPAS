@@ -2615,6 +2615,16 @@ MUTATIONS += [
     (CT, '  if (cp && c.config_sounding_interval != "none") no(', "  if (false) no(", ["mpi_err_cp_soundings"]),
 ]
 
+# --- several MPI ranks on the device-side halo exchange (core/halo.cpp pack / unpack, the lists of every peer in one
+# array per layer): each peer's part of the list (MPI tests: mutated commits on GitHub)
+MUTATIONS += [
+    # every peer packed from the start of the layer's list (the first peer's elements): only a rank with two or more
+    # peers sends wrong values (MW's 4-rank partition; on 2 ranks a rank has one peer)
+    ("src/core/halo.cpp", "        pack(a.data(), inner, plan.send_all[ie][L - 1].data() + st[p], cnt, sbuf.data() + pos);",
+     "        pack(a.data(), inner, plan.send_all[ie][L - 1].data(), cnt, sbuf.data() + pos);",
+     ["mpi_dycore_MWP4_mpas_compare"]),
+]
+
 def ctest(build, regex):
     """CTest on the tests the regex selects, one at a time (-j 1 overrides CTEST_PARALLEL_LEVEL)"""
     # without CTEST_OUTPUT_ON_FAILURE: a failing test's own output could hold a line that reads as another test's status

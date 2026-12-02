@@ -67,7 +67,9 @@
 // N > 1 ranks, run decomposes the mesh as MPAS does (core/decomp.hpp, core/halo.hpp) from the partition file
 // --partition, whose name must be the namelist's config_block_decomp_file_prefix followed by N (MPAS reads that file
 // in its run directory, mpas_block_decomp.F:107-124), exchanges the halos where atm_srk3 and atm_core_init do, and
-// rank 0 writes every file with the owned elements of all ranks (io/mpas_writer.hpp). Ported on several ranks: run of
+// rank 0 writes every file with the owned elements of all ranks (io/mpas_writer.hpp). cppmpas_mpi_gpu (CPPMPAS_MPI with
+// the CUDA backend) is the same on the GPU: each rank runs its block's kernels on a device of its node (ranks may
+// share one), the halo exchanges pack and unpack on the device and pass host buffers (core/halo.hpp). Ported on several ranks: run of
 // the dycore (physics suite 'none', SC's Kessler microphysics) from an init file, with the step files and --write-at;
 // the physics suites with RG's and RGCP's options and RG's single changes cam_lw / cam_sw, config_oml1d and the
 // soundings (phys::check_physics_supported_on_ranks: the physics on the owned cells, the exchange groups 'physics:blten'
@@ -850,6 +852,15 @@ int main(int argc, char** argv) {
     return 1;
   }
   try {
+#if defined(CPPMPAS_USE_CUDA)
+    // cppmpas_mpi_gpu: the device after MPI_Init, as the rank's number on its node chooses it (core/backend.hpp)
+    std::string why;
+    if (!gpu::init(why)) {  // false only without a device; another CUDA error throws (core/gpu_probe.hpp)
+      std::cerr << "cppmpas_mpi_gpu: SKIP: no usable CUDA device (" << why << ")\n";
+      par::finalize_mpi();
+      return int{gpu::kNoDeviceExit};
+    }
+#endif
     const int rc = run(argc, argv);
     par::finalize_mpi();
     return rc;
