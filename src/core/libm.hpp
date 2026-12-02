@@ -136,6 +136,9 @@ CPPMPAS_FORCEINLINE double mvec_log(double x) { return ::cppwrf::mvec::log(arg(x
 // sf_sfclayrev_init): the 2-lane atan _ZGVbN2v_atan_sse4.
 CPPMPAS_FORCEINLINE double tanh(double x) { return ::cppwrf::glibc::tanh(arg(x)); }        // tanh (s_tanh.c)
 CPPMPAS_FORCEINLINE double mvec_atan(double x) { return ::cppwrf::glibc::mvec::atan(arg(x)); }  // _ZGVbN2v_atan_sse4
+// MYNN's cloud PDFs 0 and 1 (physics/bl_mynn.hpp mym_condensation, bl_mynn_subroutines.F90:2689, 2744): erf, a plain
+// FUNC of libm (__erf, s_erf.c without FMA, calling __ieee754_exp_fma), CPPWRF's port; scalar calls only
+CPPMPAS_FORCEINLINE double erf(double x) { return ::cppwrf::glibc::erf(arg(x)); }  // __erf (s_erf.c)
 // Noah-MP (physics/noahmp, CPPWRF's kernel): tan (__tan_fma, s_tan.c) and sinh (__ieee754_sinh_fma, e_sinh.c), CPPWRF's
 // ports. Only the Noah-MP options MPAS's defaults do not select call them (OptCanopyRadiationTransfer = 1, the AR25
 // snow cover), so no reference run checks them here.
