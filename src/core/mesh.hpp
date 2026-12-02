@@ -39,11 +39,13 @@ struct Mesh {
   // elements)
   int nCells = 0, nEdges = 0, nVertices = 0, maxEdges = 0, maxEdges2 = 0, vertexDegree = 0;
   int nVertLevels = 0;  // 0 when only a grid (no vertical mesh) was read
-  // the owned elements of a block of a multi-rank run (mpas_block_creator.F:1027-1029); 0: all (one rank)
-  int nCellsOwned = 0, nEdgesOwned = 0, nVerticesOwned = 0;
-  int nCellsSolve() const { return nCellsOwned > 0 ? nCellsOwned : nCells; }
-  int nEdgesSolve() const { return nEdgesOwned > 0 ? nEdgesOwned : nEdges; }
-  int nVerticesSolve() const { return nVerticesOwned > 0 ? nVerticesOwned : nVertices; }
+  // the owned elements of a block of a multi-rank run (mpas_block_creator.F:1027-1029); -1 on one rank (all elements are owned). A block can own 0 edges or 0 vertices (its owned cells are never the
+  // first cell of them, mpas_block_decomp.F:588-611): MPAS's nEdgesSolve / nVerticesSolve are then 0
+  // (mpas_block_creator.F:1027-1029) and every 1..nEdgesSolve loop runs no trip, so 0 is not a sentinel here
+  int nCellsOwned = -1, nEdgesOwned = -1, nVerticesOwned = -1;
+  int nCellsSolve() const { return nCellsOwned >= 0 ? nCellsOwned : nCells; }
+  int nEdgesSolve() const { return nEdgesOwned >= 0 ? nEdgesOwned : nEdges; }
+  int nVerticesSolve() const { return nVerticesOwned >= 0 ? nVerticesOwned : nVertices; }
   // the dimensions of the files the streams read and write (the global mesh); 0: those of the block (one rank)
   int nCellsGlobal = 0, nEdgesGlobal = 0, nVerticesGlobal = 0;
   int nCellsFile() const { return nCellsGlobal > 0 ? nCellsGlobal : nCells; }

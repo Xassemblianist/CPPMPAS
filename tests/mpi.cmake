@@ -551,3 +551,14 @@ cppmpas_mpi_error_test(sc_restart
   "physics: config_do_restart = true with config_microp_scheme = 'mp_kessler' on 2 ranks has no verified port" run
   ${ref}/init/${MPI_INIT_SC} ${W}/x_dir --namelist ${NML}/SC_restart/namelist.atmosphere --scalars qv,qc,qr
   --steps 1 --partition ${ref}/package/${MPI_PART_SC}2)
+
+# a config_block_decomp_file_prefix with a directory and a run on more than 9 ranks: refused at the start
+# (no reference uses either; MPAS formats the partition file name and the history attribute with I2.. beyond 9)
+add_test(NAME mpi_err_partition_dir COMMAND ${CMAKE_COMMAND} -E env ${MPI_ENV} ${PY} ${T}/expect_error.py
+  "config_block_decomp_file_prefix = 'parts/mtn_wave.graph.info.part.' with a directory has no verified port" sh -c
+  "mkdir -p '${W}/mpi_partition_dir' && sed \"s#config_block_decomp_file_prefix = 'mtn_wave.graph.info.part.'#config_block_decomp_file_prefix = 'parts/mtn_wave.graph.info.part.'#\" '${MPI_REF_MWP2}/steps/namelist.atmosphere' > '${W}/mpi_partition_dir/namelist.atmosphere' && grep -q \"'parts/mtn_wave\" '${W}/mpi_partition_dir/namelist.atmosphere' && ${MPIRUN} 2 '${MPI_EXE}' run '${MPI_REF_MWP2}/init/mtn_wave_init.nc' '${W}/x_dir' --namelist '${W}/mpi_partition_dir/namelist.atmosphere' --steps 1 --partition '${MPI_REF_MWP2}/package/mtn_wave.graph.info.part.2' || exit 1")
+set_tests_properties(mpi_err_partition_dir PROPERTIES LABELS mpi PROCESSORS 2 FIXTURES_REQUIRED work_dir)
+add_test(NAME mpi_err_ranks_10 COMMAND ${CMAKE_COMMAND} -E env ${MPI_ENV} ${PY} ${T}/expect_error.py
+  "run on 10 ranks: more than 9 ranks have no verified port" sh -c
+  "${MPIRUN} 10 '${MPI_EXE}' run '${MPI_REF_MWP2}/init/mtn_wave_init.nc' '${W}/x_dir' --namelist '${MPI_REF_MWP2}/steps/namelist.atmosphere' --steps 1 || exit 1")
+set_tests_properties(mpi_err_ranks_10 PROPERTIES LABELS mpi PROCESSORS 2 FIXTURES_REQUIRED work_dir)

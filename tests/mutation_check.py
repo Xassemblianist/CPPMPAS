@@ -2818,6 +2818,21 @@ MUTATIONS += [
      ["mpi_err_les", "mpi_err_sc_restart"]),
 ]
 
+# --- the MPI review's findings: a block owning no edge / vertex (nEdgesSolve() = 0, no one-rank sentinel), a
+# variable-resolution mesh on several ranks, the soundings with a single change, config_o3climatology = false with a
+# physics suite, a partition prefix with a directory, more than 9 ranks
+MUTATIONS += [
+    ("src/core/mesh.hpp", "  int nEdgesSolve() const { return nEdgesOwned >= 0 ? nEdgesOwned : nEdges; }",
+     "  int nEdgesSolve() const { return nEdgesOwned > 0 ? nEdgesOwned : nEdges; }", ["unit_decomp"]),
+    ("src/core_atmosphere/atm_dycore.cpp", "    if (m.meshDensity(iCell) != 1.0)\n      throw Error(\"dycore: a variable-resolution",
+     "    if (false)\n      throw Error(\"dycore: a variable-resolution", ["unit_decomp"]),
+    (CTL, "    if (nmp || kf || tdk || cft || sfc || tha || cam) no(what + ", "    if (nmp || kf || tdk || cft || tha) no(what + ",
+     ["unit_namelist"]),
+    (CTL, '  if (!c.config_o3climatology) no("config_o3climatology = false with a physics suite");', "  ;", ["unit_namelist"]),
+    (X, "      if (prefix.find('/') != std::string::npos)\n", "      if (false)\n", ["mpi_err_partition_dir"]),
+    (X, "      if (par::size() > 9)\n", "      if (par::size() > 99)\n", ["mpi_err_ranks_10"]),
+]
+
 
 def ctest(build, regex):
     """CTest on the tests the regex selects, one at a time (-j 1 overrides CTEST_PARALLEL_LEVEL)"""

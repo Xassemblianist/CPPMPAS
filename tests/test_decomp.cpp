@@ -17,6 +17,8 @@
 #include "core/decomp.hpp"
 #include "core/error.hpp"
 #include "core/halo.hpp"
+#include "core/mesh.hpp"
+#include "core_atmosphere/atm_dycore.hpp"
 
 using namespace cppmpas;
 
@@ -271,6 +273,42 @@ int main() {
     write_part("0\n0\n0\n0\n0\n0\n");
     expect(throws_with([&] { (void)read_block_decomp_file(part, 6, 2); }, "block 1 has no cell"), "partition: empty block");
     std::remove(part);
+  }
+
+  {  // a block that owns no edge or no vertex: nEdgesSolve() / nVerticesSolve() are 0 as MPAS's (no one-rank sentinel)
+    Mesh m;
+    m.nCells = 4;
+    m.nEdges = 9;
+    m.nVertices = 6;
+    expect(m.nCellsSolve() == 4 && m.nEdgesSolve() == 9 && m.nVerticesSolve() == 6, "one rank: every element owned");
+    m.nCellsOwned = 1;
+    m.nEdgesOwned = 0;
+    m.nVerticesOwned = 0;
+    expect(m.nCellsSolve() == 1 && m.nEdgesSolve() == 0 && m.nVerticesSolve() == 0,
+           "a block owning no edge and no vertex: nEdgesSolve() = nVerticesSolve() = 0");
+    // a variable-resolution mesh: accepted on one rank (the dycore's own checks), refused on a block of several ranks
+    m.meshDensity.allocate({m.nCells + 1}, 1.0);
+    m.nCellsOwned = -1;
+    bool ok = true;
+    try {
+      check_mesh_density_on_ranks(m);
+      m.nCellsOwned = 1;
+      check_mesh_density_on_ranks(m);  // meshDensity = 1 everywhere
+    } catch (const Error&) {
+      ok = false;
+    }
+    expect(ok, "check_mesh_density_on_ranks accepts a uniform mesh on several ranks and any mesh on one rank");
+    m.meshDensity(3) = 2.0;  // a halo cell of the block
+    expect(throws_with([&] { check_mesh_density_on_ranks(m); }, "a variable-resolution mesh (meshDensity other than 1) on several ranks"),
+           "check_mesh_density_on_ranks refuses a variable-resolution mesh on several ranks");
+    m.nCellsOwned = -1;
+    ok = true;
+    try {
+      check_mesh_density_on_ranks(m);
+    } catch (const Error&) {
+      ok = false;
+    }
+    expect(ok, "check_mesh_density_on_ranks leaves a variable-resolution mesh on one rank to the dycore's checks");
   }
 
   if (fails == 0) std::printf("OK decomp unit test\n");

@@ -748,6 +748,45 @@ int main(int argc, char** argv) {
         expect(refuses_n(q, "an LES model (config_les_model = 'prognostic_1.5_order')"),
                "check_physics_supported_on_ranks refuses an LES model (SCTKE) on several ranks");
       }
+      {  // the soundings (RGSND, RGCPSND) with each suite's own schemes and options only; config_o3climatology = false
+        phys::PhysicsConfig snd = m;
+        snd.config_lsm_scheme = "sf_noah";
+        snd.config_dt = 720.0;
+        snd.config_sounding_interval = "01:00:00";
+        expect(accepts(snd), "check_physics_supported accepts RGSND's soundings with mesoscale_reference");
+        const std::string w = "config_sounding_interval = '01:00:00' with ";
+        bool all = true;
+        for (int s = 0; s < 4; ++s) {  // RGKF's convection, CAM, RGCFT's cloud fraction, RGSFC's surface layer
+          q = snd;
+          if (s == 0) q.config_convection_scheme = "cu_kain_fritsch";
+          if (s == 1) {
+            q.config_radt_lw_scheme = "cam_lw";
+            q.config_radt_sw_scheme = "cam_sw";
+            q.camdim1 = 4;
+            q.config_camrad_abs_update = "06:00:00";
+          }
+          if (s == 2) q.config_radt_cld_scheme = "cld_fraction_thompson";
+          if (s == 3) q.config_sfclayer_scheme = "sf_monin_obukhov";
+          all = refuses_cp(q, w + "a single scheme change or cam_lw / cam_sw") && all;
+        }
+        expect(all, "check_physics_supported refuses the soundings with a single scheme change or CAM");
+        q = snd;
+        q.config_microp_re = true;
+        expect(refuses_cp(q, w + "config_microp_re = true"), "check_physics_supported refuses the soundings with config_microp_re");
+        q = snd;
+        q.config_sst_update = q.config_sstdiurn_update = q.config_deepsoiltemp_update = true;
+        expect(refuses_cp(q, "config_sst_update = true with " + w.substr(0, w.size() - 6)),
+               "check_physics_supported refuses the soundings with RGSST's surface updates");
+        q = snd;
+        q.config_o3climatology = false;
+        expect(refuses_cp(q, "config_o3climatology = false with a physics suite"),
+               "check_physics_supported refuses config_o3climatology = false with mesoscale_reference");
+        q = p;
+        q.config_do_restart = false;
+        q.config_o3climatology = false;
+        expect(refuses_cp(q, "config_o3climatology = false with a physics suite"),
+               "check_physics_supported refuses config_o3climatology = false with convection_permitting");
+      }
       // config_microp_re = true is proven as the single change to mesoscale_reference (RGRE) and to
       // convection_permitting (RGCPRE; its restart RGCPRRE)
       phys::PhysicsConfig re = th;

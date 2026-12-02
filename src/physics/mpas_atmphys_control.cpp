@@ -363,6 +363,9 @@ void check_physics_supported(const PhysicsConfig& c) {
     // RGCPOV and RGCPOFF
   }
   if (c.config_les_model != "none") no("config_les_model = '" + c.config_les_model + "'");
+  // config_o3climatology = false (o3input = 0: RRTMG's own ozone profile instead of OZONE_DAT.TBL, mpas_atmphys_init.F:
+  // 397, mpas_atmphys_driver_radiation_lw.F:847-848, _sw.F:901-902): every physics reference runs with true
+  if (!c.config_o3climatology) no("config_o3climatology = false with a physics suite");
   // the time-dependent surface updates (physics/mpas_atmphys_update_surface.hpp): proven by RGSST
   // (mesoscale_reference) and RGCPSST (convection_permitting, mpas842-dbl-rgcpsst-001). The physics cadences and the
   // bucket rollover (MG:467-546, 593-613, 342-361; DR:250-257; CV:1089-1097; DRV:625-629, Thompson's too): proven by
@@ -557,6 +560,12 @@ void check_physics_supported(const PhysicsConfig& c) {
   if (c.config_sounding_interval != "none") {
     const std::string what = "config_sounding_interval = '" + c.config_sounding_interval + "'";
     if (c.config_do_restart) no(what + " with config_do_restart = true");
+    // RGSND and RGCPSND run each suite with its own schemes and options: not with a single scheme change, CAM's
+    // radiation, config_microp_re or an override set (OML, IAU, the MYNN options and the single options above refuse
+    // the soundings themselves)
+    if (nmp || kf || tdk || cft || sfc || tha || cam) no(what + " with a single scheme change or cam_lw / cam_sw");
+    if (c.config_microp_re) no(what + " with config_microp_re = true");
+    overrides(" with " + what);
     const long long s = interval_seconds(c.config_sounding_interval);
     if (!(c.config_dt > 0) || c.config_dt != std::floor(c.config_dt) ||
         s % static_cast<long long>(c.config_dt) != 0)

@@ -136,6 +136,12 @@ void allocate_dycore_fields(const Mesh& mesh, const State& state, DycoreFields& 
 
 // Refuses (Error naming the option or the property) every configuration whose code path is not ported and verified.
 void check_dycore_supported(const DycoreConfig& cfg, const Mesh& mesh, const State& state);
+// A block of a multi-rank run (nCellsOwned >= 0) on a variable-resolution mesh (a meshDensity other than 1 among its
+// cells): refused. Every N-rank reference (MW, JW, SC, RG, RGL) has meshDensity = 1 everywhere; on several ranks the
+// libmvec pairs over a rank's own cells (meshScalingRegionalCell over 1..nCells, mpas_atm_core.F:1170-1172; the
+// convection's dx_p over its..ite, mpas_atmphys_driver_convection.F:838-841) end in a scalar tail at other cells than
+// RGV48's one-rank run, a pow no reference has.
+void check_mesh_density_on_ranks(const Mesh& mesh);
 // Refuses mesh, state, diag and dycore arrays without the extents the routines below index (every exported routine
 // calls it: no routine reads or writes outside an array) and an nVertLevels the dycore is not verified for.
 void check_dycore_arrays(const Mesh& m, const State& s, const Diag& d, const DycoreFields& f);

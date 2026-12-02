@@ -367,11 +367,20 @@ int run(int argc, char** argv) {
     if (par::size() == 1 && !a.partition.empty())
       throw Error("run: --partition on one rank (MPAS reads no partition file with one block, mpas_block_decomp.F:304)");
     if (par::size() > 1) {
+      // more than 9 ranks: MPAS writes the partition file name and the history attribute with I2..I6
+      // (mpas_block_decomp.F:109-128, mpas_subdriver.F:499-511); no reference runs on 10 or more ranks, and
+      // write_history takes 1..9 only, so such a run is refused here, before anything is read
+      if (par::size() > 9)
+        throw Error("run on " + std::to_string(par::size()) + " ranks: more than 9 ranks have no verified port");
       if (a.partition.empty())
         throw Error("run on " + std::to_string(par::size()) + " ranks: --partition FILE (config_block_decomp_file_prefix + " +
                     std::to_string(par::size()) + ") is required");
-      const std::string want_name = effective_namelist(a.namelist).at("config_block_decomp_file_prefix") +
-                                    std::to_string(par::size());
+      const std::string prefix = effective_namelist(a.namelist).at("config_block_decomp_file_prefix");
+      // a prefix with a directory (MPAS opens it relative to the run directory, mpas_block_decomp.F:128): no reference
+      // uses one, and --partition is checked by its file name alone
+      if (prefix.find('/') != std::string::npos)
+        throw Error("run: config_block_decomp_file_prefix = '" + prefix + "' with a directory has no verified port");
+      const std::string want_name = prefix + std::to_string(par::size());
       const std::string base = a.partition.substr(a.partition.find_last_of('/') + 1);
       if (base != want_name)
         throw Error("run: --partition " + a.partition + ": MPAS on " + std::to_string(par::size()) + " ranks reads " +

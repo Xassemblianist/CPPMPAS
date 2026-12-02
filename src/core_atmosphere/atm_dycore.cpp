@@ -255,6 +255,16 @@ void check_dycore_supported(const DycoreConfig& c, const Mesh& m, const State& s
   // mesh_scaling_unverified), which no reference has
   if (c.config_h_ScaleWithMesh && m.nCells % 2 != 0 && m.meshDensity(m.nCells) != 1.0)
     no("config_h_ScaleWithMesh = true with an odd nCells and meshDensity(nCells) other than 1");
+  check_mesh_density_on_ranks(m);
+}
+
+void check_mesh_density_on_ranks(const Mesh& m) {
+  if (m.nCellsOwned < 0) return;  // one rank
+  if (!m.meshDensity.allocated() || m.meshDensity.extent(0) < m.nCells)
+    throw Error("check_mesh_density_on_ranks: meshDensity was not read");
+  for (int iCell = 1; iCell <= m.nCells; ++iCell)
+    if (m.meshDensity(iCell) != 1.0)
+      throw Error("dycore: a variable-resolution mesh (meshDensity other than 1) on several ranks has no verified port");
 }
 
 // ---------------------------------------------------------------------------------------------------------------
