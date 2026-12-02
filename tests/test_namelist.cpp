@@ -632,9 +632,17 @@ int main(int argc, char** argv) {
     InitConfig x = d;
     x.config_physics_suite = "other";
     expect(refuses(x, "config_physics_suite = 'other' is not handled"), "a physics suite is not handled");
+    // an LES model activates the les package's tke after the other scalars (Registry.xml:485-487, 1745-1747); the
+    // dycore refuses the models and combinations it has not verified (unit_dycore)
     x = d;
+    x.config_microp_scheme = "mp_kessler";
     x.config_les_model = "3d_smagorinsky";
-    expect(refuses(x, "config_les_model = '3d_smagorinsky' is not handled"), "an LES model is not handled");
+    {
+      const std::vector<std::string> want = {"qv", "qc", "qr", "tke"};
+      expect(active_scalars(x) == want, "active_scalars of Kessler with 3d_smagorinsky are qv, qc, qr, tke");
+      x.config_les_model = "prognostic_1.5_order";
+      expect(active_scalars(x) == want, "active_scalars of Kessler with prognostic_1.5_order are qv, qc, qr, tke");
+    }
     x = d;
     x.config_convection_scheme = "cu_other";
     expect(refuses(x, "config_convection_scheme = 'cu_other' is not handled"), "a convection scheme is not handled");

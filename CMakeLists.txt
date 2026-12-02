@@ -151,6 +151,7 @@ set(CPPMPAS_SOURCES
   src/core_atmosphere/atm_advance_scalars.cpp
   src/core_atmosphere/atm_boundaries.cpp
   src/core_atmosphere/atm_dissipation.cpp
+  src/core_atmosphere/atm_dissipation_models.cpp
   src/core_atmosphere/atm_dissipation_perturbation.cpp
   src/core_atmosphere/atm_dycore.cpp
   src/core_atmosphere/atm_microphysics.cpp

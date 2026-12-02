@@ -43,6 +43,14 @@ template <class F> static bool throws_with(F f, const std::string& text) {
   return false;
 }
 
+// config_les_model and config_les_surface as read_dycore_config reads them (core_atmosphere/atm_dissipation_models.hpp)
+static void set_les(DycoreConfig& c, const std::string& model, const std::string& surface = "none") {
+  c.config_les_model = c.les.config_les_model = model;
+  c.les.config_les_surface = surface;
+  c.les.model = les_model_from_string(model);
+  c.les.surface = les_surface_from_string(surface);
+}
+
 int main(int argc, char** argv) {
   if (argc != 4) {
     std::printf("usage: test_dycore <MW init file> <MW namelist.atmosphere> <scratch dir>\n");
@@ -99,7 +107,57 @@ int main(int argc, char** argv) {
       {"config_positive_definite = true", [](DycoreConfig& c) { c.config_positive_definite = true; }},
       {"config_horiz_mixing = '2d_smag'", [](DycoreConfig& c) { c.config_horiz_mixing = "2d_smag"; }},
       {"config_horiz_mixing = '2d_fixed '", [](DycoreConfig& c) { c.config_horiz_mixing = "2d_fixed "; }},
-      {"config_les_model = '3d_smagorinsky'", [](DycoreConfig& c) { c.config_les_model = "3d_smagorinsky"; }},
+      // the LES models (atm_dissipation_models.hpp check_les_supported): only SCLES's and SCTKE's sets, with Kessler
+      // and no physics suite, config_mix_full = false and the coupled transport
+      {"config_les_model = 'smagorinsky' has", [](DycoreConfig& c) { set_les(c, "smagorinsky"); }},
+      {"config_les_model = '3d_smagorinsky' with config_physics_suite = 'none' or microphysics other than Kessler",
+       [](DycoreConfig& c) { set_les(c, "3d_smagorinsky"); }},
+      {"config_les_surface = 'varying' has no verified port", [](DycoreConfig& c) {
+         set_les(c, "prognostic_1.5_order", "varying");
+         c.config_microp_scheme = "mp_kessler";
+         c.config_mix_scalars = true;
+       }},
+      {"(verified: '3d_smagorinsky' with 'none' and false", [](DycoreConfig& c) {
+         set_les(c, "3d_smagorinsky", "specified");
+         c.config_microp_scheme = "mp_kessler";
+       }},
+      {"(verified: '3d_smagorinsky' with 'none' and false", [](DycoreConfig& c) {
+         set_les(c, "prognostic_1.5_order", "specified");
+         c.config_microp_scheme = "mp_kessler";
+       }},
+      {"(verified: '3d_smagorinsky' with 'none' and false", [](DycoreConfig& c) {
+         set_les(c, "3d_smagorinsky");
+         c.config_microp_scheme = "mp_kessler";
+         c.config_mix_scalars = true;
+       }},
+      {"a config_surface_* value that is not finite", [](DycoreConfig& c) {
+         set_les(c, "prognostic_1.5_order", "specified");
+         c.les.config_surface_moisture_flux = std::nan("");
+         c.config_microp_scheme = "mp_kessler";
+         c.config_mix_scalars = true;
+       }},
+      {"config_les_model = '3d_smagorinsky' with config_mix_full = true", [](DycoreConfig& c) {
+         set_les(c, "3d_smagorinsky");
+         c.config_microp_scheme = "mp_kessler";
+       }},
+      {"config_les_model = 'prognostic_1.5_order' with config_split_dynamics_transport = true", [](DycoreConfig& c) {
+         set_les(c, "prognostic_1.5_order", "specified");
+         c.config_microp_scheme = "mp_kessler";
+         c.config_mix_scalars = true;
+         c.config_mix_full = false;
+         c.config_split_dynamics_transport = true;
+       }},
+      {"config_les_model = 'prognostic_1.5_order' with config_physics_suite = 'mesoscale_reference'", [](DycoreConfig& c) {
+         set_les(c, "prognostic_1.5_order", "specified");
+         c.config_physics_suite = "mesoscale_reference";
+         c.config_mix_scalars = true;
+       }},
+      // with Kessler and an LES model the scalars are qv, qc, qr, tke (the MW state holds qv only)
+      {"scalars other than qv, qc, qr, tke with Kessler and an LES model", [](DycoreConfig& c) {
+         set_les(c, "3d_smagorinsky");
+         c.config_microp_scheme = "mp_kessler";
+         c.config_mix_full = false;
+       }},
       {"config_mpas_cam_coef != 0", [](DycoreConfig& c) { c.config_mpas_cam_coef = 0.2; }},
       {"config_mpas_cam_coef != 0", [](DycoreConfig& c) { c.config_mpas_cam_coef = std::nan(""); }},
       {"config_apvm_upwinding <= 0", [](DycoreConfig& c) { c.config_apvm_upwinding = 0.0; }},

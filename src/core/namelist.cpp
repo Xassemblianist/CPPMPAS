@@ -568,7 +568,6 @@ InitConfig read_init_config(const std::string& path) {
 }
 
 std::vector<std::string> active_scalars(const InitConfig& c) {
-  if (c.config_les_model != "none") throw Error("active scalars: config_les_model = '" + c.config_les_model + "' is not handled");
   // physics_namelist_check (mpas_atmphys_control.F:132-166): 'suite' resolved by the physics suite
   std::string mp = c.config_microp_scheme, cu = c.config_convection_scheme, pbl = c.config_pbl_scheme;
   if (c.config_physics_suite == "mesoscale_reference") {
@@ -616,6 +615,9 @@ std::vector<std::string> active_scalars(const InitConfig& c) {
     v.push_back("nifa");
     v.push_back("nwfa");
   }
+  // tke (array_group "turbulence", after the number group) with the package les, active when
+  // trim(config_les_model) /= 'none' (Registry.xml:485-487, 1745-1747); the dycore refuses an unknown model
+  if (c.config_les_model != "none") v.push_back("tke");
   return v;
 }
 
