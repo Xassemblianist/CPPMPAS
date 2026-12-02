@@ -87,6 +87,13 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   `src/physics/bl_mynn.hpp`; the copies of `MPAS_to_physics`, `pbl_to_MPAS` and `physics_get_tend`). Grell-Freitas
   does not read the aerosols. Against `mpas842-dbl-rgcptha-001`: steps 0 through 10 (220 variables), the 24 h
   forecast (19 files, 2262 variables) and the restart run from the 12:10 checkpoint (7 files, 984 variables).
+- **RGCPKF, RGCPTDK, RGCPNTK, RGCPNMP, RGCPCFT, RGCPCAM (single scheme changes with `convection_permitting`).**
+  RGCP24 with one scheme in place of the suite's: Kain-Fritsch, the original Tiedtke or the New Tiedtke convection
+  (for Grell-Freitas), Noah-MP (for Noah), the Thompson cloud fraction (for `cld_fraction`), the CAM longwave and
+  shortwave radiation (for RRTMG). No port was needed: the schemes run the drivers RGKF, RGTDK, RG24, RGNMP, RGCFT and
+  RGCAM verify, here with Thompson, MYNN and the MYNN surface layer. Against `mpas842-dbl-rgcp*-001` (cppmpas-data
+  `ci/rgcpsc`): steps 0 through 10, the 24 h forecast and the restart run to 24:00 (from the 12:10 checkpoint; RGCPCAM
+  from 12:00): 187 step variables each; forecast and restart files/variables RGCPKF 19/2220 and 7/960, RGCPTDK and RGCPNTK 19/2217 and 7/957, RGCPNMP 19/2292 and 7/1032, RGCPCFT 19/2227 and 7/967, RGCPCAM 20/2564 and 9/1177. Each is accepted alone (also on a restart), on one rank only.
 - **RGRE, RGCPRE (the microphysics' effective radii).** `config_microp_re = true`: the microphysics computes
   `re_cloud`, `re_ice` and `re_snow` (WSM6's `mp_wsm6_effectRad_run`, `src/physics/module_mp_wsm6.cpp`; Thompson's
   `calc_effectRad`, `src/physics/mp_thompson.hpp`) and RRTMG LW and SW use them instead of their own radii, with the
@@ -280,7 +287,8 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   without the physics suite, and every command other than `run`; and the options verified on one rank only: the
   `config_mynn_*` options (RGMY*), the cloud overlap and decorrelation length (RGOVL*), `config_microphysics_top`
   (RGMPT), `config_n_microp` (RGNMIC), the greenness cadence (RGGRN), `mp_thompson_aerosols` with
-  `convection_permitting` (RGCPTHA), the LES models (SCLES, SCTKE) and SC's Kessler restart; a variable-resolution
+  `convection_permitting` (RGCPTHA) and the other single scheme changes of `convection_permitting` (RGCPKF, RGCPTDK,
+  RGCPNTK, RGCPNMP, RGCPCFT, RGCPCAM), the LES models (SCLES, SCTKE) and SC's Kessler restart; a variable-resolution
   mesh (meshDensity other than 1), more than 9 ranks and a `config_block_decomp_file_prefix` with a directory.
   The soundings run only with their suite's own schemes and options (RGSND, RGCPSND), and `config_o3climatology =
   false` is refused with a physics suite (no reference runs it).
@@ -297,6 +305,10 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   Both real-data suites require microphysics, PBL, longwave and shortwave radiation, the land surface and
   the surface layer. With `convection_permitting` the same three sets are accepted the same way (RGCPSST,
   RGCPOV, RGCPOFF; RGCPOFF's set has no `config_ysu_pblmix`, which only YSU reads); that suite also refuses DA cycling.
+  Its single scheme changes (RGCPKF, RGCPTDK, RGCPNTK, RGCPNMP, RGCPCFT, RGCPCAM, RGCPTHA) are accepted one at a
+  time, not with an override set, `config_microp_re`, the soundings or a `config_mynn_*` option. Still refused with
+  `convection_permitting`: WSM6, Kessler or no microphysics, the YSU PBL (MPAS then needs an MM5 surface layer too),
+  the PBL, the land surface or a part of RGCPOFF's set off, and one of `cam_lw` / `cam_sw` alone.
 - **CPU suites.** With the Intel `libmvec` preload, run `ctest -LE long` and `ctest -L long` for the short and
   long suites, respectively. The CPU build skips the GPU tests.
 

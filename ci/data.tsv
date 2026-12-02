@@ -54,6 +54,12 @@ mpas842-dbl-rgsfc-001	mpas842-dbl-rgsfc-001.tar.zst	b9ce3e256ca6eb085e5ed0cca13c
 mpas842-dbl-rgtdk-001	mpas842-dbl-rgtdk-001.tar.zst	4fe78f417349f7f5f988478f8aac71f37a6b8bdca8256a69151d475fb5dd16f5	2741397990	parts:mpas842-dbl-rgtdk-001
 mpas842-dbl-rgtha-001	mpas842-dbl-rgtha-001.tar.zst	bcd9a85cfac468666a4c040ffb12da3b59b2ec5ecb2ec253b442b456dc125ecb	3171149348	parts:mpas842-dbl-rgtha-001
 mpas842-dbl-rgcptha-001	mpas842-dbl-rgcptha-001.tar.zst	3dbc93c1b3a948f5c324d49aa6c999ee4657113314490cbb53bdda57e06c52ed	3248099537	parts:mpas842-dbl-rgcptha-001
+mpas842-dbl-rgcpkf-001	mpas842-dbl-rgcpkf-001.tar.zst	99be0a7c674c7e75db901d6a57a8e95875f410d86409a9fd63922dcc3789f9a1	3049417944	parts:mpas842-dbl-rgcpkf-001
+mpas842-dbl-rgcptdk-001	mpas842-dbl-rgcptdk-001.tar.zst	a735af19a1f0364fe4a1c510da60d6664e39a8a700cbd431621b62b696398e1f	3050614859	parts:mpas842-dbl-rgcptdk-001
+mpas842-dbl-rgcpntk-001	mpas842-dbl-rgcpntk-001.tar.zst	b26186f5605da2bbb4c011d1417c15104fc814ede60e1db53198437ffd28218e	3055839722	parts:mpas842-dbl-rgcpntk-001
+mpas842-dbl-rgcpnmp-001	mpas842-dbl-rgcpnmp-001.tar.zst	2ea207a3014fdc7b008f438da3fabaa8db3df59682d659747396544934a32469	3052451622	parts:mpas842-dbl-rgcpnmp-001
+mpas842-dbl-rgcpcft-001	mpas842-dbl-rgcpcft-001.tar.zst	135d7e4662df1dc0deae400a2b27dfc175747d56b9c45fddd4e995ca22c5fdf6	3054490407	parts:mpas842-dbl-rgcpcft-001
+mpas842-dbl-rgcpcam-001	mpas842-dbl-rgcpcam-001.tar.zst	7536089c6717d378c66f83f57b96c05fb36c739884ab0678a2410820fec70172	3420342327	parts:mpas842-dbl-rgcpcam-001
 mpas842-dbl-rgre-001	mpas842-dbl-rgre-001.tar.zst	a80512300fcc068a5a25cd3c73c1ab81b3db1662fe06b2aa4d4ecd2e56a8a987	2753823206	parts:mpas842-dbl-rgre-001
 mpas842-dbl-rgcam-001	mpas842-dbl-rgcam-001.tar.zst	1f9b491a68712880526a4f26a95ce11a7d0c396d05c01e1e008cb5a1bbb075ca	3075219936	parts:mpas842-dbl-rgcam-001
 mpas842-dbl-rgcpre-001	mpas842-dbl-rgcpre-001.tar.zst	cbf8fd56aa7b433ff45b396a495a1a74a2761ad6a66feea59711b0ffbd707627	2483728819	parts:mpas842-dbl-rgcpre-001
