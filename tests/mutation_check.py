@@ -2670,6 +2670,8 @@ MUTATIONS += [
     (MYK, "    if (o.topdown == 1) {  // BM:862", "    if (false) {  // BM:862", ["mynn_column"]),
     # DDMF_JPL's stratocumulus branch (MPAS's unset QCn) not refused
     (MYK, "  if (cloudflg)  // BS:6034\n    kernel_fail(", "  if (false)  // BS:6034\n    kernel_fail(", ["mynn_column"]),
+]
+
 # --- the Noah-MP options (RGNMA ... RGNMH, mpas842-dbl-rgnm{ab,cd,ef,gh}-001): the checks of noahmp_options_refused,
 # MPAS's revision of the Chen97 surface functions and of the wet-bulb partition, the soil composition of soil 2 and 3
 MUTATIONS += [
