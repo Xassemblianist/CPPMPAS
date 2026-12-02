@@ -19,6 +19,7 @@
 #include "core/error.hpp"
 #include "core/namelist.hpp"
 #include "core_atmosphere/atm_dycore.hpp"
+#include "core_atmosphere/atm_iau.hpp"
 #include "core_atmosphere/atm_init.hpp"
 #include "io/mpas_reader.hpp"
 #include "io/mpas_writer.hpp"
@@ -168,7 +169,13 @@ int main(int argc, char** argv) {
       {"not finite", [](DycoreConfig& c) { c.config_v_mom_eddy_visc2 = std::nan(""); }},
       {"config_v_theta_eddy_visc2 < 0", [](DycoreConfig& c) { c.config_v_theta_eddy_visc2 = -1.0; }},
       {"config_apply_lbcs = true", [](DycoreConfig& c) { c.config_apply_lbcs = true; }},
-      {"config_IAU_option = 'on'", [](DycoreConfig& c) { c.config_IAU_option = "on"; }},
+      // the IAU (atm_iau.hpp): 'on' with RGIAU's window, mesoscale_reference and no LBCs only
+      {"config_IAU_option = 'on' with config_physics_suite = 'none'", [](DycoreConfig& c) { c.config_IAU_option = "on"; }},
+      {"config_IAU_option = 'ON'", [](DycoreConfig& c) { c.config_IAU_option = "ON"; }},
+      {"config_IAU_window_length_s other than 21600", [](DycoreConfig& c) {
+         c.config_IAU_option = "on";
+         c.config_IAU_window_length_s = 10800.;
+       }},
       {"config_physics_suite = 'other'", [](DycoreConfig& c) { c.config_physics_suite = "other"; }},
       {"scalars other than qv, qc, qr, qi, qs, qg, ni, nr with convection_permitting",
        [](DycoreConfig& c) { c.config_physics_suite = "convection_permitting"; }},
@@ -183,6 +190,31 @@ int main(int argc, char** argv) {
       {"config_dt that is not a whole number", [](DycoreConfig& c) { c.config_dt = 86401.0; }},
       {"config_number_of_sub_steps < 2", [](DycoreConfig& c) { c.config_number_of_sub_steps = 1; }},
   };
+  {  // the IAU's weight (IAU:32-85) and its checks (atm_iau.hpp)
+    const real w = 1.0 / 21600.0;
+    expect(atm_iau_coef("on", 21600.0, 1, 600.0) == w && atm_iau_coef("on", 21600.0, 36, 600.0) == w &&
+               atm_iau_coef("on", 21600.0, 37, 600.0) == 0.0,
+           "atm_iau_coef: 1/window for steps 1..nint(window/dt) = 36, then 0");
+    expect(atm_iau_coef("off", 21600.0, 1, 600.0) == 0.0 && atm_iau_coef("ON", 21600.0, 1, 600.0) == 0.0,
+           "atm_iau_coef: 0 unless the option is 'on'");
+    expect(atm_iau_coef("on", 900.0, 2, 600.0) == 1.0 / 900.0 && atm_iau_coef("on", 900.0, 3, 600.0) == 0.0,
+           "atm_iau_coef: nint(1.5) = 2 steps (half away from zero)");
+    expect(throws_with([] { check_iau_supported("on", 21600.0, "mesoscale_reference", true); },
+                       "config_IAU_option = 'on' with config_apply_lbcs = true"),
+           "check_iau_supported refuses the IAU on a limited-area mesh");
+    expect(throws_with([] { check_iau_supported("on", 21600.0, "convection_permitting", false); },
+                       "config_physics_suite = 'convection_permitting'"),
+           "check_iau_supported refuses the IAU with convection_permitting");
+    bool ok = true;
+    try {
+      check_iau_supported("on", 21600.0, "mesoscale_reference", false);
+      check_iau_supported("off", 10800.0, "none", true);
+    } catch (const Error& e) {
+      ok = false;
+      std::printf("  unexpected: %s\n", e.what());
+    }
+    expect(ok, "check_iau_supported accepts RGIAU's configuration and anything with 'off'");
+  }
   for (const auto& cs : cases) {
     DycoreConfig c = mw;
     cs.change(c);

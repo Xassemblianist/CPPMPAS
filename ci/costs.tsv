@@ -144,3 +144,8 @@ dycore_run_long_RGSND	1500
 dycore_run_RGOML	80
 dycore_run_long_RGOML_forecast	1500
 dycore_run_long_RGOML_restart	800
+dycore_run_RGIAU	80
+dycore_run_RGIAU_streams	800
+dycore_run_RGIAU_restart	600
+dycore_RGIAU_streams_all	100
+dycore_RGIAU_restart_all	60

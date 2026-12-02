@@ -2506,6 +2506,38 @@ MUTATIONS += [
     (CTL, '    if (c.config_oml1d) no("cam_lw / cam_sw with config_oml1d = true");', "", ["unit_namelist"]),
 ]
 
+# --- the incremental analysis update (RGIAU, mpas842-dbl-rgiau-001; core_atmosphere/atm_iau.cpp): the refusals of
+# check_iau_supported, of check_physics_supported with the IAU and of read_iau_stream; the window's last step and the
+# theta_m conversion of the increments (forecast mutants, run as mutated commits on GitHub)
+IAU = "src/core_atmosphere/atm_iau.cpp"
+MUTATIONS += [
+    # a config_IAU_option other than 'off' and 'on' accepted (MPAS reads the file and adds nothing)
+    (IAU, '  if (option != "on") no("config_IAU_option = \'" + option + "\'");\n', "", ["unit_dycore"]),
+    # another window accepted
+    (IAU, "  if (window != kVerifiedWindow)", "  if (false)", ["unit_dycore"]),
+    # the IAU accepted with another physics suite, and on a limited-area mesh
+    (IAU, '  if (physics_suite != "mesoscale_reference")\n', '  if (false)\n', ["unit_dycore"]),
+    (IAU, "  if (apply_lbcs) no(", "  if (false) no(", ["unit_dycore"]),
+    # the IAU accepted with convection_permitting, and with an override set
+    (CT, '    if (cp) no("config_physics_suite = \'convection_permitting\'" + w);\n', "", ["unit_namelist"]),
+    (CT, "    overrides(w);\n    if (c.config_microp_re) no(", "    if (c.config_microp_re) no(", ["unit_namelist"]),
+    # an increment file without one of the moist increments accepted (MPAS would keep zeros with a warning)
+    (IAU, '    if (!f.has_var(a)) throw Error("Error reading IAU files: " + path + " lacks " + a);\n', "",
+     ["err_RGIAU_nofield"]),
+    # the window one step short (itimestep < nint(window / dt)): the forecast's 36th step without increments
+    (IAU, "    if (itimestep <= nsteps_iau) wgt_iau", "    if (itimestep < nsteps_iau) wgt_iau",
+     ["unit_dycore", "dycore_RGIAU_streams_all"]),
+    # the theta increment's tendency without the qv term of the theta_m conversion (IAU:276-277)
+    (IAU, "kRvord * scalars(index_qv, k, i)) * tend_th + kRvord * theta * tend_scalars(index_qv, k, i);",
+     "kRvord * scalars(index_qv, k, i)) * tend_th;", ["dycore_RGIAU_steps"]),
+]
+
+# the IAU together with the CAM radiation or the ocean mixed layer (each verified alone)
+MUTATIONS += [
+    (CTL, '    if (cam) no("cam_lw / cam_sw" + w);', "", ["unit_namelist"]),
+    (CTL, '    if (c.config_oml1d) no("config_oml1d = true" + w);', "", ["unit_namelist"]),
+]
+
 def ctest(build, regex):
     """CTest on the tests the regex selects, one at a time (-j 1 overrides CTEST_PARALLEL_LEVEL)"""
     # without CTEST_OUTPUT_ON_FAILURE: a failing test's own output could hold a line that reads as another test's status

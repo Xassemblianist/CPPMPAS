@@ -287,11 +287,14 @@ StreamManager make_stream_manager(const std::vector<StreamSpec>& specs, const Ac
     // (core_atmosphere/atm_boundaries.hpp setup_lbc_stream checks it), not by the stream loop of atm_core_run
     // (mpas_atm_core.F:779-781 resets its alarm first)
     const bool lbc_in = s.name == "lbc_in" && s.immutable && !s.output && s.packages == "limited_area";
+    // the 'iau' stream (packages="iau", active with config_IAU_option /= 'off') is read once by atm_core_init
+    // (mpas_atm_core.F:227; core_atmosphere/atm_iau.hpp read_iau_stream checks it), then its alarm is reset (:233)
+    const bool iau_in = s.name == "iau" && s.immutable && !s.output && s.packages == "iau";
     // the stream's alarms and file names start at its reference_time (mpas_stream_manager.F:6254-6280): ported for
     // the lbc_in stream only
     if (!s.reference_time.empty() && !lbc_in)
       throw Error("streams: the stream attribute reference_time (stream '" + s.name + "') has no verified port");
-    if (s.input && active && !lbc_in) {
+    if (s.input && active && !lbc_in && !iau_in) {
       // atm_core_init reads 'input' (a cold start) and atm_core_run reads every input stream whose input alarm
       // rings (mpas_atm_core.F:779-812): only initial_only / none intervals of 'input' and 'restart' are handled
       const bool initial = s.input_interval == "initial_only" || s.input_interval == "none";
