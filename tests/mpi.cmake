@@ -457,11 +457,12 @@ set_tests_properties(mpi_dycore_RGCPSNDP4_soundings PROPERTIES FIXTURES_REQUIRED
 # mpas_atmphys_init_microphysics.F:169-230): the minimum and maximum of nwfa (and of nifa) over the ranks
 # (mpas_dmpar_min_real / mpas_dmpar_max_real, :176-177, 207-208) decide on every rank whether the climatology is kept.
 # RGTHA's init with nwfa = 1.e9 on the cells of block 0 only (tests/mpi_aerosols.py), its steps namelist, the start on 2
-# ranks (no step): every rank keeps nwfa ('climatological GOCART data') and computes nifa (all zero)
+# ranks (no step): every rank keeps nwfa ('climatological GOCART data') and computes nifa (all zero). The init's GOCART
+# aerosols have a one-rank run only (RGTHAG), so the run then stops on every rank (tools/cppmpas.cpp) after the log
 set(ref ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgthap4-001/RGTHAP4)
 set(MPI_AERO ${W}/mpi_aerosols)
 add_test(NAME mpi_physics_thompson_aerosols COMMAND ${CMAKE_COMMAND} -E env ${MPI_ENV} sh -c
-  "rm -rf '${MPI_AERO}' && mkdir -p '${MPI_AERO}/out' && ${Python3_EXECUTABLE} -I '${T}/mpi_aerosols.py' prepare '${ref}/init/${MPI_RG_INIT}' '${MPI_REF_RGP2}/package/x1.10242.graph.info.part.2' 0 '${MPI_AERO}/${MPI_RG_INIT}' && ${MPIRUN} 2 '${MPI_EXE}' run '${MPI_AERO}/${MPI_RG_INIT}' '${MPI_AERO}/out' --namelist '${ref}/steps/namelist.atmosphere' --scalars ${MPI_THA_SCALARS} --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' --thompson '${ref}/tables' --steps 0 --every 0 --partition '${MPI_REF_RGP2}/package/x1.10242.graph.info.part.2' > '${MPI_AERO}/run.log' 2>&1 && ${Python3_EXECUTABLE} -I '${T}/mpi_aerosols.py' check '${MPI_AERO}/run.log' 2")
+  "rm -rf '${MPI_AERO}' && mkdir -p '${MPI_AERO}/out' && ${Python3_EXECUTABLE} -I '${T}/mpi_aerosols.py' prepare '${ref}/init/${MPI_RG_INIT}' '${MPI_REF_RGP2}/package/x1.10242.graph.info.part.2' 0 '${MPI_AERO}/${MPI_RG_INIT}' && ${Python3_EXECUTABLE} -I '${T}/expect_error.py' \"physics: mp_thompson_aerosols with the init's GOCART aerosols (nwfa or nifa not zero) with mesoscale_reference on 2 ranks has no verified port\" sh -c \"${MPIRUN} 2 '${MPI_EXE}' run '${MPI_AERO}/${MPI_RG_INIT}' '${MPI_AERO}/out' --namelist '${ref}/steps/namelist.atmosphere' --scalars ${MPI_THA_SCALARS} --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' --thompson '${ref}/tables' --steps 0 --every 0 --partition '${MPI_REF_RGP2}/package/x1.10242.graph.info.part.2' || exit 1\" > '${MPI_AERO}/run.log' 2>&1 && ${Python3_EXECUTABLE} -I '${T}/mpi_aerosols.py' check '${MPI_AERO}/run.log' 2")
 set_tests_properties(mpi_physics_thompson_aerosols PROPERTIES LABELS mpi PROCESSORS 2 TIMEOUT 600)
 
 # the dycore's restart run on 2 and 4 ranks (MW): from the checkpoint at 00:30:06 that MPAS wrote on as many ranks
@@ -522,7 +523,7 @@ endforeach()
 # options accepted on one rank that no N-rank run covers, refused on several ranks (phys::check_physics_supported_on_ranks)
 # with the namelists of their one-rank references (tests/namelists): the config_mynn_* options (RGMYL), the cloud overlap
 # (RGOVLX), config_microphysics_top (RGMPT), config_n_microp (RGNMIC), the greenness cadence (RGGRN), RGCPTHA and the
-# config_noahmp_iopt_* options (RGNMA) on 4
+# config_noahmp_iopt_* options (RGNMA) and config_urban_physics (RGURB) on 4
 # ranks (RGP4's init and partition: the run is refused before the init file is read); an LES model (SCLES) and SC's
 # Kessler restart on 2 ranks (SCP2's)
 set(ref ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgp4-001/RGP4)
@@ -534,7 +535,8 @@ foreach(item
     "rgnmic|RGNMIC|config_n_microp = 3|qv,qc,qr,qi,qs,qg"
     "rggrn|RGGRN|config_greeness_update = '05:00:00'|qv,qc,qr,qi,qs,qg"
     "rgcptha|RGCPTHA|config_microp_scheme = 'mp_thompson_aerosols'|qv,qc,qr,qi,qs,qg,ni,nr,nc,nifa,nwfa"
-    "rgnma|RGNMA|config_noahmp_iopt_dveg = 1|qv,qc,qr,qi,qs,qg")
+    "rgnma|RGNMA|config_noahmp_iopt_dveg = 1|qv,qc,qr,qi,qs,qg"
+    "rgurb|RGURB|config_urban_physics = true|qv,qc,qr,qi,qs,qg")
   string(REPLACE "|" ";" item "${item}")
   list(GET item 0 name)
   list(GET item 1 case)

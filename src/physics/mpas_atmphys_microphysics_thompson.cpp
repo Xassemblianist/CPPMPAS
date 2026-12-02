@@ -62,7 +62,7 @@ void init_thompson_clouddroplets_forMPAS(int nCellsSolve, FView<const int> landm
   });
 }
 
-void init_thompson_aerosols_forMPAS(int nCellsSolve, int nVertLevels, FView<const real> zgrid, FView<const real> zz,
+bool init_thompson_aerosols_forMPAS(int nCellsSolve, int nVertLevels, FView<const real> zgrid, FView<const real> zz,
                                     FView<const real> areaCell, FView<const real> rho_zz, FView<real> scalars,
                                     int index_nifa, int index_nwfa, FView<real> nwfa2d, FView<real> nifa2d,
                                     std::vector<std::string>& log) {
@@ -77,6 +77,7 @@ void init_thompson_aerosols_forMPAS(int nCellsSolve, int nVertLevels, FView<cons
   for (int iCell = 1; iCell <= nCellsSolve; ++iCell)
     for (int k = 1; k <= nVertLevels; ++k) H(k, iCell) = 0.5 * (zgrid(k, iCell) + zgrid(k + 1, iCell));
   // one aerosol: IM:169-199 (nwfa) or IM:200-230 (nifa)
+  bool kept = false;
   auto profile = [&](int index, real na0, real na1, const char* name, const char* what) {
     real mn = scalars(index, 1, 1), mx = mn;  // minval / maxval of (1:nVertLevels, 1:nCellsSolve)
     for (int iCell = 1; iCell <= nCellsSolve; ++iCell)
@@ -93,6 +94,7 @@ void init_thompson_aerosols_forMPAS(int nCellsSolve, int nVertLevels, FView<cons
     log.push_back(std::string("--- global_") + name + "_max = " + std::to_string(mx));
     if (!(mn == 0. && mx == 0.)) {
       log.push_back(std::string("--- initialize ") + name + " using the climatological GOCART data.");
+      kept = true;
       return;
     }
     log.push_back(std::string("--- initialize ") + name + " using an exponential distribution of " + what +
@@ -131,6 +133,7 @@ void init_thompson_aerosols_forMPAS(int nCellsSolve, int nVertLevels, FView<cons
     nwfa2d(iCell) = scalars(index_nwfa, k, iCell) * 0.000196 * airmass * 0.5e-10;
     nifa2d(iCell) = 0.;
   }
+  return kept;
 }
 
 void driver_microphysics_thompson(const thompson::ThompsonView& tv, MicrophysicsPools& mp, int its, int ite) {

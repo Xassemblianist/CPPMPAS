@@ -236,6 +236,7 @@ int main(int argc, char** argv) {
       {"config_gwdo_scheme = 'bl_ysu_gwdo'", [](DycoreConfig& c) { c.config_gwdo_scheme = "bl_ysu_gwdo"; }},
       {"radiation schemes", [](DycoreConfig& c) { c.config_radt_cld_scheme = "cld_fraction"; }},
       {"config_oml1d = true", [](DycoreConfig& c) { c.config_oml1d = true; }},
+      {"config_urban_physics = true without a physics suite", [](DycoreConfig& c) { c.config_urban_physics = true; }},
       {"config_greeness_update off its default without mesoscale_reference",
        [](DycoreConfig& c) { c.physics_option_changed = true; }},
       {"config_calendar_type = 'gregorian_noleap'", [](DycoreConfig& c) { c.config_calendar_type = "gregorian_noleap"; }},

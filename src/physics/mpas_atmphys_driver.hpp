@@ -82,6 +82,9 @@ struct PhysicsRun {
   // AsyncRegion, where the host would read it while launches run (and, the first time, before its fill kernel ran)
   int isice = 0;
   int has_reqc = 0, has_reqi = 0, has_reqs = 0;
+  // mp_thompson_aerosols on a cold start: the init's nwfa or nifa kept (init_thompson_aerosols_forMPAS, the same on
+  // every rank); the run checks it against RGTHAG's configuration (tools/cppmpas.cpp)
+  bool gocart_aerosols = false;
   bool l_radtlw = false, l_radtsw = false, l_conv = false, l_diags = false, l_acrain = false, l_acradt = false;
   bool f_qc = false, f_qr = false, f_qi = false, f_qs = false, f_qg = false;
   bool f_nc = false, f_ni = false, f_nifa = false, f_nwfa = false;  // IN:518-533 (f_qoz, f_nbca: false)

@@ -103,8 +103,9 @@ void init_thompson_clouddroplets_forMPAS(int nCellsSolve, FView<const int> landm
 // nwfa and nifa2d = 0. scalars: the state's time level 1 (mpas_atm_core.F:594, after the time levels were
 // initialised). The reference object vectorises the k = 3 .. nVertLevels loops in _ZGVbN2v_exp pairs from k = 3 (the
 // odd last level scalar); level 1 takes the scalar exp of level 2's argument (MPAS's code writes hgt(2) there), which
-// gfortran evaluates once for levels 1 and 2.
-void init_thompson_aerosols_forMPAS(int nCellsSolve, int nVertLevels, FView<const real> zgrid, FView<const real> zz,
+// gfortran evaluates once for levels 1 and 2. Returns true when nwfa or nifa of the init is kept (the "climatological
+// GOCART data" branch, IM:178-180, 209-211).
+bool init_thompson_aerosols_forMPAS(int nCellsSolve, int nVertLevels, FView<const real> zgrid, FView<const real> zz,
                                     FView<const real> areaCell, FView<const real> rho_zz, FView<real> scalars,
                                     int index_nifa, int index_nwfa, FView<real> nwfa2d, FView<real> nifa2d,
                                     std::vector<std::string>& log);

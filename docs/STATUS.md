@@ -58,7 +58,8 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   model: the option only makes Noah-MP give its urban cells NATURAL's vegetation tables and, on a cold start, a
   vegetated initial state (cppmpas-data `ci/rgurb/README.md`). Against `mpas842-dbl-rgurb-001`: steps 0 through 10,
   the 24 h forecast and the restart run from 12:00 on the CPU; CUDA checks defined. Refused: the option with Noah
-  (which MPAS ignores) or with non-default `config_noahmp_iopt_*` values.
+  (which MPAS ignores), with non-default `config_noahmp_iopt_*` values, with `convection_permitting`, without a
+  physics suite and on several ranks.
 - **RGCFT (Thompson cloud fraction).** RG's mesh with MPAS's generated default namelist and streams and
   `config_radt_cld_scheme = 'cld_fraction_thompson'` (`cal_cldfra3`, `src/physics/mp_thompson_cldfra3.hpp`, which
   also changes the radiation's cloud water and ice). Against `mpas842-dbl-rgcft-001`: steps 0 through 10, the 24 h
@@ -97,7 +98,9 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   restart run from the 12:00 checkpoint (9 files, 1162 variables). RGTHAG is RGTHA with an init made by
   init_atmosphere with NCAR's GOCART aerosol climatology (`QNWFA_QNIFA_SIGMA_MONTHLY.dat`): `nwfa` and `nifa` of the
   init are non-zero, so the model keeps them (the "climatological GOCART data" branch of
-  `init_thompson_aerosols_forMPAS`); against `mpas842-dbl-rgthag-001` with the same counts. A limited-area run with
+  `init_thompson_aerosols_forMPAS`); against `mpas842-dbl-rgthag-001` with the same counts. An init with GOCART
+  aerosols is refused with `convection_permitting` (RGCPTHA runs MPAS's profiles) and on several ranks, once the log
+  says which branch was taken (tools/cppmpas.cpp). A limited-area run with
   `mp_thompson_aerosols` stays refused (a scheme override), so `lbc_nwfa` / `lbc_nifa` are never read.
 - **RGCPTHA (aerosol-aware Thompson with `convection_permitting`).** RGCP24 with `config_microp_scheme =
   'mp_thompson_aerosols'`: RGTHA's microphysics, scalars and shortwave aerosol optics, and the MYNN PBL's mixing of
@@ -311,7 +314,8 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   (RGMPT), `config_n_microp` (RGNMIC), the greenness cadence (RGGRN), `mp_thompson_aerosols` with
   `convection_permitting` (RGCPTHA) and the other single scheme changes of `convection_permitting` (RGCPKF, RGCPTDK,
   RGCPNTK, RGCPNMP, RGCPCFT, RGCPCAM), every `config_noahmp_iopt_*` value other than the Registry default
-  (RGNMA ... RGNMH), RGKFSND's soundings (Kain-Fritsch), the LES models (SCLES, SCTKE) and SC's Kessler restart;
+  (RGNMA ... RGNMH), `config_urban_physics = true` (RGURB), an init with GOCART aerosols (RGTHAG), RGKFSND's
+  soundings (Kain-Fritsch), the LES models (SCLES, SCTKE) and SC's Kessler restart;
   a variable-resolution mesh (meshDensity other than 1), more than 9 ranks and a `config_block_decomp_file_prefix` with a directory.
   The soundings run only in the configurations of RGSND, RGKFSND and RGCPSND (`check_soundings_configuration`, on
   several ranks RGSND's and RGCPSND's only), and `config_o3climatology = false` is refused with a physics suite (no
@@ -339,7 +343,8 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   the surface layer. With `convection_permitting` the same three sets are accepted the same way (RGCPSST,
   RGCPOV, RGCPOFF; RGCPOFF's set has no `config_ysu_pblmix`, which only YSU reads); that suite also refuses DA cycling.
   Its single scheme changes (RGCPKF, RGCPTDK, RGCPNTK, RGCPNMP, RGCPCFT, RGCPCAM, RGCPTHA) are accepted one at a
-  time, not with an override set, `config_microp_re`, the soundings or a `config_mynn_*` option. Still refused with
+  time, not with an override set, `config_microp_re`, the soundings or a `config_mynn_*` option, and Noah-MP only with
+  the Registry defaults of `config_noahmp_iopt_*` and without urban physics. Still refused with
   `convection_permitting`: WSM6, Kessler or no microphysics, the YSU PBL (MPAS then needs an MM5 surface layer too),
   the PBL, the land surface or a part of RGCPOFF's set off, and one of `cam_lw` / `cam_sw` alone.
 - **CPU suites.** With the Intel `libmvec` preload, run `ctest -LE long` and `ctest -L long` for the short and

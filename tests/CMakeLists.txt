@@ -1514,6 +1514,12 @@ cppmpas_rg_override(RGTHA mpas842-dbl-rgtha-001 2121 1162 SCALARS qv,qc,qr,qi,qs
 # and nwfa2d comes from their lowest level
 cppmpas_rg_override(RGTHAG mpas842-dbl-rgthag-001 2121 1162 SCALARS qv,qc,qr,qi,qs,qg,ni,nr,nc,nifa,nwfa
   THOMPSON STEPVARS 220)
+# RGTHAG's init with convection_permitting (RGCPTHA's steps namelist): the init's GOCART aerosols are verified with
+# mesoscale_reference only, refused once physics_init has logged the branch (tools/cppmpas.cpp)
+set(REF_RGTHAG ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgthag-001/RGTHAG)
+add_test(NAME err_RGTHAG_cp COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/err_RGTHAG_cp' && mkdir -p '${W}/err_RGTHAG_cp' && ${Python3_EXECUTABLE} -I '${T}/expect_error.py' \"physics: mp_thompson_aerosols with the init's GOCART aerosols (nwfa or nifa not zero) with config_physics_suite = 'convection_permitting' has no verified port\" '${EXE}' run '${REF_RGTHAG}/init/x1.10242.init.nc' '${W}/err_RGTHAG_cp' --namelist '${CMAKE_SOURCE_DIR}/tests/namelists/RGCPTHA/steps/namelist.atmosphere' --scalars qv,qc,qr,qi,qs,qg,ni,nr,nc,nifa,nwfa --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' --thompson '${REF_RGTHAG}/tables' --steps 1 --every 0")
+set_tests_properties(err_RGTHAG_cp PROPERTIES FIXTURES_REQUIRED work_dir)
 # RGRE (mpas842-dbl-rgre-001, cppmpas-data ci/rgre): mesoscale_reference with config_microp_re = true on RGOV's set-up:
 # WSM6's mp_wsm6_effectRad_run (physics/module_mp_wsm6.cpp) gives re_cloud / re_ice / re_snow, which RRTMG LW and SW
 # read (has_reqc = has_reqi = has_reqs = 1, inflg = iceflg = 5, physics/module_ra_rrtmg.cpp); the restart carries them

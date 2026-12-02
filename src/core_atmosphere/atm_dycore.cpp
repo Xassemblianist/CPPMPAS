@@ -118,6 +118,7 @@ DycoreConfig read_dycore_config(const std::string& namelist_path, const InitConf
   c.config_sfclayer_scheme = get("config_sfclayer_scheme");
   c.config_gwdo_scheme = get("config_gwdo_scheme");
   c.config_oml1d = l("config_oml1d");
+  c.config_urban_physics = l("config_urban_physics");
   c.physics_option_changed = get("config_radt_cld_overlap") != "maximum_random" ||
                              get("config_radt_cld_dcorrlen") != "constant" || r("config_microphysics_top") != 45000. ||
                              i("config_n_microp") != 1 || get("config_greeness_update") != "24:00:00";
@@ -204,6 +205,9 @@ void check_dycore_supported(const DycoreConfig& c, const Mesh& m, const State& s
   // the 1-d ocean mixed layer runs in the physics driver (mpas_atmphys_driver.F:280): with mesoscale_reference only
   // (RGOML; physics/mpas_atmphys_control.hpp check_physics_supported)
   if (c.config_oml1d && (!suite || cp)) no("config_oml1d = true without mesoscale_reference");
+  // config_urban_physics = true: read only by Noah-MP's init (RGURB; physics/mpas_atmphys_control.cpp
+  // check_physics_supported); without a physics suite no run verifies it
+  if (c.config_urban_physics && !suite) no("config_urban_physics = true without a physics suite");
   // the cloud overlap options (RRTMG), config_microphysics_top, config_n_microp and config_greeness_update: with
   // mesoscale_reference only (RGOVL*, RGMPT, RGNMIC, RGGRN; physics/mpas_atmphys_control.cpp check_physics_supported)
   if (c.physics_option_changed && (!suite || cp))

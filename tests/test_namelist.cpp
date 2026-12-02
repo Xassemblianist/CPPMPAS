@@ -988,6 +988,23 @@ int main(int argc, char** argv) {
         q.config_microp_scheme = "mp_wsm6";
         expect(refuses_cp(q, "config_microp_scheme = 'mp_wsm6' (convection_permitting: 'mp_thompson')"),
                "check_physics_supported refuses mp_wsm6 with convection_permitting");
+        // Noah-MP with convection_permitting (RGCPNMP): the Registry defaults of config_noahmp_iopt_* only, and no urban
+        // physics (RGNMA ... RGNMH and RGURB run mesoscale_reference)
+        q = change(3);
+        q.noahmp.dveg = 1;
+        expect(refuses_cp(q, "a config_noahmp_iopt_* value other than the Registry default with convection_permitting "
+                             "and sf_noahmp"),
+               "check_physics_supported refuses RGNMA's dveg with convection_permitting and sf_noahmp");
+        q = change(3);
+        q.noahmp.snf = 5;
+        q.config_do_restart = true;
+        expect(refuses_cp(q, "a config_noahmp_iopt_* value other than the Registry default with convection_permitting "
+                             "and sf_noahmp"),
+               "check_physics_supported refuses RGNMD's snf with convection_permitting and sf_noahmp on a restart");
+        q = change(3);
+        q.config_urban_physics = true;
+        expect(refuses_cp(q, "config_urban_physics = true with convection_permitting"),
+               "check_physics_supported refuses config_urban_physics with convection_permitting and sf_noahmp");
       }
       {  // check_physics_supported_on_ranks: options accepted on one rank without an N-rank run are refused on several
         auto refuses_n = [&](const phys::PhysicsConfig& x, const std::string& text) {
@@ -1047,6 +1064,12 @@ int main(int argc, char** argv) {
                "check_physics_supported_on_ranks refuses the greenness cadence (RGGRN) on several ranks");
         expect(refuses_n(cth, "config_microp_scheme = 'mp_thompson_aerosols'"),
                "check_physics_supported_on_ranks refuses RGCPTHA on several ranks");
+        // config_urban_physics = true (RGURB: one rank only)
+        q = rg;
+        q.config_lsm_scheme = "sf_noahmp";
+        q.config_urban_physics = true;
+        expect(refuses_n(q, "config_urban_physics = true") && accepts_n(q, 1),
+               "check_physics_supported_on_ranks refuses RGURB's config_urban_physics = true on several ranks");
         // the config_noahmp_iopt_* options other than the Registry defaults (RGNMA ... RGNMH: one rank only), with
         // Noah-MP or not; RGNMP's defaults accepted
         q = rg;

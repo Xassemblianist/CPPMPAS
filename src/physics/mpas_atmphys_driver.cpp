@@ -617,9 +617,9 @@ void physics_core_init(PhysicsRun& r, const Mesh& m, State& s, Diag& d, Registry
       thompson::table_ccnAct(r.table_dir, r.thompson);
       log.push_back("--- end read table_ccnAct:");
       if (!c.config_do_restart)  // IM:142
-        init_thompson_aerosols_forMPAS(nCellsSolve, m.nVertLevels, cv(m.zgrid), cv(m.zz), cv(m.areaCell),
-                                       cv(s.rho_zz), s.scalars.view(), r.index_nifa, r.index_nwfa, p.v("nwfa2d"),
-                                       p.v("nifa2d"), log);
+        r.gocart_aerosols = init_thompson_aerosols_forMPAS(nCellsSolve, m.nVertLevels, cv(m.zgrid), cv(m.zz),
+                                                           cv(m.areaCell), cv(s.rho_zz), s.scalars.view(), r.index_nifa,
+                                                           r.index_nwfa, p.v("nwfa2d"), p.v("nifa2d"), log);
     }
   } else if (c.config_microp_scheme != "off") {
     throw Error("physics_init: config_microp_scheme = '" + c.config_microp_scheme + "' has no verified port");

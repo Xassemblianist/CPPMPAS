@@ -619,6 +619,20 @@ int run(int argc, char** argv) {
     }
     for (const auto& l : log) std::cerr << "MPAS log: " << l << "\n";
     log.clear();
+    // the init's GOCART aerosols (nwfa or nifa not zero, kept by init_thompson_aerosols_forMPAS): RGTHAG
+    // (mpas842-dbl-rgthag-001) verifies them with mesoscale_reference on one rank only; RGCPTHA and RGTHAP4 run MPAS's
+    // exponential profiles. Refused after the log above, which says on every rank which branch it took: every rank
+    // decides alike (the range over the ranks), and max_int waits for all of them, so no rank's MPI_Abort cuts
+    // another's lines
+    if (physics && pr.gocart_aerosols &&
+        (pr.cfg.config_physics_suite != "mesoscale_reference" || par::size() > 1)) {
+      par::comm().max_int(1);
+      throw Error("physics: mp_thompson_aerosols with the init's GOCART aerosols (nwfa or nifa not zero) with " +
+                  (pr.cfg.config_physics_suite != "mesoscale_reference"
+                       ? "config_physics_suite = '" + pr.cfg.config_physics_suite + "'"
+                       : "mesoscale_reference on " + std::to_string(par::size()) + " ranks") +
+                  " has no verified port");
+    }
     std::vector<std::string> fields = {"xtime", "Time", "u", "w", "rho_zz", "theta_m", "rho", "theta", "pressure_p"};
     for (const auto& sn : in.state.scalar_names) fields.push_back(sn);
     if (a.write_at.empty() != a.write_fields.empty()) throw Error("--write-at and --write-fields go together");

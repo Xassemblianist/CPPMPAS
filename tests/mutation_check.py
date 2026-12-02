@@ -2957,6 +2957,25 @@ MUTATIONS += [
     (NMPD, "((P.sf_urban_physics == 0) && urbanpt_flag)", "(urbanpt_flag)", ["dycore_RGURB_streams_all"]),
 ]
 
+# --- the cross-combinations of the merged acceptances (RGTHAG's GOCART init, the single scheme changes of
+# convection_permitting, RGURB's urban physics): each refused with what no run verifies it with
+MUTATIONS += [
+    # the init's GOCART aerosols accepted with convection_permitting (one rank)
+    (X, '        (pr.cfg.config_physics_suite != "mesoscale_reference" || par::size() > 1)) {',
+     "        (par::size() > 1)) {", ["err_RGTHAG_cp"]),
+    # the init's GOCART aerosols accepted on several ranks
+    (X, '        (pr.cfg.config_physics_suite != "mesoscale_reference" || par::size() > 1)) {',
+     '        (pr.cfg.config_physics_suite != "mesoscale_reference")) {', ["mpi_physics_thompson_aerosols"]),
+    # urban physics accepted with convection_permitting's Noah-MP
+    (CTL, '    if (cp) no("config_urban_physics = true with convection_permitting");', "    ;", ["unit_namelist"]),
+    # Noah-MP with convection_permitting accepted with RGNMA ... RGNMH's config_noahmp_iopt_* values
+    (CTL, "      if (nmp && !noahmp_iopt_defaults(c.noahmp)) no(", "      if (false) no(", ["unit_namelist"]),
+    # urban physics accepted on several ranks
+    (CTL, '  if (c.config_urban_physics) no("config_urban_physics = true");', "  ;", ["unit_namelist", "mpi_err_rgurb"]),
+    # urban physics accepted without a physics suite
+    ("src/core_atmosphere/atm_dycore.cpp", "  if (c.config_urban_physics && !suite) no(", "  if (false) no(", ["unit_dycore"]),
+]
+
 def ctest(build, regex):
     """CTest on the tests the regex selects, one at a time (-j 1 overrides CTEST_PARALLEL_LEVEL)"""
     # without CTEST_OUTPUT_ON_FAILURE: a failing test's own output could hold a line that reads as another test's status

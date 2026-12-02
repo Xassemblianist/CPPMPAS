@@ -575,10 +575,12 @@ void check_physics_supported(const PhysicsConfig& c) {
   // canopy model runs, physics/mpas_atmphys_driver_lsm_noahmp.hpp). Proven by RGURB (mpas842-dbl-rgurb-001, RGNMP's
   // change with the Registry defaults of config_noahmp_iopt_* on x1.40962, which has urban cells; its restart from
   // 12:00). With Noah MPAS ignores it (sf_urban_physics = 0 is a parameter, mpas_atmphys_driver_lsm.F:37-38), but no
-  // run verifies that; nor urban cells with the other Noah-MP options
+  // run verifies that; nor urban cells with the other Noah-MP options, nor with convection_permitting's Noah-MP
+  // (RGCPNMP runs without it)
   if (c.config_urban_physics) {
     if (c.config_lsm_scheme != "sf_noahmp") no("config_urban_physics = true without config_lsm_scheme = 'sf_noahmp'");
     if (!noahmp_iopt_defaults(c.noahmp)) no("config_urban_physics = true with non-default config_noahmp_iopt_* values");
+    if (cp) no("config_urban_physics = true with convection_permitting");
   }
   // config_n_microp: below, with the single-option cases
   // false (xice_threshold 0.5, MG:740-744): MPAS 8.4.2 stops with a segmentation fault in the first step on a mesh
@@ -641,7 +643,8 @@ void check_physics_supported(const PhysicsConfig& c) {
   // the single scheme changes of convection_permitting (RGCPKF, RGCPTDK, RGCPNTK, RGCPNMP, RGCPCFT, RGCPCAM; cppmpas-data
   // ci/rgcpsc/README.md: RGCP24 with one scheme option and the restart run to 24:00), each alone: not two of them
   // together or with mp_thompson_aerosols, nor with an override set, config_microp_re, the soundings or a config_mynn_*
-  // option (no run verifies the pairs)
+  // option, nor Noah-MP (RGCPNMP: the Registry defaults) with RGNMA ... RGNMH's config_noahmp_iopt_* values (no run
+  // verifies the pairs)
   if (cp) {
     const bool ntk = c.config_convection_scheme == "cu_ntiedtke";
     const int n = int(kf) + int(tdk) + int(ntk) + int(nmp) + int(cft) + int(cam);
@@ -657,6 +660,7 @@ void check_physics_supported(const PhysicsConfig& c) {
       if (c.config_microp_re) no("config_microp_re = true" + w);
       if (c.config_sounding_interval != "none") no("config_sounding_interval = '" + c.config_sounding_interval + "'" + w);
       if (!mynn_changes(c).empty()) no("the MYNN option " + mynn_changes(c)[0] + w);
+      if (nmp && !noahmp_iopt_defaults(c.noahmp)) no("a config_noahmp_iopt_* value other than the Registry default" + w);
     }
   }
   // the CAM radiation (cam_lw with cam_sw): proven as the single change to mesoscale_reference with RG24's set-up
@@ -871,6 +875,9 @@ void check_physics_supported_on_ranks(const PhysicsConfig& c, int nranks, bool l
     for (const auto& x : opts)
       if (x.v != x.def) no(std::string("config_noahmp_iopt_") + x.name + " = " + std::to_string(x.v));
   }
+  // config_urban_physics = true: RGURB (x1.40962's urban cells) has a one-rank run only (RGNMPP4 runs Noah-MP without
+  // it)
+  if (c.config_urban_physics) no("config_urban_physics = true");
   // the soundings: the one-rank check again with the rank count (RGSNDP4, RGCPSNDP4; not RGKFSND's Kain-Fritsch)
   if (c.config_sounding_interval != "none") check_soundings_configuration(c, nranks);
   // the limited-area runs on several ranks: RGL's and RGLR's mesoscale_reference with RG's options (an apply_lbcs
