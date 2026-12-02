@@ -23,6 +23,10 @@ struct Comm {
   virtual void gather_bytes(const std::vector<char>& mine, std::vector<std::vector<char>>& out);
   // MPI_Allreduce(MPI_MAX) of an integer (mpas_dmpar_max_int, mpas_dmpar.F:990)
   virtual int max_int(int v) { return v; }
+  // MPI_Allreduce(MPI_MIN) of an integer (mpas_dmpar_min_int, mpas_dmpar.F:912-932) and MPI_Allreduce(MPI_MAX) of a real
+  // (mpas_dmpar_max_real, mpas_dmpar.F:1008-1028): exact on any number of ranks (a minimum or maximum rounds nothing)
+  virtual int min_int(int v) { return v; }
+  virtual double max_real(double v) { return v; }
   virtual void barrier() {}
 };
 

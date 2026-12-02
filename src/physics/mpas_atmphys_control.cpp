@@ -389,4 +389,30 @@ void check_physics_supported(const PhysicsConfig& c) {
   }
 }
 
+void check_physics_supported_on_ranks(const PhysicsConfig& c, int nranks) {
+  if (nranks <= 1 || c.config_physics_suite == "none") return;
+  const std::string where = " on " + std::to_string(nranks) + " ranks";
+  auto no = [&](const std::string& what) { throw Error("physics: " + what + where + " has no verified port"); };
+  if (c.config_physics_suite != "mesoscale_reference")
+    no("config_physics_suite = '" + c.config_physics_suite + "'");
+  auto want = [&](const std::string& v, const char* name, const char* value) {
+    if (v != value) no(std::string(name) + " = '" + v + "'");
+  };
+  // RG's schemes and options (after check_physics_supported, which refuses every unverified one on one rank too)
+  want(c.config_microp_scheme, "config_microp_scheme", "mp_wsm6");
+  want(c.config_convection_scheme, "config_convection_scheme", "cu_ntiedtke");
+  want(c.config_pbl_scheme, "config_pbl_scheme", "bl_ysu");
+  want(c.config_gwdo_scheme, "config_gwdo_scheme", "bl_ysu_gwdo");
+  want(c.config_radt_cld_scheme, "config_radt_cld_scheme", "cld_fraction");
+  want(c.config_sfclayer_scheme, "config_sfclayer_scheme", "sf_monin_obukhov_rev");
+  want(c.config_lsm_scheme, "config_lsm_scheme", "sf_noah");
+  if (c.config_sst_update || c.config_sstdiurn_update || c.config_deepsoiltemp_update) no("RGSST's surface updates");
+  if (c.config_radtlw_interval != "00:30:00" || c.config_radtsw_interval != "00:30:00" ||
+      c.config_bucket_update != "none" || c.config_conv_interval != "none" || c.config_pbl_interval != "none")
+    no("RGOV's cadences");
+  if (!c.config_sfc_albedo || !c.config_sfc_snowalbedo || c.config_ysu_pblmix) no("RGOFF's switches");
+  if (c.config_microp_re) no("config_microp_re = true");
+  if (c.config_sounding_interval != "none") no("config_sounding_interval = '" + c.config_sounding_interval + "'");
+}
+
 }  // namespace cppmpas::phys

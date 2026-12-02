@@ -164,9 +164,23 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   layers), exchanges the halos at MPAS's call sites with the layers of `mpas_atm_halos.F`, and rank 0 writes the
   owned elements of every rank in global order. MW, JW and SC on 2 and 4 ranks match MPAS's own runs on as many
   ranks (`mpas842-dbl-{mw,jw,sc}p{2,4}-001`, the steps and the forecast's restart and history), whose values equal
-  the one-rank references'. Only the dycore runs from an init file are ported on several ranks: a restart, the physics
-  suites, the limited-area LBCs, `--streams` and every command other than `run` are refused. MPAS's own RG on 4 ranks
-  (`mpas842-dbl-rgp4-001`) differs from its one-rank run from step 2 on (the physics, not yet ported on several ranks).
+  the one-rank references'. RG's `mesoscale_reference` physics runs on several ranks too (the physics on the owned
+  cells, the exchange groups `physics:blten` / `physics:cuten`, the reduction of `physics_compatibility_check`, the
+  isobaric diagnostics' `pressure_p` exchange, the physics fields read from the global file records): RG on 2 and 4
+  ranks (`mpas842-dbl-rgp{2,4}-001`: the steps and the forecast with `--streams`, its checkpoint written from the
+  ranks' owned elements), RG24 and the restart RGR24 on 2 and 4 ranks (`mpas842-dbl-rgr24p{2,4}-001`: the restart
+  run reads the checkpoint MPAS wrote on as many ranks). MPAS's own N-rank RG differs from its one-rank run, and the
+  port follows the N-rank run: a loop over the physics' columns its..ite = 1..nCellsSolve that gfortran vectorises
+  with libmvec runs its odd last column with the scalar libm function, so on a rank that owns an odd number of cells
+  the last owned cell takes the scalar path where one rank takes a 2-lane call. In RG on 4 ranks (2561 cells on ranks 0
+  and 1) the first such difference is the surface layer's `thcon = (p1000mb*0.001/pl)**rovcp` (sf_sfclayrev.F90:258,
+  loop 30, `_ZGVbN2vv_pow`) at cell 10230 (rank 0's last) in step 2: hfx, qfx, ust, then YSU's tendencies there, which
+  the dynamics spreads within 21 cells in that step; then WSM6's diffac / venfac (mp_wsm6.F90:850-856) at cell 10236
+  (rank 1's last). `updraft_helicity_max` at 00:00 differs through the vertex loop's scatter-add order
+  (mpas_convective_diagnostics.F:169-173: the block's local vertex order). Still refused on several ranks: the other
+  physics configurations (convection_permitting, the scheme changes, the RGSST / RGOV / RGOFF sets,
+  `config_microp_re`, the soundings), a restart or `--streams` without the physics suite, the limited-area LBCs, and
+  every command other than `run`.
 - **Refused configurations.** The clock refuses a `config_stop_time` that disagrees with `config_run_duration`, one
   that is not a positive whole number of steps after the start, a stop time in a run without `--streams`, and a
   `restart_timestamp` file in any form other than the one MPAS writes. With `mesoscale_reference`, the RGSST switches, RGOV intervals and RGOFF switches are each accepted

@@ -65,7 +65,10 @@
 // in its run directory, mpas_block_decomp.F:107-124), exchanges the halos where atm_srk3 and atm_core_init do, and
 // rank 0 writes every file with the owned elements of all ranks (io/mpas_writer.hpp). Ported on several ranks: run of
 // the dycore (physics suite 'none', SC's Kessler microphysics) from an init file, with the step files and --write-at;
-// a restart, the physics suite, the limited-area LBCs, --streams and every other command are errors.
+// the physics suite mesoscale_reference with RG's options (phys::check_physics_supported_on_ranks: the physics on the
+// owned cells, the exchange groups 'physics:blten' and 'physics:cuten', the reductions of
+// physics_compatibility_check), from an init file or a restart file, with --streams. The limited-area LBCs, a restart
+// without the physics suite and every other command are errors.
 // dump writes every array as MPAS holds it in memory on one rank: local order, local 1-based indices, the garbage
 // element included (dimensions <dim>_mem); compare with MPAS memory dumps after nothing more than a type change.
 // The var_array scalars is written whole, as "scalars" (num_scalars, nVertLevels, nCells+1) with the attribute
@@ -369,10 +372,12 @@ int run(int argc, char** argv) {
         throw Error("run on " + std::to_string(par::size()) + " ranks: " + what +
                     " is not ported on several ranks (one rank only)");
       };
-      if (cfg.config_do_restart) refuse("a restart (config_do_restart = true)");
-      if (suite != "none") refuse("the physics suite '" + suite + "'");
+      // the physics suite on several ranks: RG's configuration (phys::check_physics_supported_on_ranks), with its
+      // restart and --streams; the dycore runs (suite 'none') from an init file with the step files only
+      if (cfg.config_do_restart && suite == "none") refuse("a restart (config_do_restart = true) without the physics suite");
       if (cfg.config_apply_lbcs) refuse("a limited-area run (config_apply_lbcs = true)");
-      if (!a.streams.empty() || !a.lbc_streams.empty() || !a.sfc_streams.empty()) refuse("--streams");
+      if (suite == "none" && !a.streams.empty()) refuse("--streams without the physics suite");
+      if (!a.lbc_streams.empty() || !a.sfc_streams.empty()) refuse("--lbc-streams / --sfc-streams");
     }
     // config_do_restart: <init> is the restart file, read as the restart stream (io/mpas_restart.hpp)
     RestartInput rst;
@@ -407,6 +412,7 @@ int run(int argc, char** argv) {
     if (physics) {
       if (a.tables.empty() || a.rrtmg.empty()) throw Error("run: the physics suite needs --tables and --rrtmg");
       phys::check_physics_supported(pr.cfg);
+      phys::check_physics_supported_on_ranks(pr.cfg, par::size());
       if (pr.cfg.config_microp_scheme == "mp_thompson" || pr.cfg.config_microp_scheme == "mp_thompson_aerosols") {
         if (a.thompson.empty())
           throw Error("run: " + pr.cfg.config_microp_scheme + " needs --thompson DIR (its MP_THOMPSON_*_DATA.DBL tables)");
@@ -688,7 +694,7 @@ int run(int argc, char** argv) {
           }
           // mpas_atm_core.F:899-908: the restart_timestamp file after a restart write (list-directed: a blank first)
           const OutputStream* rs = sm.find("restart");
-          if (rs && rs->ringing(clock_s)) {
+          if (rs && rs->ringing(clock_s) && par::root()) {  // :896: my_proc_id == 0 writes it
             std::FILE* tf = std::fopen((a.pos[1] + "/restart_timestamp").c_str(), "w");
             if (!tf) throw Error("run: cannot write restart_timestamp");
             std::fprintf(tf, " %s\n", stamp.c_str());

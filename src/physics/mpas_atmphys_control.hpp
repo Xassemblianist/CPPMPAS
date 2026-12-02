@@ -62,5 +62,10 @@ ActivePackages physics_packages(const PhysicsConfig& c);
 // mesoscale_reference also with the convection, the GWDO or the cloud fraction 'off' (RGOFF), the background and
 // snow albedo switches false (RGOFF), and the convection and PBL intervals and the bucket rollover (RGOV).
 void check_physics_supported(const PhysicsConfig& c);
+// On several MPI ranks (nranks > 1): only the configurations whose N-rank runs are verified against MPAS's own runs on
+// as many ranks. mesoscale_reference with RG's options exactly (mpas842-dbl-rgp{2,4}-001, the 24 h forecast and its
+// restart from the 12:10 checkpoint: RG24P4 / RGR24P4); every scheme change, override set, convection_permitting,
+// config_microp_re and the soundings are refused there.
+void check_physics_supported_on_ranks(const PhysicsConfig& c, int nranks);
 
 }  // namespace cppmpas::phys

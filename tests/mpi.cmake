@@ -110,7 +110,7 @@ function(cppmpas_mpi_error_test name text)
     sh -c "${MPIRUN} 2 '${MPI_EXE}' '${args}' || exit 1")
   set_tests_properties(mpi_err_${name} PROPERTIES LABELS mpi PROCESSORS 2 FIXTURES_REQUIRED work_dir)
 endfunction()
-cppmpas_mpi_error_test(restart "a restart (config_do_restart = true) is not ported on several ranks" run ${RST_MW}
+cppmpas_mpi_error_test(restart "a restart (config_do_restart = true) without the physics suite is not ported on several ranks" run ${RST_MW}
   ${W}/x_dir --namelist ${NML_RST_MW} --steps 1 --partition ${MPI_REF_MWP2}/package/mtn_wave.graph.info.part.2)
 cppmpas_mpi_error_test(no_partition "--partition FILE (config_block_decomp_file_prefix + 2) is required" run
   ${MPI_REF_MWP2}/init/mtn_wave_init.nc ${W}/x_dir --namelist ${MPI_REF_MWP2}/steps/namelist.atmosphere --steps 1)
@@ -119,3 +119,120 @@ cppmpas_mpi_error_test(partition_name "reads mtn_wave.graph.info.part.2 (config_
   --partition ${CPPMPAS_REFS_DIR}/mpas842-dbl-mwp4-001/MWP4/package/mtn_wave.graph.info.part.4)
 cppmpas_mpi_error_test(command "cppmpas info on 2 ranks: only run is ported on several ranks" info
   ${MPI_REF_MWP2}/init/mtn_wave_init.nc)
+
+# RG, the mesoscale_reference physics, on 2 and 4 ranks (mpas842-dbl-rgp{2,4}-001: RG's steps and forecast on N ranks,
+# cppmpas-data rg_partition's longitude sectors of x1.10242, the init on one rank). MPAS's N-rank values differ from
+# its one-rank run's (docs/STATUS.md: the libmvec tail at the last owned cell of a rank that owns an odd number of
+# cells), so the runs are compared with MPAS's own N-rank references only:
+#   mpi_dycore_run_RGP<N>            ten steps, every step written
+#   mpi_dycore_RGP<N>_mpas_compare   every step file against the reference's (tools/mpas_compare.py, 165 variables)
+#   mpi_dycore_run_RGP<N>_streams    the forecast run with --streams (history every 1 h, diagnostics every 3 h, the
+#                                    checkpoint at 01:10 written from the ranks' owned elements)
+#   mpi_dycore_RGP<N>_streams_<file> / _all  every file, variable and attribute, and restart_timestamp
+set(MPI_RG_STREAM_FILES diag.2026-10-12_00.00.00 history.2026-10-12_00.00.00 history.2026-10-12_01.00.00
+  history.2026-10-12_02.00.00 restart.2026-10-12_01.10.00)
+set(MPI_RG_ARGS --scalars qv,qc,qr,qi,qs,qg --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}')
+string(REPLACE ";" " " MPI_RG_ARGS "${MPI_RG_ARGS}")
+foreach(n 2 4)
+  set(id RGP${n})
+  set(ref ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgp${n}-001/${id})
+  set(part ${ref}/package/x1.10242.graph.info.part.${n})
+  set(out ${W}/mpi_dycore_${id})
+  add_test(NAME mpi_dycore_run_${id} COMMAND ${CMAKE_COMMAND} -E env ${MPI_ENV} sh -c
+    "rm -rf '${out}' && mkdir -p '${out}' && ${MPIRUN} ${n} '${MPI_EXE}' run '${ref}/init/x1.10242.init.nc' '${out}' --namelist '${ref}/steps/namelist.atmosphere' ${MPI_RG_ARGS} --steps 10 --partition '${part}'")
+  set_tests_properties(mpi_dycore_run_${id} PROPERTIES FIXTURES_SETUP mpi_dycore_${id} LABELS mpi PROCESSORS ${n}
+    TIMEOUT 1800)
+  add_test(NAME mpi_dycore_${id}_mpas_compare COMMAND ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE}
+    ${ref}/steps ${out} ${W}/mpi_dycore_${id}_compare.json 165)
+  set_tests_properties(mpi_dycore_${id}_mpas_compare PROPERTIES FIXTURES_REQUIRED mpi_dycore_${id} LABELS mpi)
+  set(sout ${W}/mpi_dycore_${id}_streams)
+  add_test(NAME mpi_dycore_run_${id}_streams COMMAND ${CMAKE_COMMAND} -E env ${MPI_ENV} sh -c
+    "rm -rf '${sout}' && mkdir -p '${sout}' && ${MPIRUN} ${n} '${MPI_EXE}' run '${ref}/init/x1.10242.init.nc' '${sout}' --namelist '${ref}/forecast/namelist.atmosphere' --streams '${ref}/forecast/streams.atmosphere' ${MPI_RG_ARGS} --every 0 --partition '${part}'")
+  set_tests_properties(mpi_dycore_run_${id}_streams PROPERTIES FIXTURES_SETUP mpi_dycore_${id}_streams LABELS mpi
+    PROCESSORS ${n} TIMEOUT 1800)
+  foreach(file IN LISTS MPI_RG_STREAM_FILES)
+    add_test(NAME mpi_dycore_${id}_streams_${file} COMMAND ${PY} ${CPPMPAS_MPAS_COMPARE} ${ref}/forecast/${file}.nc
+      ${sout}/${file}.nc)
+    set_tests_properties(mpi_dycore_${id}_streams_${file} PROPERTIES FIXTURES_REQUIRED mpi_dycore_${id}_streams
+      LABELS mpi)
+  endforeach()
+  add_test(NAME mpi_dycore_${id}_streams_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+    ${ref}/forecast ${sout} ${W}/mpi_dycore_${id}_streams.json 5 702)
+  set_tests_properties(mpi_dycore_${id}_streams_all PROPERTIES FIXTURES_REQUIRED mpi_dycore_${id}_streams LABELS mpi)
+endforeach()
+
+# RG24 and RGR24 on 2 and 4 ranks (label long; mpas842-dbl-rgr24p{2,4}-001: RG24's 24 h forecast and the restart from
+# its 12:10 checkpoint, both on N ranks): the forecast from the init file with --streams (history and diagnostics every
+# 3 h, the checkpoint at 12:10), every file against the reference's forecast/; the restart run on N ranks from the
+# reference's 12:10 checkpoint (written by MPAS on N ranks; read as MPAS's restart stream reads it: every element of
+# the block, halos included, from its global record) to 24:00, every file against the reference's restart/
+set(MPI_RG24_STAMPS 2026-10-12_00.00.00 2026-10-12_03.00.00 2026-10-12_06.00.00 2026-10-12_09.00.00
+  2026-10-12_12.00.00 2026-10-12_15.00.00 2026-10-12_18.00.00 2026-10-12_21.00.00 2026-10-13_00.00.00)
+set(MPI_RG24_FILES restart.2026-10-12_12.10.00)
+foreach(stamp IN LISTS MPI_RG24_STAMPS)
+  list(APPEND MPI_RG24_FILES history.${stamp} diag.${stamp})
+endforeach()
+set(MPI_RGR24_FILES diag.2026-10-12_15.10.00 diag.2026-10-12_18.10.00 diag.2026-10-12_21.10.00
+  history.2026-10-12_15.10.00 history.2026-10-12_18.10.00 history.2026-10-12_21.10.00 restart.2026-10-13_00.00.00)
+foreach(n 2 4)
+  set(id RGR24P${n})
+  set(ref ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgr24p${n}-001/${id})
+  set(part ${ref}/package/x1.10242.graph.info.part.${n})
+  set(fout ${W}/mpi_dycore_long_RG24P${n})
+  add_test(NAME mpi_dycore_run_long_RG24P${n} COMMAND ${CMAKE_COMMAND} -E env ${MPI_ENV} sh -c
+    "rm -rf '${fout}' && mkdir -p '${fout}' && ${MPIRUN} ${n} '${MPI_EXE}' run '${ref}/init/x1.10242.init.nc' '${fout}' --namelist '${ref}/forecast/namelist.atmosphere' --streams '${ref}/forecast/streams.atmosphere' ${MPI_RG_ARGS} --every 0 --partition '${part}'")
+  set_tests_properties(mpi_dycore_run_long_RG24P${n} PROPERTIES FIXTURES_SETUP mpi_dycore_long_RG24P${n}
+    LABELS "mpi;long" PROCESSORS ${n} TIMEOUT 7200)
+  foreach(file IN LISTS MPI_RG24_FILES)
+    add_test(NAME mpi_dycore_RG24P${n}_${file} COMMAND ${PY} ${CPPMPAS_MPAS_COMPARE} ${ref}/forecast/${file}.nc
+      ${fout}/${file}.nc)
+    set_tests_properties(mpi_dycore_RG24P${n}_${file} PROPERTIES FIXTURES_REQUIRED mpi_dycore_long_RG24P${n}
+      LABELS "mpi;long")
+  endforeach()
+  add_test(NAME mpi_dycore_RG24P${n}_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+    ${ref}/forecast ${fout} ${W}/mpi_dycore_long_RG24P${n}.json 19 2168)
+  set_tests_properties(mpi_dycore_RG24P${n}_all PROPERTIES FIXTURES_REQUIRED mpi_dycore_long_RG24P${n}
+    LABELS "mpi;long")
+  set(rout ${W}/mpi_dycore_long_${id})
+  add_test(NAME mpi_dycore_run_long_${id} COMMAND ${CMAKE_COMMAND} -E env ${MPI_ENV} sh -c
+    "rm -rf '${rout}' && mkdir -p '${rout}' && ${MPIRUN} ${n} '${MPI_EXE}' run '${ref}/forecast/restart.2026-10-12_12.10.00.nc' '${rout}' --namelist '${ref}/restart/namelist.atmosphere' --streams '${ref}/restart/streams.atmosphere' ${MPI_RG_ARGS} --every 0 --partition '${part}'")
+  set_tests_properties(mpi_dycore_run_long_${id} PROPERTIES FIXTURES_SETUP mpi_dycore_long_${id} LABELS "mpi;long"
+    PROCESSORS ${n} TIMEOUT 3600)
+  foreach(file IN LISTS MPI_RGR24_FILES)
+    add_test(NAME mpi_dycore_${id}_restart_${file} COMMAND ${PY} ${CPPMPAS_MPAS_COMPARE} ${ref}/restart/${file}.nc
+      ${rout}/${file}.nc)
+    set_tests_properties(mpi_dycore_${id}_restart_${file} PROPERTIES FIXTURES_REQUIRED mpi_dycore_long_${id}
+      LABELS "mpi;long")
+  endforeach()
+  add_test(NAME mpi_dycore_${id}_restart_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+    ${ref}/restart ${rout} ${W}/mpi_dycore_long_${id}.json 7 920)
+  set_tests_properties(mpi_dycore_${id}_restart_all PROPERTIES FIXTURES_REQUIRED mpi_dycore_long_${id}
+    LABELS "mpi;long")
+endforeach()
+
+# the physics configurations not verified on several ranks are refused before anything is written (2 ranks, RGP2's
+# init and partition): convection_permitting (RGCPOV's namelist), RGOV's cadences, a scheme change (RGKF's
+# cu_kain_fritsch); and the dycore runs' --streams (MW's forecast streams)
+set(MPI_REF_RGP2 ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgp2-001/RGP2)
+set(MPI_RGP2_RUN run ${MPI_REF_RGP2}/init/x1.10242.init.nc ${W}/x_dir --tables ${CPPMPAS_MPAS_TABLES} --rrtmg
+  ${CPPMPAS_CPPWRF_RRTMG} --partition ${MPI_REF_RGP2}/package/x1.10242.graph.info.part.2 --steps 1)
+cppmpas_mpi_error_test(cp "config_physics_suite = 'convection_permitting' on 2 ranks has no verified port"
+  ${MPI_RGP2_RUN} --namelist ${CMAKE_SOURCE_DIR}/tests/namelists/RGCPOV/steps/namelist.atmosphere
+  --scalars qv,qc,qr,qi,qs,qg,ni,nr)
+cppmpas_mpi_error_test(rgov "RGOV's cadences on 2 ranks has no verified port"
+  ${MPI_RGP2_RUN} --namelist ${CMAKE_SOURCE_DIR}/tests/namelists/RGOV/steps/namelist.atmosphere
+  --scalars qv,qc,qr,qi,qs,qg)
+cppmpas_mpi_error_test(rgkf "config_convection_scheme = 'cu_kain_fritsch' on 2 ranks has no verified port"
+  ${MPI_RGP2_RUN} --namelist ${CMAKE_SOURCE_DIR}/tests/namelists/RGKF/steps/namelist.atmosphere
+  --scalars qv,qc,qr,qi,qs,qg)
+cppmpas_mpi_error_test(streams_dycore "--streams without the physics suite is not ported on several ranks" run
+  ${MPI_REF_MWP2}/init/mtn_wave_init.nc ${W}/x_dir --namelist ${MPI_REF_MWP2}/forecast/namelist.atmosphere --streams
+  ${MPI_REF_MWP2}/forecast/streams.atmosphere --partition ${MPI_REF_MWP2}/package/mtn_wave.graph.info.part.2)
+
+# physics_compatibility_check on several ranks (mpas_atmphys_control.F:459-533): var2d's maximum over the ranks
+# (mpas_dmpar_max_real, :498). RG's init with var2d = 0 on the cells of block 1 (tests/mpi_var2d.py): MPAS runs it, as
+# block 0 holds var2d > 0; the start (no step) must pass on both ranks.
+set(MPI_VAR2D ${W}/mpi_var2d)
+add_test(NAME mpi_physics_check_var2d COMMAND ${CMAKE_COMMAND} -E env ${MPI_ENV} sh -c
+  "rm -rf '${MPI_VAR2D}' && mkdir -p '${MPI_VAR2D}/out' && ${Python3_EXECUTABLE} -I '${T}/mpi_var2d.py' '${MPI_REF_RGP2}/init/x1.10242.init.nc' '${MPI_REF_RGP2}/package/x1.10242.graph.info.part.2' 1 '${MPI_VAR2D}/x1.10242.init.nc' && ${MPIRUN} 2 '${MPI_EXE}' run '${MPI_VAR2D}/x1.10242.init.nc' '${MPI_VAR2D}/out' --namelist '${MPI_REF_RGP2}/steps/namelist.atmosphere' ${MPI_RG_ARGS} --steps 0 --every 0 --partition '${MPI_REF_RGP2}/package/x1.10242.graph.info.part.2'")
+set_tests_properties(mpi_physics_check_var2d PROPERTIES LABELS mpi PROCESSORS 2 TIMEOUT 600)

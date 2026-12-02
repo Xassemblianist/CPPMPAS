@@ -2484,12 +2484,40 @@ MUTATIONS += [
     (W, "  const int nOwned = e == Element::Cell ? m.nCellsSolve() :", "  const int nOwned = e == Element::Cell ? m.nCells :",
      ["mpi_dycore_run_MWP2"]),
     # a restart on several ranks no longer refused
-    (X, '      if (cfg.config_do_restart) refuse("a restart (config_do_restart = true)");', "      ;", ["mpi_err_restart"]),
+    (X, '      if (cfg.config_do_restart && suite == "none") refuse(', "      if (false) refuse(", ["mpi_err_restart"]),
     # a halo layer of cells appended in descending order: MPAS's local cell numbers of the halo change
     ("src/core/decomp.cpp", "    b.cells.insert(b.cells.end(), halo.begin(), halo.end());",
      "    b.cells.insert(b.cells.end(), halo.rbegin(), halo.rend());", ["unit_decomp", "mpi_dycore_MWP2_local_order"]),
 ]
 
+
+# --- several MPI ranks, phase 2 (the physics suite): the refusals of check_physics_supported_on_ranks and the driver,
+# the exchange groups 'physics:blten' / 'physics:cuten', the reduction of physics_compatibility_check, the pool
+# reader's file dimensions, the isobaric diagnostics' pressure_p exchange (MPI tests: mutated commits on GitHub)
+RGP = ["mpi_dycore_RGP2_mpas_compare", "mpi_dycore_RGP4_mpas_compare"]
+MUTATIONS += [
+    # convection_permitting accepted on several ranks
+    (CT, '  if (c.config_physics_suite != "mesoscale_reference")\n    no("config_physics_suite', '  if (false)\n    no("config_physics_suite',
+     ["mpi_err_cp"]),
+    # RGOV's cadences accepted on several ranks
+    (CT, '    no("RGOV\'s cadences");', "    ;", ["mpi_err_rgov"]),
+    # a convection scheme other than RG's accepted on several ranks
+    (CT, '  want(c.config_convection_scheme, "config_convection_scheme", "cu_ntiedtke");', "", ["mpi_err_rgkf"]),
+    # --streams of a dycore run accepted on several ranks
+    (X, 'if (suite == "none" && !a.streams.empty()) refuse(', "if (false) refuse(", ["mpi_err_streams_dycore"]),
+    # 'physics:blten' without rublten; 'physics:cuten' with rucuten's first halo layer only
+    (DRV, '      halo_exchange(m, p.R("rublten"), Element::Cell, {1, 2});', "", RGP),
+    (DRV, '      halo_exchange(m, p.R("rucuten"), Element::Cell, {1, 2});',
+     '      halo_exchange(m, p.R("rucuten"), Element::Cell, {1});', RGP),
+    # var2d's maximum of this rank only (no mpas_dmpar_max_real)
+    (DRV, "  maxvar2d = par::comm().max_real(maxvar2d);", "", ["mpi_physics_check_var2d"]),
+    # the pool reader expects the block's cell count in the file
+    (R, '      if (d == "nCells") return m.nCellsFile();', '      if (d == "nCells") return m.nCells;',
+     ["mpi_dycore_run_RGP2"]),
+    # the isobaric diagnostics without the pressure_p exchange (the 3-hourly diagnostics of the 24 h forecast)
+    (ISO, "  halo_exchange(m, d.pressure_p, Element::Cell, {1, 2});\n  const auto height", "  const auto height",
+     ["mpi_dycore_RG24P2_all"]),
+]
 
 def ctest(build, regex):
     """CTest on the tests the regex selects, one at a time (-j 1 overrides CTEST_PARALLEL_LEVEL)"""

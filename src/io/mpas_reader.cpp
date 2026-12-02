@@ -682,15 +682,22 @@ void read_stream_pools(const std::string& path, MpasInput& in, const ActivePacka
       throw Error(f.path() + ": variable " + n + " has dimensions (" + join(vi.dims) + "), MPAS expects (" +
                   join(want_dims) + ")");
     long record = -1;
+    // the file's length of a dimension: the global mesh's for an element dimension (the block's on one rank)
+    auto file_len = [&](const std::string& d) {
+      if (d == "nCells") return m.nCellsFile();
+      if (d == "nEdges") return m.nEdgesFile();
+      if (d == "nVertices") return m.nVerticesFile();
+      return p.dim(d, false);
+    };
     for (std::size_t k = 0; k < vi.dims.size(); ++k) {
       if (vi.dims[k] == "Time") {
         if (1 != vi.shape[k]) throw Error(f.path() + ": variable " + n + " has more than one time record");
         record = 0;
       } else if (vi.dims[k] == "StrLen") {
         if (kStrLen != vi.shape[k]) throw Error(f.path() + ": StrLen != 64");
-      } else if (static_cast<int>(vi.shape[k]) != p.dim(vi.dims[k], false)) {
+      } else if (static_cast<int>(vi.shape[k]) != file_len(vi.dims[k])) {
         throw Error(f.path() + ": variable " + n + ": dimension " + vi.dims[k] + " = " +
-                    std::to_string(vi.shape[k]) + ", expected " + std::to_string(p.dim(vi.dims[k], false)));
+                    std::to_string(vi.shape[k]) + ", expected " + std::to_string(file_len(vi.dims[k])));
       }
     }
     const auto sp = rv.space_dims();

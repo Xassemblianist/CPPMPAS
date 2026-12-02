@@ -145,3 +145,16 @@ err_clock_inconsistent	40
 err_clock_stop_at_start	40
 err_clock_stop_steps	40
 dycore_run_long_RGSND	1500
+mpi_dycore_run_RGP2	150
+mpi_dycore_run_RGP4	150
+mpi_dycore_run_RGP2_streams	150
+mpi_dycore_run_RGP4_streams	150
+mpi_dycore_run_long_RG24P2	1300
+mpi_dycore_run_long_RG24P4	1000
+mpi_dycore_run_long_RGR24P2	700
+mpi_dycore_run_long_RGR24P4	550
+mpi_dycore_RG24P2_all	200
+mpi_dycore_RG24P4_all	200
+mpi_dycore_RGR24P2_restart_all	150
+mpi_dycore_RGR24P4_restart_all	150
+mpi_physics_check_var2d	60
