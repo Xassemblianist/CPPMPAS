@@ -85,15 +85,19 @@ CPPMPAS_HD inline void pedotransfer_sr2006(const nm::NoahmpTables& tb, nm::Noahm
     dksat[k] = dksat[k] / 3600000.0;
     dwsat[k] = dksat[k] * psisat[k] * bexp[k] / smcmax[k];
     smcdry[k] = smcwlt[k];
-    smcmax[k] = sel_max(real(0.32), sel_min(smcmax[k], real(0.50)));  // PT:200-208
+    // PT:200-208. The reference's object clamps each array with minpd / maxpd: max(lo, min(x, hi)) is
+    // (x < hi ? x : hi) then (y > lo ? y : lo), so a NaN (bexp, dksat, dwsat where theta_1500 <= 0 and its log is
+    // NaN: very sandy layers) becomes hi; min(x, smcmax) / min(x, smcref) take the array bound when x is NaN
+    // (minpd with x as the source operand)
+    smcmax[k] = sel_max(real(0.32), sel_lt(smcmax[k], real(0.50)));
     smcref[k] = sel_max(real(0.17), sel_min(smcref[k], smcmax[k]));
     smcwlt[k] = sel_max(real(0.01), sel_min(smcwlt[k], smcref[k]));
     smcdry[k] = sel_max(real(0.01), sel_min(smcdry[k], smcref[k]));
-    bexp[k] = sel_max(real(2.50), sel_min(bexp[k], real(12.0)));
-    psisat[k] = sel_max(real(0.03), sel_min(psisat[k], real(1.00)));
-    dksat[k] = sel_max(real(5.e-7), sel_min(dksat[k], real(1.e-5)));
-    dwsat[k] = sel_max(real(1.e-6), sel_min(dwsat[k], real(3.e-5)));
-    quartz[k] = sel_max(real(0.05), sel_min(quartz[k], real(0.95)));
+    bexp[k] = sel_max(real(2.50), sel_lt(bexp[k], real(12.0)));
+    psisat[k] = sel_max(real(0.03), sel_lt(psisat[k], real(1.00)));
+    dksat[k] = sel_max(real(5.e-7), sel_lt(dksat[k], real(1.e-5)));
+    dwsat[k] = sel_max(real(1.e-6), sel_lt(dwsat[k], real(3.e-5)));
+    quartz[k] = sel_max(real(0.05), sel_lt(quartz[k], real(0.95)));
   }
   auto& wp = noahmp.water.param;  // PT:210-218
   for (int k = 1; k <= nsoil; ++k) {
