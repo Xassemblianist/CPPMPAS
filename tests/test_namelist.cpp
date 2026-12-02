@@ -748,6 +748,8 @@ int main(int argc, char** argv) {
       q = iau;
       q.config_radt_lw_scheme = "cam_lw";
       q.config_radt_sw_scheme = "cam_sw";
+      q.camdim1 = 4;  // RGCAM's settings, so only the combination with the IAU is refused
+      q.config_camrad_abs_update = "06:00:00";
       expect(refuses_cp(q, "cam_lw / cam_sw with config_IAU_option = 'on'"),
              "check_physics_supported refuses the IAU with the CAM radiation");
       q = iau;
