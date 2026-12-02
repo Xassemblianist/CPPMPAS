@@ -222,6 +222,15 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   physics configurations (the scheme changes, the RGSST / RGOV / RGOFF sets and `--sfc-streams`, `config_microp_re`,
   the soundings with `convection_permitting`), a restart, `--streams` or LBCs without the physics suite, and every
   command other than `run`.
+- **Several MPI ranks on the GPU (`cppmpas_mpi_gpu`, CMake options `CPPMPAS_MPI` and `CPPMPAS_ENABLE_CUDA`).** The
+  same runs as `cppmpas_mpi`, with each rank's kernels on a GPU of its node (rank r on device r modulo the node's
+  devices; several ranks share one device). A halo exchange packs the sent elements on the device, the host waits for
+  the pack kernels, passes the buffers through MPI (host memory: no CUDA-aware MPI is needed), and an unpack kernel
+  writes the received values into the halo elements (src/core/halo.cpp). At 9c9ad20 all 62 tests of
+  tests/mpi_gpu.cmake (labels `mpi` and `gpu`) passed with every rank on one NVIDIA L4 (`sm_89`): MW, JW, SC, RG on 2
+  and 4 ranks (steps, forecasts, streams), RG24 and RGR24 on 2 and 4 ranks, RGCP on 4, against MPAS's N-rank
+  references and the step runs against `cppmpas_mpi`'s, also with `CPPMPAS_ASYNC_DELAY`. Ranks sharing a GPU each
+  hold their own context, stack reservation and managed cache: two 4-rank RG runs at once filled the L4's 22.5 GB.
 - **Refused configurations.** The clock refuses a `config_stop_time` that disagrees with `config_run_duration`, one
   that is not a positive whole number of steps after the start, a stop time in a run without `--streams`, and a
   `restart_timestamp` file in any form other than the one MPAS writes. With `mesoscale_reference`, the RGSST switches, RGOV intervals and RGOFF switches are each accepted
