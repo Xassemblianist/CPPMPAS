@@ -617,6 +617,162 @@ int main(int argc, char** argv) {
       q.config_ysu_pblmix = true;
       expect(refuses_cp(q, "config_sfc_albedo = false with config_microp_re = true"),
              "check_physics_supported refuses RGOFF's switches with config_microp_re");
+      // the CAM radiation (cam_lw with cam_sw) is proven as the single change to mesoscale_reference (RGCAM, with its
+      // restart from 12:00), on the CPU and in the CUDA build alike
+      phys::PhysicsConfig cam = th;
+      cam.config_microp_scheme = "mp_wsm6";
+      cam.config_radt_lw_scheme = "cam_lw";
+      cam.config_radt_sw_scheme = "cam_sw";
+      cam.camdim1 = 4;
+      cam.config_camrad_abs_update = "06:00:00";
+      expect(accepts(cam), "check_physics_supported accepts RGCAM's mesoscale_reference with cam_lw and cam_sw");
+      q = cam;
+      q.config_do_restart = true;
+      expect(accepts(q), "check_physics_supported accepts RGCAM's restart with cam_lw and cam_sw");
+      q = cam;
+      q.config_radt_sw_scheme = "rrtmg_sw";
+      expect(refuses_cp(q, "config_radt_lw_scheme = 'cam_lw' (mesoscale_reference: 'rrtmg_lw')"),
+             "check_physics_supported refuses cam_lw without cam_sw");
+      q = cam;
+      q.config_radt_lw_scheme = "rrtmg_lw";
+      expect(refuses_cp(q, "config_radt_sw_scheme = 'cam_sw' (mesoscale_reference: 'rrtmg_sw')"),
+             "check_physics_supported refuses cam_sw without cam_lw");
+      q = cam;
+      q.config_microp_re = true;
+      expect(refuses_cp(q, "cam_lw / cam_sw with config_microp_re = true"),
+             "check_physics_supported refuses the CAM radiation with config_microp_re");
+      q = cam;
+      q.config_lsm_scheme = "sf_noahmp";
+      expect(refuses_cp(q, "cam_lw / cam_sw with another single change"),
+             "check_physics_supported refuses the CAM radiation with another single change");
+      q = cam;
+      q.config_oml1d = true;
+      expect(refuses_cp(q, "cam_lw / cam_sw with config_oml1d = true"),
+             "check_physics_supported refuses the CAM radiation with the ocean mixed layer");
+      q = cam;
+      q.camdim1 = 5;
+      expect(refuses_cp(q, "camdim1 /= 4"), "check_physics_supported refuses camdim1 /= 4");
+      q = cam;
+      q.config_camrad_abs_update = "03:00:00";
+      expect(refuses_cp(q, "config_camrad_abs_update /= '06:00:00'"),
+             "check_physics_supported refuses another config_camrad_abs_update");
+      q = cam;
+      q.config_conv_interval = "00:30:00";
+      expect(refuses_cp(q, "config_conv_interval = '00:30:00' with cam_lw / cam_sw"),
+             "check_physics_supported refuses an RGOV cadence with the CAM radiation");
+      q = p;
+      q.config_radt_lw_scheme = "cam_lw";
+      q.config_radt_sw_scheme = "cam_sw";
+      expect(refuses_cp(q, "config_radt_lw_scheme = 'cam_lw' (convection_permitting: 'rrtmg_lw')"),
+             "check_physics_supported refuses the CAM radiation with convection_permitting");
+      // config_oml1d = true (the 1-d ocean mixed layer) is proven as the single change to mesoscale_reference with the
+      // Registry defaults of its options, with its restart (RGOML)
+      phys::PhysicsConfig oml = re;
+      oml.config_microp_re = false;
+      oml.config_oml1d = true;
+      expect(accepts(oml), "check_physics_supported accepts RGOML's mesoscale_reference with config_oml1d");
+      q = oml;
+      q.config_do_restart = true;
+      expect(accepts(q), "check_physics_supported accepts RGOML's restart with config_oml1d");
+      q = p;
+      q.config_oml1d = true;
+      expect(refuses_cp(q, "config_oml1d = true with convection_permitting"),
+             "check_physics_supported refuses config_oml1d with convection_permitting");
+      q = oml;
+      q.config_oml_hml0 = 0.;
+      expect(refuses_cp(q, "config_oml_hml0 /= 30 with config_oml1d = true"),
+             "check_physics_supported refuses config_oml_hml0 = 0 (the input's mixed-layer depth)");
+      q = oml;
+      q.config_oml_gamma = 0.15;
+      expect(refuses_cp(q, "config_oml_gamma /= 0.14 with config_oml1d = true"),
+             "check_physics_supported refuses another config_oml_gamma");
+      q = oml;
+      q.config_oml_relaxation_time = 0.;
+      expect(refuses_cp(q, "config_oml_relaxation_time /= 864000 with config_oml1d = true"),
+             "check_physics_supported refuses config_oml_relaxation_time = 0 (no relaxation)");
+      for (int s = 0; s < 7; ++s) {  // KF, Noah-MP, cu_tiedtke, RGCFT, RGSFC, RGTHA, RGRE
+        q = oml;
+        if (s == 0) q.config_convection_scheme = "cu_kain_fritsch";
+        if (s == 1) q.config_lsm_scheme = "sf_noahmp";
+        if (s == 2) q.config_convection_scheme = "cu_tiedtke";
+        if (s == 3) q.config_radt_cld_scheme = "cld_fraction_thompson";
+        if (s == 4) q.config_sfclayer_scheme = "sf_monin_obukhov";
+        if (s == 5) q.config_microp_scheme = "mp_thompson_aerosols";
+        if (s == 6) q.config_microp_re = true;
+        expect(refuses_cp(q, "config_oml1d = true with another single change"),
+               "check_physics_supported refuses config_oml1d with another single change");
+      }
+      q = oml;
+      q.config_sst_update = q.config_sstdiurn_update = q.config_deepsoiltemp_update = true;
+      expect(refuses_cp(q, "config_sst_update = true with config_oml1d = true"),
+             "check_physics_supported refuses RGSST's surface updates with config_oml1d");
+      q = oml;
+      q.config_radtlw_interval = "01:00:00";
+      q.config_radtsw_interval = "00:20:00";
+      q.config_bucket_update = "00:50:00";
+      q.config_conv_interval = "00:30:00";
+      q.config_pbl_interval = "00:24:00";
+      expect(refuses_cp(q, "config_bucket_update = '00:50:00' with config_oml1d = true"),
+             "check_physics_supported refuses RGOV's cadences with config_oml1d");
+      q = oml;
+      q.config_convection_scheme = "off";
+      q.config_gwdo_scheme = "off";
+      q.config_radt_cld_scheme = "cld_incidence";
+      q.config_sfc_albedo = q.config_sfc_snowalbedo = false;
+      q.config_ysu_pblmix = true;
+      expect(refuses_cp(q, "config_sfc_albedo = false with config_oml1d = true"),
+             "check_physics_supported refuses RGOFF's switches with config_oml1d");
+      q = oml;
+      q.config_sounding_interval = "01:00:00";
+      expect(refuses_cp(q, "config_oml1d = true with config_sounding_interval set"),
+             "check_physics_supported refuses config_oml1d with the soundings");
+      // the incremental analysis update (RGIAU, mpas842-dbl-rgiau-001): plain mesoscale_reference, forecast and
+      // restart; nothing else with it
+      phys::PhysicsConfig iau = re;
+      iau.config_microp_re = false;
+      iau.config_IAU_option = "on";
+      expect(accepts(iau), "check_physics_supported accepts RGIAU's mesoscale_reference with config_IAU_option = 'on'");
+      expect(phys::physics_packages(iau).on.count("iau") == 1 && phys::physics_packages(re).on.count("iau") == 0,
+             "the package iau is active exactly when config_IAU_option is not 'off'");
+      q = iau;
+      q.config_do_restart = true;
+      expect(accepts(q), "check_physics_supported accepts RGIAU's restart");
+      q = p;
+      q.config_IAU_option = "on";
+      expect(refuses_cp(q, "config_physics_suite = 'convection_permitting' with config_IAU_option = 'on'"),
+             "check_physics_supported refuses the IAU with convection_permitting");
+      q = iau;
+      q.config_convection_scheme = "cu_kain_fritsch";
+      expect(refuses_cp(q, "a single scheme change of mesoscale_reference with config_IAU_option = 'on'"),
+             "check_physics_supported refuses the IAU with a single scheme change");
+      q = iau;
+      q.config_radt_lw_scheme = "cam_lw";
+      q.config_radt_sw_scheme = "cam_sw";
+      q.camdim1 = 4;  // RGCAM's (camdim1 /= 4 is refused first)
+      q.config_camrad_abs_update = "06:00:00";
+      expect(refuses_cp(q, "cam_lw / cam_sw with config_IAU_option = 'on'"),
+             "check_physics_supported refuses the IAU with the CAM radiation");
+      q = iau;
+      q.config_oml1d = true;
+      expect(refuses_cp(q, "config_oml1d = true with config_IAU_option = 'on'"),
+             "check_physics_supported refuses the IAU with the ocean mixed layer");
+      q = iau;  // RGOV's whole set (accepted alone)
+      q.config_radtlw_interval = "01:00:00";
+      q.config_radtsw_interval = "00:20:00";
+      q.config_bucket_update = "00:50:00";
+      q.config_conv_interval = "00:30:00";
+      q.config_pbl_interval = "00:24:00";
+      expect(refuses_cp(q, "config_bucket_update = '00:50:00' with config_IAU_option = 'on'"),
+             "check_physics_supported refuses the IAU with an override set");
+      q = iau;
+      q.config_microp_re = true;
+      expect(refuses_cp(q, "config_microp_re = true with config_IAU_option = 'on'"),
+             "check_physics_supported refuses the IAU with config_microp_re");
+      q = iau;
+      q.config_dt = 600.0;
+      q.config_sounding_interval = "01:00:00";
+      expect(refuses_cp(q, "config_sounding_interval = '01:00:00' with config_IAU_option = 'on'"),
+             "check_physics_supported refuses the IAU with soundings");
     }
     // each of the other physics choices is an error
     auto refuses = [&](InitConfig x, const std::string& text) {

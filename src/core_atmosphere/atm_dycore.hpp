@@ -18,7 +18,9 @@
 // (atm_microphysics.hpp). A limited-area run (config_apply_lbcs, RGL: mpas842-dbl-rgl-001) adds the regional
 // branches of atm_srk3 and its routines (bdyMask*, specZoneMask*, TI:2300-2351, 2442-2485, 2592-2609, 2688-2717,
 // 2828-2878, 3620, 3992-4103, 4492, 4764-4930, 5541, 5654, 5771, 7836-8504) and the boundary module
-// (atm_boundaries.hpp). Every other configuration is refused by check_dycore_supported.
+// (atm_boundaries.hpp). The incremental analysis update (config_IAU_option = 'on', RGIAU: mpas842-dbl-rgiau-001) adds
+// the increments to the physics tendencies after physics_get_tend (TI:2166-2174, atm_iau.hpp). Every other
+// configuration is refused by check_dycore_supported.
 #include <functional>
 #include <string>
 #include <vector>
@@ -31,6 +33,8 @@
 #include "core_atmosphere/atm_solve_diagnostics.hpp"
 
 namespace cppmpas {
+
+struct IauFields;  // core_atmosphere/atm_iau.hpp
 
 // The namelist options the dycore reads (Registry.xml line of each option in atm_dycore.cpp), from
 // effective_namelist (every value already checked against the verified references) and the InitConfig that
@@ -64,6 +68,7 @@ struct DycoreConfig {
   real config_relax_zone_divdamp_coef = 6.0;  // :284
   bool config_apply_lbcs = false;           // :349
   std::string config_IAU_option;            // :424
+  real config_IAU_window_length_s = 21600.; // :428
   std::string config_physics_suite, config_microp_scheme, config_convection_scheme, config_pbl_scheme;
   std::string config_radt_lw_scheme, config_radt_sw_scheme, config_radt_cld_scheme;
   std::string config_lsm_scheme, config_sfclayer_scheme, config_gwdo_scheme;
@@ -106,6 +111,11 @@ struct DycoreFields {
   long long now_s = 0;
   FArray<real> ru_driving_tend, rt_driving_tend, rho_driving_tend, ru_driving_values, rt_driving_values,
       rho_driving_values, scalars_driving, scalars_tmp;
+  // config_IAU_option = 'on' (core_atmosphere/atm_iau.hpp): the increments of the 'iau' stream, set by the caller, and
+  // atm_core_run's step counter itimestep of the step (mpas_atm_core.F:753, 826), which atm_srk3 passes to
+  // atm_add_tend_anal_incr (TI:2170)
+  const IauFields* iau = nullptr;
+  int itimestep = 1;
   // The physics suite's coupling (physics/mpas_atmphys_driver.hpp), set by the caller with a physics suite:
   // TI:2141-2151 physics_get_tend, TI:2758-2788 the dynamics tendencies of the convection, TI:2806-2817
   // driver_microphysics. Unset: the suite 'none' (zero physics tendencies, the Kessler path of mp above).

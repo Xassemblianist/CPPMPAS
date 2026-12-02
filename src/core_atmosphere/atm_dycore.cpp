@@ -33,6 +33,7 @@
 #include "core/timers.hpp"
 #include "core_atmosphere/atm_advance_scalars.hpp"
 #include "core_atmosphere/atm_dissipation.hpp"
+#include "core_atmosphere/atm_iau.hpp"
 #include "core_atmosphere/atm_views.hpp"
 #include "operators/vector_reconstruct.hpp"
 
@@ -105,6 +106,7 @@ DycoreConfig read_dycore_config(const std::string& namelist_path, const InitConf
   c.config_apply_lbcs = l("config_apply_lbcs");
   c.config_relax_zone_divdamp_coef = r("config_relax_zone_divdamp_coef");
   c.config_IAU_option = get("config_iau_option");
+  c.config_IAU_window_length_s = r("config_iau_window_length_s");
   c.config_physics_suite = get("config_physics_suite");
   c.config_microp_scheme = get("config_microp_scheme");
   c.config_convection_scheme = get("config_convection_scheme");
@@ -152,7 +154,8 @@ void check_dycore_supported(const DycoreConfig& c, const Mesh& m, const State& s
     no("config_apply_lbcs = true with config_split_dynamics_transport = false (TI:2509-2537)");
   if (c.config_apply_lbcs && !c.config_scalar_advection)
     no("config_apply_lbcs = true with config_scalar_advection = false");
-  if (c.config_IAU_option != "off") no("config_IAU_option = '" + c.config_IAU_option + "' (TI:2168)");
+  // IAU (TI:2166-2174, core_atmosphere/atm_iau.hpp): 'on' as RGIAU verifies it
+  check_iau_supported(c.config_IAU_option, c.config_IAU_window_length_s, c.config_physics_suite, c.config_apply_lbcs);
   // the physics suite: 'none' (the schemes the dycore runs itself: Kessler), 'mesoscale_reference' or
   // 'convection_permitting' with every scheme 'suite' (physics/mpas_atmphys_control.hpp check_physics_supported;
   // atm_srk3 needs the physics hooks)
@@ -165,7 +168,9 @@ void check_dycore_supported(const DycoreConfig& c, const Mesh& m, const State& s
     for (const std::string* x : {&c.config_microp_scheme, &c.config_pbl_scheme, &c.config_radt_lw_scheme,
                                  &c.config_radt_sw_scheme, &c.config_sfclayer_scheme})
       if (*x != "suite" && !(x == &c.config_sfclayer_scheme && !cp && *x == "sf_monin_obukhov") &&  // RGSFC
-          !(x == &c.config_microp_scheme && !cp && *x == "mp_thompson_aerosols"))                   // RGTHA
+          !(x == &c.config_microp_scheme && !cp && *x == "mp_thompson_aerosols") &&                 // RGTHA
+          !(x == &c.config_radt_lw_scheme && !cp && *x == "cam_lw") &&                              // RGCAM
+          !(x == &c.config_radt_sw_scheme && !cp && *x == "cam_sw"))
         no("a scheme other than 'suite' with config_physics_suite = '" + c.config_physics_suite + "'");
     // mesoscale_reference with the Noah-MP land surface (RGNMP): physics/mpas_atmphys_control.hpp
     if (c.config_lsm_scheme != "suite" && !(c.config_lsm_scheme == "sf_noahmp" && !cp))
@@ -190,7 +195,9 @@ void check_dycore_supported(const DycoreConfig& c, const Mesh& m, const State& s
     if (!off(c.config_sfclayer_scheme)) no("config_sfclayer_scheme = '" + c.config_sfclayer_scheme + "'");
     if (!off(c.config_gwdo_scheme)) no("config_gwdo_scheme = '" + c.config_gwdo_scheme + "'");
   }
-  if (c.config_oml1d) no("config_oml1d = true");
+  // the 1-d ocean mixed layer runs in the physics driver (mpas_atmphys_driver.F:280): with mesoscale_reference only
+  // (RGOML; physics/mpas_atmphys_control.hpp check_physics_supported)
+  if (c.config_oml1d && (!suite || cp)) no("config_oml1d = true without mesoscale_reference");
   // add_seconds is the gregorian clock (Registry.xml:79-82)
   if (c.config_calendar_type != "gregorian") no("config_calendar_type = '" + c.config_calendar_type + "'");
   // the clock's dt is config_dt through a 9-decimal string (mpas_timekeeping.F:1449-1498): exact for whole seconds
@@ -1396,7 +1403,11 @@ void atm_srk3(const DycoreConfig& cfg, const Mesh& m, State& s, Diag& d, DycoreF
     else
       physics_get_tend(m, s, f);
   }
-  // :2168 IAU off
+  // :2166-2174 IAU (core_atmosphere/atm_iau.hpp; pre/post_add_tend_anal_incr are OpenACC-only)
+  if (cfg.config_IAU_option != "off") {
+    if (!f.iau) throw Error("atm_srk3: config_IAU_option = '" + cfg.config_IAU_option + "' without the 'iau' stream");
+    atm_add_tend_anal_incr(*f.iau, m, s, d, f, f.itimestep, dt);
+  }
   for (int dynamics_substep = 1; dynamics_substep <= dynamics_split; ++dynamics_substep) {  // :2178
     {
       timers::Scope t_("atm_compute_vert_imp_coefs");

@@ -65,6 +65,7 @@ The table gives representative verification cases. Release tags point to the [re
 | YSU gravity-wave drag | `bl_ysu_gwdo` | RG24 (`mpas842-dbl-rg24-001`), RGCP24 (`mpas842-dbl-rgcp24-001`) |
 | RRTMG longwave radiation | `rrtmg_lw` | RG24 (`mpas842-dbl-rg24-001`), RGCP24 (`mpas842-dbl-rgcp24-001`) |
 | RRTMG shortwave radiation | `rrtmg_sw` | RG24 (`mpas842-dbl-rg24-001`), RGCP24 (`mpas842-dbl-rgcp24-001`) |
+| CAM longwave and shortwave radiation | `cam_lw` with `cam_sw` (GPU proof pending) | RGCAM (`mpas842-dbl-rgcam-001`) |
 | Cloud fraction | `cld_fraction` | RG24 (`mpas842-dbl-rg24-001`), RGCP24 (`mpas842-dbl-rgcp24-001`) |
 | Thompson cloud fraction | `cld_fraction_thompson` | RGCFT (`mpas842-dbl-rgcft-001`) |
 | Effective radii | `config_microp_re` passes WSM6 or Thompson radii to RRTMG | RGRE (`mpas842-dbl-rgre-001`), RGCPRE (`mpas842-dbl-rgcpre-001`) |
@@ -74,6 +75,7 @@ The table gives representative verification cases. Release tags point to the [re
 | Noah land surface | `sf_noah` | RG24 (`mpas842-dbl-rg24-001`), RGCP24 (`mpas842-dbl-rgcp24-001`) |
 | Noah-MP land surface | `sf_noahmp` with Registry defaults | RGNMP (`mpas842-dbl-rgnmp-001`) |
 | Surface updates | SST, diurnal SST and deep-soil temperature updates, with either suite | RGSST (`mpas842-dbl-rgsst-001`), RGCPSST (`mpas842-dbl-rgcpsst-001`) |
+| Ocean mixed layer | 1-d ocean mixed layer (`config_oml1d`) with `mesoscale_reference`, with its restart. CPU match recorded, CUDA checks defined | RGOML (`mpas842-dbl-rgoml-001`) |
 | Physics intervals and buckets | Alternate physics intervals and rain and radiation bucket rollover, with either suite | RGOV (`mpas842-dbl-rgov-001`), RGCPOV (`mpas842-dbl-rgcpov-001`) |
 | Scheme and surface switches | Convection and gravity-wave drag off, `cld_incidence`, albedo and YSU mixing switches, with either suite | RGOFF (`mpas842-dbl-rgoff-001`), RGCPOFF (`mpas842-dbl-rgcpoff-001`) |
 | Global meshes | Quasi-uniform 240 km `x1.10242` and 120 km `x1.40962` | RG24 (`mpas842-dbl-rg24-001`), RG120L (`mpas842-dbl-rg120l-001`) |
@@ -85,6 +87,7 @@ The table gives representative verification cases. Release tags point to the [re
 | Restart | Mountain wave and `mesoscale_reference`, including the supported single-scheme overrides | MW (`mpas842-dbl-mw-001`), RGR24 (`mpas842-dbl-rgr24-001`), RGNMP (`mpas842-dbl-rgnmp-001`) |
 | Limited-area restart | Restart of RGL from 09:00, between two boundary records (`lbc_in` with `reference_time`). CPU match recorded, CUDA checks defined | RGLR (`mpas842-dbl-rglr-001`) |
 | `convection_permitting` restart | Restart from RGCP24’s 12:10 checkpoint with its options and Thompson tables, and from RGCPRE’s with `config_microp_re = true`. CPU match recorded, CUDA checks defined | RGCPR (`mpas842-dbl-rgcpr-001`), RGCPRRE (`mpas842-dbl-rgcprre-001`) |
+| Incremental analysis update | `config_IAU_option = 'on'` with the default 6 h window, a 12 h forecast and a restart inside the window. CPU match recorded, CUDA checks defined | RGIAU (`mpas842-dbl-rgiau-001`) |
 | Soundings | `config_sounding_interval` with the stations of `sounding_locations.txt`, text files byte for byte. CPU match recorded, CUDA checks defined | RGSND (`mpas842-dbl-rgsnd-001`) |
 | GPU status | One NVIDIA GPU. The documented A100 suite includes steps, forecasts and restarts | RGTHA (`mpas842-dbl-rgtha-001`), RG24 (`mpas842-dbl-rg24-001`), RGR24 (`mpas842-dbl-rgr24-001`) |
 

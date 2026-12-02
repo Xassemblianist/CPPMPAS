@@ -159,6 +159,7 @@ set(CPPMPAS_SOURCES
   src/core_atmosphere/atm_dissipation.cpp
   src/core_atmosphere/atm_dissipation_perturbation.cpp
   src/core_atmosphere/atm_dycore.cpp
+  src/core_atmosphere/atm_iau.cpp
   src/core_atmosphere/atm_microphysics.cpp
   src/core_atmosphere/atm_init.cpp
   src/core_atmosphere/atm_solve_diagnostics.cpp
@@ -176,6 +177,7 @@ set(CPPMPAS_SOURCES
   src/physics/mpas_atmphys_gwdo.cpp
   src/physics/mpas_atmphys_interface.cpp
   src/physics/mpas_atmphys_pbl.cpp
+  src/physics/mpas_atmphys_driver_oml.cpp
   src/physics/mpas_atmphys_sfclayer.cpp
   src/physics/mpas_atmphys_todynamics.cpp
   src/physics/module_ra_rrtmg.cpp
@@ -205,6 +207,11 @@ set(CPPMPAS_SOURCES
   src/io/mpas_writer.cpp
   src/io/mpas_streams.cpp
   src/core/timers.cpp
+  src/physics/cam/cam_tables.cpp
+  src/physics/cam/cam_rad.cpp
+  src/physics/cam/cam_lw.cpp
+  src/physics/cam/cam_sw.cpp
+  src/physics/mpas_atmphys_radiation_cam.cpp
 )
 add_library(cppmpas STATIC ${CPPMPAS_SOURCES})
 target_include_directories(cppmpas PUBLIC ${CMAKE_SOURCE_DIR}/src ${NETCDF_INCDIR})

@@ -56,6 +56,15 @@
 //   namelists/RGRE/restart/namelist.atmosphere
 //   namelists/RGCPRE/steps/namelist.atmosphere
 //   namelists/RGCPRE/forecast/namelist.atmosphere
+//   namelists/RGCAM/steps/namelist.atmosphere
+//   namelists/RGCAM/forecast/namelist.atmosphere
+//   namelists/RGCAM/restart/namelist.atmosphere
+//   namelists/RGOML/steps/namelist.atmosphere
+//   namelists/RGOML/forecast/namelist.atmosphere
+//   namelists/RGOML/restart/namelist.atmosphere
+//   namelists/RGIAU/steps/namelist.atmosphere
+//   namelists/RGIAU/forecast/namelist.atmosphere
+//   namelists/RGIAU/restart/namelist.atmosphere
 // Do not edit by hand. Columns: record, option, type, Registry default, accepted values (normalised, one
 // per line: reals as the shortest round-trip decimal, logicals true / false; "*": any value that
 // src/core/namelist.cpp free_option_error accepts).
@@ -128,7 +137,7 @@ CPPMPAS_NML_OPTION("restart", "config_do_DAcycling", "logical", "false", "false"
 CPPMPAS_NML_OPTION("printout", "config_print_global_minmax_vel", "logical", "true", "true")
 CPPMPAS_NML_OPTION("printout", "config_print_detailed_minmax_vel", "logical", "false", "false")
 CPPMPAS_NML_OPTION("printout", "config_print_global_minmax_sca", "logical", "false", "false\ntrue")
-CPPMPAS_NML_OPTION("IAU", "config_IAU_option", "character", "off", "off")
+CPPMPAS_NML_OPTION("IAU", "config_IAU_option", "character", "off", "off\non")
 CPPMPAS_NML_OPTION("IAU", "config_IAU_window_length_s", "real", "21600.0", "21600.0")
 CPPMPAS_NML_OPTION("assimilation", "config_jedi_da", "logical", "false", "false")
 CPPMPAS_NML_OPTION("development", "config_halo_exch_method", "character", "mpas_halo", "mpas_halo")
@@ -169,8 +178,8 @@ CPPMPAS_NML_OPTION("physics", "config_ngw_scheme", "logical", "false", "false")
 CPPMPAS_NML_OPTION("physics", "config_knob_ugwp_tauamp", "real", "0.00013", "0.00013")
 CPPMPAS_NML_OPTION("physics", "config_ugwp_diags", "logical", "false", "false")
 CPPMPAS_NML_OPTION("physics", "config_radt_cld_scheme", "character", "suite", "suite\noff\ncld_fraction_thompson\ncld_fraction\ncld_incidence")
-CPPMPAS_NML_OPTION("physics", "config_radt_lw_scheme", "character", "suite", "suite\noff\nrrtmg_lw")
-CPPMPAS_NML_OPTION("physics", "config_radt_sw_scheme", "character", "suite", "suite\noff\nrrtmg_sw")
+CPPMPAS_NML_OPTION("physics", "config_radt_lw_scheme", "character", "suite", "suite\ncam_lw\noff\nrrtmg_lw")
+CPPMPAS_NML_OPTION("physics", "config_radt_sw_scheme", "character", "suite", "suite\ncam_sw\noff\nrrtmg_sw")
 CPPMPAS_NML_OPTION("physics", "config_sfclayer_scheme", "character", "suite", "suite\nsf_monin_obukhov\noff\nsf_monin_obukhov_rev\nsf_mynn")
 CPPMPAS_NML_OPTION("physics", "config_radt_cld_overlap", "character", "maximum_random", "maximum_random")
 CPPMPAS_NML_OPTION("physics", "config_radt_cld_dcorrlen", "character", "constant", "constant")
@@ -196,7 +205,7 @@ CPPMPAS_NML_OPTION("physics", "config_mynn_mixqt", "integer", "0", "0")
 CPPMPAS_NML_OPTION("physics", "config_bucket_radt", "real", "1000000000.0", "1000000000.0\n5000000.0")
 CPPMPAS_NML_OPTION("physics", "config_bucket_rainc", "real", "100.0", "100.0\n2.0")
 CPPMPAS_NML_OPTION("physics", "config_bucket_rainnc", "real", "100.0", "100.0\n2.0")
-CPPMPAS_NML_OPTION("physics", "config_oml1d", "logical", "false", "false")
+CPPMPAS_NML_OPTION("physics", "config_oml1d", "logical", "false", "false\ntrue")
 CPPMPAS_NML_OPTION("physics", "config_oml_hml0", "real", "30.0", "30.0")
 CPPMPAS_NML_OPTION("physics", "config_oml_gamma", "real", "0.14", "0.14")
 CPPMPAS_NML_OPTION("physics", "config_oml_relaxation_time", "real", "864000.0", "864000.0")

@@ -2462,6 +2462,88 @@ MUTATIONS += [
     (NL, '    if (s <= 0) return "not a positive interval";', '    if (s < 0) return "not a positive interval";',
      ["namelist_free"]),
 ]
+# the CAM radiation (cam_lw, cam_sw; physics/mpas_atmphys_radiation_cam.hpp, physics/cam): its acceptance and the
+# CUDA build's refusal, the explicit spelling, the ozone pressures, the libmvec lanes, the stored absorptivities and
+# the CAM alarm
+CTL_CAM, DRV_CAM = "src/physics/mpas_atmphys_control.cpp", "src/physics/mpas_atmphys_radiation_cam.cpp"
+LW_CAM = "src/physics/cam/cam_lw.cpp"
+RGCAMT = ["dycore_RGCAM_streams_all"]
+MUTATIONS += [
+    (CTL_CAM, '  const bool cam = !cp && c.config_radt_lw_scheme == "cam_lw" && c.config_radt_sw_scheme == "cam_sw";',
+     "  const bool cam = false;", ["unit_namelist"]),
+    (CTL_CAM, '  if (c.config_radt_lw_scheme == "cam_lw" || c.config_radt_sw_scheme == "cam_sw")\n    throw Error("physics: c',
+     '  if (false)\n    throw Error("physics: c', ["unit_namelist"]),
+    (NL, '    verified.push_back({"mesoscale_reference with cam_lw and cam_sw (RGCAM)", "mesoscale_reference", cam});',
+     "", ["namelist_free"]),
+    (DRV_CAM, "  for (int k = 1; k <= m.nOznLevels; ++k) m.pin(k) = m.pin(k) * 100.;", "", ["cam_column"] + RGCAMT),
+    (DRV_CAM, "    col.lv = lane(ii - 1, ncol);", "    col.lv = false;", ["cam_column"] + RGCAMT),
+    (LW_CAM, "  if (c.doabsems) {\n    radoz2();", "  if (true) {\n    radoz2();", ["cam_column"] + RGCAMT),
+    ("src/physics/mpas_atmphys_driver.cpp", "      r.cam.doabsems = true;\n", "", RGCAMT),
+]
+
+# --- the 1-d ocean mixed layer (RGOML, mpas842-dbl-rgoml-001): the acceptance and its refusals
+# (mpas_atmphys_control.cpp, atm_dycore.cpp), the driver's sst update (DO:138) and the init's restart branch (IN:348)
+OML = "src/physics/mpas_atmphys_driver_oml.cpp"
+MUTATIONS += [
+    # config_oml1d refused again with mesoscale_reference
+    (CTL, "  if (c.config_oml1d) {\n    if (cp) no(", "  if (c.config_oml1d) {\n    no(\"x\");\n    if (cp) no(",
+     ["unit_namelist"]),
+    # config_oml1d accepted with another single change
+    (CTL, '        c.config_sfclayer_scheme == "sf_monin_obukhov" || c.config_lsm_scheme == "sf_noahmp" || c.config_microp_re)',
+     '        false)', ["unit_namelist"]),
+    # config_oml1d accepted by the dycore with the suite 'none'
+    ("src/core_atmosphere/atm_dycore.cpp", "  if (c.config_oml1d && (!suite || cp)) no(", "  if (c.config_oml1d && cp) no(",
+     ["unit_dycore"]),
+    # sst not set to the mixed layer's temperature
+    (OML, "      q.sst(iCell) = q.skintemp(iCell);  // DO:138", "      ;", ["dycore_RGOML_forecast_all"]),
+    # the cold-start init on a restart too (the checkpoint's mixed layer overwritten from sst and config_oml_hml0)
+    (OML, "  if (config_do_restart) return;", "  if (false) return;", ["dycore_RGOML_restart_all"]),
+]
+
+# the CAM radiation together with the ocean mixed layer (RGCAM and RGOML are each verified alone)
+MUTATIONS += [
+    (CTL, '    if (c.config_oml1d) no("cam_lw / cam_sw with config_oml1d = true");', "", ["unit_namelist"]),
+]
+
+# --- the incremental analysis update (RGIAU, mpas842-dbl-rgiau-001; core_atmosphere/atm_iau.cpp): the refusals of
+# check_iau_supported, of check_physics_supported with the IAU and of read_iau_stream; the window's last step and the
+# theta_m conversion of the increments (forecast mutants, run as mutated commits on GitHub)
+IAU = "src/core_atmosphere/atm_iau.cpp"
+MUTATIONS += [
+    # a config_IAU_option other than 'off' and 'on' accepted (MPAS reads the file and adds nothing)
+    (IAU, '  if (option != "on") no("config_IAU_option = \'" + option + "\'");\n', "", ["unit_dycore"]),
+    # another window accepted
+    (IAU, "  if (window != kVerifiedWindow)", "  if (false)", ["unit_dycore"]),
+    # the IAU accepted with another physics suite, and on a limited-area mesh
+    (IAU, '  if (physics_suite != "mesoscale_reference")\n', '  if (false)\n', ["unit_dycore"]),
+    (IAU, "  if (apply_lbcs) no(", "  if (false) no(", ["unit_dycore"]),
+    # the IAU accepted with convection_permitting, and with an override set
+    (CT, '    if (cp) no("config_physics_suite = \'convection_permitting\'" + w);\n', "", ["unit_namelist"]),
+    (CT, "    overrides(w);\n    if (c.config_microp_re) no(", "    if (c.config_microp_re) no(", ["unit_namelist"]),
+    # an increment file without one of the moist increments accepted (MPAS would keep zeros with a warning)
+    (IAU, '    if (!f.has_var(a)) throw Error("Error reading IAU files: " + path + " lacks " + a);\n', "",
+     ["err_RGIAU_nofield"]),
+    # the window one step short (itimestep < nint(window / dt)): the forecast's 36th step without increments
+    (IAU, "    if (itimestep <= nsteps_iau) wgt_iau", "    if (itimestep < nsteps_iau) wgt_iau",
+     ["unit_dycore", "dycore_RGIAU_streams_all"]),
+    # the theta increment's tendency without the qv term of the theta_m conversion (IAU:276-277)
+    (IAU, "kRvord * scalars(index_qv, k, i)) * tend_th + kRvord * theta * tend_scalars(index_qv, k, i);",
+     "kRvord * scalars(index_qv, k, i)) * tend_th;", ["dycore_RGIAU_steps"]),
+]
+
+# the IAU together with the CAM radiation or the ocean mixed layer (each verified alone)
+MUTATIONS += [
+    (CTL, '    if (cam) no("cam_lw / cam_sw" + w);', "", ["unit_namelist"]),
+    (CTL, '    if (c.config_oml1d) no("config_oml1d = true" + w);', "", ["unit_namelist"]),
+]
+
+# the CAM radiation's column blocks (physics/cam/cam_column.hpp Column::block_bytes, Arena): a block 8 bytes short of
+# the Column and its arrays, refused by Arena's bound (kernel_fail) instead of a write past the block
+MUTATIONS += [
+    ("src/physics/cam/cam_rad.cpp", "  return (sizeof(Column) + 7) / 8 * 8 + counted.ar_.used();",
+     "  return (sizeof(Column) + 7) / 8 * 8 + counted.ar_.used() - 8;", ["cam_column"]),
+]
+
 # --- several MPI ranks, phase 1 (opm65): the decomposition, the halo plan, the halo widths of atm_srk3, the writer
 MUTATIONS += [
     # several ranks (core/decomp.hpp block_elements, core/halo.hpp): a halo layer of cells left in first-seen order

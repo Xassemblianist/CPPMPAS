@@ -10,7 +10,7 @@
 //                     [--every K] [--write-at N1,N2,... --write-fields a,b,...] [--tables DIR --rrtmg DIR]
 //                     [--thompson DIR] [--streams streams.atmosphere] [--lbc-streams streams.atmosphere]
 //                     [--lbc-dir DIR] [--sfc-streams streams.atmosphere] [--sfc-dir DIR] [--restart-timestamp FILE]
-//                     [--partition FILE]
+//                     [--iau-streams streams.atmosphere] [--iau-dir DIR] [--partition FILE]
 // With config_physics_suite = 'mesoscale_reference', run reads the input stream's physics fields and runs MPAS's
 // physics (physics/mpas_atmphys_driver.hpp): --tables names the directory with LANDUSE.TBL, VEGPARM.TBL, SOILPARM.TBL,
 // GENPARM.TBL and OZONE_*.TBL (the reference build's tables), --rrtmg the one with rrtmg_lw_tables.bin and
@@ -56,6 +56,10 @@
 // as atm_core_run does (mpas_atm_core.F:785-812) and the physics updates the SST and sea ice when MPAS's sfcbdy alarm
 // rings (physics/mpas_atmphys_update_surface.hpp): the stream's definition comes from --streams, or from --sfc-streams
 // when no other stream is written, and its file from that streams file's directory or from --sfc-dir.
+// With config_IAU_option = 'on', run reads the increments of the 'iau' stream once, at the start (on a restart run at the
+// restart time), as atm_core_init does (mpas_atm_core.F:222-233), and adds them to the tendencies of every step of the
+// window (core_atmosphere/atm_iau.hpp): the stream's definition comes from --streams, or from --iau-streams when no
+// other stream is written, and its file from that streams file's directory or from --iau-dir.
 // With config_sounding_interval other than 'none' (the physics suite), run writes MPAS's soundings
 // (core_atmosphere/diagnostics/mpas_soundings.hpp): the stations of sounding_locations.txt in the namelist's directory
 // (MPAS's run directory), one <name>.YYYYMMDDhhmm.snd file per station in <outdir> each time the alarm rings.
@@ -76,6 +80,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
+#include <cstdlib>
 #include <initializer_list>
 #include <iostream>
 #include <optional>
@@ -90,6 +95,7 @@
 #include "core/views.hpp"
 #include "core_atmosphere/atm_boundaries.hpp"
 #include "core_atmosphere/atm_dycore.hpp"
+#include "core_atmosphere/atm_iau.hpp"
 #include "core_atmosphere/atm_init.hpp"
 #include "io/mpas_reader.hpp"
 #include "io/mpas_restart.hpp"
@@ -132,7 +138,7 @@ struct Args {
   bool init = false, unverified = false;
   std::vector<std::string> scalars{"qv"}, fields;
   std::string file_id, namelist, tables, rrtmg, streams, thompson, lbc_streams, lbc_dir, sfc_streams, sfc_dir,
-      restart_timestamp;
+      restart_timestamp, iau_streams, iau_dir;
   std::string partition;
   long steps = -1, every = 1;
   std::vector<long> write_at;
@@ -161,6 +167,8 @@ Args parse(int argc, char** argv) {
     else if (s == "--lbc-dir") a.lbc_dir = next();
     else if (s == "--sfc-streams") a.sfc_streams = next();
     else if (s == "--sfc-dir") a.sfc_dir = next();
+    else if (s == "--iau-streams") a.iau_streams = next();
+    else if (s == "--iau-dir") a.iau_dir = next();
     else if (s == "--restart-timestamp") a.restart_timestamp = next();
     else if (s == "--partition") a.partition = next();
     else if (s == "--steps") {
@@ -484,6 +492,23 @@ int run(int argc, char** argv) {
     } else if (!a.sfc_streams.empty() || !a.sfc_dir.empty()) {
       throw Error("run: --sfc-streams / --sfc-dir without config_sst_update = true");
     }
+    // config_IAU_option /= 'off': the package 'iau' (mpas_atm_core_interface.F:145-155) and the 'iau' stream, read in
+    // atm_core_init before atm_mpas_init_block at the clock's current time (mpas_atm_core.F:222-233; atm_iau.hpp)
+    IauFields iau;
+    iau.option = clock_nml.at("config_iau_option");
+    iau.window = std::strtod(clock_nml.at("config_iau_window_length_s").c_str(), nullptr);
+    if (iau.option != "off") {
+      check_iau_supported(iau.option, iau.window, pr.cfg.config_physics_suite, cfg.config_apply_lbcs);
+      if (!a.streams.empty() && !a.iau_streams.empty()) throw Error("run: --iau-streams goes without --streams");
+      const std::string& is = !a.streams.empty() ? a.streams : a.iau_streams;
+      if (is.empty()) throw Error("run: config_IAU_option = '" + iau.option + "' needs the 'iau' stream (--streams or "
+                                  "--iau-streams)");
+      if (!in.pools.packages.on.count("iau")) throw Error("run: the package 'iau' is not active");  // physics_packages
+      read_iau_stream(is, a.iau_dir, in.mesh, in.pools.packages, in.state.scalar_names, in.state.xtime.substr(0, 19),
+                      iau);
+    } else if (!a.iau_streams.empty() || !a.iau_dir.empty()) {
+      throw Error("run: --iau-streams / --iau-dir without config_IAU_option = 'on'");
+    }
     atm_core_init(in.mesh, in.state, in.diag, cfg, log);
     if (cfg.config_apply_lbcs)
       log.push_back(" - Input interval for 'lbc_in' stream = '" + std::to_string(lbc.interval) + " s'");
@@ -498,6 +523,7 @@ int run(int argc, char** argv) {
       allocate_lbc_fields(in.mesh, in.state.scalar_names, lbc);
       f.lbc = &lbc;
     }
+    if (iau.option != "off") f.iau = &iau;
     if (cfg.config_do_restart) restart_dycore_fields(rst, f);
     const std::string start = in.state.xtime.substr(0, 19);
     int itimestep = 1;
@@ -722,6 +748,7 @@ int run(int argc, char** argv) {
     for (long n = 1; n <= a.steps; ++n) {
       std::optional<timers::Scope> t_ti(std::in_place, "time integration");
       itimestep = static_cast<int>(n);  // atm_core_run's itimestep (mpas_atm_core.F:722, 832)
+      f.itimestep = itimestep;          // atm_srk3's, for the IAU (TI:2170)
       if (cfg.config_apply_lbcs) {
         // mpas_atm_core.F:765-781: the next boundary state and the tendencies when the lbc_in alarm rings (at the
         // start, not reset by the first read, and at every reference time + k * input interval after it); the alarm

@@ -180,7 +180,10 @@ CPU_MUTANTS = [
 
 
 def cpu_mutant(piece):
-    hits = [m for m in mc.MUTATIONS if piece in m[1]]
+    # piece: a piece of the original fragment, or (that piece, a piece of the mutated one) when two mutants share the
+    # original (the restart stream's tslb and re_cloud mutants of mpas_reader.cpp)
+    orig, mut = piece if isinstance(piece, tuple) else (piece, "")
+    hits = [m for m in mc.MUTATIONS if orig in m[1] and mut in m[2]]
     if len(hits) != 1:
         raise SystemExit(f"tests/mutation_check.py: {len(hits)} mutants with the fragment {piece!r}")
     return hits[0][:3]
@@ -313,7 +316,8 @@ HARDENING_MUTATIONS = [
 RGRG = ["gpu_dycore_RGR_restart_all", "gpu_dycore_RGR_restart_restart.2026-10-12_02.10.00"]
 RESTART_MUTANTS = [
     # read_restart_pools skips tslb (the RG run reads it with the input stream)
-    ('    return std::find(done.begin(), done.end(), n) != done.end() ||', RGRG + ["gpu_dycore_RGR24_restart_all"]),
+    (('    return std::find(done.begin(), done.end(), n) != done.end() ||', 'n == "tslb"'),
+     RGRG + ["gpu_dycore_RGR24_restart_all"]),
     # lsminit's cold-start part on a restart
     ("  if (!cfg.config_do_restart) {                                            // :124", RGRG),
 ]
@@ -416,10 +420,31 @@ THA_GPU_MUTATIONS = [
 ]
 
 
+# the CAM radiation on the device (physics/mpas_atmphys_radiation_cam.cpp CamColumnKernel, physics/cam): the column
+# blocks in the column work buffer, the managed abstot of every column, glibc's exp on the device
+CAMD, CAML = "src/physics/mpas_atmphys_radiation_cam.cpp", "src/physics/cam/cam_lw_detail.hpp"
+CAM_GPU = ["gpu_cam_column", "gpu_dycore_RGCAM_vs_cpu"]
+CAM_GPU_MUTATIONS = [
+    # every column of a launch in the first column's block of the work buffer (the threads overwrite one another)
+    (CAMD, "    K(i, w.base + std::size_t(i - w.first) * w.bpc, w.bpc);", "    K(i, w.base, w.bpc);", CAM_GPU),
+    # every column's stored absorptivities on the first column's slice of the managed abstot (read back at the steps
+    # without doabsems)
+    (CAMD, "    col.abstot = cam::A2{abstot + nabs * (ii - 1), 1, pverp, 1};",
+     dev("    col.abstot = cam::A2{abstot + nabs * (ii - 1), 1, pverp, 1};",
+         "    col.abstot = cam::A2{abstot + nabs * 0, 1, pverp, 1};"), CAM_GPU),
+    # CUDA's exp in place of glibc's (__exp_fma) in the scalar column of the vectorised loops (the odd column counts of
+    # gpu_cam_column; RG's 10242 columns are all in libmvec pairs)
+    (CAML, "CPPMPAS_HD inline double vexp(bool lv, double x) { return lv ? libm::mvec_exp(x) : libm::exp(x); }",
+     dev("CPPMPAS_HD inline double vexp(bool lv, double x) { return lv ? libm::mvec_exp(x) : libm::exp(x); }",
+         "CPPMPAS_HD inline double vexp(bool lv, double x) { return lv ? libm::mvec_exp(x) : ::exp(x); }"),
+     ["gpu_cam_column"]),
+]
+
+
 def mutants():
     return ([m for m in GPU_MUTATIONS] + [cpu_mutant(p) + (t,) for p, t in CPU_MUTANTS] + PHYSICS_MUTATIONS +
             HARDENING_MUTATIONS + [cpu_mutant(p) + (t,) for p, t in RESTART_MUTANTS] + CP_GPU_MUTATIONS +
-            PERF_GPU_MUTATIONS + ASYNC_GPU_MUTATIONS + ASYNC2_GPU_MUTATIONS + THA_GPU_MUTATIONS)
+            PERF_GPU_MUTATIONS + ASYNC_GPU_MUTATIONS + ASYNC2_GPU_MUTATIONS + THA_GPU_MUTATIONS + CAM_GPU_MUTATIONS)
 
 
 def build(b):

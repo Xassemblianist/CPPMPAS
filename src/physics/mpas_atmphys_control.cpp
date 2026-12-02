@@ -68,10 +68,14 @@ PhysicsConfig read_physics_config(const std::string& namelist_path, const InitCo
   c.config_ngw_scheme = l("config_ngw_scheme");
   c.config_ugwp_diags = l("config_ugwp_diags");
   c.config_oml1d = l("config_oml1d");
+  c.config_oml_hml0 = r("config_oml_hml0");
+  c.config_oml_gamma = r("config_oml_gamma");
+  c.config_oml_relaxation_time = r("config_oml_relaxation_time");
   c.config_bucket_radt = r("config_bucket_radt");
   c.config_bucket_rainc = r("config_bucket_rainc");
   c.config_bucket_rainnc = r("config_bucket_rainnc");
   c.config_sounding_interval = get("config_sounding_interval");
+  c.config_IAU_option = get("config_iau_option");
   c.config_gfconv_closure_deep = i("config_gfconv_closure_deep");
   c.config_gfconv_closure_shallow = i("config_gfconv_closure_shallow");
   c.config_do_DAcycling = l("config_do_dacycling");
@@ -206,7 +210,9 @@ ActivePackages physics_packages(const PhysicsConfig& c) {
   if ((c.config_physics_suite != "none" && sl == "suite") || sl == "sf_monin_obukhov" ||
       sl == "sf_monin_obukhov_rev" || sl == "sf_mynn")
     p.on.insert("sfclayer");
-  // mpas_atm_core_interface.F:145-255: iau, limited_area, jedi_da off; no_invariant_stream (no invariant stream with
+  // mpas_atm_core_interface.F:145-155: iau with config_IAU_option /= 'off' (core_atmosphere/atm_iau.hpp)
+  if (c.config_IAU_option != "off") p.on.insert("iau");
+  // mpas_atm_core_interface.F:156-255: limited_area, jedi_da off; no_invariant_stream (no invariant stream with
   // input_interval initial_only in the run's streams); the UGWP streams with bl_ugwp_gwdo only (refused)
   p.on.insert("no_invariant_stream");
   return p;
@@ -238,8 +244,12 @@ void check_physics_supported(const PhysicsConfig& c) {
     want_or_off(c.config_convection_scheme, "config_convection_scheme", cp ? "cu_grell_freitas" : "cu_ntiedtke", "off");
   want(c.config_pbl_scheme, "config_pbl_scheme", cp ? "bl_mynn" : "bl_ysu");
   want_or_off(c.config_gwdo_scheme, "config_gwdo_scheme", "bl_ysu_gwdo", "off");
-  want(c.config_radt_lw_scheme, "config_radt_lw_scheme", "rrtmg_lw");
-  want(c.config_radt_sw_scheme, "config_radt_sw_scheme", "rrtmg_sw");
+  // mesoscale_reference with the CAM longwave and shortwave radiation together: RGCAM (physics/mpas_atmphys_radiation_cam.hpp)
+  const bool cam = !cp && c.config_radt_lw_scheme == "cam_lw" && c.config_radt_sw_scheme == "cam_sw";
+  if (!cam) {
+    want(c.config_radt_lw_scheme, "config_radt_lw_scheme", "rrtmg_lw");
+    want(c.config_radt_sw_scheme, "config_radt_sw_scheme", "rrtmg_sw");
+  }
   // mesoscale_reference with cld_fraction_thompson: RGCFT (physics/mp_thompson_cldfra3.hpp)
   if (cp || c.config_radt_cld_scheme != "cld_fraction_thompson")
     want_or_off(c.config_radt_cld_scheme, "config_radt_cld_scheme", "cld_fraction", "cld_incidence");
@@ -280,7 +290,21 @@ void check_physics_supported(const PhysicsConfig& c) {
   // bucket rollover (MG:467-546, 593-613, 342-361; DR:250-257; CV:1089-1097; DRV:625-629, Thompson's too): proven by
   // RGOV and RGCPOV (mpas842-dbl-rgcpov-001; Grell-Freitas runs when l_conv rings, DR:351-361, and has no stepcu).
   // Each set is accepted only whole and alone (below)
-  if (c.config_oml1d) no("config_oml1d = true");
+  // config_oml1d = true (the 1-d ocean mixed layer, physics/mpas_atmphys_driver_oml.hpp): proven by RGOML
+  // (mpas842-dbl-rgoml-001), RG24 with config_oml1d = true and its restart from the 12:10 checkpoint, with the
+  // Registry defaults of config_oml_hml0, config_oml_gamma and config_oml_relaxation_time, as the single change to
+  // mesoscale_reference: not with convection_permitting, another single change, an override or the soundings
+  if (c.config_oml1d) {
+    if (cp) no("config_oml1d = true with convection_permitting");
+    if (c.config_oml_hml0 != 30.0) no("config_oml_hml0 /= 30 with config_oml1d = true");
+    if (c.config_oml_gamma != 0.14) no("config_oml_gamma /= 0.14 with config_oml1d = true");
+    if (c.config_oml_relaxation_time != 864000.) no("config_oml_relaxation_time /= 864000 with config_oml1d = true");
+    if (c.config_microp_scheme == "mp_thompson_aerosols" || c.config_convection_scheme == "cu_kain_fritsch" ||
+        c.config_convection_scheme == "cu_tiedtke" || c.config_radt_cld_scheme == "cld_fraction_thompson" ||
+        c.config_sfclayer_scheme == "sf_monin_obukhov" || c.config_lsm_scheme == "sf_noahmp" || c.config_microp_re)
+      no("config_oml1d = true with another single change");
+    if (c.config_sounding_interval != "none") no("config_oml1d = true with config_sounding_interval set");
+  }
   if (c.config_ngw_scheme) no("config_ngw_scheme = true");
   if (c.config_urban_physics) no("config_urban_physics = true");
   if (c.config_n_microp != 1) no("config_n_microp != 1");
@@ -338,6 +362,18 @@ void check_physics_supported(const PhysicsConfig& c) {
     overrides(w);
   }
   if (tha) overrides(" with config_microp_scheme = 'mp_thompson_aerosols'");
+  // the CAM radiation (cam_lw with cam_sw): proven as the single change to mesoscale_reference with RG24's set-up
+  // (RGCAM, mpas842-dbl-rgcam-001, with its restart from 12:00), with Registry's camdim1 = 4 and
+  // config_camrad_abs_update = '06:00:00'; not with another single change, an override or config_microp_re
+  if (cam) {
+    if (nmp || kf || tdk || cft || sfc || tha) no("cam_lw / cam_sw with another single change");
+    if (c.config_microp_re) no("cam_lw / cam_sw with config_microp_re = true");
+    if (c.config_oml1d) no("cam_lw / cam_sw with config_oml1d = true");  // RGCAM and RGOML each alone
+    if (c.camdim1 != 4) no("camdim1 /= 4");
+    if (c.config_camrad_abs_update != "06:00:00") no("config_camrad_abs_update /= '06:00:00'");
+    overrides(" with cam_lw / cam_sw");
+  }
+  if (c.config_oml1d) overrides(" with config_oml1d = true");  // RGOML: mesoscale_reference's own settings
   // config_microp_re = true (the microphysics' effective radii in RRTMG): proven as the single change to
   // mesoscale_reference (RGRE: WSM6, mpas842-dbl-rgre-001, with its restart) and to convection_permitting (RGCPRE:
   // Thompson, mpas842-dbl-rgcpre-001, a forecast; RGCPRRE, mpas842-dbl-rgcprre-001, its restart from the 12:10
@@ -374,6 +410,20 @@ void check_physics_supported(const PhysicsConfig& c) {
             : "a part of RGOFF's switches (the convection, the GWDO and the cloud fraction off, config_sfc_albedo and "
               "config_sfc_snowalbedo false, config_ysu_pblmix true are proven together)");
     if (int(sst) + int(ov) + int(off) > 1) no("the overrides of RGSST, RGOV and RGOFF together");
+  }
+  // the incremental analysis update (core_atmosphere/atm_iau.hpp; RGIAU, mpas842-dbl-rgiau-001): proven on
+  // mesoscale_reference with its own schemes and options only (its forecast and its restart run inside the window);
+  // with convection_permitting, a single scheme change, an override set, config_microp_re or soundings no run
+  // verifies it (the option's value and window: atm_iau.hpp check_iau_supported)
+  if (c.config_IAU_option != "off") {
+    const std::string w = " with config_IAU_option = '" + c.config_IAU_option + "'";
+    if (cp) no("config_physics_suite = 'convection_permitting'" + w);
+    if (nmp || kf || tdk || cft || sfc || tha) no("a single scheme change of mesoscale_reference" + w);
+    if (cam) no("cam_lw / cam_sw" + w);  // RGCAM and RGIAU each alone
+    if (c.config_oml1d) no("config_oml1d = true" + w);  // RGOML and RGIAU each alone
+    overrides(w);
+    if (c.config_microp_re) no("config_microp_re = true" + w);
+    if (c.config_sounding_interval != "none") no("config_sounding_interval = '" + c.config_sounding_interval + "'" + w);
   }
   // the soundings (mpas_soundings.F, RGSND: mpas842-dbl-rgsnd-001) on a cold start, with an interval of whole time
   // steps, so that the alarm rings exactly at the start and every interval after it (SD:130-132); a restart (the

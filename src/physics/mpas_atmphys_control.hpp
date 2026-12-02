@@ -33,8 +33,11 @@ struct PhysicsConfig {
       config_pbl_scheme, config_gwdo_scheme, config_radt_cld_scheme, config_radt_lw_scheme, config_radt_sw_scheme,
       config_sfclayer_scheme, config_radt_cld_overlap, config_radt_cld_dcorrlen;
   bool config_ngw_scheme = false, config_ugwp_diags = false, config_oml1d = false;
+  // the 1-d ocean mixed layer's options (Registry.xml:2538-2551; their defaults)
+  real config_oml_hml0 = 30.0, config_oml_gamma = 0.14, config_oml_relaxation_time = 864000.;
   real config_bucket_radt = 0, config_bucket_rainc = 0, config_bucket_rainnc = 0;
   std::string config_sounding_interval;
+  std::string config_IAU_option = "off";  // Registry.xml:424 (the IAU's checks: check_physics_supported)
   // &physics: the Grell-Freitas closures and the MYNN options (Registry.xml:2424-2517), &restart config_do_DAcycling
   int config_gfconv_closure_deep = 0, config_gfconv_closure_shallow = 8;
   bool config_mynn_tkeadvect = false, config_do_DAcycling = false;

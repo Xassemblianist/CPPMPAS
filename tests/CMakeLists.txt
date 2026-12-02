@@ -172,7 +172,10 @@ set(CPPMPAS_MESH_NAMELIST_CASES RG120/steps RG120/forecast RGV48/steps RGV48/for
   RG120L/forecast RGL/steps RGL/forecast RGSST/steps RGSST/forecast RGSST/restart RGOV/steps RGOV/forecast
   RGOV/restart RGOFF/steps RGOFF/forecast RGOFF/restart RGKF/steps RGKF/forecast RGKF/restart RGNMP/steps RGNMP/forecast RGNMP/restart
   RGCFT/steps RGCFT/forecast RGCFT/restart RGSFC/steps RGSFC/forecast RGSFC/restart RGTDK/steps RGTDK/forecast RGTDK/restart
-  RGTHA/steps RGTHA/forecast RGTHA/restart RGRE/steps RGRE/forecast RGRE/restart RGCPRE/steps RGCPRE/forecast)
+  RGTHA/steps RGTHA/forecast RGTHA/restart RGRE/steps RGRE/forecast RGRE/restart RGCPRE/steps RGCPRE/forecast
+  RGCAM/steps RGCAM/forecast RGCAM/restart
+  RGOML/steps RGOML/forecast RGOML/restart
+  RGIAU/steps RGIAU/forecast RGIAU/restart)
 set(CPPMPAS_MESH_NAMELISTS)
 foreach(c IN LISTS CPPMPAS_MESH_NAMELIST_CASES)
   list(APPEND CPPMPAS_MESH_NAMELISTS "'${CMAKE_SOURCE_DIR}/tests/namelists/${c}/namelist.atmosphere'")
@@ -573,6 +576,15 @@ add_test(NAME radiation_column COMMAND ${CMAKE_COMMAND} -E env CPPMPAS_CPPWRF_RR
   ${T}/radiation_column/run_check.sh ${CPPMPAS_MPAS_SRC} ${CPPMPAS_MPAS_TABLES} ${W}/radiation_column
   $<TARGET_FILE:test_radiation_column>)
 set_tests_properties(radiation_column PROPERTIES FIXTURES_REQUIRED work_dir)
+# The CAM radiation (cam_lw, cam_sw: camradinit, the cloudiness, the SW and LW drivers with camrad and its stored
+# absorptivities between doabsems steps) against MPAS's own code built with the reference compiler and flags
+# (tests/cam_column/run_check.sh, on tests/radiation_column/build_ref.sh's objects). Needs gfortran 14.2, the MPAS v8.4.2
+# source tree and the reference build's tables directory (CAM_ABS_DATA.DBL, CAM_AEROPT_DATA.DBL, OZONE_*.TBL).
+add_executable(test_cam_column cam_column/test_cam_column.cpp)
+target_link_libraries(test_cam_column PRIVATE cppmpas)
+add_test(NAME cam_column COMMAND ${T}/cam_column/run_check.sh ${CPPMPAS_MPAS_SRC} ${CPPMPAS_MPAS_TABLES} ${W}/cam_column
+  $<TARGET_FILE:test_cam_column>)
+set_tests_properties(cam_column PROPERTIES FIXTURES_REQUIRED work_dir)
 # The Noah land surface (driver_lsm, driver_seaice, init_lsm and the tables, atmphys_sfc_diagnostics) against MPAS's
 # own code built with the reference compiler and flags (tests/noah_column/run_check.sh). Needs gfortran 14.2, the
 # MPAS v8.4.2 source tree and the reference build's tables (VEGPARM.TBL, SOILPARM.TBL, GENPARM.TBL: the mpas-build
@@ -819,6 +831,52 @@ endforeach()
 add_test(NAME dycore_RG24_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
   ${REF_RG24}/forecast ${W}/dycore_long_RG24 ${W}/dycore_long_RG24.json 19 2168)
 set_tests_properties(dycore_RG24_all PROPERTIES FIXTURES_REQUIRED dycore_long_RG24 LABELS long)
+# RGOML (mpas842-dbl-rgoml-001, cppmpas-data ci/rgoml): RG24 with config_oml1d = true, MPAS's 1-d ocean mixed layer
+# (physics/mpas_atmphys_driver_oml.hpp, physics/sf_oml.hpp: driver_oml1d after the surface layer on the water cells,
+# sst and skintemp from the layer's temperature; config_oml_hml0, config_oml_gamma, config_oml_relaxation_time at
+# their defaults). Steps 0-10 of the steps run; (label long) the 24 h forecast as RG24's (19 files) and the restart
+# run from its 12:10 checkpoint to 24:00 as RGR24's (7 files): t_oml, t_oml_initial, t_oml_200m_initial, h_oml,
+# h_oml_initial, hu_oml and hv_oml go through the checkpoint (restart stream, Registry.xml:916-922). Every file and
+# variable of the reference's forecast/ and restart/ directories and restart_timestamp; the namelists in
+# tests/namelists/RGOML are the reference's
+set(REF_RGOML ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgoml-001/RGOML)
+set(RGOML_STEPVARS 165)
+set(RGOML_FORECAST_VARIABLES 2168)  # the variables of the 19 files of rgoml-001 forecast/
+set(RGOML_RESTART_VARIABLES 920)  # the variables of the 7 files of rgoml-001 restart/
+set(RGOML_OPTS "--scalars qv,qc,qr,qi,qs,qg --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
+add_test(NAME namelist_copy_RGOML COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "cmp '${CMAKE_SOURCE_DIR}/tests/namelists/RGOML/steps/namelist.atmosphere' '${REF_RGOML}/steps/namelist.atmosphere' && cmp '${CMAKE_SOURCE_DIR}/tests/namelists/RGOML/forecast/namelist.atmosphere' '${REF_RGOML}/forecast/namelist.atmosphere' && cmp '${CMAKE_SOURCE_DIR}/tests/namelists/RGOML/restart/namelist.atmosphere' '${REF_RGOML}/restart/namelist.atmosphere'")
+add_test(NAME dycore_run_RGOML COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/dycore_RGOML' && mkdir -p '${W}/dycore_RGOML' && '${EXE}' run '${REF_RGOML}/init/x1.10242.init.nc' '${W}/dycore_RGOML' --namelist '${REF_RGOML}/steps/namelist.atmosphere' --steps 10 ${RGOML_OPTS}")
+set_tests_properties(dycore_run_RGOML PROPERTIES FIXTURES_SETUP dycore_RGOML TIMEOUT 3600)
+add_test(NAME dycore_RGOML_steps COMMAND ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE} ${REF_RGOML}/steps
+  ${W}/dycore_RGOML ${W}/dycore_RGOML_compare.json ${RGOML_STEPVARS})
+set_tests_properties(dycore_RGOML_steps PROPERTIES FIXTURES_REQUIRED dycore_RGOML)
+foreach(phase forecast restart)
+  if(phase STREQUAL "forecast")
+    set(input ${REF_RGOML}/init/x1.10242.init.nc)
+    set(files ${RG24_STREAM_FILES})
+    set(nvars ${RGOML_FORECAST_VARIABLES})
+  else()
+    set(input ${REF_RGOML}/forecast/restart.2026-10-12_12.10.00.nc)
+    set(files ${RGR24_STREAM_FILES})
+    set(nvars ${RGOML_RESTART_VARIABLES})
+  endif()
+  add_test(NAME dycore_run_long_RGOML_${phase} COMMAND ${CMAKE_COMMAND} -E env sh -c
+    "rm -rf '${W}/dycore_long_RGOML_${phase}' && mkdir -p '${W}/dycore_long_RGOML_${phase}' && '${EXE}' run '${input}' '${W}/dycore_long_RGOML_${phase}' --namelist '${REF_RGOML}/${phase}/namelist.atmosphere' --streams '${REF_RGOML}/${phase}/streams.atmosphere' --every 0 ${RGOML_OPTS}")
+  set_tests_properties(dycore_run_long_RGOML_${phase} PROPERTIES FIXTURES_SETUP dycore_long_RGOML_${phase}
+    TIMEOUT 7200 LABELS long)
+  foreach(file IN LISTS files)
+    add_test(NAME dycore_RGOML_${phase}_${file} COMMAND ${PY} ${CPPMPAS_MPAS_COMPARE}
+      ${REF_RGOML}/${phase}/${file}.nc ${W}/dycore_long_RGOML_${phase}/${file}.nc)
+    set_tests_properties(dycore_RGOML_${phase}_${file} PROPERTIES FIXTURES_REQUIRED dycore_long_RGOML_${phase}
+      LABELS long)
+  endforeach()
+  list(LENGTH files nfiles)
+  add_test(NAME dycore_RGOML_${phase}_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+    ${REF_RGOML}/${phase} ${W}/dycore_long_RGOML_${phase} ${W}/dycore_long_RGOML_${phase}.json ${nfiles} ${nvars})
+  set_tests_properties(dycore_RGOML_${phase}_all PROPERTIES FIXTURES_REQUIRED dycore_long_RGOML_${phase} LABELS long)
+endforeach()
 
 # RGSND (mpas842-dbl-rgsnd-001, cppmpas-data ci/rgsnd; label "long"): RG24's forecast with
 # config_sounding_interval = '01:00:00' and the eleven stations of the reference's forecast/sounding_locations.txt
@@ -1162,7 +1220,7 @@ set_tests_properties(dycore_RGSST_restart_all PROPERTIES FIXTURES_REQUIRED dycor
 # the label long. Optional: SCALARS <list> (the run's --scalars, default qv,qc,qr,qi,qs,qg), THOMPSON (--thompson with
 # the reference run's own Thompson tables, <ref>/tables), STEPVARS <n> (the variables of steps 0-10, default 165).
 function(cppmpas_rg_override case tag fvars rvars)
-  cmake_parse_arguments(O "THOMPSON" "SCALARS;STEPVARS" "" ${ARGN})
+  cmake_parse_arguments(O "THOMPSON;HISTORY_3H" "SCALARS;STEPVARS" "" ${ARGN})
   if(NOT O_SCALARS)
     set(O_SCALARS qv,qc,qr,qi,qs,qg)
   endif()
@@ -1185,7 +1243,11 @@ function(cppmpas_rg_override case tag fvars rvars)
     ${W}/dycore_${case} ${W}/dycore_${case}_compare.json ${O_STEPVARS})
   set_tests_properties(dycore_${case}_steps PROPERTIES FIXTURES_REQUIRED dycore_${case})
   set(ffiles restart.2026-10-12_12.00.00 restart.2026-10-13_00.00.00)
-  foreach(h 00 06 12 18)
+  set(hist 00 06 12 18)
+  if(O_HISTORY_3H)  # RG24's history every 3 h (RGCAM)
+    set(hist 00 03 06 09 12 15 18 21)
+  endif()
+  foreach(h IN LISTS hist)
     list(APPEND ffiles history.2026-10-12_${h}.00.00)
   endforeach()
   foreach(h 00 03 06 09 12 15 18 21)
@@ -1297,6 +1359,92 @@ cppmpas_rg_override(RGTHA mpas842-dbl-rgtha-001 2121 1162 SCALARS qv,qc,qr,qi,qs
 # WSM6's mp_wsm6_effectRad_run (physics/module_mp_wsm6.cpp) gives re_cloud / re_ice / re_snow, which RRTMG LW and SW
 # read (has_reqc = has_reqi = has_reqs = 1, inflg = iceflg = 5, physics/module_ra_rrtmg.cpp); the restart carries them
 cppmpas_rg_override(RGRE mpas842-dbl-rgre-001 2068 1128)
+# RGCAM (mpas842-dbl-rgcam-001, cppmpas-data ci/rgcam): mesoscale_reference with config_radt_lw_scheme = 'cam_lw' and
+# config_radt_sw_scheme = 'cam_sw' (physics/mpas_atmphys_radiation_cam.hpp) on RG24's set-up (radiation every 30 min,
+# history every 3 h), the restart written at 12:00 and 24:00 and the restart run from 12:00 to 24:00: the CAM
+# absorptivities are recomputed at the restart (not in the restart stream). CAM_ABS_DATA.DBL and CAM_AEROPT_DATA.DBL
+# come from the build's tables (--tables).
+cppmpas_rg_override(RGCAM mpas842-dbl-rgcam-001 2464 1128 HISTORY_3H)
+# RGIAU (mpas842-dbl-rgiau-001, cppmpas-data ci/rgiau): RG's mesoscale_reference package with config_IAU_option = 'on'
+# and the default 6 h window (core_atmosphere/atm_iau.hpp). The increment file is the reference's
+# iau/x1.10242.AmB.2026-10-12_00.00.00.nc (0.25 times the difference of the 06 UTC and 00 UTC initial states);
+# iau_links_RGIAU links it under the names the runs read: the start time and, for the restart run, the restart time
+# 03:10 (the 'iau' stream's file is named after the clock's time when atm_core_init reads it). The tests: steps 0-10
+# (inside the window), the 12 h forecast (history and diag every 3 h, the restart every 3:10) and the restart run from
+# the 03:10 checkpoint to 12:00, where the step counter starts again at 1 and the increments are added for another
+# 6 h (history and diag at 06:10 and 09:10, the checkpoint at 12:00); both long runs have the label long.
+set(REF_RGIAU ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgiau-001/RGIAU)
+set(RGIAU_AMB x1.10242.AmB.2026-10-12_00.00.00.nc)
+set(RGIAU_LINKS ${W}/iau_RGIAU)
+set(RGIAU_FORECAST_FILES restart.2026-10-12_03.10.00 restart.2026-10-12_06.20.00 restart.2026-10-12_09.30.00)
+foreach(h 00 03 06 09 12)
+  list(APPEND RGIAU_FORECAST_FILES history.2026-10-12_${h}.00.00 diag.2026-10-12_${h}.00.00)
+endforeach()
+set(RGIAU_RESTART_FILES restart.2026-10-12_12.00.00 history.2026-10-12_06.10.00 diag.2026-10-12_06.10.00
+  history.2026-10-12_09.10.00 diag.2026-10-12_09.10.00)
+# variables of the forecast's and the restart run's files (mpas_compare.py's count over each directory)
+set(RGIAU_FORECAST_VARS 1928)
+set(RGIAU_RESTART_VARS 712)
+add_test(NAME namelist_copy_RGIAU COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "cmp '${CMAKE_SOURCE_DIR}/tests/namelists/RGIAU/steps/namelist.atmosphere' '${REF_RGIAU}/steps/namelist.atmosphere' && cmp '${CMAKE_SOURCE_DIR}/tests/namelists/RGIAU/forecast/namelist.atmosphere' '${REF_RGIAU}/forecast/namelist.atmosphere' && cmp '${CMAKE_SOURCE_DIR}/tests/namelists/RGIAU/restart/namelist.atmosphere' '${REF_RGIAU}/restart/namelist.atmosphere'")
+add_test(NAME iau_links_RGIAU COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${RGIAU_LINKS}' && mkdir -p '${RGIAU_LINKS}' && test -f '${REF_RGIAU}/iau/${RGIAU_AMB}' && ln -s '${REF_RGIAU}/iau/${RGIAU_AMB}' '${RGIAU_LINKS}/${RGIAU_AMB}' && ln -s '${REF_RGIAU}/iau/${RGIAU_AMB}' '${RGIAU_LINKS}/x1.10242.AmB.2026-10-12_03.10.00.nc'")
+set_tests_properties(iau_links_RGIAU PROPERTIES FIXTURES_SETUP iau_RGIAU FIXTURES_REQUIRED work_dir)
+set(RGIAU_OPTS "--scalars qv,qc,qr,qi,qs,qg --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' --iau-dir '${RGIAU_LINKS}'")
+add_test(NAME dycore_run_RGIAU COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/dycore_RGIAU' && mkdir -p '${W}/dycore_RGIAU' && '${EXE}' run '${REF_RGIAU}/init/x1.10242.init.nc' '${W}/dycore_RGIAU' --namelist '${REF_RGIAU}/steps/namelist.atmosphere' --iau-streams '${REF_RGIAU}/steps/streams.atmosphere' --steps 10 ${RGIAU_OPTS}")
+set_tests_properties(dycore_run_RGIAU PROPERTIES FIXTURES_SETUP dycore_RGIAU FIXTURES_REQUIRED iau_RGIAU TIMEOUT 3600)
+add_test(NAME dycore_RGIAU_steps COMMAND ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE} ${REF_RGIAU}/steps
+  ${W}/dycore_RGIAU ${W}/dycore_RGIAU_compare.json 165)
+set_tests_properties(dycore_RGIAU_steps PROPERTIES FIXTURES_REQUIRED dycore_RGIAU)
+foreach(phase streams restart)
+  if(phase STREQUAL "streams")
+    set(input ${REF_RGIAU}/init/x1.10242.init.nc)
+    set(dir forecast)
+    set(files ${RGIAU_FORECAST_FILES})
+    set(nvars ${RGIAU_FORECAST_VARS})
+  else()
+    set(input ${REF_RGIAU}/forecast/restart.2026-10-12_03.10.00.nc)
+    set(dir restart)
+    set(files ${RGIAU_RESTART_FILES})
+    set(nvars ${RGIAU_RESTART_VARS})
+  endif()
+  add_test(NAME dycore_run_RGIAU_${phase} COMMAND ${CMAKE_COMMAND} -E env sh -c
+    "rm -rf '${W}/dycore_RGIAU_${phase}' && mkdir -p '${W}/dycore_RGIAU_${phase}' && '${EXE}' run '${input}' '${W}/dycore_RGIAU_${phase}' --namelist '${REF_RGIAU}/${dir}/namelist.atmosphere' --streams '${REF_RGIAU}/${dir}/streams.atmosphere' --every 0 ${RGIAU_OPTS}")
+  set_tests_properties(dycore_run_RGIAU_${phase} PROPERTIES FIXTURES_SETUP dycore_RGIAU_${phase}
+    FIXTURES_REQUIRED iau_RGIAU TIMEOUT 7200 LABELS long)
+  foreach(file IN LISTS files)
+    add_test(NAME dycore_RGIAU_${phase}_${file} COMMAND ${PY} ${CPPMPAS_MPAS_COMPARE}
+      ${REF_RGIAU}/${dir}/${file}.nc ${W}/dycore_RGIAU_${phase}/${file}.nc)
+    set_tests_properties(dycore_RGIAU_${phase}_${file} PROPERTIES FIXTURES_REQUIRED dycore_RGIAU_${phase} LABELS long)
+  endforeach()
+  list(LENGTH files nfiles)
+  add_test(NAME dycore_RGIAU_${phase}_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+    ${REF_RGIAU}/${dir} ${W}/dycore_RGIAU_${phase} ${W}/dycore_RGIAU_${phase}.json ${nfiles} ${nvars})
+  set_tests_properties(dycore_RGIAU_${phase}_all PROPERTIES FIXTURES_REQUIRED dycore_RGIAU_${phase} LABELS long)
+endforeach()
+# the IAU's refusals on RGIAU's run directory: a window other than RGIAU's, a missing increment file (MPAS: 'Error
+# reading IAU files', mpas_atm_core.F:228-232) and an increment file with a field missing
+foreach(case window nofile nofield)
+  set(nml "'${REF_RGIAU}/steps/namelist.atmosphere'")
+  set(dir "'${RGIAU_LINKS}'")
+  set(prep "true")
+  if(case STREQUAL "window")
+    set(text "config_IAU_window_length_s")
+    set(prep "sed -e 's/config_IAU_window_length_s = 21600./config_IAU_window_length_s = 10800./' ${nml} > '${W}/err_RGIAU_window/namelist.atmosphere'")
+    set(nml "'${W}/err_RGIAU_window/namelist.atmosphere'")
+  elseif(case STREQUAL "nofile")
+    set(text "${RGIAU_AMB}")
+    set(dir "'${W}/err_RGIAU_nofile'")
+  else()
+    set(text "lacks qg_amb")
+    set(prep "${Python3_EXECUTABLE} -I '${T}/iau_drop_field.py' '${REF_RGIAU}/iau/${RGIAU_AMB}' '${W}/err_RGIAU_nofield/${RGIAU_AMB}' qg_amb")
+    set(dir "'${W}/err_RGIAU_nofield'")
+  endif()
+  add_test(NAME err_RGIAU_${case} COMMAND ${CMAKE_COMMAND} -E env sh -c
+    "rm -rf '${W}/err_RGIAU_${case}' && mkdir -p '${W}/err_RGIAU_${case}/out' && ${prep} && ${Python3_EXECUTABLE} -I '${T}/expect_error.py' \"${text}\" '${EXE}' run '${REF_RGIAU}/init/x1.10242.init.nc' '${W}/err_RGIAU_${case}/out' --namelist ${nml} --iau-streams '${REF_RGIAU}/steps/streams.atmosphere' --iau-dir ${dir} --scalars qv,qc,qr,qi,qs,qg --steps 1 --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
+  set_tests_properties(err_RGIAU_${case} PROPERTIES FIXTURES_REQUIRED iau_RGIAU TIMEOUT 600)
+endforeach()
 
 # RGCPRE (mpas842-dbl-rgcpre-001, cppmpas-data ci/rgcpre): RGCP24 with config_microp_re = true: Thompson's
 # calc_effectRad (physics/mp_thompson.hpp) after each substep and the radii in RRTMG. Steps 0-10 of the steps run and
@@ -1669,6 +1817,11 @@ if(CPPMPAS_ENABLE_CUDA)
   cppmpas_cuda_test(test_gpu_wsm6_column wsm6_column/test_wsm6_column.cpp)
   cppmpas_cuda_test(test_gpu_radiation_column radiation_column/test_radiation_column.cpp)
   cppmpas_cuda_test(test_gpu_noah_column noah_column/test_noah_column.cpp)
+  # the CAM radiation's column kernel against the CPU port on the columns of cam_column, bit for bit, also in launches
+  # of 3 columns (tests/cam_column/gpu_check.sh)
+  cppmpas_cuda_test(test_gpu_cam_column cam_column/test_cam_column.cpp)
+  add_test(NAME gpu_cam_column COMMAND ${GPU} -- ${T}/cam_column/gpu_check.sh ${W}/gpu_cam_column ${CPPMPAS_MPAS_TABLES}
+    $<TARGET_FILE:test_cam_column> $<TARGET_FILE:test_gpu_cam_column>)
   add_test(NAME gpu_hardening_wsm6_1km COMMAND ${GPU} -- ${_hc} wsm6_1km $<TARGET_FILE:test_gpu_wsm6_column>
     ${W}/gpu_hardening_wsm6 --vs $<TARGET_FILE:test_wsm6_column>)
   add_test(NAME gpu_hardening_mcica COMMAND ${GPU} -- ${_hc} mcica $<TARGET_FILE:test_gpu_radiation_column>
@@ -1680,7 +1833,7 @@ if(CPPMPAS_ENABLE_CUDA)
   add_test(NAME gpu_hardening_noah COMMAND ${GPU} -- ${_hc} noah $<TARGET_FILE:test_gpu_noah_column> ${W}/gpu_hardening_noah
     ${CPPMPAS_NOAH_TABLES} --vs $<TARGET_FILE:test_noah_column>)
   set_tests_properties(gpu_hardening_wsm6_1km gpu_hardening_mcica gpu_hardening_lw_layers gpu_hardening_noah
-    PROPERTIES FIXTURES_REQUIRED work_dir)
+    gpu_cam_column PROPERTIES FIXTURES_REQUIRED work_dir)
   # libm::log / log10 and the libmvec lanes mvec_log / mvec_log10 on the device against the host, bit for bit
   add_executable(test_gpu_mvec_log test_gpu_mvec_log.cu)
   target_link_libraries(test_gpu_mvec_log PRIVATE cppmpas_cuda)
@@ -1707,13 +1860,14 @@ else()
     add_test(NAME gpu_hardening_${c} COMMAND ${GPU} device)
   endforeach()
   add_test(NAME gpu_mvec_log COMMAND ${GPU} device)
+  add_test(NAME gpu_cam_column COMMAND ${GPU} device)
   add_test(NAME gpu_minmax COMMAND ${GPU} device)
   add_test(NAME gpu_no_fp_minmax COMMAND ${GPU} device)
 endif()
 foreach(c IN LISTS HARDENING_CHECKS GPU_HARDENING_COLUMNS)
   cppmpas_gpu_props(gpu_hardening_${c})
 endforeach()
-cppmpas_gpu_props(gpu_mvec_log gpu_minmax)
+cppmpas_gpu_props(gpu_mvec_log gpu_minmax gpu_cam_column)
 if(CPPMPAS_ENABLE_CUDA)
   set_tests_properties(gpu_no_fp_minmax PROPERTIES LABELS gpu)  # cuobjdump only: no device needed
 else()
@@ -2082,6 +2236,16 @@ cppmpas_gpu_rg_case(RGSST ${REF_RGSST}
   restart.2026-10-13_00.00.00.nc 28 3336 17 1960)
 cppmpas_gpu_rg_case(RGOV ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgov-001/RGOV "" "" restart.2026-10-12_12.00.00.nc 16 2068 9 1128)
 cppmpas_gpu_rg_case(RGOFF ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgoff-001/RGOFF "" "" restart.2026-10-12_12.00.00.nc 16 2022 9 1101)
+# RGIAU on the GPU: atm_add_tend_anal_incr's three kernels (core_atmosphere/atm_iau.cpp) on the device; the increments
+# read on the host into managed memory; the links of iau_links_RGIAU
+list(LENGTH RGIAU_FORECAST_FILES _nf)
+list(LENGTH RGIAU_RESTART_FILES _nrf)
+cppmpas_gpu_rg_case(RGIAU ${REF_RGIAU}
+  "--iau-streams '${REF_RGIAU}/steps/streams.atmosphere' --iau-dir '${RGIAU_LINKS}'" "--iau-dir '${RGIAU_LINKS}'"
+  restart.2026-10-12_03.10.00.nc ${_nf} ${RGIAU_FORECAST_VARS} ${_nrf} ${RGIAU_RESTART_VARS})
+foreach(_t gpu_dycore_run_RGIAU gpu_dycore_run_RGIAU_streams gpu_dycore_run_RGIAU_restart)
+  set_tests_properties(${_t} PROPERTIES FIXTURES_REQUIRED iau_RGIAU)
+endforeach()
 # the same three sets with convection_permitting (RGCPSST, RGCPOV, RGCPOFF)
 cppmpas_gpu_rg_case(RGCPSST ${REF_RGCPSST}
   "--sfc-streams '${REF_RGCPSST}/steps/streams.atmosphere' --sfc-dir '${REF_RGCPSST}/sfc'" "--sfc-dir '${REF_RGCPSST}/sfc'"
@@ -2148,6 +2312,40 @@ cppmpas_gpu_props(gpu_dycore_RGR24_restart_all FIXTURES_REQUIRED gpu_dycore_long
 add_test(NAME gpu_dycore_RGR24_vs_cpu COMMAND ${GPU} -- ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
   ${W}/dycore_long_RGR24 ${W}/gpu_dycore_long_RGR24 ${W}/gpu_dycore_RGR24_vs_cpu.json 7 ${RGR24_VARIABLES})
 cppmpas_gpu_props(gpu_dycore_RGR24_vs_cpu FIXTURES_REQUIRED "gpu_dycore_long_RGR24;dycore_long_RGR24" LABELS long)
+# RGOML on the GPU (driver_oml1d's kernel, physics/mpas_atmphys_driver_oml.cpp): the steps against the reference and
+# the CPU build's; (label long) the forecast and the restart run against the reference and the CPU build's files
+add_test(NAME gpu_dycore_run_RGOML COMMAND ${GPU} --clean ${W}/gpu_dycore_RGOML -- ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/gpu_dycore_RGOML' && mkdir -p '${W}/gpu_dycore_RGOML' && '${GEXE}' run '${REF_RGOML}/init/x1.10242.init.nc' '${W}/gpu_dycore_RGOML' --namelist '${REF_RGOML}/steps/namelist.atmosphere' --steps 10 ${RGOML_OPTS}")
+cppmpas_gpu_props(gpu_dycore_run_RGOML FIXTURES_SETUP gpu_dycore_RGOML)
+add_test(NAME gpu_dycore_RGOML_steps COMMAND ${GPU} -- ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE}
+  ${REF_RGOML}/steps ${W}/gpu_dycore_RGOML ${W}/gpu_dycore_RGOML_compare.json ${RGOML_STEPVARS})
+cppmpas_gpu_props(gpu_dycore_RGOML_steps FIXTURES_REQUIRED gpu_dycore_RGOML)
+add_test(NAME gpu_dycore_RGOML_vs_cpu COMMAND ${GPU} -- ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE}
+  ${W}/dycore_RGOML ${W}/gpu_dycore_RGOML ${W}/gpu_dycore_RGOML_vs_cpu.json ${RGOML_STEPVARS})
+cppmpas_gpu_props(gpu_dycore_RGOML_vs_cpu FIXTURES_REQUIRED "gpu_dycore_RGOML;dycore_RGOML")
+foreach(phase forecast restart)
+  if(phase STREQUAL "forecast")
+    set(input ${REF_RGOML}/init/x1.10242.init.nc)
+    set(n 19)
+    set(nvars ${RGOML_FORECAST_VARIABLES})
+  else()
+    set(input ${REF_RGOML}/forecast/restart.2026-10-12_12.10.00.nc)
+    set(n 7)
+    set(nvars ${RGOML_RESTART_VARIABLES})
+  endif()
+  set(d ${W}/gpu_dycore_long_RGOML_${phase})
+  add_test(NAME gpu_dycore_run_long_RGOML_${phase} COMMAND ${GPU} --clean ${d} -- ${CMAKE_COMMAND} -E env sh -c
+    "rm -rf '${d}' && mkdir -p '${d}' && '${GEXE}' run '${input}' '${d}' --namelist '${REF_RGOML}/${phase}/namelist.atmosphere' --streams '${REF_RGOML}/${phase}/streams.atmosphere' --every 0 ${RGOML_OPTS}")
+  cppmpas_gpu_props(gpu_dycore_run_long_RGOML_${phase} FIXTURES_SETUP gpu_dycore_long_RGOML_${phase} LABELS long)
+  set_tests_properties(gpu_dycore_run_long_RGOML_${phase} PROPERTIES TIMEOUT 7200)
+  add_test(NAME gpu_dycore_RGOML_${phase}_all COMMAND ${GPU} -- ${PY} ${T}/streams_compare.py
+    ${CPPMPAS_MPAS_COMPARE} ${REF_RGOML}/${phase} ${d} ${d}.json ${n} ${nvars})
+  cppmpas_gpu_props(gpu_dycore_RGOML_${phase}_all FIXTURES_REQUIRED gpu_dycore_long_RGOML_${phase} LABELS long)
+  add_test(NAME gpu_dycore_RGOML_${phase}_vs_cpu COMMAND ${GPU} -- ${PY} ${T}/streams_compare.py
+    ${CPPMPAS_MPAS_COMPARE} ${W}/dycore_long_RGOML_${phase} ${d} ${d}_vs_cpu.json ${n} ${nvars})
+  cppmpas_gpu_props(gpu_dycore_RGOML_${phase}_vs_cpu FIXTURES_REQUIRED
+    "gpu_dycore_long_RGOML_${phase};dycore_long_RGOML_${phase}" LABELS long)
+endforeach()
 
 # RGCP with the convection_permitting physics on the GPU (Thompson, Grell-Freitas, MYNN PBL and surface layer as
 # kernels; their level arrays in the column work buffer, core/column_work.hpp): the tests of dycore_run_RGCP on the
@@ -2411,6 +2609,12 @@ foreach(phase streams restart)
     ${REF_RGTHA}/${dir} ${W}/gpu_dycore_RGTHA_${phase} ${W}/gpu_dycore_RGTHA_${phase}.json ${nfiles} ${nvars})
   cppmpas_gpu_props(gpu_dycore_RGTHA_${phase}_all FIXTURES_REQUIRED gpu_dycore_RGTHA_${phase} LABELS long)
 endforeach()
+# RGCAM on the GPU (the CAM radiation: camrad's columns as one kernel, one thread per column, in the column work
+# buffer; the tables and abstot / absnxt / emstot in managed memory; physics/mpas_atmphys_radiation_cam.cpp): steps
+# 0-10 against the reference and against the CPU build's, and (label long) the 24 h forecast and the restart run from
+# 12:00, every file at tolerance 0
+set(REF_RGCAM ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgcam-001/RGCAM)
+cppmpas_gpu_rg_case(RGCAM ${REF_RGCAM} "" "" restart.2026-10-12_12.00.00.nc 20 2464 9 1128)
 # RGRE and RGCPRE on the GPU (the effective radii: WSM6's in its column kernel, Thompson's calc_effectRad in the
 # column work buffer, RRTMG's inflg = iceflg = 5 paths): steps 0-10 against the reference and against the CPU build's,
 # and (label long) RGRE's 24 h forecast and restart run and RGCPRE's 24 h forecast, every file at tolerance 0
