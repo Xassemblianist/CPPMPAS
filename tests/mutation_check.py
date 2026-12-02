@@ -2581,11 +2581,8 @@ MUTATIONS += [
      '  if (false)\n    if (const std::string r = noahmp_options_refused(c.noahmp); !r.empty()) no(r);', ["unit_namelist"]),
     # the dynamic VIC runoff (runsrf 8) accepted
     (CTL, '  if (o.runsrf == 8) return', '  if (false) return', ["unit_namelist"]),
-    # WRF's PSLMS (ZZ / RFC) above the canopy with sfc 2 (RGNMA: sfc 2)
-    ("src/physics/noahmp/noahmp_energy.hpp",
-     "    if (MpasChen97) return ZZ * RRIC - real(2.076) * (real(1.0) - real(1.0) / (ZZ + real(1.0)));",
-     "    if (MpasChen97) return ZZ / RFC - real(2.076) * (real(1.0) - real(1.0) / (ZZ + real(1.0)));",
-     ["dycore_RGNMA_streams_all"]),
+    # (MPAS's Chen97 PSLMS / PSLHS have no mutant: both routines set ILECH = 0, so the LECH functions never run; WRF's
+    # PSLMS on RGNMA's path survived its 24 h forecast, CI 46852991307, and was dropped as equivalent)
     # WRF's warm-air limit of the wet-bulb partition (snf 5: RGNMD, RGNMH)
     ("src/physics/noahmp/noahmp_water.hpp",
      "    if (!noahmp.config.domain.MpasRevision && TemperatureAirRefHeight >= (ConstFreezePoint + real(8.0))) {",

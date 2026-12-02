@@ -304,7 +304,8 @@ CPPMPAS_HD inline void ResistanceAboveCanopyChen97(NoahmpType& noahmp, int Itera
 
   auto PSLMU = [](real ZZ) -> real { return real(-0.96) * rlog(real(1.0) - real(4.5) * ZZ); };
   // MPAS's revision (ResistanceAboveCanopyChen97Mod.F90:65, ResistanceBareGroundChen97Mod.F90:66): ZZ * RRIC with the
-  // parameter RRIC = 1.0 / RIC (folded at compile time) for WRF's ZZ / RFC
+  // parameter RRIC = 1.0 / RIC (folded at compile time) for WRF's ZZ / RFC. Both revisions set ILECH = 0, so the
+  // LECH functions (PSLMU, PSLMS, PSLHU, PSLHS) are never called; kept statement by statement
   constexpr real RRIC = real(1.0) / RIC;
   const bool MpasChen97 = noahmp.config.domain.MpasRevision;
   auto PSLMS = [&](real ZZ) -> real {
@@ -582,7 +583,8 @@ CPPMPAS_HD inline void ResistanceBareGroundChen97(NoahmpType& noahmp, int IndIte
 
   auto PSLMU = [](real ZZ) -> real { return real(-0.96) * rlog(real(1.0) - real(4.5) * ZZ); };
   // MPAS's revision (ResistanceAboveCanopyChen97Mod.F90:65, ResistanceBareGroundChen97Mod.F90:66): ZZ * RRIC with the
-  // parameter RRIC = 1.0 / RIC (folded at compile time) for WRF's ZZ / RFC
+  // parameter RRIC = 1.0 / RIC (folded at compile time) for WRF's ZZ / RFC. Both revisions set ILECH = 0, so the
+  // LECH functions (PSLMU, PSLMS, PSLHU, PSLHS) are never called; kept statement by statement
   constexpr real RRIC = real(1.0) / RIC;
   const bool MpasBare = noahmp.config.domain.MpasRevision;
   auto PSLMS = [&](real ZZ) -> real {
