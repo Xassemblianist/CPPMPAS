@@ -2573,6 +2573,24 @@ MUTATIONS += [
      "    if (false) throw Error(\"run: config_apply_lbcs = true with \" + name", ["unit_lbc"]),
 ]
 
+# --- the soundings only with the configurations of RGSND, RGKFSND and RGCPSND (check_soundings_configuration)
+MUTATIONS += [
+    # the configuration not checked: every configuration check_physics_supported accepts runs the soundings again
+    (CTL, "    check_soundings_configuration(c);\n", "    ;\n", ["unit_namelist"]),
+    # Kain-Fritsch accepted with convection_permitting's soundings; mp_thompson_aerosols with mesoscale_reference's
+    (CTL, '    scheme(c.config_convection_scheme, "config_convection_scheme", {"cu_grell_freitas"});',
+     '    scheme(c.config_convection_scheme, "config_convection_scheme", {"cu_grell_freitas", "cu_kain_fritsch"});',
+     ["unit_namelist"]),
+    (CTL, '    scheme(c.config_microp_scheme, "config_microp_scheme", {"mp_wsm6"});',
+     '    scheme(c.config_microp_scheme, "config_microp_scheme", {"mp_wsm6", "mp_thompson_aerosols"});',
+     ["unit_namelist"]),
+    # the logical and the numeric options not compared
+    (CTL, '    if (v != value) no(std::string(name) + (v ? " = true" : " = false"));',
+     '    if (false) no(std::string(name) + (v ? " = true" : " = false"));', ["unit_namelist"]),
+    (CTL, "    if (v == value) return;\n    std::ostringstream o;", "    return;\n    std::ostringstream o;",
+     ["unit_namelist"]),
+]
+
 def ctest(build, regex):
     """CTest on the tests the regex selects, one at a time (-j 1 overrides CTEST_PARALLEL_LEVEL)"""
     # without CTEST_OUTPUT_ON_FAILURE: a failing test's own output could hold a line that reads as another test's status

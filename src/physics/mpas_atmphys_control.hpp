@@ -65,5 +65,9 @@ ActivePackages physics_packages(const PhysicsConfig& c);
 // mesoscale_reference also with the convection, the GWDO or the cloud fraction 'off' (RGOFF), the background and
 // snow albedo switches false (RGOFF), and the convection and PBL intervals and the bucket rollover (RGOV).
 void check_physics_supported(const PhysicsConfig& c);
+// With config_sounding_interval set (check_physics_supported calls it): refuses every configuration but those of the
+// sounding references RGSND, RGKFSND (mesoscale_reference, its own schemes or cu_kain_fritsch) and RGCPSND
+// (convection_permitting), the suite's schemes and every other physics option at its Registry default.
+void check_soundings_configuration(const PhysicsConfig& c);
 
 }  // namespace cppmpas::phys

@@ -293,6 +293,12 @@ int main(int argc, char** argv) {
       {  // the soundings (RGSND, mpas842-dbl-rgsnd-001): an interval of whole time steps on a cold start
         phys::PhysicsConfig snd = p;
         snd.config_dt = 600.0;
+        snd.config_greeness_update = "24:00:00";  // the Registry defaults, as RGCPSND runs them
+        snd.config_camrad_abs_update = "06:00:00";
+        snd.config_radt_cld_overlap = "maximum_random";
+        snd.config_radt_cld_dcorrlen = "constant";
+        snd.config_bucket_radt = 1.0e9;
+        snd.config_bucket_rainc = snd.config_bucket_rainnc = 100.0;
         snd.config_sounding_interval = "01:00:00";
         expect(accepts_cp(snd), "check_physics_supported accepts config_sounding_interval = '01:00:00' with dt 600 s");
         snd.config_sounding_interval = "1_00:00:00";
@@ -405,6 +411,135 @@ int main(int argc, char** argv) {
       off.config_ysu_pblmix = true;
       expect(accepts(r) && accepts(sst) && accepts(ov) && accepts(off),
              "check_physics_supported accepts mesoscale_reference and RGSST's, RGOV's and RGOFF's overrides each");
+      {  // the soundings only with the configurations of RGSND (mesoscale_reference), RGKFSND (with cu_kain_fritsch)
+         // and RGCPSND (convection_permitting): the suite's schemes, every other physics option at its default
+        auto with_snd = [](phys::PhysicsConfig x) {
+          x.config_dt = 600.0;
+          x.config_sounding_interval = "01:00:00";
+          x.config_greeness_update = "24:00:00";
+          x.config_camrad_abs_update = "06:00:00";
+          x.config_radt_cld_overlap = "maximum_random";
+          x.config_radt_cld_dcorrlen = "constant";
+          x.config_bucket_radt = 1.0e9;
+          x.config_bucket_rainc = x.config_bucket_rainnc = 100.0;
+          return x;
+        };
+        const std::string w = " with config_sounding_interval = '01:00:00'";
+        // refused by check_physics_supported with this option named, or by check_soundings_configuration alone (an
+        // option the other checks refuse before it today)
+        auto refuses_snd = [&](const phys::PhysicsConfig& x, const std::string& text) {
+          try {
+            phys::check_physics_supported(x);
+          } catch (const Error& e) {
+            return std::string(e.what()).find(text + w + " has no verified port") != std::string::npos;
+          }
+          return false;
+        };
+        auto refuses_snd_only = [&](const phys::PhysicsConfig& x, const std::string& text) {
+          try {
+            phys::check_soundings_configuration(x);
+          } catch (const Error& e) {
+            return std::string(e.what()).find(text + w + " has no verified port") != std::string::npos;
+          }
+          return false;
+        };
+        const phys::PhysicsConfig rgsnd = with_snd(r), rgcpsnd = with_snd(p);
+        phys::PhysicsConfig rgkfsnd = rgsnd;
+        rgkfsnd.config_convection_scheme = "cu_kain_fritsch";
+        expect(accepts(rgsnd), "check_physics_supported accepts RGSND's soundings");
+        expect(accepts(rgcpsnd), "check_physics_supported accepts RGCPSND's soundings with convection_permitting");
+        expect(accepts(rgkfsnd), "check_physics_supported accepts RGKFSND's soundings with cu_kain_fritsch");
+        // the configurations check_physics_supported accepted with the soundings before RGCPSND's check
+        expect(refuses_snd(with_snd(sst), "config_sst_update = true"), "the soundings refused with RGSST's set");
+        expect(refuses_snd(with_snd(ov), "config_radtlw_interval = '01:00:00'"), "the soundings refused with RGOV's set");
+        expect(refuses_snd(with_snd(off), "config_convection_scheme = 'off'"), "the soundings refused with RGOFF's set");
+        expect(refuses_snd(with_snd(cpsst), "config_sst_update = true"), "the soundings refused with RGCPSST's set");
+        expect(refuses_snd(with_snd(cpov), "config_radtlw_interval = '01:00:00'"),
+               "the soundings refused with RGCPOV's set");
+        expect(refuses_snd(with_snd(cpoff), "config_convection_scheme = 'off'"),
+               "the soundings refused with RGCPOFF's set");
+        phys::PhysicsConfig x = rgsnd;
+        x.config_convection_scheme = "cu_tiedtke";
+        expect(refuses_snd(x, "config_convection_scheme = 'cu_tiedtke'"), "the soundings refused with cu_tiedtke");
+        x = rgsnd;
+        x.config_lsm_scheme = "sf_noahmp";
+        expect(refuses_snd(x, "config_lsm_scheme = 'sf_noahmp'"), "the soundings refused with sf_noahmp");
+        x = rgsnd;
+        x.config_radt_cld_scheme = "cld_fraction_thompson";
+        expect(refuses_snd(x, "config_radt_cld_scheme = 'cld_fraction_thompson'"),
+               "the soundings refused with cld_fraction_thompson");
+        x = rgsnd;
+        x.config_sfclayer_scheme = "sf_monin_obukhov";
+        expect(refuses_snd(x, "config_sfclayer_scheme = 'sf_monin_obukhov'"), "the soundings refused with sf_monin_obukhov");
+        x = rgsnd;
+        x.config_microp_scheme = "mp_thompson_aerosols";
+        expect(refuses_snd(x, "config_microp_scheme = 'mp_thompson_aerosols'"),
+               "the soundings refused with mp_thompson_aerosols");
+        x = rgsnd;
+        x.config_radt_lw_scheme = "cam_lw";
+        x.config_radt_sw_scheme = "cam_sw";
+        x.camdim1 = 4;
+        expect(refuses_snd(x, "config_radt_lw_scheme = 'cam_lw'"), "the soundings refused with the CAM radiation");
+        x = rgsnd;
+        x.config_microp_re = true;
+        expect(refuses_snd(x, "config_microp_re = true"), "the soundings refused with config_microp_re (RGRE)");
+        x = rgcpsnd;
+        x.config_microp_re = true;
+        expect(refuses_snd(x, "config_microp_re = true"), "the soundings refused with config_microp_re (RGCPRE)");
+        x = rgsnd;
+        x.config_o3climatology = false;
+        expect(refuses_snd(x, "config_o3climatology = false"), "the soundings refused with config_o3climatology false");
+        x = rgsnd;
+        x.config_bucket_rainc = 2.0;
+        expect(refuses_snd(x, "config_bucket_rainc /= 100"), "the soundings refused with another config_bucket_rainc");
+        x = rgcpsnd;
+        x.config_ysu_pblmix = true;
+        expect(refuses_snd(x, "config_ysu_pblmix = true"),
+               "the soundings refused with config_ysu_pblmix and convection_permitting (no effect without YSU)");
+        // options that other checks refuse before it today, and that other runs may verify without the soundings
+        x = rgcpsnd;
+        x.config_mynn_closure = 3.0;
+        expect(refuses_snd_only(x, "config_mynn_closure /= 2.5"), "the soundings refused with another MYNN option");
+        x = rgsnd;
+        x.config_mynn_edmf = 0;
+        expect(refuses_snd_only(x, "config_mynn_edmf /= 1"), "the soundings refused with a MYNN option with YSU");
+        x = rgcpsnd;
+        x.config_gfconv_closure_deep = 1;
+        expect(refuses_snd_only(x, "config_gfconv_closure_deep /= 0"), "the soundings refused with a GF closure");
+        x = rgsnd;
+        x.config_IAU_option = "on";
+        expect(refuses_snd_only(x, "config_IAU_option = 'on'"), "the soundings refused with the IAU");
+        x = rgsnd;
+        x.config_oml1d = true;
+        expect(refuses_snd_only(x, "config_oml1d = true"), "the soundings refused with the ocean mixed layer");
+        x = rgsnd;
+        x.config_gwdo_scheme = "bl_ugwp_gwdo";
+        expect(refuses_snd_only(x, "config_gwdo_scheme = 'bl_ugwp_gwdo'"), "the soundings refused with the UGWP");
+        x.config_gwdo_scheme = "bl_ysu_gwdo";
+        x.config_ngw_scheme = true;
+        expect(refuses_snd_only(x, "config_ngw_scheme = true"), "the soundings refused with config_ngw_scheme");
+        x = rgsnd;
+        x.config_radt_cld_overlap = "random";
+        expect(refuses_snd_only(x, "config_radt_cld_overlap = 'random'"), "the soundings refused with another overlap");
+        x = rgsnd;
+        x.config_microphysics_top = 30000.0;
+        expect(refuses_snd_only(x, "config_microphysics_top /= 45000"),
+               "the soundings refused with another config_microphysics_top");
+        x = rgsnd;
+        x.config_n_microp = 2;
+        expect(refuses_snd_only(x, "config_n_microp /= 1"), "the soundings refused with config_n_microp 2");
+        x = rgsnd;
+        x.config_greeness_update = "12:00:00";
+        expect(refuses_snd_only(x, "config_greeness_update = '12:00:00'"),
+               "the soundings refused with another config_greeness_update");
+        x = rgcpsnd;
+        x.config_convection_scheme = "cu_kain_fritsch";
+        expect(refuses_snd_only(x, "config_convection_scheme = 'cu_kain_fritsch'"),
+               "the soundings refused with cu_kain_fritsch and convection_permitting");
+        x = rgsnd;
+        x.config_physics_suite = "none";
+        expect(refuses_snd_only(x, "config_physics_suite = 'none'"), "the soundings refused without the physics suite");
+      }
       q = sst;
       q.config_deepsoiltemp_update = false;
       expect(refuses_cp(q, "a part of RGSST's surface updates"), "check_physics_supported refuses a part of RGSST");

@@ -111,9 +111,13 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   (`mpas_soundings.F`: the list-directed stations file, the nearest-cell walk, the alarm and gfortran's formatted
   writes) in `src/core_atmosphere/diagnostics/mpas_soundings.cpp`. The CPU build matches `mpas842-dbl-rgsnd-001` in
   its 19 stream files and, byte for byte, in all 275 sounding files (one per station every hour from 00:00 to
-  24:00). Accepted with either physics suite on a cold start with an interval of whole time steps; refused in a
-  restart run, with an interval that is not a whole number of steps, without the physics suite and with
-  `config_apply_lbcs`. A stations file whose two MPAS reading passes would disagree (or that stops MPAS: a name
+  24:00). Accepted on a cold start with an interval of whole time steps, and only in the configurations a sounding
+  run verifies: `mesoscale_reference` with its own schemes (RGSND) or with `cu_kain_fritsch` (RGKFSND, RGKF's
+  forecast, `mpas842-dbl-rgkfsnd-001`), and `convection_permitting` with its own schemes (RGCPSND, RGCP24's
+  forecast, `mpas842-dbl-rgcpsnd-001`), every other physics option at its Registry default
+  (`check_soundings_configuration`). Refused in a restart run, with an interval that is not a whole number of steps,
+  without the physics suite, with `config_apply_lbcs`, and with any other scheme, an override set (RGSST, RGOV,
+  RGOFF and their `convection_permitting` sets), CAM, `config_microp_re`, OML, the IAU or another option value. A stations file whose two MPAS reading passes would disagree (or that stops MPAS: a name
   longer than 10 characters, a blank line before a station, fewer than three values, repeat counts, slashes) is an
   error; a missing file gives MPAS's log line and no soundings. CTest also defines CUDA comparisons.
 - **RGOML (the 1-d ocean mixed layer).** `config_oml1d = true` with `mesoscale_reference`: MPAS's

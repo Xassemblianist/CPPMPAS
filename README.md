@@ -88,7 +88,7 @@ The table gives representative verification cases. Release tags point to the [re
 | Limited-area restart | Restart of RGL and RGCPL from 09:00, between two boundary records (`lbc_in` with `reference_time`). CPU match recorded, CUDA checks defined | RGLR (`mpas842-dbl-rglr-001`), RGCPLR (`mpas842-dbl-rgcplr-001`) |
 | `convection_permitting` restart | Restart from RGCP24’s 12:10 checkpoint with its options and Thompson tables, and from RGCPRE’s with `config_microp_re = true`. CPU match recorded, CUDA checks defined | RGCPR (`mpas842-dbl-rgcpr-001`), RGCPRRE (`mpas842-dbl-rgcprre-001`) |
 | Incremental analysis update | `config_IAU_option = 'on'` with the default 6 h window, a 12 h forecast and a restart inside the window. CPU match recorded, CUDA checks defined | RGIAU (`mpas842-dbl-rgiau-001`) |
-| Soundings | `config_sounding_interval` with the stations of `sounding_locations.txt`, text files byte for byte. CPU match recorded, CUDA checks defined | RGSND (`mpas842-dbl-rgsnd-001`) |
+| Soundings | `config_sounding_interval` with the stations of `sounding_locations.txt`, text files byte for byte, with `mesoscale_reference` (its own schemes or Kain-Fritsch) and `convection_permitting` and the other options at their defaults. CPU match recorded, CUDA checks defined | RGSND (`mpas842-dbl-rgsnd-001`), RGKFSND (`mpas842-dbl-rgkfsnd-001`), RGCPSND (`mpas842-dbl-rgcpsnd-001`) |
 | GPU status | One NVIDIA GPU. The documented A100 suite includes steps, forecasts and restarts | RGTHA (`mpas842-dbl-rgtha-001`), RG24 (`mpas842-dbl-rg24-001`), RGR24 (`mpas842-dbl-rgr24-001`) |
 
 The single-scheme overrides are verified one at a time with `mesoscale_reference`. RGSST, RGOV and RGOFF each

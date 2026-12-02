@@ -989,6 +989,24 @@ endforeach()
 add_test(NAME dycore_RGCP24_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
   ${REF_RGCP24}/forecast ${W}/dycore_long_RGCP24 ${W}/dycore_long_RGCP24.json 19 2227)
 set_tests_properties(dycore_RGCP24_all PROPERTIES FIXTURES_REQUIRED dycore_long_RGCP24 LABELS long)
+# RGCPSND (mpas842-dbl-rgcpsnd-001, cppmpas-data ci/rgsnd; label "long"): RGCP24's forecast with RGSND's
+# config_sounding_interval = '01:00:00' and eleven stations (the reference's forecast/sounding_locations.txt, read
+# from the namelist's directory): the 19 stream files as RGCP24's, and the 275 sounding files byte for byte.
+set(REF_RGCPSND ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgcpsnd-001/RGCPSND)
+add_test(NAME dycore_run_long_RGCPSND COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/dycore_long_RGCPSND' && mkdir -p '${W}/dycore_long_RGCPSND' && '${EXE}' run '${REF_RGCPSND}/init/x1.10242.init.nc' '${W}/dycore_long_RGCPSND' --namelist '${REF_RGCPSND}/forecast/namelist.atmosphere' --streams '${REF_RGCPSND}/forecast/streams.atmosphere' --scalars ${RGCP_SCALARS} --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' --thompson '${REF_RGCPSND}/tables'")
+set_tests_properties(dycore_run_long_RGCPSND PROPERTIES FIXTURES_SETUP dycore_long_RGCPSND LABELS long TIMEOUT 7200)
+foreach(file IN LISTS RG24_STREAM_FILES)
+  add_test(NAME dycore_RGCPSND_${file} COMMAND ${PY} ${CPPMPAS_MPAS_COMPARE}
+    ${REF_RGCPSND}/forecast/${file}.nc ${W}/dycore_long_RGCPSND/${file}.nc)
+  set_tests_properties(dycore_RGCPSND_${file} PROPERTIES FIXTURES_REQUIRED dycore_long_RGCPSND LABELS long)
+endforeach()
+add_test(NAME dycore_RGCPSND_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+  ${REF_RGCPSND}/forecast ${W}/dycore_long_RGCPSND ${W}/dycore_long_RGCPSND.json 19 2227)
+set_tests_properties(dycore_RGCPSND_all PROPERTIES FIXTURES_REQUIRED dycore_long_RGCPSND LABELS long)
+add_test(NAME dycore_RGCPSND_soundings COMMAND ${PY} ${T}/compare_soundings.py ${REF_RGCPSND}/forecast
+  ${W}/dycore_long_RGCPSND 275)
+set_tests_properties(dycore_RGCPSND_soundings PROPERTIES FIXTURES_REQUIRED dycore_long_RGCPSND LABELS long)
 # RGCPR (mpas842-dbl-rgcpr-001, cppmpas-data ci/rgcp; label "long"): the restart of RGCP24 as the reference's
 # restart/ run writes it: RGCP24's forecast (the same as rgcp24-001's, restart_recipe_RGCPR, its 12:10 checkpoint too)
 # restarted from its 12:10 checkpoint to 24:00 (71 steps) with the trial's Thompson tables, history and diagnostics
@@ -1411,6 +1429,24 @@ endforeach()
 add_test(NAME dycore_RGKF_restart_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
   ${REF_RGKF}/restart ${W}/dycore_RGKF_restart ${W}/dycore_RGKF_restart.json 9 1131)
 set_tests_properties(dycore_RGKF_restart_all PROPERTIES FIXTURES_REQUIRED dycore_RGKF_restart LABELS long)
+# RGKFSND (mpas842-dbl-rgkfsnd-001, cppmpas-data ci/rgkfsnd; label "long"): RGKF's forecast with RGSND's
+# config_sounding_interval = '01:00:00' and eleven stations: the 16 stream files as RGKF's, and the 275 sounding
+# files byte for byte (the soundings with a single scheme change of mesoscale_reference)
+set(REF_RGKFSND ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgkfsnd-001/RGKFSND)
+add_test(NAME dycore_run_long_RGKFSND COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/dycore_long_RGKFSND' && mkdir -p '${W}/dycore_long_RGKFSND' && '${EXE}' run '${REF_RGKFSND}/init/x1.10242.init.nc' '${W}/dycore_long_RGKFSND' --namelist '${REF_RGKFSND}/forecast/namelist.atmosphere' --streams '${REF_RGKFSND}/forecast/streams.atmosphere' --scalars qv,qc,qr,qi,qs,qg --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
+set_tests_properties(dycore_run_long_RGKFSND PROPERTIES FIXTURES_SETUP dycore_long_RGKFSND LABELS long TIMEOUT 7200)
+foreach(file IN LISTS RGKF_FILES)
+  add_test(NAME dycore_RGKFSND_${file} COMMAND ${PY} ${CPPMPAS_MPAS_COMPARE}
+    ${REF_RGKFSND}/forecast/${file}.nc ${W}/dycore_long_RGKFSND/${file}.nc)
+  set_tests_properties(dycore_RGKFSND_${file} PROPERTIES FIXTURES_REQUIRED dycore_long_RGKFSND LABELS long)
+endforeach()
+add_test(NAME dycore_RGKFSND_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+  ${REF_RGKFSND}/forecast ${W}/dycore_long_RGKFSND ${W}/dycore_long_RGKFSND.json 16 2074)
+set_tests_properties(dycore_RGKFSND_all PROPERTIES FIXTURES_REQUIRED dycore_long_RGKFSND LABELS long)
+add_test(NAME dycore_RGKFSND_soundings COMMAND ${PY} ${T}/compare_soundings.py ${REF_RGKFSND}/forecast
+  ${W}/dycore_long_RGKFSND 275)
+set_tests_properties(dycore_RGKFSND_soundings PROPERTIES FIXTURES_REQUIRED dycore_long_RGKFSND LABELS long)
 # RGNMP (mpas842-dbl-rgnmp-001, cppmpas-data ci/rgnmp): mesoscale_reference with config_lsm_scheme = 'sf_noahmp' (the
 # Registry defaults of the config_noahmp_iopt_* options) on RGOV's set-up (physics/mpas_atmphys_driver_lsm_noahmp.hpp)
 cppmpas_rg_override(RGNMP mpas842-dbl-rgnmp-001 2198 1193)
@@ -2379,6 +2415,28 @@ cppmpas_gpu_props(gpu_dycore_RGSND_all FIXTURES_REQUIRED gpu_dycore_long_RGSND L
 add_test(NAME gpu_dycore_RGSND_soundings COMMAND ${GPU} -- ${PY} ${T}/compare_soundings.py ${REF_RGSND}/forecast
   ${W}/gpu_dycore_long_RGSND 275)
 cppmpas_gpu_props(gpu_dycore_RGSND_soundings FIXTURES_REQUIRED gpu_dycore_long_RGSND LABELS long)
+# RGCPSND and RGKFSND on the GPU, as RGSND
+foreach(c RGCPSND RGKFSND)
+  if(c STREQUAL "RGCPSND")
+    set(args "--scalars ${RGCP_SCALARS} --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' --thompson '${REF_RGCPSND}/tables'")
+    set(nfiles 19)
+    set(nvars 2227)
+  else()
+    set(args "--scalars qv,qc,qr,qi,qs,qg --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
+    set(nfiles 16)
+    set(nvars 2074)
+  endif()
+  add_test(NAME gpu_dycore_run_long_${c} COMMAND ${GPU} --clean ${W}/gpu_dycore_long_${c} -- ${CMAKE_COMMAND} -E env sh -c
+    "rm -rf '${W}/gpu_dycore_long_${c}' && mkdir -p '${W}/gpu_dycore_long_${c}' && '${GEXE}' run '${REF_${c}}/init/x1.10242.init.nc' '${W}/gpu_dycore_long_${c}' --namelist '${REF_${c}}/forecast/namelist.atmosphere' --streams '${REF_${c}}/forecast/streams.atmosphere' ${args}")
+  cppmpas_gpu_props(gpu_dycore_run_long_${c} FIXTURES_SETUP gpu_dycore_long_${c} LABELS long)
+  set_tests_properties(gpu_dycore_run_long_${c} PROPERTIES TIMEOUT 7200)
+  add_test(NAME gpu_dycore_${c}_all COMMAND ${GPU} -- ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+    ${REF_${c}}/forecast ${W}/gpu_dycore_long_${c} ${W}/gpu_dycore_long_${c}.json ${nfiles} ${nvars})
+  cppmpas_gpu_props(gpu_dycore_${c}_all FIXTURES_REQUIRED gpu_dycore_long_${c} LABELS long)
+  add_test(NAME gpu_dycore_${c}_soundings COMMAND ${GPU} -- ${PY} ${T}/compare_soundings.py ${REF_${c}}/forecast
+    ${W}/gpu_dycore_long_${c} 275)
+  cppmpas_gpu_props(gpu_dycore_${c}_soundings FIXTURES_REQUIRED gpu_dycore_long_${c} LABELS long)
+endforeach()
 # RGR on the GPU: the restart run of dycore_run_RGR_restart with cppmpas_gpu (the restart stream's mesh, state and
 # physics pools read on the host into managed memory, io/mpas_reader.hpp read_restart_pools; physics_init's restart
 # branches), every file of mpas842-dbl-rgr-001's restart/ directory, and the five files against the CPU build's
