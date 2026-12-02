@@ -38,6 +38,7 @@
 #include "physics/bl_mynn_common.hpp"
 #include "physics/cu_kf_tables.hpp"
 #include "physics/mp_thompson_init.hpp"
+#include "physics/ugwp_ngw.hpp"
 #include "physics/mp_wsm6.hpp"
 #include "physics/mp_wsm6_refl.hpp"
 #include "physics/mpas_atmphys_driver_lsm_noahmp.hpp"
@@ -70,6 +71,10 @@ struct PhysicsRun {
   wsm6::Wsm6Params<real> wsm6;
   wsm6::Wsm6Radar wsm6_radar;  // mp_wsm6_init's radar_init (MW6:174-184), for the l_diags reflectivity
   std::string thompson_dir;     // the run directory of MP_THOMPSON_{QRacrQG,QRacrQS,freezeH2O,QIautQS}_DATA.DBL
+  // config_gwdo_scheme = 'bl_ugwp_gwdo': the files of the ugwp_oro_data_in and ugwp_ngw_in streams (set by the caller
+  // from the streams file) and ugwpv1_ngw_init's module state (IN:454-472)
+  std::string ugwp_oro_file, ugwp_ngw_file;
+  ugwp_ngw::NgwState ngw;
   thompson::ThompsonTables thompson;  // thompson_init's (DRV:294-295)
   mynn::Const mynn_const{};           // bl_mynn_common after init_pbl (PB:744-747)
   KernelCopy<cu_kf::KFTables<real>> kf_tables;  // KF_LUTAB's (init_convection, CV:396), where kernels read them

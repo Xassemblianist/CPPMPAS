@@ -10,6 +10,7 @@
 //                     [--every K] [--write-at N1,N2,... --write-fields a,b,...] [--tables DIR --rrtmg DIR]
 //                     [--thompson DIR] [--streams streams.atmosphere] [--lbc-streams streams.atmosphere]
 //                     [--lbc-dir DIR] [--sfc-streams streams.atmosphere] [--sfc-dir DIR] [--restart-timestamp FILE]
+//                     [--ugwp-streams streams.atmosphere] [--ugwp-oro-dir DIR] [--ugwp-ngw-dir DIR]
 // With config_physics_suite = 'mesoscale_reference', run reads the input stream's physics fields and runs MPAS's
 // physics (physics/mpas_atmphys_driver.hpp): --tables names the directory with LANDUSE.TBL, VEGPARM.TBL, SOILPARM.TBL,
 // GENPARM.TBL and OZONE_*.TBL (the reference build's tables), --rrtmg the one with rrtmg_lw_tables.bin and
@@ -120,7 +121,7 @@ struct Args {
   bool init = false, unverified = false;
   std::vector<std::string> scalars{"qv"}, fields;
   std::string file_id, namelist, tables, rrtmg, streams, thompson, lbc_streams, lbc_dir, sfc_streams, sfc_dir,
-      restart_timestamp;
+      restart_timestamp, ugwp_streams, ugwp_oro_dir, ugwp_ngw_dir;
   long steps = -1, every = 1;
   std::vector<long> write_at;
   std::vector<std::string> write_fields;
@@ -148,6 +149,9 @@ Args parse(int argc, char** argv) {
     else if (s == "--lbc-dir") a.lbc_dir = next();
     else if (s == "--sfc-streams") a.sfc_streams = next();
     else if (s == "--sfc-dir") a.sfc_dir = next();
+    else if (s == "--ugwp-streams") a.ugwp_streams = next();
+    else if (s == "--ugwp-oro-dir") a.ugwp_oro_dir = next();
+    else if (s == "--ugwp-ngw-dir") a.ugwp_ngw_dir = next();
     else if (s == "--restart-timestamp") a.restart_timestamp = next();
     else if (s == "--steps") {
       a.steps = whole(s, next());
@@ -397,6 +401,29 @@ int run(int argc, char** argv) {
         read_input_pools(a.pos[0], in, phys::physics_packages(pr.cfg), dims);
       for (const auto& w : in.warnings) std::cerr << "MPAS warning: " << w << "\n";
       pr.table_dir = a.tables;
+      // the UGWP input streams (mpas_atmphys_init.F:454-472): their files from the streams file's directory (MPAS's
+      // run directory) or from --ugwp-oro-dir / --ugwp-ngw-dir
+      if (pr.cfg.config_gwdo_scheme == "bl_ugwp_gwdo") {
+        if (!a.streams.empty() && !a.ugwp_streams.empty()) throw Error("run: --ugwp-streams goes without --streams");
+        const std::string& us = !a.streams.empty() ? a.streams : a.ugwp_streams;
+        if (us.empty())
+          throw Error("run: config_gwdo_scheme = 'bl_ugwp_gwdo' needs its ugwp_oro_data_in stream (--streams or --ugwp-streams)");
+        const std::string sdir = us.find('/') == std::string::npos ? "." : us.substr(0, us.rfind('/'));
+        auto file_of = [&](const char* name, const std::string& dir) {
+          for (const auto& x : read_streams_file(us, name))
+            if (x.name == name) {
+              if (x.filename_template.empty() || x.filename_template.find('$') != std::string::npos)
+                throw Error(std::string("run: the ") + name + " stream's filename_template has no verified port");
+              return (dir.empty() ? sdir : dir) + "/" + x.filename_template;
+            }
+          throw Error(std::string("run: ") + us + " has no " + name + " stream");
+        };
+        pr.ugwp_oro_file = file_of("ugwp_oro_data_in", a.ugwp_oro_dir);
+        if (pr.cfg.config_ngw_scheme) pr.ugwp_ngw_file = file_of("ugwp_ngw_in", a.ugwp_ngw_dir);
+        else if (!a.ugwp_ngw_dir.empty()) throw Error("run: --ugwp-ngw-dir without config_ngw_scheme = true");
+      } else if (!a.ugwp_streams.empty() || !a.ugwp_oro_dir.empty() || !a.ugwp_ngw_dir.empty()) {
+        throw Error("run: --ugwp-streams / --ugwp-oro-dir / --ugwp-ngw-dir without config_gwdo_scheme = 'bl_ugwp_gwdo'");
+      }
       pr.rrtmg_lw_tables = a.rrtmg + "/rrtmg_lw_tables.bin";
       pr.rrtmg_sw_tables = a.rrtmg + "/rrtmg_sw_tables.bin";
     }

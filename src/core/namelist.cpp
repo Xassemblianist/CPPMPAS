@@ -420,6 +420,13 @@ void canonical_physics(std::map<std::string, std::string>& out, const std::strin
       }
       verified.push_back({what + (suite[0] == 'm' ? " off (RGOFF)" : " off (RGCPOFF)"), suite, off});
     }
+  // mesoscale_reference with the NOAA-GSL UGWP drag (RGUGWP, RGNGW): config_gwdo_scheme = 'bl_ugwp_gwdo', every other
+  // selector the suite's (mpas_atmphys_driver_gwdo.F:779-822)
+  {
+    std::vector<std::string> ugwp(9, "suite");
+    ugwp[kGwdo] = "bl_ugwp_gwdo";
+    verified.push_back({"mesoscale_reference with bl_ugwp_gwdo (RGUGWP)", "mesoscale_reference", ugwp});
+  }
   // mesoscale_reference with the Noah-MP land surface (RGNMP): config_lsm_scheme = 'sf_noahmp', every other selector
   // the suite's (mpas_atmphys_driver.F:294-299, mpas_atmphys_init.F:421-422)
   {

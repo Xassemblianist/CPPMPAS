@@ -600,6 +600,10 @@ void physics_core_init(PhysicsRun& r, const Mesh& m, State& s, Diag& d, Registry
   // IN:353-380 init_radiation_sw / init_radiation_lw: rrtmg_initsw_forMPAS / rrtmg_initlw_forMPAS
   if (c.config_radt_sw_scheme != "off" || c.config_radt_lw_scheme != "off")
     init_radiation_rrtmg(r.rrtmg_lw_tables, r.rrtmg_sw_tables, r.rrtmg);
+  // IN:454-472: the UGWP streams and the NGW initialisation (mpas_atmphys_driver_ugwp.cpp)
+  if (c.config_gwdo_scheme == "bl_ugwp_gwdo")
+    ugwp_physics_init(c.config_ngw_scheme, c.config_knob_ugwp_tauamp, c.config_dt, r.ugwp_oro_file, r.ugwp_ngw_file,
+                      m, p, r.ngw, log);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -878,11 +882,44 @@ void physics_driver(PhysicsRun& r, const Mesh& m, State& s, Diag& d, RegistryPoo
     CPPMPAS_C(ol2) CPPMPAS_C(ol3) CPPMPAS_C(ol4)
     CPPMPAS_P(dusfcg) CPPMPAS_P(dvsfcg) CPPMPAS_P(dtaux3d) CPPMPAS_P(dtauy3d) CPPMPAS_P(rubldiff) CPPMPAS_P(rvbldiff)
     CPPMPAS_P(rublten) CPPMPAS_P(rvblten) CPPMPAS_P(rthblten)
-#undef CPPMPAS_C
-#undef CPPMPAS_P
     q.kpbl = cv(p.I("kpbl"));
     q.dt_pbl = r.dt_pbl;
-    timers::Scope t_("bl_gwdo");
+    if (c.config_gwdo_scheme == "bl_ugwp_gwdo") {  // GD:365-513 (packages ugwp_orog_stream, ugwp_ngw_stream,
+      // ugwp_diags_stream: mpas_atm_core_interface.F:224-257)
+      q.config_ugwp_diags = c.config_ugwp_diags;
+      q.convection_off = c.config_convection_scheme == "off";
+      q.microp_off = c.config_microp_scheme == "off";
+      CPPMPAS_C(var2dls) CPPMPAS_C(conls) CPPMPAS_C(oa1ls) CPPMPAS_C(oa2ls) CPPMPAS_C(oa3ls) CPPMPAS_C(oa4ls)
+      CPPMPAS_C(ol1ls) CPPMPAS_C(ol2ls) CPPMPAS_C(ol3ls) CPPMPAS_C(ol4ls) CPPMPAS_C(var2dss) CPPMPAS_C(conss)
+      CPPMPAS_C(oa1ss) CPPMPAS_C(oa2ss) CPPMPAS_C(oa3ss) CPPMPAS_C(oa4ss) CPPMPAS_C(ol1ss) CPPMPAS_C(ol2ss)
+      CPPMPAS_C(ol3ss) CPPMPAS_C(ol4ss) CPPMPAS_C(xland) CPPMPAS_C(hpbl) CPPMPAS_C(br)
+      if (c.config_ugwp_diags) {
+        CPPMPAS_P(dusfc_ls) CPPMPAS_P(dvsfc_ls) CPPMPAS_P(dusfc_bl) CPPMPAS_P(dvsfc_bl) CPPMPAS_P(dusfc_ss)
+        CPPMPAS_P(dvsfc_ss) CPPMPAS_P(dusfc_fd) CPPMPAS_P(dvsfc_fd) CPPMPAS_P(dtaux3d_ls) CPPMPAS_P(dtauy3d_ls)
+        CPPMPAS_P(dtaux3d_bl) CPPMPAS_P(dtauy3d_bl) CPPMPAS_P(dtaux3d_ss) CPPMPAS_P(dtauy3d_ss)
+        CPPMPAS_P(dtaux3d_fd) CPPMPAS_P(dtauy3d_fd)
+      }
+      if (c.config_ngw_scheme) {
+        if (c.config_ugwp_diags) {
+          CPPMPAS_P(dudt_ngw) CPPMPAS_P(dvdt_ngw) CPPMPAS_P(dtdt_ngw)
+        }
+        q.latCell = cv(m.latCell);
+        if (c.config_convection_scheme != "off") CPPMPAS_C(raincv)
+        if (c.config_microp_scheme != "off") CPPMPAS_C(rainncv)
+        q.jindx1_tau = cv(p.I("jindx1_tau"));
+        q.jindx2_tau = cv(p.I("jindx2_tau"));
+        CPPMPAS_C(ddy_j1tau) CPPMPAS_C(ddy_j2tau)
+        q.curr_julday = r.rad.curr_julday;  // r_DoY = curr_julday (GD:809)
+        q.ngw = &r.ngw;
+        q.days_limb = p.R("DAYS").data();  // GD:738-749
+        q.tau_limb = p.R("ABSMF").data();
+        q.ntau_d1y = p.dim("lat", false);
+        q.ntau_d2t = p.dim("days", false);
+      }
+    }
+#undef CPPMPAS_C
+#undef CPPMPAS_P
+    timers::Scope t_(c.config_gwdo_scheme == "bl_ugwp_gwdo" ? "bl_ugwp_gwdo" : "bl_gwdo");
     driver_gwdo(itimestep, q, v, its, ite);
   }
   if (c.config_convection_scheme != "off") {  // DR:319-341
