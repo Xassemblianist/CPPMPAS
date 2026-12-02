@@ -125,9 +125,13 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   (`mpas_soundings.F`: the list-directed stations file, the nearest-cell walk, the alarm and gfortran's formatted
   writes) in `src/core_atmosphere/diagnostics/mpas_soundings.cpp`. The CPU build matches `mpas842-dbl-rgsnd-001` in
   its 19 stream files and, byte for byte, in all 275 sounding files (one per station every hour from 00:00 to
-  24:00). Accepted with either physics suite on a cold start with an interval of whole time steps; refused in a
-  restart run, with an interval that is not a whole number of steps, without the physics suite and with
-  `config_apply_lbcs`. A stations file whose two MPAS reading passes would disagree (or that stops MPAS: a name
+  24:00). Accepted on a cold start with an interval of whole time steps, and only in the configurations a sounding
+  run verifies: `mesoscale_reference` with its own schemes (RGSND) or with `cu_kain_fritsch` (RGKFSND, RGKF's
+  forecast, `mpas842-dbl-rgkfsnd-001`), and `convection_permitting` with its own schemes (RGCPSND, RGCP24's
+  forecast, `mpas842-dbl-rgcpsnd-001`), every other physics option at its Registry default
+  (`check_soundings_configuration`). Refused in a restart run, with an interval that is not a whole number of steps,
+  without the physics suite, with `config_apply_lbcs`, and with any other scheme, an override set (RGSST, RGOV,
+  RGOFF and their `convection_permitting` sets), CAM, `config_microp_re`, OML, the IAU or another option value. A stations file whose two MPAS reading passes would disagree (or that stops MPAS: a name
   longer than 10 characters, a blank line before a station, fewer than three values, repeat counts, slashes) is an
   error; a missing file gives MPAS's log line and no soundings. CTest also defines CUDA comparisons.
 - **RGOML (the 1-d ocean mixed layer).** `config_oml1d = true` with `mesoscale_reference`: MPAS's
@@ -282,16 +286,17 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   aerosols' initial minimum and maximum over the ranks, mpas_atmphys_init_microphysics.F:176-177, 207-208;
   `mpas842-dbl-rg{kf,nmp,cft,sfc,tdk,tha}p4-001`), `config_microp_re` with either suite (`rgrep4`, `rgcprep4`,
   `rgcprrep4`), the RGSST / RGOV / RGOFF sets with either suite (`rg{sst,ov,off}p4`, `rgcp{sst,ov,off}p4`; the
-  'surface' stream read per block element, `--sfc-streams` too) and the soundings with `convection_permitting`
-  (`rgcpsndp4`); and the dycore's restart (MW on 2 and 4 ranks from the checkpoint MPAS wrote on as many ranks,
+  'surface' stream read per block element, `--sfc-streams` too) and the soundings of RGSND and RGCPSND
+  (`rgsndp4`, `rgcpsndp4`); and the dycore's restart (MW on 2 and 4 ranks from the checkpoint MPAS wrote on as many ranks,
   against its forecast's 01:00 history). Still refused on several ranks: LBCs with anything but RG's own options or
   without the physics suite, and every command other than `run`; and the options verified on one rank only: the
   `config_mynn_*` options (RGMY*), the cloud overlap and decorrelation length (RGOVL*), `config_microphysics_top`
   (RGMPT), `config_n_microp` (RGNMIC), the greenness cadence (RGGRN), `mp_thompson_aerosols` with
-  `convection_permitting` (RGCPTHA), the LES models (SCLES, SCTKE) and SC's Kessler restart; a variable-resolution
+  `convection_permitting` (RGCPTHA), RGKFSND's soundings (Kain-Fritsch), the LES models (SCLES, SCTKE) and SC's Kessler restart; a variable-resolution
   mesh (meshDensity other than 1), more than 9 ranks and a `config_block_decomp_file_prefix` with a directory.
-  The soundings run only with their suite's own schemes and options (RGSND, RGCPSND), and `config_o3climatology =
-  false` is refused with a physics suite (no reference runs it).
+  The soundings run only in the configurations of RGSND, RGKFSND and RGCPSND (`check_soundings_configuration`, on
+  several ranks RGSND's and RGCPSND's only), and `config_o3climatology = false` is refused with a physics suite (no
+  reference runs it).
 - **Refused configurations.** The clock refuses a `config_stop_time` that disagrees with `config_run_duration`, one
   that is not a positive whole number of steps after the start, a stop time in a run without `--streams`, and a
   `restart_timestamp` file in any form other than the one MPAS writes. With `mesoscale_reference`, the RGSST switches, RGOV intervals and RGOFF switches are each accepted

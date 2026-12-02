@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <map>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -361,6 +362,105 @@ std::string noahmp_options_refused(const NoahmpIopt& o) {
   return "";
 }
 
+// The soundings only read the state (SD:228-330), but a run with them counts only in a configuration a sounding run
+// verifies: RGSND (mpas842-dbl-rgsnd-001: RG24, mesoscale_reference), RGKFSND (mpas842-dbl-rgkfsnd-001: RGKF,
+// mesoscale_reference with cu_kain_fritsch) and RGCPSND (mpas842-dbl-rgcpsnd-001: RGCP24, convection_permitting),
+// each with the suite's own schemes and every other physics option at its Registry default, as those runs have it.
+// A scheme change, an override set, CAM, the effective radii, OML, the IAU or any other option value with the
+// soundings has no run that verifies it.
+// On several ranks (nranks > 1, from check_physics_supported_on_ranks): RGSND and RGCPSND only, whose runs on 4 ranks
+// are verified (mpas842-dbl-rgsndp4-001, mpas842-dbl-rgcpsndp4-001); RGKFSND has a one-rank run only.
+void check_soundings_configuration(const PhysicsConfig& c, int nranks) {
+  const std::string w = " with config_sounding_interval = '" + c.config_sounding_interval + "'";
+  auto no = [&](const std::string& what) { throw Error("physics: " + what + w + " has no verified port"); };
+  const bool cp = c.config_physics_suite == "convection_permitting";
+  if (!cp && c.config_physics_suite != "mesoscale_reference")
+    no("config_physics_suite = '" + c.config_physics_suite + "'");
+  auto scheme = [&](const std::string& v, const char* name, std::initializer_list<const char*> values) {
+    for (const char* x : values)
+      if (v == x) return;
+    no(std::string(name) + " = '" + v + "'");
+  };
+  if (cp) {  // RGCPSND
+    scheme(c.config_microp_scheme, "config_microp_scheme", {"mp_thompson"});
+    scheme(c.config_convection_scheme, "config_convection_scheme", {"cu_grell_freitas"});
+    scheme(c.config_pbl_scheme, "config_pbl_scheme", {"bl_mynn"});
+    scheme(c.config_sfclayer_scheme, "config_sfclayer_scheme", {"sf_mynn"});
+  } else {  // RGSND; RGKFSND
+    scheme(c.config_microp_scheme, "config_microp_scheme", {"mp_wsm6"});
+    scheme(c.config_convection_scheme, "config_convection_scheme", {"cu_ntiedtke", "cu_kain_fritsch"});
+    scheme(c.config_pbl_scheme, "config_pbl_scheme", {"bl_ysu"});
+    scheme(c.config_sfclayer_scheme, "config_sfclayer_scheme", {"sf_monin_obukhov_rev"});
+  }
+  scheme(c.config_gwdo_scheme, "config_gwdo_scheme", {"bl_ysu_gwdo"});
+  scheme(c.config_radt_lw_scheme, "config_radt_lw_scheme", {"rrtmg_lw"});
+  scheme(c.config_radt_sw_scheme, "config_radt_sw_scheme", {"rrtmg_sw"});
+  scheme(c.config_radt_cld_scheme, "config_radt_cld_scheme", {"cld_fraction"});
+  scheme(c.config_lsm_scheme, "config_lsm_scheme", {"sf_noah"});
+  // the other &physics options (Registry.xml:2200-2551) and the IAU, at the values of the three runs
+  auto str = [&](const std::string& v, const char* name, const char* value) {
+    if (v != value) no(std::string(name) + " = '" + v + "'");
+  };
+  str(c.config_radtlw_interval, "config_radtlw_interval", "00:30:00");
+  str(c.config_radtsw_interval, "config_radtsw_interval", "00:30:00");
+  str(c.config_conv_interval, "config_conv_interval", "none");
+  str(c.config_pbl_interval, "config_pbl_interval", "none");
+  str(c.config_bucket_update, "config_bucket_update", "none");
+  str(c.config_greeness_update, "config_greeness_update", "24:00:00");
+  str(c.config_camrad_abs_update, "config_camrad_abs_update", "06:00:00");
+  str(c.config_radt_cld_overlap, "config_radt_cld_overlap", "maximum_random");
+  str(c.config_radt_cld_dcorrlen, "config_radt_cld_dcorrlen", "constant");
+  str(c.config_IAU_option, "config_IAU_option", "off");
+  auto flag = [&](bool v, const char* name, bool value) {
+    if (v != value) no(std::string(name) + (v ? " = true" : " = false"));
+  };
+  flag(c.config_sst_update, "config_sst_update", false);
+  flag(c.config_sstdiurn_update, "config_sstdiurn_update", false);
+  flag(c.config_deepsoiltemp_update, "config_deepsoiltemp_update", false);
+  flag(c.config_sfc_albedo, "config_sfc_albedo", true);
+  flag(c.config_sfc_snowalbedo, "config_sfc_snowalbedo", true);
+  flag(c.config_ysu_pblmix, "config_ysu_pblmix", false);
+  flag(c.config_o3climatology, "config_o3climatology", true);
+  flag(c.config_microp_re, "config_microp_re", false);
+  flag(c.config_oml1d, "config_oml1d", false);
+  flag(c.config_ngw_scheme, "config_ngw_scheme", false);
+  flag(c.config_ugwp_diags, "config_ugwp_diags", false);
+  flag(c.config_do_DAcycling, "config_do_DAcycling", false);
+  flag(c.config_mynn_tkeadvect, "config_mynn_tkeadvect", false);
+  auto num = [&](double v, const char* name, double value) {
+    if (v == value) return;
+    std::ostringstream o;
+    o << value;
+    no(std::string(name) + " /= " + o.str());
+  };
+  num(c.config_n_microp, "config_n_microp", 1);
+  num(c.config_microphysics_top, "config_microphysics_top", 45000.0);
+  num(c.config_bucket_radt, "config_bucket_radt", 1.0e9);
+  num(c.config_bucket_rainc, "config_bucket_rainc", 100.0);
+  num(c.config_bucket_rainnc, "config_bucket_rainnc", 100.0);
+  num(c.config_gfconv_closure_deep, "config_gfconv_closure_deep", 0);
+  num(c.config_gfconv_closure_shallow, "config_gfconv_closure_shallow", 8);
+  num(c.config_mynn_tkebudget, "config_mynn_tkebudget", 0);
+  num(c.config_mynn_closure, "config_mynn_closure", 2.5);
+  num(c.config_mynn_cloudpdf, "config_mynn_cloudpdf", 2);
+  num(c.config_mynn_mixlength, "config_mynn_mixlength", 2);
+  num(c.config_mynn_stfunc, "config_mynn_stfunc", 1);
+  num(c.config_mynn_topdown, "config_mynn_topdown", 0);
+  num(c.config_mynn_scaleaware, "config_mynn_scaleaware", 1);
+  num(c.config_mynn_dheat_opt, "config_mynn_dheat_opt", 1);
+  num(c.config_mynn_edmf, "config_mynn_edmf", 1);
+  num(c.config_mynn_edmf_dd, "config_mynn_edmf_dd", 0);
+  num(c.config_mynn_edmf_mom, "config_mynn_edmf_mom", 0);
+  num(c.config_mynn_edmf_tke, "config_mynn_edmf_tke", 0);
+  num(c.config_mynn_edmf_output, "config_mynn_edmf_output", 0);
+  num(c.config_mynn_mixscalars, "config_mynn_mixscalars", 1);
+  num(c.config_mynn_mixclouds, "config_mynn_mixclouds", 1);
+  num(c.config_mynn_mixqt, "config_mynn_mixqt", 0);
+  if (nranks > 1 && c.config_convection_scheme == "cu_kain_fritsch")
+    throw Error("physics: config_convection_scheme = 'cu_kain_fritsch'" + w + " on " + std::to_string(nranks) +
+                " ranks has no verified port");
+}
+
 void check_physics_supported(const PhysicsConfig& c) {
   auto no = [](const std::string& what) { throw Error("physics: " + what + " has no verified port"); };
   if (c.config_physics_suite == "none") return;  // the dycore's own checks refuse any scheme it does not run
@@ -624,16 +724,11 @@ void check_physics_supported(const PhysicsConfig& c) {
   if (c.config_sounding_interval != "none") {
     const std::string what = "config_sounding_interval = '" + c.config_sounding_interval + "'";
     if (c.config_do_restart) no(what + " with config_do_restart = true");
-    // RGSND and RGCPSND run each suite with its own schemes and options: not with a single scheme change, CAM's
-    // radiation, config_microp_re or an override set (OML, IAU, the MYNN options and the single options above refuse
-    // the soundings themselves)
-    if (nmp || kf || tdk || cft || sfc || tha || cam) no(what + " with a single scheme change or cam_lw / cam_sw");
-    if (c.config_microp_re) no(what + " with config_microp_re = true");
-    overrides(" with " + what);
     const long long s = interval_seconds(c.config_sounding_interval);
     if (!(c.config_dt > 0) || c.config_dt != std::floor(c.config_dt) ||
         s % static_cast<long long>(c.config_dt) != 0)
       no(what + " (not a whole number of time steps of config_dt)");
+    check_soundings_configuration(c);
   }
 }
 
@@ -704,6 +799,8 @@ void check_physics_supported_on_ranks(const PhysicsConfig& c, int nranks, bool l
   if (c.config_microphysics_top != 45000.0) no("config_microphysics_top /= 45000");
   if (c.config_n_microp != 1) no("config_n_microp = " + std::to_string(c.config_n_microp));
   if (c.config_greeness_update != "24:00:00") no("config_greeness_update = '" + c.config_greeness_update + "'");
+  // the soundings: the one-rank check again with the rank count (RGSNDP4, RGCPSNDP4; not RGKFSND's Kain-Fritsch)
+  if (c.config_sounding_interval != "none") check_soundings_configuration(c, nranks);
   // the limited-area runs on several ranks: RGL's and RGLR's mesoscale_reference with RG's options (an apply_lbcs
   // run with convection_permitting, a scheme change, an override set, config_microp_re, CAM or OML has no N-rank run)
   if (lbcs) {

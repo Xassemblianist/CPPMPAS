@@ -543,6 +543,12 @@ foreach(item
     "${MPIRUN} 4 '${MPI_EXE}' run '${ref}/init/x1.10242.init.nc' '${W}/x_dir' --namelist '${NML}/${case}/steps/namelist.atmosphere' --scalars ${scalars} --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' --steps 1 --partition '${ref}/${MPI_RG_PART}' || exit 1")
   set_tests_properties(mpi_err_${name} PROPERTIES LABELS mpi PROCESSORS 4 FIXTURES_REQUIRED work_dir)
 endforeach()
+# RGKFSND's soundings (RGKF's namelist with RGSND's interval) on 4 ranks: a one-rank run only (RGSNDP4 and RGCPSNDP4
+# verify the soundings on 4 ranks with each suite's own schemes)
+add_test(NAME mpi_err_rgkfsnd COMMAND ${CMAKE_COMMAND} -E env ${MPI_ENV} ${PY} ${T}/expect_error.py
+  "physics: config_convection_scheme = 'cu_kain_fritsch' with config_sounding_interval = '01:00:00' on 4 ranks has no verified port" sh -c
+  "mkdir -p '${W}/mpi_err_rgkfsnd' && sed \"s/config_sounding_interval = 'none'/config_sounding_interval = '01:00:00'/\" '${NML}/RGKF/steps/namelist.atmosphere' > '${W}/mpi_err_rgkfsnd/namelist.atmosphere' && grep -q \"config_sounding_interval = '01:00:00'\" '${W}/mpi_err_rgkfsnd/namelist.atmosphere' && ${MPIRUN} 4 '${MPI_EXE}' run '${ref}/init/x1.10242.init.nc' '${W}/x_dir' --namelist '${W}/mpi_err_rgkfsnd/namelist.atmosphere' --scalars qv,qc,qr,qi,qs,qg --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' --steps 1 --partition '${ref}/${MPI_RG_PART}' || exit 1")
+set_tests_properties(mpi_err_rgkfsnd PROPERTIES LABELS mpi PROCESSORS 4 FIXTURES_REQUIRED work_dir)
 set(ref ${CPPMPAS_REFS_DIR}/mpas842-dbl-scp2-001/SCP2)
 cppmpas_mpi_error_test(les "physics: an LES model (config_les_model = '3d_smagorinsky') on 2 ranks has no verified port" run
   ${ref}/init/${MPI_INIT_SC} ${W}/x_dir --namelist ${NML}/SCLES/steps/namelist.atmosphere --scalars qv,qc,qr,tke

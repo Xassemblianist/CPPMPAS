@@ -84,10 +84,15 @@ void check_physics_supported(const PhysicsConfig& c);
 // sets and the soundings; each from an init file and (but the soundings) from a restart file. lbcs
 // (config_apply_lbcs = true): the limited-area runs, verified with RG's own options only (RGLP4, RGLRP4). Refused on
 // several ranks although accepted on one: the config_mynn_* options, the cloud overlap and decorrelation length,
-// config_microphysics_top, config_n_microp and the greenness cadence (no N-rank run); without the physics suite an
+// config_microphysics_top, config_n_microp, the greenness cadence and RGKFSND's soundings (no N-rank run); without the physics suite an
 // LES model and the restart with Kessler (SC's).
 void check_physics_supported_on_ranks(const PhysicsConfig& c, int nranks, bool lbcs = false);
 // The config_noahmp_iopt_* values of a Noah-MP run that have no verified port (why), or ""
 std::string noahmp_options_refused(const NoahmpIopt& o);
+// With config_sounding_interval set (check_physics_supported calls it): refuses every configuration but those of the
+// sounding references RGSND, RGKFSND (mesoscale_reference, its own schemes or cu_kain_fritsch) and RGCPSND
+// (convection_permitting), the suite's schemes and every other physics option at its Registry default. On several
+// ranks (check_physics_supported_on_ranks calls it with nranks > 1) only RGSND and RGCPSND (their 4-rank references).
+void check_soundings_configuration(const PhysicsConfig& c, int nranks = 1);
 
 }  // namespace cppmpas::phys
