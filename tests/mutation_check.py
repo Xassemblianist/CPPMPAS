@@ -2585,20 +2585,21 @@ MUTATIONS += [
     ("src/physics/noahmp/noahmp_energy.hpp",
      "    if (MpasChen97) return ZZ * RRIC - real(2.076) * (real(1.0) - real(1.0) / (ZZ + real(1.0)));",
      "    if (MpasChen97) return ZZ / RFC - real(2.076) * (real(1.0) - real(1.0) / (ZZ + real(1.0)));",
-     ["dycore_RGNMA_steps"]),
+     ["dycore_RGNMA_streams_all"]),
     # WRF's warm-air limit of the wet-bulb partition (snf 5: RGNMD, RGNMH)
     ("src/physics/noahmp/noahmp_water.hpp",
      "    if (!noahmp.config.domain.MpasRevision && TemperatureAirRefHeight >= (ConstFreezePoint + real(8.0))) {",
-     "    if (TemperatureAirRefHeight >= (ConstFreezePoint + real(8.0))) {", ["dycore_RGNMD_streams_all"]),
+     "    if (TemperatureAirRefHeight >= (ConstFreezePoint + real(8.0))) {", ["dycore_RGNMD_steps"]),
     # soil 2: the fourth layer's texture class from soilcl3 (RGNMA: soil 2)
     (NMPD, "        dom.SoilType(4) = nint_lround(P.soilcl4(i));", "        dom.SoilType(4) = nint_lround(P.soilcl3(i));",
      ["dycore_RGNMA_steps"]),
     # soil 3: the clay fraction read from soilcomp's sand (RGNMB: soil 3, pedo 1)
     (NMPD, "          SoilClay[k - 1] = 0.01 * P.soilcomp(nsoil + k, i);", "          SoilClay[k - 1] = 0.01 * P.soilcomp(k, i);",
      ["dycore_RGNMB_steps"]),
-    # runsrf 5: WRF's TOPMODEL decay factor of RunoffSurfaceTopModelEqui in place of the MMF one (RGNMD: runsrf 5)
-    ("src/physics/noahmp/noahmp_water.hpp", "  RunoffDecayFac   = real(6.0);\n", "  RunoffDecayFac   = real(2.0);\n",
-     ["dycore_RGNMD_steps"]),
+    # runsrf 5 run as runsrf 2 (TOPMODEL with the equilibrium water table; RGNMD: runsrf 5. The MMF decay factor itself
+    # is an equivalent mutant there: with runsub 3 the water table stays at 2.5 m, so max(-2 - zwt, 0) is 0)
+    ("src/physics/noahmp/noahmp_water.hpp", "  if (OptRunoffSurface == 5) RunoffSurfaceTopModelMMF(noahmp);",
+     "  if (OptRunoffSurface == 5) RunoffSurfaceTopModelEqui(noahmp);", ["dycore_RGNMD_steps"]),
     # PedoTransferSR2006's bexp clamp with std::min's NaN order (a NaN bexp becomes 2.5, MPAS's 12; RGNME: soil 3)
     (NMPD, "    bexp[k] = sel_max(real(2.50), sel_lt(bexp[k], real(12.0)));",
      "    bexp[k] = sel_max(real(2.50), sel_min(bexp[k], real(12.0)));", ["dycore_RGNME_steps"]),
