@@ -2604,6 +2604,42 @@ MUTATIONS += [
      "if (flux_bc && iScalar == index_qv) turb_vflux[1] = 0.0;", ["dycore_SCTKE_steps_all_10"]),
 ]
 
+# --- the single-option cases of mesoscale_reference (RGOVL*: mpas842-dbl-rgovl-001, -rgove-001; RGMPT, RGNMIC,
+# RGGRN: mpas842-dbl-rgmpg-001): check_physics_supported's values and refusals, the dycore's refusal without
+# mesoscale_reference, and (forecast mutants, run as mutated commits on GitHub) the exponential-random decorrelation,
+# the latitude-varying decorrelation length, the microphysics above mp_top_level and the greenness alarm's interval
+MUTATIONS += [
+    # an overlap name MPAS does not know accepted (cldovrlp would be undefined)
+    (CTL, '    if (o && !expo && ovl != "none" && ovl != "random" && ovl != "maximum")\n', "    if (false)\n",
+     ["unit_namelist"]),
+    # 'latitude_varying' accepted with an overlap that does not read it
+    (CTL, '(c.config_radt_cld_dcorrlen != "latitude_varying" || !expo)', '(c.config_radt_cld_dcorrlen != "latitude_varying")',
+     ["unit_namelist"]),
+    # two single options together accepted
+    (CTL, "int(o || d) + int(mpt) + int(nmi) + int(grn) > 1)", "int(o || d) + int(mpt) + int(nmi) + int(grn) > 4)",
+     ["unit_namelist"]),
+    # a restart accepted with an option that has no restart reference
+    (CTL, "      if (c.config_do_restart && !grn) no(", "      if (false) no(", ["unit_namelist"]),
+    # a single option accepted with a single scheme change
+    (CTL, '      if (nmp || kf || tdk || cft || sfc || tha) no("a single scheme change of mesoscale_reference" + wo);\n', "",
+     ["unit_namelist"]),
+    # the options accepted by the dycore without mesoscale_reference
+    ("src/core_atmosphere/atm_dycore.cpp", "  if (c.physics_option_changed && (!suite || cp))",
+     "  if (c.physics_option_changed && cp)", ["unit_dycore"]),
+    # the exponential-random overlap without the decorrelation of a clear layer above a cloudy one (LW 2600-2602)
+    (RAD, "    if (icld == 5 && cldf_of(l) == 0.0 && cldf_of(l - 1) > 0.0) return 0.0;\n", "",
+     ["radiation_column", "dycore_RGOVLX_steps"]),
+    # 'latitude_varying' read as 'constant' (idcor 0: the 2500 m decorrelation length)
+    (RDRV, '    else if (m.radt_cld_dcorrlen == "latitude_varying") idcor = 1;',
+     '    else if (m.radt_cld_dcorrlen == "latitude_varying") idcor = 0;', ["dycore_RGOVLXL_steps"]),
+    # the microphysics' ice, snow and graupel kept above mp_top_level (PI:999-1014)
+    ("src/physics/mpas_atmphys_microphysics.cpp", "  if (kte > mp_top_level)  // PI:1000-1014",
+     "  if (false)  // PI:1000-1014", ["dycore_RGMPT_forecast_all"]),
+    # the greenness alarm every 24 h whatever config_greeness_update says
+    ("src/physics/mpas_atmphys_driver.cpp", "  r.green_alarm.interval = interval_seconds(c.config_greeness_update);",
+     "  r.green_alarm.interval = 86400;", ["dycore_RGGRN_forecast_all"]),
+]
+
 def ctest(build, regex):
     """CTest on the tests the regex selects, one at a time (-j 1 overrides CTEST_PARALLEL_LEVEL)"""
     # without CTEST_OUTPUT_ON_FAILURE: a failing test's own output could hold a line that reads as another test's status

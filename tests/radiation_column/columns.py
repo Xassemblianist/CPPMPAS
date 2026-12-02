@@ -5,7 +5,7 @@
   columns.py compare <in.bin> <ref out.bin> <cpp out.bin>   (the input gives nsteps: every step must be in both)
 
 cldovrlp: config_radt_cld_overlap 0 'none', 1 'random', 2 'maximum_random' (mesoscale_reference), 3 'maximum',
-5 'exponential_random'; dcorrlen: config_radt_cld_dcorrlen 0 'constant', 1 'latitude_varying'; o3climatology:
+4 'exponential', 5 'exponential_random'; dcorrlen: config_radt_cld_dcorrlen 0 'constant', 1 'latitude_varying'; o3climatology:
 config_o3climatology 1 (the default) or 0.
 
 Both files are native-endian streams of records: name (32 bytes, blank padded), int32 kind (0 float64, 1 int32),

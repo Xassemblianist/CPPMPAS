@@ -124,6 +124,20 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   12:10 checkpoint to 24:00 (7 files, 920 variables; the mixed layer's state goes through the checkpoint).
   `config_oml_hml0`, `config_oml_gamma` and `config_oml_relaxation_time` are accepted only at their Registry
   defaults. CTest also defines CUDA comparisons with the same reference and the CPU output.
+- **RGOVL*, RGMPT, RGNMIC, RGGRN (single physics options).** Each value alone with `mesoscale_reference` on RG24's
+  package: `config_radt_cld_overlap` `'none'`, `'random'`, `'maximum'`, `'exponential'` and `'exponential_random'`
+  (RGOVLN, RGOVLR, RGOVLM, RGOVLE, RGOVLX), `config_radt_cld_dcorrlen = 'latitude_varying'` with the two exponential
+  overlaps (RGOVLEL, RGOVLXL; MPAS reads it only with them), `config_microphysics_top = 15000.` (RGMPT: no
+  microphysics above the level it sets), `config_n_microp = 3` (RGNMIC: MPAS 8.4.2 reads the option nowhere) and
+  `config_greeness_update = '05:00:00'` (RGGRN). The McICA generators of the RRTMG kernels
+  (`src/physics/module_ra_rrtmg.cpp` mcica_subcol) compute the exponential overlap's alpha through libmvec's 2-lane
+  exp, as MPAS's -O3 does. Against `mpas842-dbl-rgovl-001`, `-rgove-001` and `-rgmpg-001`: steps 0-10 and a 6 h
+  forecast (7 files) per case; RGGRN a 30 h forecast (23 files; the update at 25:00 reads the next day) and the
+  restart run from 15:10 to 30:00 (9 files; the alarm anchored at the restart time). Other values, two of these
+  options together, a restart with any of them but RGGRN's, and any of them with another single change, an override
+  set, OML, IAU, `config_microp_re`, soundings or `convection_permitting` are refused, as are
+  `config_greeness_update = 'none'` (MPAS stops reading its interval) and `config_frac_seaice = false` (MPAS 8.4.2
+  stops in `seaice_to_MPAS` on a mesh with sea ice). CTest also defines CUDA comparisons.
 - **RGIAU (incremental analysis update).** RG's `mesoscale_reference` package with `config_IAU_option = 'on'` and
   the default 6 h window (`mpas_atm_iau.F` in `src/core_atmosphere/atm_iau.cpp`): the increments of the `iau`
   stream (`x1.10242.AmB.<time>.nc`, read once at the start, on a restart at the restart time) are added to the
@@ -210,8 +224,9 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   `restart_timestamp` file in any form other than the one MPAS writes. With `mesoscale_reference`, the RGSST switches, RGOV intervals and RGOFF switches are each accepted
   only as a complete set, one set at a time. RGKF, RGNMP, RGCFT, RGSFC, RGTDK and RGTHA each change one scheme
   in that suite, `config_microp_re = true` (RGRE; with `convection_permitting`, RGCPRE and its restart RGCPRRE), the
-  CAM radiation (`cam_lw` with `cam_sw`, RGCAM) and `config_oml1d = true` (RGOML,
-  `mesoscale_reference` only) are single changes too.
+  CAM radiation (`cam_lw` with `cam_sw`, RGCAM), `config_oml1d = true` (RGOML,
+  `mesoscale_reference` only) and the cloud overlap, `config_microphysics_top`, `config_n_microp` and
+  `config_greeness_update` values of RGOVL*, RGMPT, RGNMIC and RGGRN are single changes too.
   The port refuses combinations of these changes with one another or with the RGSST, RGOV or RGOFF sets.
   Both real-data suites require microphysics, PBL, longwave and shortwave radiation, the land surface and
   the surface layer. With `convection_permitting` the same three sets are accepted the same way (RGCPSST,

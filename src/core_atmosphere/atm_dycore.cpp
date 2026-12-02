@@ -117,6 +117,9 @@ DycoreConfig read_dycore_config(const std::string& namelist_path, const InitConf
   c.config_sfclayer_scheme = get("config_sfclayer_scheme");
   c.config_gwdo_scheme = get("config_gwdo_scheme");
   c.config_oml1d = l("config_oml1d");
+  c.physics_option_changed = get("config_radt_cld_overlap") != "maximum_random" ||
+                             get("config_radt_cld_dcorrlen") != "constant" || r("config_microphysics_top") != 45000. ||
+                             i("config_n_microp") != 1 || get("config_greeness_update") != "24:00:00";
   c.config_calendar_type = get("config_calendar_type");
   c.les = read_les_config(namelist_path);  // TI:5909-5913, 6068-6069
   return c;
@@ -199,6 +202,11 @@ void check_dycore_supported(const DycoreConfig& c, const Mesh& m, const State& s
   // the 1-d ocean mixed layer runs in the physics driver (mpas_atmphys_driver.F:280): with mesoscale_reference only
   // (RGOML; physics/mpas_atmphys_control.hpp check_physics_supported)
   if (c.config_oml1d && (!suite || cp)) no("config_oml1d = true without mesoscale_reference");
+  // the cloud overlap options (RRTMG), config_microphysics_top, config_n_microp and config_greeness_update: with
+  // mesoscale_reference only (RGOVL*, RGMPT, RGNMIC, RGGRN; physics/mpas_atmphys_control.cpp check_physics_supported)
+  if (c.physics_option_changed && (!suite || cp))
+    no("config_radt_cld_overlap, config_radt_cld_dcorrlen, config_microphysics_top, config_n_microp or "
+       "config_greeness_update off its default without mesoscale_reference");
   // add_seconds is the gregorian clock (Registry.xml:79-82)
   if (c.config_calendar_type != "gregorian") no("config_calendar_type = '" + c.config_calendar_type + "'");
   // the clock's dt is config_dt through a 9-decimal string (mpas_timekeeping.F:1449-1498): exact for whole seconds

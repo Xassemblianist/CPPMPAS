@@ -23,8 +23,10 @@
 // config_microp_re = true (RL:416-428, RS:497-509, RL:691-699): the microphysics' re_cloud / re_ice / re_snow go to
 // RRTMG (has_reqc = has_reqi = has_reqs = 1, inflg = iceflg = 5, module_ra_rrtmg.cpp) and RRTMG's radii of the
 // cloudy layers come back as rre_cloud / rre_ice / rre_snow.
-// Refused (hard errors): 'cam_lw' / 'cam_sw' and any other scheme,
-// config_radt_cld_overlap = 'exponential' (a libmvec lane, module_ra_rrtmg.hpp).
+// config_radt_cld_overlap and config_radt_cld_dcorrlen (RL:850-861, RS:904-915): every overlap of the McICA
+// generator (module_ra_rrtmg.cpp mcica_subcol), 'exponential' with libmvec's alpha lanes; which values a run may
+// take is check_physics_supported's (RGOVL*). Refused (hard errors) here: any scheme other than RRTMG (CAM:
+// mpas_atmphys_radiation_cam.hpp).
 //
 // One source for the CPU and the GPU (core/backend.hpp): each loop of the drivers over the columns its..ite is a
 // parallel_for with one thread per column, MPAS's statements for that column in MPAS's order inside (the loops of

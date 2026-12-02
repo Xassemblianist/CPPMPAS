@@ -307,7 +307,7 @@ void check_physics_supported(const PhysicsConfig& c) {
   }
   if (c.config_ngw_scheme) no("config_ngw_scheme = true");
   if (c.config_urban_physics) no("config_urban_physics = true");
-  if (c.config_n_microp != 1) no("config_n_microp != 1");
+  // config_n_microp: below, with the single-option cases
   // false (xice_threshold 0.5, MG:740-744): MPAS 8.4.2 stops with a segmentation fault in the first step on a mesh
   // with sea ice (RG's x1.10242, 2026-10-12): seaice_to_MPAS blends every cell with 0.5 <= xice <= 1 with the
   // open-water arrays cpm_sea, chs_sea, ... of the surface layer (mpas_atmphys_driver_seaice.F:387-405), which
@@ -424,6 +424,50 @@ void check_physics_supported(const PhysicsConfig& c) {
     overrides(w);
     if (c.config_microp_re) no("config_microp_re = true" + w);
     if (c.config_sounding_interval != "none") no("config_sounding_interval = '" + c.config_sounding_interval + "'" + w);
+  }
+  // the single-option cases of mesoscale_reference (RG24's set-up): the RRTMG cloud overlap and decorrelation length
+  // (RL:850-861, RS:904-915; physics/module_ra_rrtmg.cpp mcica_subcol): 'none', 'random', 'maximum', 'exponential'
+  // and 'exponential_random' (RGOVLN, RGOVLR, RGOVLM, RGOVLX: mpas842-dbl-rgovl-001; RGOVLE: mpas842-dbl-rgove-001),
+  // config_radt_cld_dcorrlen = 'latitude_varying' with the two exponential overlaps (RGOVLEL, RGOVLXL:
+  // mpas842-dbl-rgove-001; MPAS reads it only with them); config_microphysics_top = 15000 (RGMPT: mp_top_level below
+  // the model top, IN:275-284, PI:936-1101); config_n_microp = 3 (RGNMIC: MPAS 8.4.2 reads the option nowhere,
+  // n_microp is the scheme's, MG:686-694); config_greeness_update = '05:00:00' (RGGRN, with its restart from 15:10:
+  // the alarm anchored at the clock's start, MG:231-236, 549-555; mpas842-dbl-rgmpg-001). Each value alone, on a cold
+  // start (RGGRN's also on a restart), not with convection_permitting, another single change or option, an override
+  // set, OML, IAU, config_microp_re or soundings. Other values (config_greeness_update = 'none' stops MPAS: its
+  // interval string's seconds are read as an integer, mpas_timekeeping.F:1562) have no reference
+  {
+    const std::string& ovl = c.config_radt_cld_overlap;
+    const bool o = ovl != "maximum_random", d = c.config_radt_cld_dcorrlen != "constant";
+    const bool expo = ovl == "exponential" || ovl == "exponential_random";
+    if (o && !expo && ovl != "none" && ovl != "random" && ovl != "maximum")
+      no("config_radt_cld_overlap = '" + ovl + "'");
+    if (d && (c.config_radt_cld_dcorrlen != "latitude_varying" || !expo))
+      no("config_radt_cld_dcorrlen = '" + c.config_radt_cld_dcorrlen + "' with config_radt_cld_overlap = '" + ovl + "'");
+    const bool mpt = c.config_microphysics_top != 45000., nmi = c.config_n_microp != 1;
+    const bool grn = c.config_greeness_update != "24:00:00";
+    if (mpt && c.config_microphysics_top != 15000.) no("config_microphysics_top /= 45000 or 15000");
+    if (nmi && c.config_n_microp != 3) no("config_n_microp /= 1 or 3");
+    if (grn && c.config_greeness_update != "05:00:00")
+      no("config_greeness_update = '" + c.config_greeness_update + "'");
+    if (int(o || d) + int(mpt) + int(nmi) + int(grn) > 1)
+      no("two of the cloud overlap, config_microphysics_top, config_n_microp and config_greeness_update changes "
+         "together");
+    if (o || d || mpt || nmi || grn) {
+      const std::string wo = o || d ? " with config_radt_cld_overlap = '" + ovl + "'"
+                             : mpt  ? std::string(" with config_microphysics_top /= 45000")
+                             : nmi  ? std::string(" with config_n_microp /= 1")
+                                    : " with config_greeness_update = '" + c.config_greeness_update + "'";
+      if (cp) no("config_physics_suite = 'convection_permitting'" + wo);
+      if (nmp || kf || tdk || cft || sfc || tha) no("a single scheme change of mesoscale_reference" + wo);
+      if (cam) no("cam_lw / cam_sw" + wo);
+      if (c.config_oml1d) no("config_oml1d = true" + wo);
+      if (c.config_IAU_option != "off") no("config_IAU_option = '" + c.config_IAU_option + "'" + wo);
+      if (c.config_microp_re) no("config_microp_re = true" + wo);
+      if (c.config_sounding_interval != "none") no("config_sounding_interval = '" + c.config_sounding_interval + "'" + wo);
+      overrides(wo);
+      if (c.config_do_restart && !grn) no("config_do_restart = true" + wo);
+    }
   }
   // the soundings (mpas_soundings.F, RGSND: mpas842-dbl-rgsnd-001) on a cold start, with an interval of whole time
   // steps, so that the alarm rings exactly at the start and every interval after it (SD:130-132); a restart (the

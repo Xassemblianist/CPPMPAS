@@ -773,6 +773,97 @@ int main(int argc, char** argv) {
       q.config_sounding_interval = "01:00:00";
       expect(refuses_cp(q, "config_sounding_interval = '01:00:00' with config_IAU_option = 'on'"),
              "check_physics_supported refuses the IAU with soundings");
+      // the single-option cases of mesoscale_reference: each RRTMG cloud overlap (RGOVL*), the latitude-varying
+      // decorrelation length with the exponential overlaps, config_microphysics_top = 15000 (RGMPT),
+      // config_n_microp = 3 (RGNMIC), config_greeness_update = '05:00:00' (RGGRN, also its restart); each alone
+      phys::PhysicsConfig mr = oml;
+      mr.config_oml1d = false;
+      expect(accepts(mr), "check_physics_supported accepts mesoscale_reference with RG24's options");
+      for (const char* o : {"none", "random", "maximum", "exponential", "exponential_random"}) {
+        q = mr;
+        q.config_radt_cld_overlap = o;
+        expect(accepts(q), std::string("check_physics_supported accepts config_radt_cld_overlap = '") + o + "'");
+      }
+      for (const char* o : {"exponential", "exponential_random"}) {
+        q = mr;
+        q.config_radt_cld_overlap = o;
+        q.config_radt_cld_dcorrlen = "latitude_varying";
+        expect(accepts(q), std::string("check_physics_supported accepts 'latitude_varying' with '") + o + "'");
+      }
+      q = mr;
+      q.config_radt_cld_overlap = "maximum_rand";
+      expect(refuses_cp(q, "config_radt_cld_overlap = 'maximum_rand' has no verified port"),
+             "check_physics_supported refuses an overlap that is not an MPAS value");
+      q = mr;
+      q.config_radt_cld_dcorrlen = "latitude_varying";
+      expect(refuses_cp(q, "config_radt_cld_dcorrlen = 'latitude_varying' with config_radt_cld_overlap = 'maximum_random'"),
+             "check_physics_supported refuses 'latitude_varying' with the maximum-random overlap");
+      q = mr;
+      q.config_radt_cld_overlap = "random";
+      q.config_radt_cld_dcorrlen = "latitude_varying";
+      expect(refuses_cp(q, "config_radt_cld_dcorrlen = 'latitude_varying' with config_radt_cld_overlap = 'random'"),
+             "check_physics_supported refuses 'latitude_varying' with the random overlap");
+      q = mr;
+      q.config_radt_cld_overlap = "exponential";
+      q.config_radt_cld_dcorrlen = "other";
+      expect(refuses_cp(q, "config_radt_cld_dcorrlen = 'other'"), "check_physics_supported refuses another dcorrlen");
+      q = mr;
+      q.config_microphysics_top = 15000.;
+      expect(accepts(q), "check_physics_supported accepts RGMPT's config_microphysics_top = 15000");
+      q.config_microphysics_top = 20000.;
+      expect(refuses_cp(q, "config_microphysics_top /= 45000 or 15000"),
+             "check_physics_supported refuses another config_microphysics_top");
+      q = mr;
+      q.config_n_microp = 3;
+      expect(accepts(q), "check_physics_supported accepts RGNMIC's config_n_microp = 3");
+      q.config_n_microp = 2;
+      expect(refuses_cp(q, "config_n_microp /= 1 or 3"), "check_physics_supported refuses another config_n_microp");
+      q = mr;
+      q.config_greeness_update = "05:00:00";
+      expect(accepts(q), "check_physics_supported accepts RGGRN's config_greeness_update = '05:00:00'");
+      q.config_do_restart = true;
+      expect(accepts(q), "check_physics_supported accepts RGGRN's restart");
+      q = mr;
+      q.config_greeness_update = "none";
+      expect(refuses_cp(q, "config_greeness_update = 'none'"), "check_physics_supported refuses greenness 'none'");
+      q = mr;
+      q.config_radt_cld_overlap = "random";
+      q.config_do_restart = true;
+      expect(refuses_cp(q, "config_do_restart = true with config_radt_cld_overlap = 'random'"),
+             "check_physics_supported refuses a restart with another overlap");
+      q = mr;
+      q.config_radt_cld_overlap = "random";
+      q.config_microphysics_top = 15000.;
+      expect(refuses_cp(q, "two of the cloud overlap, config_microphysics_top"),
+             "check_physics_supported refuses two single options together");
+      q = mr;
+      q.config_n_microp = 3;
+      q.config_lsm_scheme = "sf_noahmp";
+      expect(refuses_cp(q, "a single scheme change of mesoscale_reference with config_n_microp /= 1"),
+             "check_physics_supported refuses a single option with a single scheme change");
+      q = mr;
+      q.config_microphysics_top = 15000.;
+      q.config_oml1d = true;
+      expect(refuses_cp(q, "config_oml1d = true with config_microphysics_top /= 45000"),
+             "check_physics_supported refuses a single option with the ocean mixed layer");
+      q = mr;
+      q.config_greeness_update = "05:00:00";
+      q.config_sst_update = q.config_sstdiurn_update = q.config_deepsoiltemp_update = true;
+      expect(refuses_cp(q, "config_sst_update = true with config_greeness_update = '05:00:00'"),
+             "check_physics_supported refuses a single option with an override set");
+      q = mr;
+      q.config_radt_cld_overlap = "maximum";
+      q.config_microp_re = true;
+      expect(refuses_cp(q, "config_microp_re = true with config_radt_cld_overlap = 'maximum'"),
+             "check_physics_supported refuses a single option with config_microp_re");
+      q = iau;
+      q.config_radt_cld_overlap = "none";
+      expect(refuses_cp(q, "config_IAU_option = 'on' with config_radt_cld_overlap = 'none'"),
+             "check_physics_supported refuses a single option with the IAU");
+      q = p;
+      q.config_radt_cld_overlap = "exponential_random";
+      expect(refuses_cp(q, "config_physics_suite = 'convection_permitting' with config_radt_cld_overlap"),
+             "check_physics_supported refuses a single option with convection_permitting");
     }
     // each of the other physics choices is an error
     auto refuses = [&](InitConfig x, const std::string& text) {
