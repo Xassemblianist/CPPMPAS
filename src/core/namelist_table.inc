@@ -65,6 +65,27 @@
 //   namelists/RGIAU/steps/namelist.atmosphere
 //   namelists/RGIAU/forecast/namelist.atmosphere
 //   namelists/RGIAU/restart/namelist.atmosphere
+//   namelists/RGOVLN/steps/namelist.atmosphere
+//   namelists/RGOVLN/forecast/namelist.atmosphere
+//   namelists/RGOVLR/steps/namelist.atmosphere
+//   namelists/RGOVLR/forecast/namelist.atmosphere
+//   namelists/RGOVLM/steps/namelist.atmosphere
+//   namelists/RGOVLM/forecast/namelist.atmosphere
+//   namelists/RGOVLE/steps/namelist.atmosphere
+//   namelists/RGOVLE/forecast/namelist.atmosphere
+//   namelists/RGOVLX/steps/namelist.atmosphere
+//   namelists/RGOVLX/forecast/namelist.atmosphere
+//   namelists/RGOVLEL/steps/namelist.atmosphere
+//   namelists/RGOVLEL/forecast/namelist.atmosphere
+//   namelists/RGOVLXL/steps/namelist.atmosphere
+//   namelists/RGOVLXL/forecast/namelist.atmosphere
+//   namelists/RGMPT/steps/namelist.atmosphere
+//   namelists/RGMPT/forecast/namelist.atmosphere
+//   namelists/RGNMIC/steps/namelist.atmosphere
+//   namelists/RGNMIC/forecast/namelist.atmosphere
+//   namelists/RGGRN/steps/namelist.atmosphere
+//   namelists/RGGRN/forecast/namelist.atmosphere
+//   namelists/RGGRN/restart/namelist.atmosphere
 // Do not edit by hand. Columns: record, option, type, Registry default, accepted values (normalised, one
 // per line: reals as the shortest round-trip decimal, logicals true / false; "*": any value that
 // src/core/namelist.cpp free_option_error accepts).
@@ -159,14 +180,14 @@ CPPMPAS_NML_OPTION("physics", "config_o3climatology", "logical", "true", "false\
 CPPMPAS_NML_OPTION("physics", "config_microp_re", "logical", "false", "false\ntrue")
 CPPMPAS_NML_OPTION("physics", "config_ysu_pblmix", "logical", "false", "false\ntrue")
 CPPMPAS_NML_OPTION("physics", "config_urban_physics", "logical", "false", "false")
-CPPMPAS_NML_OPTION("physics", "config_n_microp", "integer", "1", "1")
-CPPMPAS_NML_OPTION("physics", "config_microphysics_top", "real", "45000.0", "45000.0")
+CPPMPAS_NML_OPTION("physics", "config_n_microp", "integer", "1", "1\n3")
+CPPMPAS_NML_OPTION("physics", "config_microphysics_top", "real", "45000.0", "45000.0\n15000.0")
 CPPMPAS_NML_OPTION("physics", "config_radtlw_interval", "character", "00:30:00", "00:30:00\n01:00:00")
 CPPMPAS_NML_OPTION("physics", "config_radtsw_interval", "character", "00:30:00", "00:30:00\n00:20:00")
 CPPMPAS_NML_OPTION("physics", "config_conv_interval", "character", "none", "none\n00:30:00")
 CPPMPAS_NML_OPTION("physics", "config_pbl_interval", "character", "none", "none\n00:24:00")
 CPPMPAS_NML_OPTION("physics", "config_camrad_abs_update", "character", "06:00:00", "06:00:00")
-CPPMPAS_NML_OPTION("physics", "config_greeness_update", "character", "24:00:00", "24:00:00")
+CPPMPAS_NML_OPTION("physics", "config_greeness_update", "character", "24:00:00", "24:00:00\n05:00:00")
 CPPMPAS_NML_OPTION("physics", "config_bucket_update", "character", "none", "none\n00:50:00")
 CPPMPAS_NML_OPTION("physics", "config_physics_suite", "character", "mesoscale_reference", "none\nmesoscale_reference\nconvection_permitting")
 CPPMPAS_NML_OPTION("physics", "config_microp_scheme", "character", "suite", "suite\nmp_kessler\nmp_thompson_aerosols\noff\nmp_wsm6\nmp_thompson")
@@ -181,8 +202,8 @@ CPPMPAS_NML_OPTION("physics", "config_radt_cld_scheme", "character", "suite", "s
 CPPMPAS_NML_OPTION("physics", "config_radt_lw_scheme", "character", "suite", "suite\ncam_lw\noff\nrrtmg_lw")
 CPPMPAS_NML_OPTION("physics", "config_radt_sw_scheme", "character", "suite", "suite\ncam_sw\noff\nrrtmg_sw")
 CPPMPAS_NML_OPTION("physics", "config_sfclayer_scheme", "character", "suite", "suite\nsf_monin_obukhov\noff\nsf_monin_obukhov_rev\nsf_mynn")
-CPPMPAS_NML_OPTION("physics", "config_radt_cld_overlap", "character", "maximum_random", "maximum_random")
-CPPMPAS_NML_OPTION("physics", "config_radt_cld_dcorrlen", "character", "constant", "constant")
+CPPMPAS_NML_OPTION("physics", "config_radt_cld_overlap", "character", "maximum_random", "maximum_random\nnone\nrandom\nmaximum\nexponential\nexponential_random")
+CPPMPAS_NML_OPTION("physics", "config_radt_cld_dcorrlen", "character", "constant", "constant\nlatitude_varying")
 CPPMPAS_NML_OPTION("physics", "config_gfconv_closure_deep", "integer", "0", "0")
 CPPMPAS_NML_OPTION("physics", "config_gfconv_closure_shallow", "integer", "8", "8")
 CPPMPAS_NML_OPTION("physics", "config_mynn_tkeadvect", "logical", "false", "false")

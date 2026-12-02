@@ -175,7 +175,10 @@ set(CPPMPAS_MESH_NAMELIST_CASES RG120/steps RG120/forecast RGV48/steps RGV48/for
   RGTHA/steps RGTHA/forecast RGTHA/restart RGRE/steps RGRE/forecast RGRE/restart RGCPRE/steps RGCPRE/forecast
   RGCAM/steps RGCAM/forecast RGCAM/restart
   RGOML/steps RGOML/forecast RGOML/restart
-  RGIAU/steps RGIAU/forecast RGIAU/restart)
+  RGIAU/steps RGIAU/forecast RGIAU/restart
+  RGOVLN/steps RGOVLN/forecast RGOVLR/steps RGOVLR/forecast RGOVLM/steps RGOVLM/forecast RGOVLE/steps RGOVLE/forecast
+  RGOVLX/steps RGOVLX/forecast RGOVLEL/steps RGOVLEL/forecast RGOVLXL/steps RGOVLXL/forecast RGMPT/steps RGMPT/forecast
+  RGNMIC/steps RGNMIC/forecast RGGRN/steps RGGRN/forecast RGGRN/restart)
 set(CPPMPAS_MESH_NAMELISTS)
 foreach(c IN LISTS CPPMPAS_MESH_NAMELIST_CASES)
   list(APPEND CPPMPAS_MESH_NAMELISTS "'${CMAKE_SOURCE_DIR}/tests/namelists/${c}/namelist.atmosphere'")
@@ -2346,6 +2349,103 @@ foreach(phase forecast restart)
   cppmpas_gpu_props(gpu_dycore_RGOML_${phase}_vs_cpu FIXTURES_REQUIRED
     "gpu_dycore_long_RGOML_${phase};dycore_long_RGOML_${phase}" LABELS long)
 endforeach()
+
+# The single-option cases of mesoscale_reference on RG24's package (cppmpas-data ci/rgovl, ci/rgmpg; the options in
+# physics/mpas_atmphys_control.cpp check_physics_supported): the RRTMG cloud overlap 'none', 'random', 'maximum' and
+# 'exponential_random' (RGOVLN, RGOVLR, RGOVLM, RGOVLX: mpas842-dbl-rgovl-001), 'exponential' and the two exponential
+# overlaps with config_radt_cld_dcorrlen = 'latitude_varying' (RGOVLE, RGOVLEL, RGOVLXL: mpas842-dbl-rgove-001;
+# module_ra_rrtmg.cpp mcica_subcol, libmvec's alpha lanes for 'exponential'), config_microphysics_top = 15000
+# (RGMPT: mp_top_level below RG's 30 km top, microphysics_to_MPAS's branches above it), config_n_microp = 3 (RGNMIC:
+# MPAS reads it nowhere) (mpas842-dbl-rgmpg-001): steps 0-10 and (label long) the 6 h forecast (7 files);
+# config_greeness_update = '05:00:00' (RGGRN, mpas842-dbl-rgmpg-001): steps 0-10, the 30 h forecast (23 files; the
+# update at 25:00 reads 2026-10-13) and the restart run from its 15:10 checkpoint to 30:00 (9 files; the alarm rings
+# at 15:10, 20:10 and 25:10). Every file and variable of the reference's forecast/ and restart/ directories and
+# restart_timestamp; the namelists in tests/namelists/<case> are the reference's. GPU: the same runs on the GPU build
+# against the reference and against the CPU build's (the overlap in the RRTMG kernels, mp_top_level in the
+# microphysics kernels; no new kernel)
+function(cppmpas_rg_option case tag ffiles fvars)
+  cmake_parse_arguments(O "" "RESTART;RFILES;RVARS" "" ${ARGN})
+  set(ref ${CPPMPAS_REFS_DIR}/${tag}/${case})
+  set(nml ${CMAKE_SOURCE_DIR}/tests/namelists/${case})
+  set(o "--scalars qv,qc,qr,qi,qs,qg --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
+  set(phases forecast)
+  set(cmp "cmp '${nml}/steps/namelist.atmosphere' '${ref}/steps/namelist.atmosphere' && cmp '${nml}/forecast/namelist.atmosphere' '${ref}/forecast/namelist.atmosphere'")
+  if(O_RESTART)
+    list(APPEND phases restart)
+    string(APPEND cmp " && cmp '${nml}/restart/namelist.atmosphere' '${ref}/restart/namelist.atmosphere'")
+  endif()
+  add_test(NAME namelist_copy_${case} COMMAND ${CMAKE_COMMAND} -E env sh -c "${cmp}")
+  foreach(gpu "" "gpu_")
+    set(d ${W}/${gpu}dycore_${case})
+    if(gpu)
+      set(exe "${GEXE}")
+      set(pre ${GPU} --clean ${d} --)
+      set(cpre ${GPU} --)
+    else()
+      set(exe "${EXE}")
+      set(pre)
+      set(cpre)
+    endif()
+    add_test(NAME ${gpu}dycore_run_${case} COMMAND ${pre} ${CMAKE_COMMAND} -E env sh -c
+      "rm -rf '${d}' && mkdir -p '${d}' && '${exe}' run '${ref}/init/x1.10242.init.nc' '${d}' --namelist '${ref}/steps/namelist.atmosphere' --steps 10 ${o}")
+    add_test(NAME ${gpu}dycore_${case}_steps COMMAND ${cpre} ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE}
+      ${ref}/steps ${d} ${d}_compare.json 165)
+    foreach(phase IN LISTS phases)
+      if(phase STREQUAL "forecast")
+        set(input ${ref}/init/x1.10242.init.nc)
+        set(n ${ffiles})
+        set(v ${fvars})
+      else()
+        set(input ${ref}/forecast/${O_RESTART})
+        set(n ${O_RFILES})
+        set(v ${O_RVARS})
+      endif()
+      set(dl ${W}/${gpu}dycore_long_${case}_${phase})
+      set(lpre)
+      if(gpu)
+        set(lpre ${GPU} --clean ${dl} --)
+      endif()
+      add_test(NAME ${gpu}dycore_run_long_${case}_${phase} COMMAND ${lpre} ${CMAKE_COMMAND} -E env sh -c
+        "rm -rf '${dl}' && mkdir -p '${dl}' && '${exe}' run '${input}' '${dl}' --namelist '${ref}/${phase}/namelist.atmosphere' --streams '${ref}/${phase}/streams.atmosphere' --every 0 ${o}")
+      add_test(NAME ${gpu}dycore_${case}_${phase}_all COMMAND ${cpre} ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+        ${ref}/${phase} ${dl} ${dl}.json ${n} ${v})
+      if(gpu)
+        cppmpas_gpu_props(gpu_dycore_run_long_${case}_${phase} FIXTURES_SETUP gpu_dycore_long_${case}_${phase} LABELS long)
+        set_tests_properties(gpu_dycore_run_long_${case}_${phase} PROPERTIES TIMEOUT 7200)
+        cppmpas_gpu_props(gpu_dycore_${case}_${phase}_all FIXTURES_REQUIRED gpu_dycore_long_${case}_${phase} LABELS long)
+        add_test(NAME gpu_dycore_${case}_${phase}_vs_cpu COMMAND ${GPU} -- ${PY} ${T}/streams_compare.py
+          ${CPPMPAS_MPAS_COMPARE} ${W}/dycore_long_${case}_${phase} ${dl} ${dl}_vs_cpu.json ${n} ${v})
+        cppmpas_gpu_props(gpu_dycore_${case}_${phase}_vs_cpu FIXTURES_REQUIRED
+          "gpu_dycore_long_${case}_${phase};dycore_long_${case}_${phase}" LABELS long)
+      else()
+        set_tests_properties(dycore_run_long_${case}_${phase} PROPERTIES FIXTURES_SETUP dycore_long_${case}_${phase}
+          TIMEOUT 7200 LABELS long)
+        set_tests_properties(dycore_${case}_${phase}_all PROPERTIES FIXTURES_REQUIRED dycore_long_${case}_${phase}
+          LABELS long)
+      endif()
+    endforeach()
+    if(gpu)
+      cppmpas_gpu_props(gpu_dycore_run_${case} FIXTURES_SETUP gpu_dycore_${case})
+      cppmpas_gpu_props(gpu_dycore_${case}_steps FIXTURES_REQUIRED gpu_dycore_${case})
+      add_test(NAME gpu_dycore_${case}_vs_cpu COMMAND ${GPU} -- ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE}
+        ${W}/dycore_${case} ${d} ${d}_vs_cpu.json 165)
+      cppmpas_gpu_props(gpu_dycore_${case}_vs_cpu FIXTURES_REQUIRED "gpu_dycore_${case};dycore_${case}")
+    else()
+      set_tests_properties(dycore_run_${case} PROPERTIES FIXTURES_SETUP dycore_${case} TIMEOUT 3600)
+      set_tests_properties(dycore_${case}_steps PROPERTIES FIXTURES_REQUIRED dycore_${case})
+    endif()
+  endforeach()
+endfunction()
+foreach(_c RGOVLN RGOVLR RGOVLM RGOVLX)
+  cppmpas_rg_option(${_c} mpas842-dbl-rgovl-001 7 920)
+endforeach()
+foreach(_c RGOVLE RGOVLEL RGOVLXL)
+  cppmpas_rg_option(${_c} mpas842-dbl-rgove-001 7 920)
+endforeach()
+foreach(_c RGMPT RGNMIC)
+  cppmpas_rg_option(${_c} mpas842-dbl-rgmpg-001 7 920)
+endforeach()
+cppmpas_rg_option(RGGRN mpas842-dbl-rgmpg-001 23 2584 RESTART restart.2026-10-12_15.10.00.nc RFILES 9 RVARS 1128)
 
 # RGCP with the convection_permitting physics on the GPU (Thompson, Grell-Freitas, MYNN PBL and surface layer as
 # kernels; their level arrays in the column work buffer, core/column_work.hpp): the tests of dycore_run_RGCP on the

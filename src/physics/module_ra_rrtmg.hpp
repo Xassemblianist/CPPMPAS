@@ -30,7 +30,7 @@
 // routine. rrtmg_lwrad's only libm call is lround (NINT, LW 11822); rrtmg_swrad calls sincos twice and cos once
 // (SW 10205-10206, the zenith angle; xxlat and declin take sincos) . In the kernels every libm call is scalar (exp,
 // log, pow) except one libmvec lane: generate_stochastic_clouds' exponential-overlap alpha (_ZGVbN2v_exp, LW 2552 /
-// SW 1860), reached only with config_radt_cld_overlap = 'exponential', which is refused here.
+// SW 1860), reached only with config_radt_cld_overlap = 'exponential' (mcica_subcol's alpha_of, RGOVLE / RGOVLEL).
 #include "core/backend.hpp"
 #include "core/precision.hpp"
 #include "physics/mpas_atmphys_interface.hpp"

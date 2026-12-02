@@ -28,10 +28,13 @@ struct PhysicsConfig {
   int config_n_microp = 1;
   real config_microphysics_top = 45000.0;
   std::string config_radtlw_interval, config_radtsw_interval, config_conv_interval, config_pbl_interval;
-  std::string config_camrad_abs_update, config_greeness_update, config_bucket_update;
+  std::string config_camrad_abs_update, config_bucket_update;
+  std::string config_greeness_update = "24:00:00";  // Registry.xml:2341 (check_physics_supported)
   std::string config_physics_suite, config_microp_scheme, config_convection_scheme, config_lsm_scheme,
       config_pbl_scheme, config_gwdo_scheme, config_radt_cld_scheme, config_radt_lw_scheme, config_radt_sw_scheme,
-      config_sfclayer_scheme, config_radt_cld_overlap, config_radt_cld_dcorrlen;
+      config_sfclayer_scheme;
+  // Registry.xml:2416-2423 (the values a run may take: check_physics_supported)
+  std::string config_radt_cld_overlap = "maximum_random", config_radt_cld_dcorrlen = "constant";
   bool config_ngw_scheme = false, config_ugwp_diags = false, config_oml1d = false;
   // the 1-d ocean mixed layer's options (Registry.xml:2538-2551; their defaults)
   real config_oml_hml0 = 30.0, config_oml_gamma = 0.14, config_oml_relaxation_time = 864000.;

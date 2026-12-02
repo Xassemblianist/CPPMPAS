@@ -232,9 +232,6 @@ CPPMPAS_HD bool mcica_subcol(int icld, int permuteseed, int nsubcol, int nlay, S
                              int idcor, int juldat, real lat, OUT cldy) {
   if (icld == 0) return false;  // LW 2194
   if (icld < 0 || icld > 5) kernel_fail("mcica_subcol: MCICA_SUBCOL: INVALID ICLD");
-  if (icld == 4)
-    kernel_fail("config_radt_cld_overlap = 'exponential' has no verified port (MPAS's -O3 runs its alpha loop in "
-                "_ZGVbN2v_exp lanes, module_ra_rrtmg_lw.F:2552)");
   if (nlay > rrtmg::kMcicaMaxLayers) kernel_fail("mcica_subcol: more than 128 layers");
   // generate_stochastic_clouds: KISS seed from the bottom four layers (LW 2441-2452); with fewer layers MPAS reads
   // pmid past its column (undefined): refused before the pressure view is read
@@ -244,12 +241,22 @@ CPPMPAS_HD bool mcica_subcol(int icld, int permuteseed, int nsubcol, int nlay, S
   rrtmg::KissRng rng;
   rng.init_from_pressure(play[0] * 1.e2, play[1] * 1.e2, play[2] * 1.e2, play[3] * 1.e2);
   rng.permute(permuteseed);
-  // Zo_inv = 1 / decorr_len (LW 2225-2240, 2420); alpha of the exponential-random overlap (LW 2590-2603)
+  // Zo_inv = 1 / decorr_len (LW 2225-2240, 2420; its exp is scalar in the reference); alpha of the exponential
+  // overlap (LW 2549-2554, SW 1857-1862) and of the exponential-random overlap (LW 2594-2604, SW 1903-1913)
   const real zo_inv = 1. / rrtmg::mcica_decorr_len(idcor, juldat, lat);
   auto cldf_of = [&](int l) { const real cf = cldfrac[l]; return cf < 1.0e-20 ? 0.0 : cf; };  // LW 2425-2432
   auto alpha_of = [&](int l) {
     if (icld == 5 && cldf_of(l) == 0.0 && cldf_of(l - 1) > 0.0) return 0.0;
-    return libm::exp(-(hgt[l] - hgt[l - 1]) * zo_inv);
+    const real x = -(hgt[l] - hgt[l - 1]) * zo_inv;
+    // icld 4: the reference's -O3 vectorises the alpha loop over ilev = 2..nlay in pairs through libmvec's 2-lane
+    // exp (_ZGVbN2v_exp; generate_stochastic_clouds +0x2a02, generate_stochastic_clouds_sw the same), the last
+    // ilev of an odd count (and nlay = 2) through the scalar exp. icld 5's loop has the cloud test and stays scalar.
+    // 0-based l = ilev - 1, so element j = l - 1 of n = nlay - 1
+    if (icld == 4) {
+      const int j = l - 1, n = nlay - 1;
+      if (n > 1 && !((n & 1) && j == n - 1)) return libm::mvec_exp(x);
+    }
+    return libm::exp(x);
   };
   rrtmg::mcica_subcolumns(icld, rng, nsubcol, nlay, cldf_of, alpha_of, [&](int isub, int ilev, bool cld) {
     if (cldf_of(ilev) > 0.0) cldy(isub, ilev, cld);
@@ -837,9 +844,6 @@ void check_effective_radii(const RrtmgRadIn& in, const char* who) {
   if ((in.has_reqc != 0 && in.re_cloud.p == nullptr) || (in.has_reqi != 0 && in.re_ice.p == nullptr) ||
       (in.has_reqs != 0 && in.re_snow.p == nullptr))
     throw Error(std::string(who) + ": has_reqc / has_reqi / has_reqs without the microphysics' effective radii");
-  if (in.cldovrlp == 4)  // mcica_subcol, called for every column (LW 12181, SW 10540)
-    throw Error("config_radt_cld_overlap = 'exponential' has no verified port (MPAS's -O3 runs its alpha loop in "
-                "_ZGVbN2v_exp lanes, module_ra_rrtmg_lw.F:2552)");
   if (in.o3input == 2 && in.noznlevels > kMaxOznLevels)
     throw Error(std::string(who) + ": more than 64 ozone levels");
 }

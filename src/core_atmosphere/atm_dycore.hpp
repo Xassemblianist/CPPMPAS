@@ -73,6 +73,9 @@ struct DycoreConfig {
   std::string config_radt_lw_scheme, config_radt_sw_scheme, config_radt_cld_scheme;
   std::string config_lsm_scheme, config_sfclayer_scheme, config_gwdo_scheme;
   bool config_oml1d = false;
+  // config_radt_cld_overlap, config_radt_cld_dcorrlen, config_microphysics_top, config_n_microp or
+  // config_greeness_update not at its Registry default (physics options; RGOVL*, RGMPT, RGNMIC, RGGRN)
+  bool physics_option_changed = false;
   std::string config_calendar_type;
 };
 DycoreConfig read_dycore_config(const std::string& namelist_path, const InitConfig& init_cfg);
