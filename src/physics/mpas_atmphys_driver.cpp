@@ -9,8 +9,10 @@
 #include <limits>
 
 #include "core/error.hpp"
+#include "core/halo.hpp"
 #include "core/libm.hpp"
 #include "core/mpas_timekeeping.hpp"
+#include "core/par.hpp"
 #include "core/timers.hpp"
 #include "physics/module_mp_wsm6.hpp"
 #include "physics/mpas_atmphys_constants.hpp"
@@ -1011,8 +1013,22 @@ void physics_get_tend_for_dynamics(PhysicsRun& r, const Mesh& m, const State& s,
   if (c.config_radt_sw_scheme != "off") CPPMPAS_C(rthratensw)
 #undef CPPMPAS_C
   q.tend_scalars = a.tend_scalars->view();
+  // the exchange groups 'physics:blten' and 'physics:cuten' (mpas_atm_halos.F:160-166): rublten / rvblten and rucuten /
+  // rvcuten, cells, halo layers 1 and 2 (core/halo.hpp; no-ops on one rank)
+  const auto exchange = [&](const char* group) {
+    const std::string g = group;
+    if (g == "physics:blten") {
+      halo_exchange(m, p.R("rublten"), Element::Cell, {1, 2});
+      halo_exchange(m, p.R("rvblten"), Element::Cell, {1, 2});
+    } else if (g == "physics:cuten") {
+      halo_exchange(m, p.R("rucuten"), Element::Cell, {1, 2});
+      halo_exchange(m, p.R("rvcuten"), Element::Cell, {1, 2});
+    } else {
+      throw Error("physics_get_tend: no exchange group '" + g + "'");
+    }
+  };
   physics_get_tend(q, 1, 1, a.tend_ru_physics->view(), a.tend_rtheta_physics->view(), a.tend_rho_physics->view(),
-                   [](const char*) {});  // one rank: the halo exchanges are no-ops
+                   exchange);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -1137,12 +1153,14 @@ void physics_compatibility_check(const PhysicsConfig& c, const Mesh& m, Registry
   const auto& var2d = p.R("var2d");
   real maxvar2d = -std::numeric_limits<real>::max();
   for (int iCell = 1; iCell <= m.nCellsSolve(); ++iCell) maxvar2d = std::max(maxvar2d, var2d(iCell));
+  maxvar2d = par::comm().max_real(maxvar2d);  // CT:498 mpas_dmpar_max_real over the ranks
   const int iswater = p.I("iswater_lu")(1);
   const auto& ivgtyp = p.I("ivgtyp");
-  bool all_water = true;
+  int all_water = 1;
   for (int iCell = 1; iCell <= m.nCellsSolve(); ++iCell)
-    if (ivgtyp(iCell) != iswater) all_water = false;
-  if (maxvar2d <= 0.0 && !all_water)
+    if (ivgtyp(iCell) != iswater) all_water = 0;
+  all_water = par::comm().min_int(all_water);  // CT:513 mpas_dmpar_min_int over the ranks
+  if (maxvar2d <= 0.0 && all_water != 1)
     throw Error("The YSU GWDO scheme requires valid var2d, con, oa{1,2,3,4}, and ol{1,2,3,4} fields, but these fields "
                 "appear to be zero everywhere in the model input.");
 }

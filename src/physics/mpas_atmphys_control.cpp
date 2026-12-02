@@ -550,4 +550,68 @@ void check_physics_supported(const PhysicsConfig& c) {
   }
 }
 
+void check_physics_supported_on_ranks(const PhysicsConfig& c, int nranks, bool lbcs) {
+  if (nranks <= 1 || c.config_physics_suite == "none") return;
+  const std::string where = " on " + std::to_string(nranks) + " ranks";
+  auto no = [&](const std::string& what) { throw Error("physics: " + what + where + " has no verified port"); };
+  // runs after check_physics_supported, which refuses every configuration that has no verified port on one rank; here
+  // the scheme values whose N-rank runs are verified against MPAS's own 4-rank runs (rg_partition's sectors: ranks 0
+  // and 1 own an odd number of cells, so every libmvec pair over its..ite ends in a scalar tail there):
+  //   mesoscale_reference: RG (mpas842-dbl-rgp{2,4}-001, rgr24p{2,4}-001), RGKFP4, RGNMPP4, RGCFTP4, RGSFCP4, RGTDKP4,
+  //     RGTHAP4 (the aerosols' minimum and maximum over the ranks, mpas_atmphys_init_microphysics.F:176-177, 207-208),
+  //     RGCAMP4 (mxaerl the maximum over the ranks, mpas_atmphys_camrad_init.F:479-480), RGOMLP4, RGIAUP4, RGSNDP4,
+  //     RGREP4, RGSSTP4 (the 'surface' stream read per block element), RGOVP4, RGOFFP4, RGLP4, RGLRP4
+  //   convection_permitting: RGCPP4, RGCPRP4 (RGCP24 and its restart), RGCPREP4, RGCPRREP4, RGCPSSTP4, RGCPOVP4,
+  //     RGCPOFFP4, RGCPSNDP4
+  // each one with its steps, forecast and restart run (the soundings from an init file only, as on one rank). An
+  // option that another check accepts on one rank and is not listed here needs its own N-rank run before it is
+  // accepted on several ranks.
+  const bool cp = c.config_physics_suite == "convection_permitting";
+  if (c.config_physics_suite != "mesoscale_reference" && !cp)
+    no("config_physics_suite = '" + c.config_physics_suite + "'");
+  auto want = [&](const std::string& v, const char* name, std::initializer_list<const char*> values) {
+    for (const char* x : values)
+      if (v == x) return;
+    no(std::string(name) + " = '" + v + "'");
+  };
+  if (cp) {
+    want(c.config_microp_scheme, "config_microp_scheme", {"mp_thompson"});
+    want(c.config_convection_scheme, "config_convection_scheme", {"cu_grell_freitas", "off"});
+    want(c.config_pbl_scheme, "config_pbl_scheme", {"bl_mynn"});
+    want(c.config_radt_cld_scheme, "config_radt_cld_scheme", {"cld_fraction", "cld_incidence"});
+    want(c.config_sfclayer_scheme, "config_sfclayer_scheme", {"sf_mynn"});
+    want(c.config_lsm_scheme, "config_lsm_scheme", {"sf_noah"});
+  } else {
+    want(c.config_microp_scheme, "config_microp_scheme", {"mp_wsm6", "mp_thompson_aerosols"});
+    want(c.config_convection_scheme, "config_convection_scheme", {"cu_ntiedtke", "cu_kain_fritsch", "cu_tiedtke", "off"});
+    want(c.config_pbl_scheme, "config_pbl_scheme", {"bl_ysu"});
+    want(c.config_radt_cld_scheme, "config_radt_cld_scheme", {"cld_fraction", "cld_fraction_thompson", "cld_incidence"});
+    want(c.config_sfclayer_scheme, "config_sfclayer_scheme", {"sf_monin_obukhov_rev", "sf_monin_obukhov"});
+    want(c.config_lsm_scheme, "config_lsm_scheme", {"sf_noah", "sf_noahmp"});
+  }
+  want(c.config_gwdo_scheme, "config_gwdo_scheme", {"bl_ysu_gwdo", "off"});
+  const bool cam = c.config_radt_lw_scheme == "cam_lw" && c.config_radt_sw_scheme == "cam_sw";
+  if (!cam) {
+    want(c.config_radt_lw_scheme, "config_radt_lw_scheme", {"rrtmg_lw"});
+    want(c.config_radt_sw_scheme, "config_radt_sw_scheme", {"rrtmg_sw"});
+  }
+  // the limited-area runs on several ranks: RGL's and RGLR's mesoscale_reference with RG's options (an apply_lbcs
+  // run with convection_permitting, a scheme change, an override set, config_microp_re, CAM or OML has no N-rank run)
+  if (lbcs) {
+    const std::string w = "config_apply_lbcs = true with ";
+    if (cp) no(w + "convection_permitting");
+    if (c.config_microp_scheme != "mp_wsm6" || c.config_convection_scheme != "cu_ntiedtke" ||
+        c.config_gwdo_scheme != "bl_ysu_gwdo" || c.config_radt_cld_scheme != "cld_fraction" ||
+        c.config_sfclayer_scheme != "sf_monin_obukhov_rev" || c.config_lsm_scheme != "sf_noah" || cam)
+      no(w + "a scheme change");
+    if (c.config_sst_update || c.config_sstdiurn_update || c.config_deepsoiltemp_update ||
+        c.config_radtlw_interval != "00:30:00" || c.config_radtsw_interval != "00:30:00" ||
+        c.config_bucket_update != "none" || c.config_conv_interval != "none" || c.config_pbl_interval != "none" ||
+        !c.config_sfc_albedo || !c.config_sfc_snowalbedo || c.config_ysu_pblmix)
+      no(w + "an override set");
+    if (c.config_microp_re) no(w + "config_microp_re = true");
+    if (c.config_oml1d) no(w + "config_oml1d = true");
+  }
+}
+
 }  // namespace cppmpas::phys

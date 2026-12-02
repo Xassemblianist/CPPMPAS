@@ -2462,7 +2462,6 @@ MUTATIONS += [
     (NL, '    if (s <= 0) return "not a positive interval";', '    if (s < 0) return "not a positive interval";',
      ["namelist_free"]),
 ]
-
 # the CAM radiation (cam_lw, cam_sw; physics/mpas_atmphys_radiation_cam.hpp, physics/cam): its acceptance and the
 # CUDA build's refusal, the explicit spelling, the ozone pressures, the libmvec lanes, the stored absorptivities and
 # the CAM alarm
@@ -2670,6 +2669,93 @@ MUTATIONS += [
     (MYK, "    if (o.topdown == 1) {  // BM:862", "    if (false) {  // BM:862", ["mynn_column"]),
     # DDMF_JPL's stratocumulus branch (MPAS's unset QCn) not refused
     (MYK, "  if (cloudflg)  // BS:6034\n    kernel_fail(", "  if (false)  // BS:6034\n    kernel_fail(", ["mynn_column"]),
+]
+
+# --- several MPI ranks, phase 1 (opm65): the decomposition, the halo plan, the halo widths of atm_srk3, the writer
+MUTATIONS += [
+    # several ranks (core/decomp.hpp block_elements, core/halo.hpp): a halo layer of cells left in first-seen order
+    ("src/core/decomp.cpp", "    std::sort(halo.begin(), halo.end());  // :604", "    ;  // :604", ["unit_decomp"]),
+    # every edge / vertex of the owned cells taken as owned (no ghost part of the first halo layer)
+    ("src/core/decomp.cpp", "    nArray[0] = haloStart - 1;", "    nArray[0] = n;", ["unit_decomp"]),
+    # an owner sends its elements in its own order, not in the order the receiving rank lists them
+    ("src/core/halo.cpp", "plan.send[e][L - 1][q].push_back(ownedLocal[lq[i - 1]]);",
+     "plan.send[e][L - 1][q].insert(plan.send[e][L - 1][q].begin(), ownedLocal[lq[i - 1]]);", ["unit_decomp"]),
+    # the halo widths of atm_srk3 (mpas_atm_halos.F): ru_p's layer 2 not exchanged; u's layer 3 not exchanged;
+    # rtheta_pp's layer 1 instead of 2 (MPI tests: run as mutated commits on GitHub, tools/ci/ci_submit.sh)
+    ("src/core_atmosphere/atm_dycore.cpp", "      halo_exchange(m, f.ru_p, Element::Edge, {2});", "      ;",
+     ["mpi_dycore_MWP2_mpas_compare", "mpi_dycore_MWP2_vs_1rank"]),
+    ("src/core_atmosphere/atm_dycore.cpp", "        halo_exchange(m, f.u2, Element::Edge, {3});", "        ;",
+     ["mpi_dycore_MWP2_mpas_compare", "mpi_dycore_MWP2_vs_1rank"]),
+    ("src/core_atmosphere/atm_dycore.cpp", "      halo_exchange(m, f.rtheta_pp, Element::Cell, {2});",
+     "      halo_exchange(m, f.rtheta_pp, Element::Cell, {1});",
+     ["mpi_dycore_MWP2_mpas_compare", "mpi_dycore_MWP2_vs_1rank"]),
+    # the writer gathers the halo cells too (each global cell then arrives twice)
+    (W, "  const int nOwned = e == Element::Cell ? m.nCellsSolve() :", "  const int nOwned = e == Element::Cell ? m.nCells :",
+     ["mpi_dycore_run_MWP2"]),
+    # a restart on several ranks no longer refused
+    (X, '      if (cfg.config_do_restart && suite == "none") refuse(', "      if (false) refuse(", ["mpi_err_restart"]),
+    # a halo layer of cells appended in descending order: MPAS's local cell numbers of the halo change
+    ("src/core/decomp.cpp", "    b.cells.insert(b.cells.end(), halo.begin(), halo.end());",
+     "    b.cells.insert(b.cells.end(), halo.rbegin(), halo.rend());", ["unit_decomp", "mpi_dycore_MWP2_local_order"]),
+]
+
+
+# --- several MPI ranks, phase 2 (the physics suite): the refusals of check_physics_supported_on_ranks and the driver,
+# the exchange groups 'physics:blten' / 'physics:cuten', the reduction of physics_compatibility_check, the pool
+# reader's file dimensions, the isobaric diagnostics' pressure_p exchange (MPI tests: mutated commits on GitHub)
+RGP = ["mpi_dycore_RGP2_mpas_compare", "mpi_dycore_RGP4_mpas_compare"]
+MUTATIONS += [
+    # convection_permitting with a restart accepted on several ranks
+    (CT, '  if (cp && c.config_do_restart) no(', "  if (false) no(", ["mpi_err_cp_restart"]),
+    # RGOV's cadences accepted on several ranks
+    (CT, '    no("RGOV\'s cadences");', "    ;", ["mpi_err_rgov"]),
+    # a convection scheme other than RG's accepted on several ranks
+    (CT, '  want(c.config_convection_scheme, "config_convection_scheme", cp ? "cu_grell_freitas" : "cu_ntiedtke");', "",
+     ["mpi_err_rgkf"]),
+    # --streams of a dycore run accepted on several ranks
+    (X, 'if (suite == "none" && !a.streams.empty()) refuse(', "if (false) refuse(", ["mpi_err_streams_dycore"]),
+    # 'physics:blten' without rublten; 'physics:cuten' without rucuten. The second halo layer of either group feeds
+    # only rublten_Edge / rucuten_Edge / tend_u_phys of halo edges, which no stream writes (the PV diagnostics that
+    # read tend_u_phys are refused): dropping layer 2 alone changes nothing observable (it survived, run 46782874576)
+    (DRV, '      halo_exchange(m, p.R("rublten"), Element::Cell, {1, 2});', "", RGP),
+    (DRV, '      halo_exchange(m, p.R("rucuten"), Element::Cell, {1, 2});', "", RGP),
+    # var2d's maximum of this rank only (no mpas_dmpar_max_real)
+    (DRV, "  maxvar2d = par::comm().max_real(maxvar2d);", "", ["mpi_physics_check_var2d"]),
+    # the pool reader expects the block's cell count in the file
+    (R, '      if (d == "nCells") return m.nCellsFile();', '      if (d == "nCells") return m.nCells;',
+     ["mpi_dycore_RGP2_mpas_compare"]),
+    # the isobaric diagnostics without the pressure_p exchange (the 3-hourly diagnostics of the 24 h forecast)
+    (ISO, "  halo_exchange(m, d.pressure_p, Element::Cell, {1, 2});\n  const auto height", "  const auto height",
+     ["mpi_dycore_RG24P2_all"]),
+]
+
+# --- several MPI ranks, phase 3: CAM's mxaerl over the ranks, the acceptance of CAM on several ranks, the refusal of the
+# soundings with convection_permitting on several ranks (MPI tests: mutated commits on GitHub)
+MUTATIONS += [
+    # each rank limits the aerosol to its own maximum (no mpas_dmpar_max_int)
+    ("src/physics/mpas_atmphys_radiation_cam.cpp", "  cam.tables.mxaerl = par::comm().max_int(max_mxaerl);",
+     "  cam.tables.mxaerl = max_mxaerl;", ["mpi_physics_cam_mxaerl"]),
+    # CAM refused on several ranks again
+    (CT, '  const bool cam = c.config_radt_lw_scheme == "cam_lw" && c.config_radt_sw_scheme == "cam_sw";\n  if (!cam) {',
+     "  const bool cam = false;\n  if (!cam) {", ["mpi_dycore_RGCAMP4_mpas_compare"]),
+    # the soundings with convection_permitting accepted on several ranks
+    (CT, '  if (cp && c.config_sounding_interval != "none") no(', "  if (false) no(", ["mpi_err_cp_soundings"]),
+]
+
+# --- several MPI ranks, phase 4: the Thompson aerosols' initial range over the ranks, the scheme values accepted on
+# several ranks, the limited-area refusals (MPI tests: mutated commits on GitHub)
+TH = "src/physics/mpas_atmphys_microphysics_thompson.cpp"
+MUTATIONS += [
+    # each rank decides on its own maximum of nwfa (no mpas_dmpar_max_real); on its own minimum of nifa
+    (TH, "    mx = par::comm().max_real(mx);\n", "", ["mpi_physics_thompson_aerosols"]),
+    (TH, "    mn = par::comm().min_real(mn);\n", "", ["mpi_physics_thompson_aerosols"]),
+    # Kain-Fritsch refused on several ranks again
+    (CT, '{"cu_ntiedtke", "cu_kain_fritsch", "cu_tiedtke", "off"}', '{"cu_ntiedtke", "cu_tiedtke", "off"}',
+     ["mpi_dycore_RGKFP4_mpas_compare"]),
+    # the limited-area runs accepted with convection_permitting, with a scheme change, without the physics suite
+    (CT, '    if (cp) no(w + "convection_permitting");', "", ["mpi_err_lbc_cp"]),
+    (CT, '      no(w + "a scheme change");', "      ;", ["mpi_err_lbc_kf"]),
+    (X, '      if (cfg.config_apply_lbcs && suite == "none") refuse(', "      if (false) refuse(", ["mpi_err_lbc_none"]),
 ]
 
 def ctest(build, regex):

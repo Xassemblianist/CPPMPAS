@@ -3331,3 +3331,6 @@ target_link_libraries(test_mynn_column PRIVATE cppmpas)
 add_test(NAME mynn_column COMMAND ${T}/mynn_column/run_check.sh ${CPPMPAS_MPAS_SRC} ${CPPMPAS_MMM_PHYSICS}
   ${W}/mynn_column $<TARGET_FILE:test_mynn_column>)
 set_tests_properties(mynn_column PROPERTIES FIXTURES_REQUIRED work_dir)
+
+# runs on several ranks (CMake option CPPMPAS_MPI)
+include(${CMAKE_CURRENT_SOURCE_DIR}/mpi.cmake)

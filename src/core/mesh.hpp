@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 // MPAS-Atmosphere's mesh pool (var_struct "mesh", src/core_atmosphere/Registry.xml:1356-1670) and the initial state
-// of the input stream (Registry.xml:602-623), held as MPAS holds them on one MPI rank with one block:
+// of the input stream (Registry.xml:602-623), held as MPAS holds them on one MPI rank with one block (on several
+// ranks: build_rank_order below):
 //  * cells in file order (src/framework/mpas_block_decomp.F:303-315);
 //  * edges and vertices in MPAS's local order: first seen while walking edgesOnCell / verticesOnCell cell by cell
 //    (mpas_bootstrapping.F:261-266 -> mpas_block_creator.F:318 -> mpas_block_decomp.F:633-685, then
@@ -10,6 +11,7 @@
 //  * one garbage element on every nCells / nEdges / nVertices dimension, holding the Registry default value
 //    (0 for indexTo*ID, mpas_block_creator.F:1069, 1095, 1122).
 #include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -21,21 +23,34 @@ namespace cppmpas {
 enum class Element { Cell, Edge, Vertex };
 const char* element_dim_name(Element e);  // "nCells", "nEdges", "nVertices"
 
-// Local <-> file (global ID) numbering of one element kind. Index 0 is unused (1-based on both sides).
+// Local <-> file (global ID) numbering of one element kind. Index 0 is unused (1-based on both sides). On several
+// ranks local_to_file holds the block's owned and halo elements and file_to_local is 0 for an element not in it.
 struct ElementOrder {
   std::vector<int> local_to_file;  // local index i (1..n) -> global ID = 1-based record in the file
-  std::vector<int> file_to_local;  // global ID g (1..n) -> local index
+  std::vector<int> file_to_local;  // global ID g (1..nFile) -> local index
   int n() const { return local_to_file.empty() ? 0 : static_cast<int>(local_to_file.size()) - 1; }
   bool identity() const;
 };
 
+struct HaloPlan;  // core/halo.hpp
+
 struct Mesh {
-  // dimensions (nCellsSolve == nCells etc.: one rank, one block, no halo elements)
+  // dimensions of the block: nCells = owned and halo cells (nCellsSolve == nCells on one rank, one block, no halo
+  // elements)
   int nCells = 0, nEdges = 0, nVertices = 0, maxEdges = 0, maxEdges2 = 0, vertexDegree = 0;
   int nVertLevels = 0;  // 0 when only a grid (no vertical mesh) was read
-  int nCellsSolve() const { return nCells; }
-  int nEdgesSolve() const { return nEdges; }
-  int nVerticesSolve() const { return nVertices; }
+  // the owned elements of a block of a multi-rank run (mpas_block_creator.F:1027-1029); 0: all (one rank)
+  int nCellsOwned = 0, nEdgesOwned = 0, nVerticesOwned = 0;
+  int nCellsSolve() const { return nCellsOwned > 0 ? nCellsOwned : nCells; }
+  int nEdgesSolve() const { return nEdgesOwned > 0 ? nEdgesOwned : nEdges; }
+  int nVerticesSolve() const { return nVerticesOwned > 0 ? nVerticesOwned : nVertices; }
+  // the dimensions of the files the streams read and write (the global mesh); 0: those of the block (one rank)
+  int nCellsGlobal = 0, nEdgesGlobal = 0, nVerticesGlobal = 0;
+  int nCellsFile() const { return nCellsGlobal > 0 ? nCellsGlobal : nCells; }
+  int nEdgesFile() const { return nEdgesGlobal > 0 ? nEdgesGlobal : nEdges; }
+  int nVerticesFile() const { return nVerticesGlobal > 0 ? nVerticesGlobal : nVertices; }
+  // the halo layers of the block and their exchange lists (core/halo.hpp); null on one rank
+  std::shared_ptr<const HaloPlan> halo;
 
   // global attributes (mpas_bootstrapping.F:287-379)
   bool on_a_sphere = true;
@@ -120,6 +135,16 @@ struct Diag {
 void build_one_rank_order(Mesh& mesh, const std::vector<int>& nEdgesOnCell, const std::vector<int>& edgesOnCell,
                           const std::vector<int>& verticesOnCell, const std::vector<int>& cellsOnEdge,
                           const std::vector<int>& cellsOnVertex);
+
+// MPAS's local numbering of this rank's block on several ranks (mpas_bootstrapping.F:236-283, core/decomp.hpp
+// block_elements): block_of_cell is the partition (one 0-based block ID per global cell, block = rank), the other
+// arrays the file's connectivity as for build_one_rank_order plus cellsOnCell (maxEdges, nCells). Sets the block's
+// dimensions (nCells = owned and halo cells, nCellsOwned, the global counts), the orders, indexTo*ID and the halo
+// exchange lists of every layer (core/halo.hpp).
+void build_rank_order(Mesh& mesh, const std::vector<int>& block_of_cell, int rank, int nprocs,
+                      const std::vector<int>& nEdgesOnCell, const std::vector<int>& cellsOnCell,
+                      const std::vector<int>& edgesOnCell, const std::vector<int>& verticesOnCell,
+                      const std::vector<int>& cellsOnEdge, const std::vector<int>& cellsOnVertex);
 
 // Copy an array whose slowest (last Fortran) dimension is the element dimension between MPAS local order and file
 // order. inner = number of values per element. The garbage element is not part of the file.

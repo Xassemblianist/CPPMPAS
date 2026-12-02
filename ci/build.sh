@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Inside the suite's container (ci/Dockerfile): configure CPPMPAS (the CPU build, Release, as the LAN PC suite did)
-# with every data location under /w/data (ci/data.sh extract), and optionally build it and the Intel libmvec preload.
+# Inside the suite's container (ci/Dockerfile): configure CPPMPAS (the CPU build, Release, as the LAN PC suite did, and
+# cppmpas_mpi for the multi-rank tests of label mpi: CPPMPAS_MPI) with every data location under /w/data
+# (ci/data.sh extract), and optionally build it and the Intel libmvec preload.
 #   build.sh configure     configure /w/src into /w/build, list the tests (/w/out/tests.json)
 #   build.sh build         configure, build, and build the preload /w/build/ci/libmvec_intel.so from /w/mvec
 #                          (Xassemblianist/cppmpas-data ci/mvec_intel, as its ci/ref.py build_preload() builds it)
@@ -16,7 +17,7 @@ cmake -S /w/src -B /w/build -DCMAKE_BUILD_TYPE=Release \
   -DCPPMPAS_CASES_DIR=$D/cases -DCPPMPAS_REFS_DIR=$D/refs \
   -DCPPMPAS_MPAS_REGISTRY=$D/mpas_src/src/core_atmosphere/Registry.xml -DCPPMPAS_MPAS_SRC=$D/mpas_src \
   -DCPPMPAS_MMM_PHYSICS=$D/mmm -DCPPMPAS_MPAS_TABLES=$D/mpasbuild/tables -DCPPMPAS_NOAH_TABLES=$D/mpasbuild/tables \
-  -DCPPMPAS_CPPWRF_RRTMG=$D/rrtmg > /w/out/cmake.log 2>&1 || { tail -40 /w/out/cmake.log; exit 3; }
+  -DCPPMPAS_CPPWRF_RRTMG=$D/rrtmg -DCPPMPAS_MPI=ON > /w/out/cmake.log 2>&1 || { tail -40 /w/out/cmake.log; exit 3; }
 (cd /w/build && ctest --show-only=json-v1 > /w/out/tests.json)
 case $mode in
 configure) ;;

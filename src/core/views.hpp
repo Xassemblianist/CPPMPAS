@@ -48,11 +48,12 @@ template <bool C, class T> using VElem = std::conditional_t<C, const T, T>;
 
 template <bool C> struct MeshViewT {
   int nCells, nEdges, nVertices, maxEdges, maxEdges2, vertexDegree, nVertLevels;
+  int nCellsS, nEdgesS, nVerticesS;  // Mesh::nCellsSolve() etc.: the owned elements (all of them on one rank)
   bool on_a_sphere, is_periodic;
   double sphere_radius, x_period, y_period;
-  CPPMPAS_HD int nCellsSolve() const { return nCells; }
-  CPPMPAS_HD int nEdgesSolve() const { return nEdges; }
-  CPPMPAS_HD int nVerticesSolve() const { return nVertices; }
+  CPPMPAS_HD int nCellsSolve() const { return nCellsS; }
+  CPPMPAS_HD int nEdgesSolve() const { return nEdgesS; }
+  CPPMPAS_HD int nVerticesSolve() const { return nVerticesS; }
 #define CPPMPAS_X(n) FView<VElem<C, int>> n;
   CPPMPAS_MESH_INT_ARRAYS(CPPMPAS_X)
 #undef CPPMPAS_X
@@ -76,6 +77,9 @@ template <class M> auto view_mesh(M& m) {
   v.nCells = m.nCells;
   v.nEdges = m.nEdges;
   v.nVertices = m.nVertices;
+  v.nCellsS = m.nCellsSolve();
+  v.nEdgesS = m.nEdgesSolve();
+  v.nVerticesS = m.nVerticesSolve();
   v.maxEdges = m.maxEdges;
   v.maxEdges2 = m.maxEdges2;
   v.vertexDegree = m.vertexDegree;

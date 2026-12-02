@@ -3,10 +3,12 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstring>
 #include <map>
 #include <random>
 #include <set>
 
+#include "core/par.hpp"
 #include "io/registry.hpp"
 
 namespace cppmpas {
@@ -23,9 +25,9 @@ Element element_of(const std::string& d) {
 }
 
 std::size_t file_dim(const Mesh& m, const std::string& d) {
-  if (d == "nCells") return m.nCells;
-  if (d == "nEdges") return m.nEdges;
-  if (d == "nVertices") return m.nVertices;
+  if (d == "nCells") return m.nCellsFile();
+  if (d == "nEdges") return m.nEdgesFile();
+  if (d == "nVertices") return m.nVerticesFile();
   if (d == "maxEdges") return m.maxEdges;
   if (d == "maxEdges2") return m.maxEdges2;
   if (d == "vertexDegree") return m.vertexDegree;
@@ -114,24 +116,68 @@ std::vector<int> prewrite_reindex(const Mesh& m, const std::string& name, const 
 const std::set<std::string> kConnectivity = {"cellsOnCell", "edgesOnCell", "verticesOnCell", "cellsOnEdge",
                                              "verticesOnEdge", "edgesOnEdge", "cellsOnVertex", "edgesOnVertex"};
 
-// The values of one field in file order (element records by global ID), without the garbage element.
+// An element field (inner values per element, local order) in file order. On one rank every element is the
+// block's. On several ranks the I/O decomposition is the owned elements 1..n*Solve with their global IDs
+// indexTo*ID (add_field_indices.inc:1-74, MPAS_io_set_var_indices, mpas_io.F:1677-1750): every rank sends them to
+// rank 0, which places each at its global record and writes the file (one writer; SMIOL's I/O tasks write the same
+// records, smiol_utils.c:124-368, 496-525). The result is empty on the other ranks; every rank calls it.
+template <class T> std::vector<T> element_file_values(const Mesh& m, Element e, std::size_t inner,
+                                                      const std::vector<T>& local_values) {
+  const ElementOrder& o = m.order(e);
+  if (par::size() == 1) {
+    std::vector<T> out(inner * o.n());
+    local_to_file(o, inner, local_values.data(), out.data());
+    return out;
+  }
+  const int nOwned = e == Element::Cell ? m.nCellsSolve() : e == Element::Edge ? m.nEdgesSolve() : m.nVerticesSolve();
+  const int nFile = e == Element::Cell ? m.nCellsFile() : e == Element::Edge ? m.nEdgesFile() : m.nVerticesFile();
+  // each owned element: its global ID, then its inner values
+  std::vector<char> mine(static_cast<std::size_t>(nOwned) * (sizeof(int) + inner * sizeof(T)));
+  char* w = mine.data();
+  for (int i = 1; i <= nOwned; ++i) {
+    const int g = o.local_to_file[i];
+    std::memcpy(w, &g, sizeof g);
+    w += sizeof g;
+    std::memcpy(w, local_values.data() + static_cast<std::size_t>(i - 1) * inner, inner * sizeof(T));
+    w += inner * sizeof(T);
+  }
+  std::vector<std::vector<char>> all;
+  par::comm().gather_bytes(mine, all);
+  if (!par::root()) return {};
+  std::vector<T> out(inner * static_cast<std::size_t>(nFile));
+  std::vector<char> placed(static_cast<std::size_t>(nFile) + 1, 0);
+  const std::size_t rec = sizeof(int) + inner * sizeof(T);
+  for (const auto& part : all) {
+    if (part.size() % rec != 0) throw Error("write: a rank sent a partial element");
+    for (const char* r = part.data(); r != part.data() + part.size(); r += rec) {
+      int g = 0;
+      std::memcpy(&g, r, sizeof g);
+      if (g < 1 || g > nFile || placed[g]) throw Error("write: global ID " + std::to_string(g) + " sent twice or outside the mesh");
+      placed[g] = 1;
+      std::memcpy(out.data() + static_cast<std::size_t>(g - 1) * inner, r + sizeof g, inner * sizeof(T));
+    }
+  }
+  for (int g = 1; g <= nFile; ++g)
+    if (!placed[g]) throw Error("write: no rank owns global ID " + std::to_string(g));
+  return out;
+}
+
+// The values of one field in file order (element records by global ID), without the garbage element. A field
+// without an element dimension is rank 0's (SMIOL writes a non-decomposed variable from rank 0 only, smiol.c:
+// 2555-2557).
 template <class T> std::vector<T> file_values(const Mesh& m, const RegistryVar& rv, const FArray<T>& a,
                                               const std::vector<T>& local_values) {
   const auto sp = rv.space_dims();
   std::size_t inner = 1;
   for (std::size_t k = 0; k + 1 < sp.size(); ++k) inner *= file_dim(m, sp[k]);
-  if (!sp.empty() && is_element_dim(sp.back())) {
-    const ElementOrder& o = m.order(element_of(sp.back()));
-    std::vector<T> out(inner * o.n());
-    local_to_file(o, inner, local_values.data(), out.data());
-    return out;
-  }
+  if (!sp.empty() && is_element_dim(sp.back())) return element_file_values(m, element_of(sp.back()), inner, local_values);
   (void)a;
   std::size_t n = inner * (sp.empty() ? 1 : file_dim(m, sp.back()));
   return std::vector<T>(local_values.begin(), local_values.begin() + n);
 }
 
-void write_values(NcFile& f, MpasInput& in, const std::string& name) {
+// f: the file (rank 0), or null on the other ranks of a multi-rank run, which only send their owned elements
+void write_values(NcFile* f, MpasInput& in, const std::string& name) {
   const RegistryVar& rv = registry_var(name);
   const FieldRef ref = field_ref(in, name);
   const Mesh& m = in.mesh;
@@ -140,26 +186,27 @@ void write_values(NcFile& f, MpasInput& in, const std::string& name) {
     if (ref.c->size() > kStrLen) throw Error("write " + name + ": value longer than StrLen = 64");
     std::vector<char> v(ref.c->begin(), ref.c->end());
     v.resize(kStrLen, ' ');
-    f.put_char(name, v, record);
+    if (f) f->put_char(name, v, record);
   } else if (ref.i) {
     if (!ref.i->allocated()) throw Error("write " + name + ": the field was neither read nor computed");
     std::vector<int> local = kConnectivity.count(name)
                                  ? prewrite_reindex(m, name, *ref.i)
                                  : std::vector<int>(ref.i->data(), ref.i->data() + ref.i->size());
-    f.put_int(name, file_values(m, rv, *ref.i, local), record);
+    const std::vector<int> out = file_values(m, rv, *ref.i, local);
+    if (f) f->put_int(name, out, record);
   } else if (ref.scalar_slot > 0) {
     const FArray<real>& s = *ref.r;
     std::vector<double> local(static_cast<std::size_t>(m.nVertLevels) * m.nCells);
     for (int i = 1; i <= m.nCells; ++i)
       for (int k = 1; k <= m.nVertLevels; ++k)
         local[static_cast<std::size_t>(i - 1) * m.nVertLevels + (k - 1)] = s(ref.scalar_slot, k, i);
-    std::vector<double> out(local.size());
-    local_to_file(m.cell_order, m.nVertLevels, local.data(), out.data());
-    f.put_double(name, out, record);
+    const std::vector<double> out = element_file_values(m, Element::Cell, m.nVertLevels, local);
+    if (f) f->put_double(name, out, record);
   } else {
     if (!ref.r->allocated()) throw Error("write " + name + ": the field was neither read nor computed");
     std::vector<double> local(ref.r->data(), ref.r->data() + ref.r->size());
-    f.put_double(name, file_values(m, rv, *ref.r, local), record);
+    const std::vector<double> out = file_values(m, rv, *ref.r, local);
+    if (f) f->put_double(name, out, record);
   }
 }
 
@@ -181,6 +228,7 @@ std::string yes_no(bool b) { return b ? "YES" : "NO"; }
 }  // namespace
 
 void write_round_trip(MpasInput& in, const std::string& path, std::vector<std::string> fields) {
+  if (par::size() > 1) throw Error("round trip: a multi-rank run writes history streams only (not ported)");
   if (fields.empty()) fields = in.source.vars_read;
   for (const auto& n : fields) {
     if (std::find(in.source.vars_read.begin(), in.source.vars_read.end(), n) == in.source.vars_read.end())
@@ -201,7 +249,7 @@ void write_round_trip(MpasInput& in, const std::string& path, std::vector<std::s
   }
   for (const auto& a : in.source.global_atts) f.put_att("", a);
   f.enddef();
-  for (const auto& n : fields) write_values(f, in, n);
+  for (const auto& n : fields) write_values(&f, in, n);
   f.close();
 }
 
@@ -244,6 +292,13 @@ void write_history(MpasInput& in, const std::string& path, const std::vector<std
         throw Error("history: a _FillValue of a " + rv.type + " field is not handled (" + n + ")");
   }
   if (opt.nprocs < 1 || opt.nprocs > 9) throw Error("history: nprocs outside 1..9 is not handled");
+  if (opt.nprocs != par::size())
+    throw Error("history: nprocs = " + std::to_string(opt.nprocs) + " but the run has " + std::to_string(par::size()) +
+                " ranks");
+  if (!par::root()) {  // the other ranks of a multi-rank run send their owned elements to rank 0, which writes
+    for (const auto& n : fields) write_values(nullptr, in, n);
+    return;
+  }
   NcFile f = NcFile::create(path, NC_64BIT_DATA);
   try {  // an error the checks above do not foresee (a NetCDF error, ...) removes the file
     std::vector<std::string> defined;
@@ -322,7 +377,7 @@ void write_history(MpasInput& in, const std::string& path, const std::vector<std
     }
     f.put_att_text("", "file_id", trimmed(opt.file_id.empty() ? random_file_id() : opt.file_id));
     f.enddef();
-    for (const auto& n : fields) write_values(f, in, n);
+    for (const auto& n : fields) write_values(&f, in, n);
     f.close();
   } catch (...) {
     std::remove(path.c_str());

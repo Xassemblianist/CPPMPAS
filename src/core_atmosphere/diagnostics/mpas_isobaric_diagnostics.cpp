@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // mpas_isobaric_diagnostics.F (IS), statement by statement: isobaric_diagnostics_compute (IS:62-306),
 // interp_diagnostics (IS:310-1023), interp_tofixed_pressure (IS:1027-1110), compute_slp (IS:1113-1243) and
-// compute_layer_mean (IS:1262-1351). One rank, one block: nCells = nCellsSolve, the halo exchange of pressure_p
-// (IS:452-453) is a no-op.
+// compute_layer_mean (IS:1262-1351). One block per rank: nCells counts the halo cells (the loops over cells and
+// vertices run over the block, halos included, as MPAS's do).
 //
 // The libm calls are the reference executable's (objdump -d of atmosphere_model,
 // __mpas_isobaric_diagnostics_MOD_interp_diagnostics.constprop.0 and _compute_slp):
@@ -23,6 +23,7 @@
 #include "core/backend.hpp"
 #include "core/error.hpp"
 #include "core/field.hpp"
+#include "core/halo.hpp"
 #include "core/libm.hpp"
 #include "core_atmosphere/diagnostics/mpas_atm_diagnostics.hpp"
 #include "physics/mpas_atmphys_constants.hpp"
@@ -297,6 +298,9 @@ void interp_diagnostics(DiagnosticsContext& c, const Needs& need) {
   const auto cellsOnVertex = m.cellsOnVertex.cview();
   const auto areaTriangle = m.areaTriangle.cview();
   const auto kiteAreasOnVertex = m.kiteAreasOnVertex.cview();
+  // IS:461-462 mpas_dmpar_exch_halo_field(pressure_p_field): every halo layer of the cells (core/halo.hpp; a no-op on
+  // one rank)
+  halo_exchange(m, d.pressure_p, Element::Cell, {1, 2});
   const auto height = m.zgrid.cview();
   const auto theta_m = s.theta_m.cview();
   const auto scalars = s.scalars.cview();

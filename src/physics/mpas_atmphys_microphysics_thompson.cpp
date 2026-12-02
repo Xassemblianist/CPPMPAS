@@ -25,6 +25,7 @@
 #include "core/error.hpp"
 #include "core/libm.hpp"
 #include "core/minmax.hpp"
+#include "core/par.hpp"
 #include "physics/mp_thompson.hpp"
 #include "physics/mpas_atmphys_constants.hpp"
 #include "physics/mpas_atmphys_interface.hpp"
@@ -84,6 +85,10 @@ void init_thompson_aerosols_forMPAS(int nCellsSolve, int nVertLevels, FView<cons
         if (x < mn) mn = x;
         if (x > mx) mx = x;
       }
+    // the minimum and maximum over the ranks of each rank's own (mpas_dmpar_min_real / mpas_dmpar_max_real, IM:176-177,
+    // 207-208): every rank takes the same branch below
+    mn = par::comm().min_real(mn);
+    mx = par::comm().max_real(mx);
     log.push_back(std::string("--- global_") + name + "_min = " + std::to_string(mn));
     log.push_back(std::string("--- global_") + name + "_max = " + std::to_string(mx));
     if (!(mn == 0. && mx == 0.)) {

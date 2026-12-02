@@ -37,7 +37,7 @@ void mpas_reconstruct_2d(const Mesh& m, const FArray<real>& u, FArray<real>& uRe
   for (auto [a, n] : Arrays{{&uReconstructX, "uReconstructX"}, {&uReconstructY, "uReconstructY"},
                       {&uReconstructZ, "uReconstructZ"}, {&uReconstructZonal, "uReconstructZonal"},
                       {&uReconstructMeridional, "uReconstructMeridional"}})
-    need_exact(*a, nVertLevels, nCells + 1, n);
+    need_exact(*a, nVertLevels, m.nCells + 1, n);  // (nVertLevels, nCells+1): the block's cells, halos included
   if (coeffs_reconstruct.rank() != 3 || coeffs_reconstruct.extent(0) != 3 ||
       coeffs_reconstruct.extent(1) < m.maxEdges || coeffs_reconstruct.extent(2) < nCells)
     throw Error("mpas_reconstruct_2d: coeffs_reconstruct is not (3, maxEdges, nCells) (mpas_init_reconstruct first)");

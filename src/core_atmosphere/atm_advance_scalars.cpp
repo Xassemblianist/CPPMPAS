@@ -26,6 +26,7 @@
 #include <vector>
 
 #include "core/error.hpp"
+#include "core/halo.hpp"
 #include "core/minmax.hpp"
 #include "core_atmosphere/atm_boundaries.hpp"
 #include "core_atmosphere/atm_views.hpp"
@@ -209,7 +210,8 @@ void atm_advance_scalars_mono_work(const DycoreConfig& cfg, const Mesh& m, State
       scalar_tend(iScalar, k, iCell) = 0.0;
     }
   });
-  // :5223 halo exchange 'dynamics:scalars_old': no-op on one rank
+  // :5223 'dynamics:scalars_old' (mpas_atm_halos.F:276): scalars of time level 1, layers 1 and 2 (no-op on one rank)
+  halo_exchange(m, s.scalars, Element::Cell, {1, 2});
   const auto rho_zz_int = w.rho_zz_int.view();
   if (advance_density) {  // :5235-5278
     parallel_for_levels(1, nCellsSolve, nVertLevels, [=, m = view(m)] CPPMPAS_LAMBDA(int iCell, int k) {
@@ -353,7 +355,9 @@ void atm_advance_scalars_mono_work(const DycoreConfig& cfg, const Mesh& m, State
                      (scale_arr(k, SCALE_OUT, iCell) - eps);
       scale_arr(k, SCALE_OUT, iCell) = fmin1(fmax0(scale_factor));
     });
-    // :5630 halo exchange 'dynamics:scale': no-op on one rank
+    // :5630 'dynamics:scale' (mpas_atm_halos.F:284): layers 1 and 2, although the comment at :5621 says "only first
+    // halo row" (no-op on one rank)
+    halo_exchange(m, w.scale_arr, Element::Cell, {1, 2});
 
     parallel_for_levels(1, m.nEdges, nVertLevels, [=, m = view(m)] CPPMPAS_LAMBDA(int iEdge, int k) {  // :5640-5664
       const int cell1 = m.cellsOnEdge(1, iEdge);

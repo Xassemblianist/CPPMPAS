@@ -27,6 +27,7 @@
 #include <optional>
 
 #include "core/error.hpp"
+#include "core/halo.hpp"
 #include "core/libm.hpp"
 #include "core/minmax.hpp"
 #include "core/timers.hpp"
@@ -1416,7 +1417,12 @@ void atm_srk3(const DycoreConfig& cfg, const Mesh& m, State& s, Diag& d, DycoreF
   number_sub_steps[1] = std::max(1, number_of_sub_steps / 2);
   number_sub_steps[2] = std::max(1, number_of_sub_steps / 2);
   number_sub_steps[3] = number_of_sub_steps;
-  // :2105 halo exchange: no-op on one rank
+  // :2105 exchange_halo_group 'dynamics:theta_m,scalars,pressure_p,rtheta_p' (mpas_atm_halos.F:198-206): time level 1,
+  // cells, layers 1 and 2 (core/halo.hpp; no-op on one rank)
+  halo_exchange(m, s.theta_m, Element::Cell, {1, 2});
+  halo_exchange(m, s.scalars, Element::Cell, {1, 2});
+  halo_exchange(m, d.pressure_p, Element::Cell, {1, 2});
+  halo_exchange(m, d.rtheta_p, Element::Cell, {1, 2});
   {
     timers::Scope t_("atm_rk_integration_setup");
     atm_rk_integration_setup(m, s, d, f);  // :2113
@@ -1444,6 +1450,7 @@ void atm_srk3(const DycoreConfig& cfg, const Mesh& m, State& s, Diag& d, DycoreF
       timers::Scope t_("atm_compute_vert_imp_coefs");
       atm_compute_vert_imp_coefs(m, s, d, f, rk_sub_timestep[1]);  // :2184-2193
     }
+    halo_exchange(m, d.exner, Element::Cell, {1, 2});  // :2199 'dynamics:exner' (mpas_atm_halos.F:248)
     for (int rk_step = 1; rk_step <= 3; ++rk_step) {              // :2207
       // :2227-2245 delsq_* and dpdz are re-allocated per rk_step with the garbage column zeroed
       parallel_for(1, nVertLevels, [=, m = view(m), f = view(f)] CPPMPAS_LAMBDA(int k) {
@@ -1458,6 +1465,7 @@ void atm_srk3(const DycoreConfig& cfg, const Mesh& m, State& s, Diag& d, DycoreF
         timers::Scope t_("atm_compute_dyn_tend");
         atm_compute_dyn_tend(cfg, m, s, d, f, rk_step, dt);  // :2250 (dt: the full time step)
       }
+      halo_exchange(m, f.tend_u, Element::Edge, {1});  // :2283 'dynamics:tend_u', layer 1 only (mpas_atm_halos.F:252)
       {
         timers::Scope t_("small_step_prep");
         atm_set_smlstep_pert_variables(m, f);  // :2291
@@ -1475,15 +1483,23 @@ void atm_srk3(const DycoreConfig& cfg, const Mesh& m, State& s, Diag& d, DycoreF
         atm_bdy_adjust_dynamics_relaxzone_tend(cfg, m, d, f, dt);
       }
       for (int small_step = 1; small_step <= number_sub_steps[rk_step]; ++small_step) {  // :2359-2408
+        halo_exchange(m, f.rho_pp, Element::Cell, {1});  // :2364 'dynamics:rho_pp', layer 1 (mpas_atm_halos.F:256)
         {
           timers::Scope t_("atm_advance_acoustic_step");
           atm_advance_acoustic_step(m, s, d, f, rk_sub_timestep[rk_step], small_step);  // :2372
         }
+        halo_exchange(m, f.rtheta_pp, Element::Cell, {1});  // :2391 'dynamics:rtheta_pp', layer 1 (mpas_atm_halos.F:260)
         {
           timers::Scope t_("atm_divergence_damping_3d");
           atm_divergence_damping_3d(cfg, m, s, f, rk_sub_timestep[rk_step]);  // :2401
         }
       }
+      // :2419 'dynamics:rw_p,ru_p,rho_pp,rtheta_pp' (mpas_atm_halos.F:209-217): rw_p layer 1, ru_p layer 2 only, rho_pp
+      // layers 1 and 2, rtheta_pp layer 2 only (the comment at :2411 names other layers; the group is what runs)
+      halo_exchange(m, f.rw_p, Element::Cell, {1});
+      halo_exchange(m, f.ru_p, Element::Edge, {2});
+      halo_exchange(m, f.rho_pp, Element::Cell, {1, 2});
+      halo_exchange(m, f.rtheta_pp, Element::Cell, {2});
       {
         timers::Scope t_("atm_recover_large_step_variables");
         atm_recover_large_step_variables(m, s, d, f, rk_timestep[rk_step], number_sub_steps[rk_step], rk_step);  // :2427
@@ -1509,9 +1525,18 @@ void atm_srk3(const DycoreConfig& cfg, const Mesh& m, State& s, Diag& d, DycoreF
           });
         }
       }
+      // :2492-2497 u of time level 2: 'dynamics:u_123' (layers 1-3) with config_apply_lbcs, else 'dynamics:u_3' (layer 3
+      // only: layers 1 and 2 are recovered from ru_p and rho_zz on this rank), mpas_atm_halos.F:264-268
+      if (cfg.config_apply_lbcs)
+        halo_exchange(m, f.u2, Element::Edge, {1, 2, 3});
+      else
+        halo_exchange(m, f.u2, Element::Edge, {3});
       if (cfg.config_scalar_advection && !cfg.config_split_dynamics_transport) {  // :2504-2507
-        timers::Scope t_(rk_step < 3 ? "atm_advance_scalars" : "atm_advance_scalars_mono");
-        advance_scalars(cfg, m, s, f, rk_step, rk_timestep);
+        {
+          timers::Scope t_(rk_step < 3 ? "atm_advance_scalars" : "atm_advance_scalars_mono");
+          advance_scalars(cfg, m, s, f, rk_step, rk_timestep);
+        }
+        if (cfg.config_apply_lbcs) halo_exchange(m, f.scalars2, Element::Cell, {1, 2});  // :2514 'dynamics:scalars'
       }
       // :2543-2551 ke_vertex / ke_edge re-allocated, garbage column zeroed
       parallel_for(1, nVertLevels, [=, m = view(m), f = view(f)] CPPMPAS_LAMBDA(int k) {
@@ -1523,7 +1548,24 @@ void atm_srk3(const DycoreConfig& cfg, const Mesh& m, State& s, Diag& d, DycoreF
         atm_compute_solve_diagnostics(dt, cfg.config_apvm_upwinding, m, f.rho_zz2, f.u2, d, f.sdw, 1, m.nCells, 1,
                                       m.nVertices, 1, m.nEdges, rk_step);  // :2556
       }
-      if (cfg.config_apply_lbcs) atm_zero_gradient_w_bdy(m, f);  // :2592-2609 (the w halo exchange: one rank)
+      // :2575-2586 'dynamics:w,pv_edge,rho_edge[,scalars]' (mpas_atm_halos.F:220-234): w and scalars of time level 2,
+      // layers 1 and 2; scalars only with coupled scalar transport
+      halo_exchange(m, f.w2, Element::Cell, {1, 2});
+      halo_exchange(m, d.pv_edge, Element::Edge, {1, 2});
+      halo_exchange(m, d.rho_edge, Element::Edge, {1, 2});
+      if (cfg.config_scalar_advection && !cfg.config_split_dynamics_transport)
+        halo_exchange(m, f.scalars2, Element::Cell, {1, 2});
+      if (cfg.config_apply_lbcs) {
+        atm_zero_gradient_w_bdy(m, f);                    // :2592-2601
+        halo_exchange(m, f.w2, Element::Cell, {1, 2});    // :2605 'dynamics:w'
+      }
+    }
+    // :2612-2624 'dynamics:theta_m,pressure_p,rtheta_p' (mpas_atm_halos.F:237-243) between dynamics substeps: theta_m of
+    // time level 2, layers 1 and 2
+    if (dynamics_substep < dynamics_split) {
+      halo_exchange(m, f.theta_m2, Element::Cell, {1, 2});
+      halo_exchange(m, d.pressure_p, Element::Cell, {1, 2});
+      halo_exchange(m, d.rtheta_p, Element::Cell, {1, 2});
     }
     {
       timers::Scope t_("atm_rk_dynamics_substep_finish");
@@ -1541,9 +1583,11 @@ void atm_srk3(const DycoreConfig& cfg, const Mesh& m, State& s, Diag& d, DycoreF
         advance_scalars(cfg, m, s, f, rk_step, rk_timestep);
       }
       if (cfg.config_apply_lbcs) {  // :2688-2717 the scalars driving the boundary, at rk_timestep(rk_step)
+        halo_exchange(m, f.scalars2, Element::Cell, {1, 2});  // :2694 'dynamics:scalars'
         mpas_atm_get_bdy_state(*lbc, now_s, LbcField::scalars, rk_timestep[rk_step], f.scalars_driving);
         atm_bdy_adjust_scalars(m, f, dt, rk_timestep[rk_step]);
       }
+      if (rk_step < 3) halo_exchange(m, f.scalars2, Element::Cell, {1, 2});  // :2723-2726 'dynamics:scalars'
     }
   }
   // :2744 mpas_reconstruct of u at time level 2
@@ -1568,6 +1612,7 @@ void atm_srk3(const DycoreConfig& cfg, const Mesh& m, State& s, Diag& d, DycoreF
     mpas_atm_get_bdy_state(*lbc, now_s, LbcField::rho_zz, time_dyn_step, f.rho_driving_values);
     atm_bdy_reset_speczone_values(m, d, f);
     // :2852-2878 the scalars of the specified zone
+    halo_exchange(m, f.scalars2, Element::Cell, {1, 2});  // :2857 'dynamics:scalars'
     mpas_atm_get_bdy_state(*lbc, now_s, LbcField::scalars, dt, f.scalars_driving);
     atm_bdy_set_scalars(m, f);
   }
