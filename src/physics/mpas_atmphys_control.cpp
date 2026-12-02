@@ -443,12 +443,11 @@ void check_physics_supported_on_ranks(const PhysicsConfig& c, int nranks) {
   if (nranks <= 1 || c.config_physics_suite == "none") return;
   const std::string where = " on " + std::to_string(nranks) + " ranks";
   auto no = [&](const std::string& what) { throw Error("physics: " + what + where + " has no verified port"); };
-  // convection_permitting with RGCP's options (mpas842-dbl-rgcpp4-001: the steps and the forecast on 4 ranks), from an
-  // init file only (no N-rank reference of its restart)
+  // convection_permitting with RGCP's options (mpas842-dbl-rgcpp4-001: the steps and the forecast on 4 ranks;
+  // mpas842-dbl-rgcprp4-001: RGCP24's 24 h forecast and the restart from its 12:10 checkpoint on 4 ranks)
   const bool cp = c.config_physics_suite == "convection_permitting";
   if (c.config_physics_suite != "mesoscale_reference" && !cp)
     no("config_physics_suite = '" + c.config_physics_suite + "'");
-  if (cp && c.config_do_restart) no("a restart with convection_permitting");
   auto want = [&](const std::string& v, const char* name, const char* value) {
     if (v != value) no(std::string(name) + " = '" + v + "'");
   };
@@ -461,18 +460,24 @@ void check_physics_supported_on_ranks(const PhysicsConfig& c, int nranks) {
   want(c.config_radt_cld_scheme, "config_radt_cld_scheme", "cld_fraction");
   want(c.config_sfclayer_scheme, "config_sfclayer_scheme", cp ? "sf_mynn" : "sf_monin_obukhov_rev");
   want(c.config_lsm_scheme, "config_lsm_scheme", "sf_noah");
-  // RRTMG only (CAM's radiation takes mpas_dmpar_max_int of mxaerl over the ranks, mpas_atmphys_camrad_init.F:480,
-  // not ported on several ranks), and no ocean mixed layer
-  want(c.config_radt_lw_scheme, "config_radt_lw_scheme", "rrtmg_lw");
-  want(c.config_radt_sw_scheme, "config_radt_sw_scheme", "rrtmg_sw");
-  if (c.config_oml1d) no("config_oml1d = true");
+  // RRTMG, or (mesoscale_reference, RGCAMP4: mpas842-dbl-rgcamp4-001) CAM's longwave and shortwave radiation with
+  // mxaerl the maximum over the ranks (mpas_dmpar_max_int, mpas_atmphys_camrad_init.F:479-480)
+  const bool cam = c.config_radt_lw_scheme == "cam_lw" && c.config_radt_sw_scheme == "cam_sw";
+  if (!cam) {
+    want(c.config_radt_lw_scheme, "config_radt_lw_scheme", "rrtmg_lw");
+    want(c.config_radt_sw_scheme, "config_radt_sw_scheme", "rrtmg_sw");
+  }
+  // the single changes of mesoscale_reference proven on 4 ranks: cam_lw / cam_sw (RGCAMP4), config_oml1d (RGOMLP4,
+  // mpas842-dbl-rgomlp4-001) and the soundings (RGSNDP4, mpas842-dbl-rgsndp4-001; each rank writes the stations whose
+  // nearest cell of its block is an owned cell, mpas_soundings.F:197-204, 272); with convection_permitting the soundings
+  // have no N-rank run (check_physics_supported refuses CAM and the mixed layer with it on any number of ranks)
+  if (cp && c.config_sounding_interval != "none") no("the soundings with convection_permitting");
   if (c.config_sst_update || c.config_sstdiurn_update || c.config_deepsoiltemp_update) no("RGSST's surface updates");
   if (c.config_radtlw_interval != "00:30:00" || c.config_radtsw_interval != "00:30:00" ||
       c.config_bucket_update != "none" || c.config_conv_interval != "none" || c.config_pbl_interval != "none")
     no("RGOV's cadences");
   if (!c.config_sfc_albedo || !c.config_sfc_snowalbedo || c.config_ysu_pblmix) no("RGOFF's switches");
   if (c.config_microp_re) no("config_microp_re = true");
-  if (c.config_sounding_interval != "none") no("config_sounding_interval = '" + c.config_sounding_interval + "'");
 }
 
 }  // namespace cppmpas::phys

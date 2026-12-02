@@ -12,6 +12,7 @@
 #include "core/error.hpp"
 #include "core/libm.hpp"
 #include "core/minmax.hpp"
+#include "core/par.hpp"
 #include "physics/cam/cam_column.hpp"
 #include "physics/cam/cam_lw_detail.hpp"
 #include "physics/mpas_atmphys_constants.hpp"
@@ -383,7 +384,8 @@ void camradinit(const std::string& dir, RadiationPools& m, CamPools& cp, CamRad&
       if (cp.pressure_base(k, iCell) >= 9.e04) n = n + 1;
     max_mxaerl = std::max(max_mxaerl, n);
   }
-  cam.tables.mxaerl = max_mxaerl;  // mpas_dmpar_max_int over the ranks: one rank
+  // CI:479-480: the maximum over the ranks (mpas_dmpar_max_int); the log line names this rank's own maximum
+  cam.tables.mxaerl = par::comm().max_int(max_mxaerl);
   log.push_back("--- AEROSOLS:mxaerl on node = " + std::to_string(max_mxaerl));
   log.push_back("    AEROSOLS:Background aerosol limited to bottom " + std::to_string(cam.tables.mxaerl) +
                 " model interfaces");

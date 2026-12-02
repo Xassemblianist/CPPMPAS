@@ -2602,6 +2602,19 @@ MUTATIONS += [
      ["mpi_dycore_RG24P2_all"]),
 ]
 
+# --- several MPI ranks, phase 3: CAM's mxaerl over the ranks, the acceptance of CAM on several ranks, the refusal of the
+# soundings with convection_permitting on several ranks (MPI tests: mutated commits on GitHub)
+MUTATIONS += [
+    # each rank limits the aerosol to its own maximum (no mpas_dmpar_max_int)
+    ("src/physics/mpas_atmphys_radiation_cam.cpp", "  cam.tables.mxaerl = par::comm().max_int(max_mxaerl);",
+     "  cam.tables.mxaerl = max_mxaerl;", ["mpi_physics_cam_mxaerl"]),
+    # CAM refused on several ranks again
+    (CT, '  const bool cam = c.config_radt_lw_scheme == "cam_lw" && c.config_radt_sw_scheme == "cam_sw";\n  if (!cam) {',
+     "  const bool cam = false;\n  if (!cam) {", ["mpi_dycore_RGCAMP4_mpas_compare"]),
+    # the soundings with convection_permitting accepted on several ranks
+    (CT, '  if (cp && c.config_sounding_interval != "none") no(', "  if (false) no(", ["mpi_err_cp_soundings"]),
+]
+
 def ctest(build, regex):
     """CTest on the tests the regex selects, one at a time (-j 1 overrides CTEST_PARALLEL_LEVEL)"""
     # without CTEST_OUTPUT_ON_FAILURE: a failing test's own output could hold a line that reads as another test's status

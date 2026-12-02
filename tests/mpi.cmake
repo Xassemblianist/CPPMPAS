@@ -243,8 +243,8 @@ set_tests_properties(mpi_dycore_${id}_streams_all PROPERTIES FIXTURES_REQUIRED m
 
 # the physics configurations not verified on several ranks are refused before anything is written (2 ranks, RGP2's
 # init and partition): RGCPOV's convection_permitting with RGOV's cadences, RGOV's cadences, a scheme change (RGKF's
-# cu_kain_fritsch), convection_permitting with a restart (RGCP's 01:10 checkpoint, RGCPR's restart namelist); and the
-# dycore runs' --streams (MW's forecast streams)
+# cu_kain_fritsch), RGOFF's switches, RGSST's surface updates, config_microp_re (RGRE), the soundings with
+# convection_permitting (RGCP's options with RGSND's interval); and the dycore runs' --streams (MW's forecast streams)
 set(MPI_REF_RGP2 ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgp2-001/RGP2)
 set(MPI_RGP2_RUN run ${MPI_REF_RGP2}/init/x1.10242.init.nc ${W}/x_dir --tables ${CPPMPAS_MPAS_TABLES} --rrtmg
   ${CPPMPAS_CPPWRF_RRTMG} --partition ${MPI_REF_RGP2}/package/x1.10242.graph.info.part.2 --steps 1)
@@ -257,12 +257,20 @@ cppmpas_mpi_error_test(rgov "RGOV's cadences on 2 ranks has no verified port"
 cppmpas_mpi_error_test(rgkf "config_convection_scheme = 'cu_kain_fritsch' on 2 ranks has no verified port"
   ${MPI_RGP2_RUN} --namelist ${CMAKE_SOURCE_DIR}/tests/namelists/RGKF/steps/namelist.atmosphere
   --scalars qv,qc,qr,qi,qs,qg)
-# (RGCPR's restart namelist started at RGCPP4's checkpoint time, 01:10)
-set(MPI_CP_RESTART ${W}/mpi_cp_restart)
-add_test(NAME mpi_err_cp_restart COMMAND ${CMAKE_COMMAND} -E env ${MPI_ENV} ${PY} ${T}/expect_error.py
-  "a restart with convection_permitting on 2 ranks has no verified port" sh -c
-  "mkdir -p '${MPI_CP_RESTART}' && sed 's/2026-10-12_12:10:00/2026-10-12_01:10:00/' '${CMAKE_SOURCE_DIR}/tests/namelists/RGCPR_restart/namelist.atmosphere' > '${MPI_CP_RESTART}/namelist.atmosphere' && ${MPIRUN} 2 '${MPI_EXE}' run '${CPPMPAS_REFS_DIR}/mpas842-dbl-rgcpp4-001/RGCPP4/forecast/restart.2026-10-12_01.10.00.nc' '${W}/x_dir' --namelist '${MPI_CP_RESTART}/namelist.atmosphere' --scalars qv,qc,qr,qi,qs,qg,ni,nr --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' --partition '${MPI_REF_RGP2}/package/x1.10242.graph.info.part.2' --steps 1 || exit 1")
-set_tests_properties(mpi_err_cp_restart PROPERTIES LABELS mpi PROCESSORS 2 FIXTURES_REQUIRED work_dir)
+cppmpas_mpi_error_test(rgoff "RGOFF's switches on 2 ranks has no verified port"
+  ${MPI_RGP2_RUN} --namelist ${CMAKE_SOURCE_DIR}/tests/namelists/RGOFF/steps/namelist.atmosphere
+  --scalars qv,qc,qr,qi,qs,qg)
+cppmpas_mpi_error_test(rgsst "RGSST's surface updates on 2 ranks has no verified port"
+  ${MPI_RGP2_RUN} --namelist ${CMAKE_SOURCE_DIR}/tests/namelists/RGSST/steps/namelist.atmosphere
+  --scalars qv,qc,qr,qi,qs,qg)
+cppmpas_mpi_error_test(rgre "config_microp_re = true on 2 ranks has no verified port"
+  ${MPI_RGP2_RUN} --namelist ${CMAKE_SOURCE_DIR}/tests/namelists/RGRE/steps/namelist.atmosphere
+  --scalars qv,qc,qr,qi,qs,qg)
+set(MPI_CP_SND ${W}/mpi_cp_snd)
+add_test(NAME mpi_err_cp_soundings COMMAND ${CMAKE_COMMAND} -E env ${MPI_ENV} ${PY} ${T}/expect_error.py
+  "the soundings with convection_permitting on 2 ranks has no verified port" sh -c
+  "mkdir -p '${MPI_CP_SND}' && sed \"s/config_sounding_interval = 'none'/config_sounding_interval = '01:00:00'/\" '${CPPMPAS_REFS_DIR}/mpas842-dbl-rgcpp4-001/RGCPP4/steps/namelist.atmosphere' > '${MPI_CP_SND}/namelist.atmosphere' && grep -q \"config_sounding_interval = '01:00:00'\" '${MPI_CP_SND}/namelist.atmosphere' && ${MPIRUN} 2 '${MPI_EXE}' run '${MPI_REF_RGP2}/init/x1.10242.init.nc' '${W}/x_dir' --namelist '${MPI_CP_SND}/namelist.atmosphere' --scalars qv,qc,qr,qi,qs,qg,ni,nr --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' --thompson '${CPPMPAS_REFS_DIR}/mpas842-dbl-rgcpp4-001/RGCPP4/tables' --partition '${MPI_REF_RGP2}/package/x1.10242.graph.info.part.2' --steps 1 || exit 1")
+set_tests_properties(mpi_err_cp_soundings PROPERTIES LABELS mpi PROCESSORS 2 FIXTURES_REQUIRED work_dir)
 cppmpas_mpi_error_test(streams_dycore "--streams without the physics suite is not ported on several ranks" run
   ${MPI_REF_MWP2}/init/mtn_wave_init.nc ${W}/x_dir --namelist ${MPI_REF_MWP2}/forecast/namelist.atmosphere --streams
   ${MPI_REF_MWP2}/forecast/streams.atmosphere --partition ${MPI_REF_MWP2}/package/mtn_wave.graph.info.part.2)
@@ -274,3 +282,122 @@ set(MPI_VAR2D ${W}/mpi_var2d)
 add_test(NAME mpi_physics_check_var2d COMMAND ${CMAKE_COMMAND} -E env ${MPI_ENV} sh -c
   "rm -rf '${MPI_VAR2D}' && mkdir -p '${MPI_VAR2D}/out' && ${Python3_EXECUTABLE} -I '${T}/mpi_var2d.py' '${MPI_REF_RGP2}/init/x1.10242.init.nc' '${MPI_REF_RGP2}/package/x1.10242.graph.info.part.2' 1 '${MPI_VAR2D}/x1.10242.init.nc' && ${MPIRUN} 2 '${MPI_EXE}' run '${MPI_VAR2D}/x1.10242.init.nc' '${MPI_VAR2D}/out' --namelist '${MPI_REF_RGP2}/steps/namelist.atmosphere' ${MPI_RG_ARGS} --steps 0 --every 0 --partition '${MPI_REF_RGP2}/package/x1.10242.graph.info.part.2'")
 set_tests_properties(mpi_physics_check_var2d PROPERTIES LABELS mpi PROCESSORS 2 TIMEOUT 600)
+
+# CAM's mxaerl on several ranks (aerosol_init, mpas_atmphys_camrad_init.F:470-482): the maximum over the ranks of each
+# rank's own maximum (mpas_dmpar_max_int, :480). RG's init with rho_base * 0.85 above level 1 on the cells of block 1
+# (tests/mpi_mxaerl.py: their pressure_base is below 9.e04 there), RGCAM's steps namelist, the start on 2 ranks (no
+# step): block 1's own maximum is smaller than block 0's, and both ranks limit the aerosol to block 0's
+set(MPI_MXAERL ${W}/mpi_mxaerl)
+add_test(NAME mpi_physics_cam_mxaerl COMMAND ${CMAKE_COMMAND} -E env ${MPI_ENV} sh -c
+  "rm -rf '${MPI_MXAERL}' && mkdir -p '${MPI_MXAERL}/out' && ${Python3_EXECUTABLE} -I '${T}/mpi_mxaerl.py' prepare '${MPI_REF_RGP2}/init/x1.10242.init.nc' '${MPI_REF_RGP2}/package/x1.10242.graph.info.part.2' 1 '${MPI_MXAERL}/x1.10242.init.nc' && ${MPIRUN} 2 '${MPI_EXE}' run '${MPI_MXAERL}/x1.10242.init.nc' '${MPI_MXAERL}/out' --namelist '${CMAKE_SOURCE_DIR}/tests/namelists/RGCAM/steps/namelist.atmosphere' ${MPI_RG_ARGS} --steps 0 --every 0 --partition '${MPI_REF_RGP2}/package/x1.10242.graph.info.part.2' > '${MPI_MXAERL}/run.log' 2>&1 && ${Python3_EXECUTABLE} -I '${T}/mpi_mxaerl.py' check '${MPI_MXAERL}/run.log'")
+set_tests_properties(mpi_physics_cam_mxaerl PROPERTIES LABELS mpi PROCESSORS 2 TIMEOUT 600)
+
+# Phase 3 (label mpi; the forecast and restart runs also long): MPAS's own runs on 4 ranks (cppmpas-data
+# PARALLEL_CASES, rg_partition's longitude sectors; the init, lbc, iau and tables phases on one rank) of
+#   RGCPRP4  RGCP24's 24 h forecast and the convection_permitting restart from its 12:10 checkpoint to 24:00 (MYNN,
+#            Thompson and Grell-Freitas state through the checkpoint MPAS wrote on 4 ranks)
+#   RGLP4    the limited-area RGL's steps 0-10 (and the local indices of nearestRelaxationCell); RGLRP4: RGLR's 24 h
+#            forecast and its restart from 09:00 (the lbc_in records read per block element, the zones on owned cells)
+#   RGCAMP4, RGOMLP4, RGIAUP4  the single changes' steps, forecast and restart run
+#   RGSNDP4  RGSND's 24 h forecast and the soundings (each written by the rank whose block search ends on an owned cell)
+# every file and variable against the reference's (tools/mpas_compare.py through streams_compare.py, and
+# restart_timestamp); the steps with dycore_compare.py.
+# cppmpas_mpi_steps(<id> <ref> <part> <ranks> <nvars> <opts...>): ten steps from the reference's init, every step file
+function(cppmpas_mpi_steps id ref init part n nvars)
+  string(REPLACE ";" " " opts "${ARGN}")
+  set(out ${W}/mpi_dycore_${id})
+  add_test(NAME mpi_dycore_run_${id} COMMAND ${CMAKE_COMMAND} -E env ${MPI_ENV} sh -c
+    "rm -rf '${out}' && mkdir -p '${out}' && ${MPIRUN} ${n} '${MPI_EXE}' run '${init}' '${out}' --namelist '${ref}/steps/namelist.atmosphere' ${opts} --steps 10 --partition '${part}'")
+  set_tests_properties(mpi_dycore_run_${id} PROPERTIES FIXTURES_SETUP mpi_dycore_${id} LABELS mpi PROCESSORS ${n}
+    TIMEOUT 1800)
+  add_test(NAME mpi_dycore_${id}_mpas_compare COMMAND ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE}
+    ${ref}/steps ${out} ${W}/mpi_dycore_${id}_compare.json ${nvars})
+  set_tests_properties(mpi_dycore_${id}_mpas_compare PROPERTIES FIXTURES_REQUIRED mpi_dycore_${id} LABELS mpi)
+endfunction()
+# cppmpas_mpi_streams(<name> <ref> <input> <dir> <part> <ranks> <files> <variables> <opts...>): a run with the
+# reference's <dir>/ namelist and streams from <input>, every file of <dir>/ (label long)
+function(cppmpas_mpi_streams name ref input dir part n nfiles nvars)
+  string(REPLACE ";" " " opts "${ARGN}")
+  set(out ${W}/mpi_dycore_long_${name})
+  add_test(NAME mpi_dycore_run_long_${name} COMMAND ${CMAKE_COMMAND} -E env ${MPI_ENV} sh -c
+    "rm -rf '${out}' && mkdir -p '${out}' && ${MPIRUN} ${n} '${MPI_EXE}' run '${input}' '${out}' --namelist '${ref}/${dir}/namelist.atmosphere' --streams '${ref}/${dir}/streams.atmosphere' ${opts} --every 0 --partition '${part}'")
+  set_tests_properties(mpi_dycore_run_long_${name} PROPERTIES FIXTURES_SETUP mpi_dycore_long_${name}
+    LABELS "mpi;long" PROCESSORS ${n} TIMEOUT 7200)
+  add_test(NAME mpi_dycore_${name}_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+    ${ref}/${dir} ${out} ${W}/mpi_dycore_long_${name}.json ${nfiles} ${nvars})
+  set_tests_properties(mpi_dycore_${name}_all PROPERTIES FIXTURES_REQUIRED mpi_dycore_long_${name} LABELS "mpi;long")
+endfunction()
+set(MPI_RG_INIT x1.10242.init.nc)
+set(MPI_RG_PART package/x1.10242.graph.info.part.4)
+
+# RGCP24 / RGCPR on 4 ranks
+set(ref ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgcprp4-001/RGCPRP4)
+cppmpas_mpi_streams(RGCP24P4 ${ref} ${ref}/init/${MPI_RG_INIT} forecast ${ref}/${MPI_RG_PART} 4 19 2227 ${MPI_RGCP_ARGS}
+  --thompson '${ref}/tables')
+cppmpas_mpi_streams(RGCPRP4 ${ref} ${ref}/forecast/restart.2026-10-12_12.10.00.nc restart ${ref}/${MPI_RG_PART} 4 7 967
+  ${MPI_RGCP_ARGS} --thompson '${ref}/tables')
+
+# RGL / RGLR on 4 ranks (the lbc_in files of the reference's lbc phase, --lbc-dir)
+set(ref ${CPPMPAS_REFS_DIR}/mpas842-dbl-rglp4-001/RGLP4)
+set(part ${ref}/package/rgl.graph.info.part.4)
+cppmpas_mpi_steps(RGLP4 ${ref} ${ref}/init/rgl.init.nc ${part} 4 165 ${MPI_RG_ARGS}
+  --lbc-streams '${ref}/steps/streams.atmosphere' --lbc-dir '${ref}/lbc')
+set(oout ${W}/mpi_dycore_order_RGLP4)
+add_test(NAME mpi_dycore_order_run_RGLP4 COMMAND ${CMAKE_COMMAND} -E env ${MPI_ENV} sh -c
+  "rm -rf '${oout}' && mkdir -p '${oout}' && ${MPIRUN} 4 '${MPI_EXE}' run '${ref}/init/rgl.init.nc' '${oout}' --namelist '${ref}/steps/namelist.atmosphere' ${MPI_RG_ARGS} --lbc-streams '${ref}/steps/streams.atmosphere' --lbc-dir '${ref}/lbc' --steps 0 --every 0 --write-at 0 --write-fields advCellsForEdge,nAdvCellsForEdge,nearestRelaxationCell --partition '${part}'")
+set_tests_properties(mpi_dycore_order_run_RGLP4 PROPERTIES FIXTURES_SETUP mpi_dycore_order_RGLP4 LABELS mpi
+  PROCESSORS 4 TIMEOUT 1800)
+add_test(NAME mpi_dycore_RGLP4_local_order COMMAND ${PY} ${T}/compare_arrays.py ${ref}/steps/initdump.nc
+  ${oout}/state.2026-10-12_00.00.00.nc advCellsForEdge,nAdvCellsForEdge,nearestRelaxationCell)
+set_tests_properties(mpi_dycore_RGLP4_local_order PROPERTIES FIXTURES_REQUIRED mpi_dycore_order_RGLP4 LABELS mpi)
+set(ref ${CPPMPAS_REFS_DIR}/mpas842-dbl-rglrp4-001/RGLRP4)
+set(part ${ref}/package/rgl.graph.info.part.4)
+cppmpas_mpi_streams(RGLRP4_forecast ${ref} ${ref}/init/rgl.init.nc forecast ${part} 4 16 2068 ${MPI_RG_ARGS}
+  --lbc-dir '${ref}/lbc')
+cppmpas_mpi_streams(RGLRP4_restart ${ref} ${ref}/forecast/restart.2026-10-12_09.00.00.nc restart ${part} 4 11 1336
+  ${MPI_RG_ARGS} --lbc-dir '${ref}/lbc')
+
+# RGCAM, RGOML on 4 ranks
+foreach(c RGCAM RGOML)
+  string(TOLOWER ${c} lc)
+  set(ref ${CPPMPAS_REFS_DIR}/mpas842-dbl-${lc}p4-001/${c}P4)
+  if(c STREQUAL "RGCAM")
+    set(fr 20 2464 restart.2026-10-12_12.00.00 9 1128)
+  else()
+    set(fr 19 2168 restart.2026-10-12_12.10.00 7 920)
+  endif()
+  list(GET fr 0 ff)
+  list(GET fr 1 fv)
+  list(GET fr 2 rst)
+  list(GET fr 3 rf)
+  list(GET fr 4 rv)
+  cppmpas_mpi_steps(${c}P4 ${ref} ${ref}/init/${MPI_RG_INIT} ${ref}/${MPI_RG_PART} 4 165 ${MPI_RG_ARGS})
+  cppmpas_mpi_streams(${c}P4_forecast ${ref} ${ref}/init/${MPI_RG_INIT} forecast ${ref}/${MPI_RG_PART} 4 ${ff} ${fv}
+    ${MPI_RG_ARGS})
+  cppmpas_mpi_streams(${c}P4_restart ${ref} ${ref}/forecast/${rst}.nc restart ${ref}/${MPI_RG_PART} 4 ${rf} ${rv}
+    ${MPI_RG_ARGS})
+endforeach()
+
+# RGIAU on 4 ranks: the increment file of the reference's iau phase linked under the names the runs read (the start
+# time and the restart time 03:10), as iau_links_RGIAU
+set(ref ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgiaup4-001/RGIAUP4)
+set(links ${W}/iau_RGIAUP4)
+add_test(NAME mpi_iau_links_RGIAUP4 COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${links}' && mkdir -p '${links}' && test -f '${ref}/iau/${RGIAU_AMB}' && ln -s '${ref}/iau/${RGIAU_AMB}' '${links}/${RGIAU_AMB}' && ln -s '${ref}/iau/${RGIAU_AMB}' '${links}/x1.10242.AmB.2026-10-12_03.10.00.nc'")
+set_tests_properties(mpi_iau_links_RGIAUP4 PROPERTIES FIXTURES_SETUP iau_RGIAUP4 FIXTURES_REQUIRED work_dir LABELS mpi)
+cppmpas_mpi_steps(RGIAUP4 ${ref} ${ref}/init/${MPI_RG_INIT} ${ref}/${MPI_RG_PART} 4 165 ${MPI_RG_ARGS}
+  --iau-streams '${ref}/steps/streams.atmosphere' --iau-dir '${links}')
+cppmpas_mpi_streams(RGIAUP4_forecast ${ref} ${ref}/init/${MPI_RG_INIT} forecast ${ref}/${MPI_RG_PART} 4 13
+  ${RGIAU_FORECAST_VARS} ${MPI_RG_ARGS} --iau-dir '${links}')
+cppmpas_mpi_streams(RGIAUP4_restart ${ref} ${ref}/forecast/restart.2026-10-12_03.10.00.nc restart ${ref}/${MPI_RG_PART}
+  4 5 ${RGIAU_RESTART_VARS} ${MPI_RG_ARGS} --iau-dir '${links}')
+set_tests_properties(mpi_dycore_run_RGIAUP4 mpi_dycore_run_long_RGIAUP4_forecast mpi_dycore_run_long_RGIAUP4_restart
+  PROPERTIES FIXTURES_REQUIRED iau_RGIAUP4)
+
+# RGSND on 4 ranks: the forecast's 19 files and the 275 sounding files byte for byte
+set(ref ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgsndp4-001/RGSNDP4)
+cppmpas_mpi_streams(RGSNDP4 ${ref} ${ref}/init/${MPI_RG_INIT} forecast ${ref}/${MPI_RG_PART} 4 19 2168 ${MPI_RG_ARGS})
+add_test(NAME mpi_dycore_RGSNDP4_soundings COMMAND ${PY} ${T}/compare_soundings.py ${ref}/forecast
+  ${W}/mpi_dycore_long_RGSNDP4 275)
+set_tests_properties(mpi_dycore_RGSNDP4_soundings PROPERTIES FIXTURES_REQUIRED mpi_dycore_long_RGSNDP4
+  LABELS "mpi;long")

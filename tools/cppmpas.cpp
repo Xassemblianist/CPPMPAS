@@ -69,10 +69,11 @@
 // in its run directory, mpas_block_decomp.F:107-124), exchanges the halos where atm_srk3 and atm_core_init do, and
 // rank 0 writes every file with the owned elements of all ranks (io/mpas_writer.hpp). Ported on several ranks: run of
 // the dycore (physics suite 'none', SC's Kessler microphysics) from an init file, with the step files and --write-at;
-// the physics suites with RG's and RGCP's options (phys::check_physics_supported_on_ranks: the physics on the owned
-// cells, the exchange groups 'physics:blten' and 'physics:cuten', the reductions of physics_compatibility_check), from
-// an init file or (RG) a restart file, with --streams. The limited-area LBCs, a restart
-// without the physics suite and every other command are errors.
+// the physics suites with RG's and RGCP's options and RG's single changes cam_lw / cam_sw, config_oml1d and the
+// soundings (phys::check_physics_supported_on_ranks: the physics on the owned cells, the exchange groups 'physics:blten'
+// and 'physics:cuten', the reductions of physics_compatibility_check and of CAM's mxaerl), from an init or a restart
+// file, with --streams; with the physics suite also the limited-area runs (the lbc_in stream) and the IAU. A restart,
+// --streams or LBCs without the physics suite, --sfc-streams and every other command are errors.
 // dump writes every array as MPAS holds it in memory on one rank: local order, local 1-based indices, the garbage
 // element included (dimensions <dim>_mem); compare with MPAS memory dumps after nothing more than a type change.
 // The var_array scalars is written whole, as "scalars" (num_scalars, nVertLevels, nCells+1) with the attribute
@@ -380,14 +381,17 @@ int run(int argc, char** argv) {
         throw Error("run on " + std::to_string(par::size()) + " ranks: " + what +
                     " is not ported on several ranks (one rank only)");
       };
-      // the physics suite on several ranks: RG's and RGCP's configurations
-      // (phys::check_physics_supported_on_ranks), with RG's restart and --streams; the dycore runs (suite 'none')
-      // from an init file with the step files only
+      // the physics suite on several ranks: RG's and RGCP's configurations and RG's single changes CAM, OML and the
+      // soundings (phys::check_physics_supported_on_ranks), from an init or a restart file, with --streams; the
+      // limited-area runs (RGLP4, RGLRP4: mpas842-dbl-rgl{,r}p4-001; the lbc_in fields of each block element from its
+      // global record, the zones over the owned cells, mpas_atm_time_integration.F:7836-8504) and the IAU (RGIAUP4,
+      // mpas842-dbl-rgiaup4-001: the increments of each block element from its global record, added over the owned
+      // edges and cells, mpas_atm_iau.F:242-283) with the physics suite; the dycore runs (suite 'none') from an init
+      // file with the step files only
       if (cfg.config_do_restart && suite == "none") refuse("a restart (config_do_restart = true) without the physics suite");
-      if (cfg.config_apply_lbcs) refuse("a limited-area run (config_apply_lbcs = true)");
-      if (effective_namelist(a.namelist).at("config_iau_option") != "off") refuse("the IAU (config_IAU_option)");
+      if (cfg.config_apply_lbcs && suite == "none") refuse("a limited-area run (config_apply_lbcs = true) without the physics suite");
       if (suite == "none" && !a.streams.empty()) refuse("--streams without the physics suite");
-      if (!a.lbc_streams.empty() || !a.sfc_streams.empty()) refuse("--lbc-streams / --sfc-streams");
+      if (!a.sfc_streams.empty()) refuse("--sfc-streams");
     }
     // config_do_restart: <init> is the restart file, read as the restart stream (io/mpas_restart.hpp)
     RestartInput rst;
