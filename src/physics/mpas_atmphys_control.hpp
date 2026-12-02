@@ -76,6 +76,7 @@ ActivePackages physics_packages(const PhysicsConfig& c);
 // 'convection_permitting' with RGCP's (the suite's schemes, the Registry's Grell-Freitas closures and MYNN options).
 // mesoscale_reference also with the convection, the GWDO or the cloud fraction 'off' (RGOFF), the background and
 // snow albedo switches false (RGOFF), and the convection and PBL intervals and the bucket rollover (RGOV).
+// convection_permitting also with one scheme change alone (RGCPKF, RGCPTDK, RGCPNTK, RGCPNMP, RGCPCFT, RGCPCAM, RGCPTHA).
 void check_physics_supported(const PhysicsConfig& c);
 // On several MPI ranks (nranks > 1): only the configurations whose N-rank runs are verified against MPAS's own runs on
 // as many ranks (docs/REFERENCES.md, the *p2 / *p4 references): mesoscale_reference with RG's options, each of its

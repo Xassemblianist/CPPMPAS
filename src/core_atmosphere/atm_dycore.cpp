@@ -174,18 +174,19 @@ void check_dycore_supported(const DycoreConfig& c, const Mesh& m, const State& s
                                  &c.config_radt_sw_scheme, &c.config_sfclayer_scheme})
       if (*x != "suite" && !(x == &c.config_sfclayer_scheme && !cp && *x == "sf_monin_obukhov") &&  // RGSFC
           !(x == &c.config_microp_scheme && *x == "mp_thompson_aerosols") &&                        // RGTHA, RGCPTHA
-          !(x == &c.config_radt_lw_scheme && !cp && *x == "cam_lw") &&                              // RGCAM
-          !(x == &c.config_radt_sw_scheme && !cp && *x == "cam_sw"))
+          !(x == &c.config_radt_lw_scheme && *x == "cam_lw") &&                                     // RGCAM, RGCPCAM
+          !(x == &c.config_radt_sw_scheme && *x == "cam_sw"))
         no("a scheme other than 'suite' with config_physics_suite = '" + c.config_physics_suite + "'");
-    // mesoscale_reference with the Noah-MP land surface (RGNMP): physics/mpas_atmphys_control.hpp
-    if (c.config_lsm_scheme != "suite" && !(c.config_lsm_scheme == "sf_noahmp" && !cp))
+    // either suite with the Noah-MP land surface (RGNMP, RGCPNMP): physics/mpas_atmphys_control.hpp
+    if (c.config_lsm_scheme != "suite" && c.config_lsm_scheme != "sf_noahmp")
       no("a scheme other than 'suite' with config_physics_suite = '" + c.config_physics_suite + "'");
     // either suite with the convection, the GWDO or the cloud fraction 'off' (the canonical spelling of namelist.cpp
     // canonical_physics; RGOFF, RGCPOFF): physics/mpas_atmphys_control.hpp check_physics_supported
     for (const std::string* x : {&c.config_convection_scheme, &c.config_gwdo_scheme, &c.config_radt_cld_scheme})
       if (*x != "suite" && *x != "off" &&
-          !(x == &c.config_convection_scheme && !cp && (*x == "cu_kain_fritsch" || *x == "cu_tiedtke")) &&  // RGKF, RGTDK
-          !(x == &c.config_radt_cld_scheme && !cp && *x == "cld_fraction_thompson"))  // RGCFT
+          !(x == &c.config_convection_scheme && (*x == "cu_kain_fritsch" || *x == "cu_tiedtke")) &&  // RGKF, RGTDK, RGCPKF, RGCPTDK
+          !(x == &c.config_convection_scheme && cp && *x == "cu_ntiedtke") &&                       // RGCPNTK
+          !(x == &c.config_radt_cld_scheme && *x == "cld_fraction_thompson"))  // RGCFT, RGCPCFT
         no("a scheme other than 'suite' with config_physics_suite = '" + c.config_physics_suite + "'");
   } else {
     // mpas_atmphys_control.F:180-190: with the suite 'none', 'suite' is 'off'

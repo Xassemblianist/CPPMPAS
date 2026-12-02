@@ -176,6 +176,9 @@ set(CPPMPAS_MESH_NAMELIST_CASES RG120/steps RG120/forecast RGV48/steps RGV48/for
   RGCAM/steps RGCAM/forecast RGCAM/restart
   RGOML/steps RGOML/forecast RGOML/restart
   RGCPTHA/steps RGCPTHA/forecast RGCPTHA/restart
+  RGCPKF/steps RGCPKF/forecast RGCPKF/restart RGCPTDK/steps RGCPTDK/forecast RGCPTDK/restart
+  RGCPNTK/steps RGCPNTK/forecast RGCPNTK/restart RGCPNMP/steps RGCPNMP/forecast RGCPNMP/restart
+  RGCPCFT/steps RGCPCFT/forecast RGCPCFT/restart RGCPCAM/steps RGCPCAM/forecast RGCPCAM/restart
   RGIAU/steps RGIAU/forecast RGIAU/restart
   SCLES/steps SCLES/forecast SCLES_restart SCTKE/steps SCTKE/forecast SCTKE_restart SC_restart
   RGOVLN/steps RGOVLN/forecast RGOVLR/steps RGOVLR/forecast RGOVLM/steps RGOVLM/forecast RGOVLE/steps RGOVLE/forecast
@@ -1764,6 +1767,83 @@ foreach(phase forecast restart)
     ${REF_RGCPTHA}/${phase} ${W}/dycore_long_RGCPTHA_${phase} ${W}/dycore_long_RGCPTHA_${phase}.json ${nfiles} ${nvars})
   set_tests_properties(dycore_RGCPTHA_${phase}_all PROPERTIES FIXTURES_REQUIRED dycore_long_RGCPTHA_${phase} LABELS long)
 endforeach()
+
+# The single scheme changes of convection_permitting (cppmpas-data ci/rgcpsc/README.md): RGCP24 (the tables phase,
+# steps 0-10, the 24 h forecast with history and diagnostics every 3 h) with one scheme option, and the restart run to
+# 24:00. RGCPKF (cu_kain_fritsch, mpas842-dbl-rgcpkf-001), RGCPTDK (cu_tiedtke, -rgcptdk-001), RGCPNTK (cu_ntiedtke,
+# -rgcpntk-001), RGCPNMP (sf_noahmp, -rgcpnmp-001), RGCPCFT (cld_fraction_thompson, -rgcpcft-001): the checkpoint at
+# 12:10 and the restart run from it to 24:00, as RGCPTHA's (every file of forecast/ and restart/, restart_timestamp).
+# RGCPCAM (cam_lw and cam_sw, -rgcpcam-001): RGCAM's restarts at 12:00 and 24:00 and the restart run from 12:00
+# (cppmpas_rg_override). The steps against the reference; (label long) the forecast and the restart run. Each run
+# reads the reference's Thompson tables; the namelists in tests/namelists/<case> are the reference's
+function(cppmpas_rgcp_single case tag stepvars fvars rvars)
+  set(ref ${CPPMPAS_REFS_DIR}/${tag}/${case})
+  set(nml ${CMAKE_SOURCE_DIR}/tests/namelists/${case})
+  set(opts "--scalars qv,qc,qr,qi,qs,qg,ni,nr --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' --thompson '${ref}/tables'")
+  add_test(NAME namelist_copy_${case} COMMAND ${CMAKE_COMMAND} -E env sh -c
+    "cmp '${nml}/steps/namelist.atmosphere' '${ref}/steps/namelist.atmosphere' && cmp '${nml}/forecast/namelist.atmosphere' '${ref}/forecast/namelist.atmosphere' && cmp '${nml}/restart/namelist.atmosphere' '${ref}/restart/namelist.atmosphere'")
+  add_test(NAME dycore_run_${case} COMMAND ${CMAKE_COMMAND} -E env sh -c
+    "rm -rf '${W}/dycore_${case}' && mkdir -p '${W}/dycore_${case}' && '${EXE}' run '${ref}/init/x1.10242.init.nc' '${W}/dycore_${case}' --namelist '${ref}/steps/namelist.atmosphere' --steps 10 ${opts}")
+  set_tests_properties(dycore_run_${case} PROPERTIES FIXTURES_SETUP dycore_${case} TIMEOUT 3600)
+  add_test(NAME dycore_${case}_steps COMMAND ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE} ${ref}/steps
+    ${W}/dycore_${case} ${W}/dycore_${case}_compare.json ${stepvars})
+  set_tests_properties(dycore_${case}_steps PROPERTIES FIXTURES_REQUIRED dycore_${case})
+  foreach(phase streams restart)
+    if(phase STREQUAL "streams")
+      set(input ${ref}/init/x1.10242.init.nc)
+      set(dir forecast)
+      set(files ${RG24_STREAM_FILES})
+      set(nvars ${fvars})
+    else()
+      set(input ${ref}/forecast/restart.2026-10-12_12.10.00.nc)
+      set(dir restart)
+      set(files ${RGR24_STREAM_FILES})
+      set(nvars ${rvars})
+    endif()
+    add_test(NAME dycore_run_${case}_${phase} COMMAND ${CMAKE_COMMAND} -E env sh -c
+      "rm -rf '${W}/dycore_${case}_${phase}' && mkdir -p '${W}/dycore_${case}_${phase}' && '${EXE}' run '${input}' '${W}/dycore_${case}_${phase}' --namelist '${ref}/${dir}/namelist.atmosphere' --streams '${ref}/${dir}/streams.atmosphere' --every 0 ${opts}")
+    set_tests_properties(dycore_run_${case}_${phase} PROPERTIES FIXTURES_SETUP dycore_${case}_${phase} TIMEOUT 7200
+      LABELS long)
+    foreach(file IN LISTS files)
+      add_test(NAME dycore_${case}_${phase}_${file} COMMAND ${PY} ${CPPMPAS_MPAS_COMPARE}
+        ${ref}/${dir}/${file}.nc ${W}/dycore_${case}_${phase}/${file}.nc)
+      set_tests_properties(dycore_${case}_${phase}_${file} PROPERTIES FIXTURES_REQUIRED dycore_${case}_${phase}
+        LABELS long)
+    endforeach()
+    list(LENGTH files nfiles)
+    add_test(NAME dycore_${case}_${phase}_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+      ${ref}/${dir} ${W}/dycore_${case}_${phase} ${W}/dycore_${case}_${phase}.json ${nfiles} ${nvars})
+    set_tests_properties(dycore_${case}_${phase}_all PROPERTIES FIXTURES_REQUIRED dycore_${case}_${phase} LABELS long)
+  endforeach()
+endfunction()
+# case, release, variables of steps 0-10, of the 19 forecast/ files, of the 7 restart/ files
+# (the counts are set once: the GPU tests below use them too)
+set(RGCPKF_STEPVARS 187)
+set(RGCPKF_FORECAST_VARIABLES 2220)
+set(RGCPKF_RESTART_VARIABLES 960)
+set(RGCPTDK_STEPVARS 187)
+set(RGCPTDK_FORECAST_VARIABLES 2217)
+set(RGCPTDK_RESTART_VARIABLES 957)
+set(RGCPNTK_STEPVARS 187)
+set(RGCPNTK_FORECAST_VARIABLES 2217)
+set(RGCPNTK_RESTART_VARIABLES 957)
+set(RGCPNMP_STEPVARS 187)
+set(RGCPNMP_FORECAST_VARIABLES 2292)
+set(RGCPNMP_RESTART_VARIABLES 1032)
+set(RGCPCFT_STEPVARS 187)
+set(RGCPCFT_FORECAST_VARIABLES 2227)
+set(RGCPCFT_RESTART_VARIABLES 967)
+set(RGCPCAM_STEPVARS 187)
+set(RGCPCAM_FORECAST_VARIABLES 2564)  # 20 files
+set(RGCPCAM_RESTART_VARIABLES 1177)  # 9 files
+foreach(c KF TDK NTK NMP CFT)
+  string(TOLOWER ${c} l)
+  cppmpas_rgcp_single(RGCP${c} mpas842-dbl-rgcp${l}-001 ${RGCP${c}_STEPVARS} ${RGCP${c}_FORECAST_VARIABLES}
+    ${RGCP${c}_RESTART_VARIABLES})
+endforeach()
+# RGCPCAM: 20 forecast/ files (the restarts at 12:00 and 24:00, history and diagnostics every 3 h), 9 restart/ files
+cppmpas_rg_override(RGCPCAM mpas842-dbl-rgcpcam-001 ${RGCPCAM_FORECAST_VARIABLES} ${RGCPCAM_RESTART_VARIABLES} HISTORY_3H
+  THOMPSON SCALARS qv,qc,qr,qi,qs,qg,ni,nr STEPVARS ${RGCPCAM_STEPVARS})
 
 # RGLY (mpas842-dbl-rgly-001, cppmpas-data ci/rgly; label "long"): MPAS's clock in a leap year
 # (core/mpas_timekeeping.hpp). RG's package from 2024-02-28_18:00:00: the forecast ends by config_stop_time
@@ -3372,6 +3452,20 @@ foreach(phase forecast restart)
   cppmpas_gpu_props(gpu_dycore_RGCPTHA_${phase}_vs_cpu FIXTURES_REQUIRED
     "gpu_dycore_long_RGCPTHA_${phase};dycore_long_RGCPTHA_${phase}" LABELS long)
 endforeach()
+
+# The single scheme changes of convection_permitting on the GPU (Kain-Fritsch, Tiedtke, New Tiedtke, Noah-MP, the
+# Thompson cloud fraction and CAM in the device paths of the physics driver, here with Thompson, MYNN and the MYNN
+# surface layer): steps 0-10 against the reference and against the CPU build's (dycore_<case>), and (label long) the
+# forecast and the restart run against the reference
+foreach(c KF TDK NTK NMP CFT)
+  string(TOLOWER ${c} l)
+  cppmpas_gpu_rg_case(RGCP${c} ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgcp${l}-001/RGCP${c} "" "" restart.2026-10-12_12.10.00.nc
+    19 ${RGCP${c}_FORECAST_VARIABLES} 7 ${RGCP${c}_RESTART_VARIABLES} THOMPSON SCALARS qv,qc,qr,qi,qs,qg,ni,nr
+    STEPVARS ${RGCP${c}_STEPVARS})
+endforeach()
+cppmpas_gpu_rg_case(RGCPCAM ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgcpcam-001/RGCPCAM "" "" restart.2026-10-12_12.00.00.nc
+  20 ${RGCPCAM_FORECAST_VARIABLES} 9 ${RGCPCAM_RESTART_VARIABLES} THOMPSON SCALARS qv,qc,qr,qi,qs,qg,ni,nr
+  STEPVARS ${RGCPCAM_STEPVARS})
 # RGLY on the GPU (label long): the forecast to config_stop_time and the restart run from restart_timestamp, every
 # file against the reference and against the CPU build's files
 foreach(phase forecast restart)

@@ -423,11 +423,8 @@ int main(int argc, char** argv) {
       q.config_sfc_albedo = q.config_sfc_snowalbedo = false;
       expect(refuses_cp(q, "the overrides of RGSST, RGOV and RGOFF together"),
              "check_physics_supported refuses RGCPOV with RGCPOFF");
-      // Noah-MP is proven with mesoscale_reference only (RGNMP)
-      q = p;
-      q.config_lsm_scheme = "sf_noahmp";
-      expect(refuses_cp(q, "config_lsm_scheme = 'sf_noahmp' (convection_permitting: 'sf_noah')"),
-             "check_physics_supported refuses sf_noahmp with convection_permitting");
+      // Noah-MP: RGNMP with mesoscale_reference, RGCPNMP with convection_permitting (below, with the other single
+      // scheme changes of convection_permitting)
       phys::PhysicsConfig m = p;
       m.config_physics_suite = "mesoscale_reference";
       m.config_microp_scheme = "mp_wsm6";
@@ -703,10 +700,6 @@ int main(int argc, char** argv) {
         std::printf("  unexpected: %s\n", e.what());
       }
       expect(cft_ok, "check_physics_supported accepts RGCFT's mesoscale_reference with cld_fraction_thompson");
-      q = p;
-      q.config_radt_cld_scheme = "cld_fraction_thompson";
-      expect(refuses_cp(q, "config_radt_cld_scheme = 'cld_fraction_thompson' (convection_permitting: 'cld_fraction')"),
-             "check_physics_supported refuses cld_fraction_thompson with convection_permitting");
       q = t;
       q.config_lsm_scheme = "sf_noahmp";
       expect(refuses_cp(q, "config_radt_cld_scheme = 'cld_fraction_thompson' with another single change"),
@@ -771,10 +764,6 @@ int main(int argc, char** argv) {
       q.config_gwdo_scheme = "off";
       expect(refuses_cp(q, "a scheme switched off with config_convection_scheme = 'cu_tiedtke'"),
              "check_physics_supported refuses an RGOFF switch with cu_tiedtke");
-      q = p;
-      q.config_convection_scheme = "cu_tiedtke";
-      expect(refuses_cp(q, "config_convection_scheme = 'cu_tiedtke' (convection_permitting: 'cu_grell_freitas')"),
-             "check_physics_supported refuses cu_tiedtke with convection_permitting");
       // the aerosol-aware Thompson microphysics (RGTHA) is proven only as the single change to mesoscale_reference
       phys::PhysicsConfig th = m;
       th.config_lsm_scheme = "sf_noah";
@@ -860,6 +849,118 @@ int main(int argc, char** argv) {
           all = refuses_cp(q, "with config_microp_scheme = 'mp_thompson_aerosols' (RGCPTHA has MYNN's defaults only)") && all;
         }
         expect(all, "check_physics_supported refuses the MYNN options with convection_permitting and mp_thompson_aerosols");
+      }
+      {  // the single scheme changes of convection_permitting (RGCPKF, RGCPTDK, RGCPNTK, RGCPNMP, RGCPCFT, RGCPCAM), each
+         // alone and with its restart; not two together, with mp_thompson_aerosols, an override set, config_microp_re,
+         // the soundings or a MYNN option
+        auto accepts_quiet = [&](const phys::PhysicsConfig& x) {
+          try {
+            phys::check_physics_supported(x);
+          } catch (const Error&) {
+            return false;
+          }
+          return true;
+        };
+        auto change = [&](int s) {
+          phys::PhysicsConfig x = p;
+          if (s == 0) x.config_convection_scheme = "cu_kain_fritsch";
+          if (s == 1) x.config_convection_scheme = "cu_tiedtke";
+          if (s == 2) x.config_convection_scheme = "cu_ntiedtke";
+          if (s == 3) x.config_lsm_scheme = "sf_noahmp";
+          if (s == 4) x.config_radt_cld_scheme = "cld_fraction_thompson";
+          if (s == 5) {  // with RGCAM's camdim1 and absorptivity cadence
+            x.config_radt_lw_scheme = "cam_lw";
+            x.config_radt_sw_scheme = "cam_sw";
+            x.camdim1 = 4;
+            x.config_camrad_abs_update = "06:00:00";
+          }
+          return x;
+        };
+        const char* name[] = {"cu_kain_fritsch", "cu_tiedtke", "cu_ntiedtke", "sf_noahmp", "cld_fraction_thompson",
+                              "cam_lw / cam_sw"};
+        bool ok = true, pairs = true, others = true;
+        for (int s = 0; s < 6; ++s) {
+          const std::string w = std::string(" with convection_permitting and ") + name[s];
+          q = change(s);
+          q.config_do_restart = false;
+          ok = accepts(q) && ok;
+          q.config_do_restart = true;
+          ok = accepts(q) && ok;
+          for (int t = s + 1; t < 6; ++t) {
+            if (s < 3 && t < 3) continue;  // one option
+            q = change(s);
+            const phys::PhysicsConfig y = change(t);
+            q.config_convection_scheme = s < 3 ? q.config_convection_scheme : y.config_convection_scheme;
+            q.config_lsm_scheme = s == 3 ? q.config_lsm_scheme : y.config_lsm_scheme;
+            q.config_radt_cld_scheme = s == 4 ? q.config_radt_cld_scheme : y.config_radt_cld_scheme;
+            q.config_radt_lw_scheme = y.config_radt_lw_scheme;
+            q.config_radt_sw_scheme = y.config_radt_sw_scheme;
+            pairs = !accepts_quiet(q) && pairs;
+          }
+          q = change(s);
+          q.config_microp_scheme = "mp_thompson_aerosols";
+          pairs = !accepts_quiet(q) && pairs;
+          q = change(s);
+          q.config_microp_re = true;
+          others = !accepts_quiet(q) && others;
+          q = change(s);
+          q.config_sounding_interval = "01:00:00";
+          others = !accepts_quiet(q) && others;
+          q = change(s);
+          q.config_radtlw_interval = "01:00:00";
+          q.config_radtsw_interval = "00:20:00";
+          q.config_bucket_update = "00:50:00";
+          q.config_conv_interval = "00:30:00";
+          q.config_pbl_interval = "00:24:00";
+          others = !accepts_quiet(q) && others;
+          q = change(s);
+          q.config_sst_update = q.config_sstdiurn_update = q.config_deepsoiltemp_update = true;
+          others = !accepts_quiet(q) && others;
+          q = change(s);
+          q.config_mynn_tkeadvect = true;
+          others = refuses_cp(q, "the MYNN option config_mynn_tkeadvect = true" + w) && others;
+          q = change(s);
+          q.config_gwdo_scheme = "off";
+          others = !accepts_quiet(q) && others;
+        }
+        expect(ok, "check_physics_supported accepts each single scheme change of convection_permitting and its restart");
+        expect(pairs, "check_physics_supported refuses two scheme changes of convection_permitting together");
+        expect(others, "check_physics_supported refuses a single scheme change of convection_permitting with another "
+                       "change (override set, config_microp_re, soundings, MYNN option, GWDO off)");
+        q = change(2);
+        q.config_microp_re = true;
+        expect(refuses_cp(q, "config_microp_re = true with convection_permitting and cu_ntiedtke"),
+               "check_physics_supported refuses config_microp_re with convection_permitting and cu_ntiedtke");
+        q = change(2);
+        q.config_sounding_interval = "01:00:00";
+        expect(refuses_cp(q, "config_sounding_interval = '01:00:00' with convection_permitting and cu_ntiedtke"),
+               "check_physics_supported refuses the soundings with convection_permitting and cu_ntiedtke");
+        q = change(2);
+        q.config_lsm_scheme = "sf_noahmp";
+        expect(refuses_cp(q, "two scheme changes of convection_permitting together"),
+               "check_physics_supported refuses cu_ntiedtke with sf_noahmp with convection_permitting");
+        q = change(2);
+        q.config_sst_update = q.config_sstdiurn_update = q.config_deepsoiltemp_update = true;
+        expect(refuses_cp(q, "config_sst_update = true with convection_permitting and cu_ntiedtke"),
+               "check_physics_supported refuses RGCPSST's updates with convection_permitting and cu_ntiedtke");
+        q = change(5);
+        q.config_microp_scheme = "mp_thompson_aerosols";
+        expect(refuses_cp(q, "two scheme changes of convection_permitting together") ||
+                   refuses_cp(q, "cam_lw / cam_sw with another single change"),
+               "check_physics_supported refuses the CAM radiation with mp_thompson_aerosols with convection_permitting");
+        q = change(4);
+        q.config_microp_re = true;
+        expect(refuses_cp(q, "config_microp_re = true with another single change") ||
+                   refuses_cp(q, "config_microp_re = true with convection_permitting and cld_fraction_thompson"),
+               "check_physics_supported refuses config_microp_re with convection_permitting and cld_fraction_thompson");
+        q = p;
+        q.config_sfclayer_scheme = "sf_monin_obukhov";
+        expect(refuses_cp(q, "config_sfclayer_scheme = 'sf_monin_obukhov' (convection_permitting: 'sf_mynn')"),
+               "check_physics_supported refuses sf_monin_obukhov with convection_permitting");
+        q = p;
+        q.config_microp_scheme = "mp_wsm6";
+        expect(refuses_cp(q, "config_microp_scheme = 'mp_wsm6' (convection_permitting: 'mp_thompson')"),
+               "check_physics_supported refuses mp_wsm6 with convection_permitting");
       }
       {  // check_physics_supported_on_ranks: options accepted on one rank without an N-rank run are refused on several
         auto refuses_n = [&](const phys::PhysicsConfig& x, const std::string& text) {
@@ -961,6 +1062,25 @@ int main(int argc, char** argv) {
                  "check_physics_supported_on_ranks accepts RGSND's and RGCPSND's soundings on several ranks");
           expect(refuses_n(rgkfsnd, "config_convection_scheme = 'cu_kain_fritsch' with config_sounding_interval = '01:00:00'"),
                  "check_physics_supported_on_ranks refuses RGKFSND's soundings on several ranks");
+        }
+        {  // RGCPKF, RGCPTDK, RGCPNTK, RGCPNMP, RGCPCFT, RGCPCAM: one-rank runs only
+          bool all = true;
+          const char* what[] = {"config_convection_scheme = 'cu_kain_fritsch'", "config_convection_scheme = 'cu_tiedtke'",
+                                "config_convection_scheme = 'cu_ntiedtke'", "config_lsm_scheme = 'sf_noahmp'",
+                                "config_radt_cld_scheme = 'cld_fraction_thompson'",
+                                "config_radt_lw_scheme = 'cam_lw' with convection_permitting"};
+          for (int s = 0; s < 6; ++s) {
+            q = rgcp;
+            if (s == 0) q.config_convection_scheme = "cu_kain_fritsch";
+            if (s == 1) q.config_convection_scheme = "cu_tiedtke";
+            if (s == 2) q.config_convection_scheme = "cu_ntiedtke";
+            if (s == 3) q.config_lsm_scheme = "sf_noahmp";
+            if (s == 4) q.config_radt_cld_scheme = "cld_fraction_thompson";
+            if (s == 5) q.config_radt_lw_scheme = "cam_lw", q.config_radt_sw_scheme = "cam_sw";
+            all = refuses_n(q, what[s]) && accepts_n(q, 1) && all;
+          }
+          expect(all, "check_physics_supported_on_ranks refuses the single scheme changes of convection_permitting on "
+                      "several ranks");
         }
         // without the physics suite: MW / JW / SC and MW's restart accepted; an LES model and SC's Kessler restart not
         phys::PhysicsConfig dy;
@@ -1100,9 +1220,8 @@ int main(int argc, char** argv) {
              "check_physics_supported refuses an RGOV cadence with the CAM radiation");
       q = p;
       q.config_radt_lw_scheme = "cam_lw";
-      q.config_radt_sw_scheme = "cam_sw";
       expect(refuses_cp(q, "config_radt_lw_scheme = 'cam_lw' (convection_permitting: 'rrtmg_lw')"),
-             "check_physics_supported refuses the CAM radiation with convection_permitting");
+             "check_physics_supported refuses cam_lw without cam_sw with convection_permitting");
       // config_oml1d = true (the 1-d ocean mixed layer) is proven as the single change to mesoscale_reference with the
       // Registry defaults of its options, with its restart (RGOML)
       phys::PhysicsConfig oml = re;

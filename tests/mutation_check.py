@@ -2916,6 +2916,29 @@ MUTATIONS += [
     (THD, "    if (!(mn == 0. && mx == 0.)) {", "    if (false) {", ["dycore_RGTHAG_steps"]),
 ]
 
+# --- the single scheme changes of convection_permitting (RGCPKF, RGCPTDK, RGCPNTK, RGCPNMP, RGCPCFT, RGCPCAM; cppmpas-data
+# ci/rgcpsc/README.md): each alone, not with another change, and on one rank only
+MUTATIONS += [
+    # two scheme changes of convection_permitting together accepted
+    (CTL, "    if (n + int(tha) > 1) no(", "    if (false) no(", ["unit_namelist"]),
+    # a single scheme change of convection_permitting with config_microp_re, the soundings or a MYNN option accepted
+    (CTL, '      if (c.config_microp_re) no("config_microp_re = true" + w);', "      ;", ["unit_namelist"]),
+    (CTL, '      if (c.config_sounding_interval != "none") no("config_sounding_interval = \'" + c.config_sounding_interval + "\'" + w);',
+     "      ;", ["unit_namelist"]),
+    (CTL, '      if (!mynn_changes(c).empty()) no("the MYNN option "', '      if (false) no("the MYNN option "', ["unit_namelist"]),
+    # cu_ntiedtke with convection_permitting refused (RGCPNTK)
+    (CTL, '                        (cp && c.config_convection_scheme == "cu_ntiedtke");', "                        false;",
+     ["unit_namelist"]),
+    # the CAM radiation with convection_permitting accepted on several ranks
+    (CTL, '  if (cp && cam) no("config_radt_lw_scheme', '  if (false) no("config_radt_lw_scheme', ["unit_namelist"]),
+    # the dycore's scheme check: cu_ntiedtke spelled out with mesoscale_reference accepted
+    ("src/core_atmosphere/atm_dycore.cpp", '          !(x == &c.config_convection_scheme && cp && *x == "cu_ntiedtke") &&',
+     '          !(x == &c.config_convection_scheme && *x == "cu_ntiedtke") &&', ["unit_dycore"]),
+    # convection_permitting with cu_ntiedtke left out of canonical_physics
+    ("src/core/namelist.cpp", '    verified.push_back({"convection_permitting with cu_ntiedtke (RGCPNTK)", "convection_permitting", ntk});',
+     "", ["namelist_free"]),
+]
+
 def ctest(build, regex):
     """CTest on the tests the regex selects, one at a time (-j 1 overrides CTEST_PARALLEL_LEVEL)"""
     # without CTEST_OUTPUT_ON_FAILURE: a failing test's own output could hold a line that reads as another test's status

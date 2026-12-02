@@ -172,8 +172,8 @@ int main(int argc, char** argv) {
        }},
       {"scalars other than qv, qc, qr, qi, qs, qg with mesoscale_reference",
        [](DycoreConfig& c) { c.config_physics_suite = "mesoscale_reference"; }},
-      // sf_noahmp with mesoscale_reference only (RGNMP)
-      {"a scheme other than 'suite' with config_physics_suite = 'convection_permitting'", [](DycoreConfig& c) {
+      // sf_noahmp with either suite (RGNMP, RGCPNMP): past the scheme check
+      {"scalars other than qv, qc, qr, qi, qs, qg, ni, nr with convection_permitting", [](DycoreConfig& c) {
          c.config_physics_suite = "convection_permitting";
          c.config_lsm_scheme = "sf_noahmp";
        }},
@@ -181,8 +181,8 @@ int main(int argc, char** argv) {
          c.config_physics_suite = "mesoscale_reference";
          c.config_lsm_scheme = "sf_noahmp";
        }},
-      // cld_fraction_thompson with mesoscale_reference only (RGCFT)
-      {"a scheme other than 'suite' with config_physics_suite = 'convection_permitting'", [](DycoreConfig& c) {
+      // cld_fraction_thompson with either suite (RGCFT, RGCPCFT): past the scheme check
+      {"scalars other than qv, qc, qr, qi, qs, qg, ni, nr with convection_permitting", [](DycoreConfig& c) {
          c.config_physics_suite = "convection_permitting";
          c.config_radt_cld_scheme = "cld_fraction_thompson";
        }},
@@ -208,10 +208,29 @@ int main(int argc, char** argv) {
          c.config_physics_suite = "mesoscale_reference";
          c.config_microp_scheme = "mp_thompson_aerosols";
        }},
-      // cu_tiedtke with mesoscale_reference only (RGTDK)
-      {"a scheme other than 'suite' with config_physics_suite = 'convection_permitting'", [](DycoreConfig& c) {
+      // cu_tiedtke with either suite (RGTDK, RGCPTDK): past the scheme check
+      {"scalars other than qv, qc, qr, qi, qs, qg, ni, nr with convection_permitting", [](DycoreConfig& c) {
          c.config_physics_suite = "convection_permitting";
          c.config_convection_scheme = "cu_tiedtke";
+       }},
+      // convection_permitting with cu_kain_fritsch, cu_ntiedtke and the CAM radiation (RGCPKF, RGCPNTK, RGCPCAM): past
+      // the scheme check; cu_ntiedtke is not a scheme change of mesoscale_reference's spelling 'suite' only
+      {"scalars other than qv, qc, qr, qi, qs, qg, ni, nr with convection_permitting", [](DycoreConfig& c) {
+         c.config_physics_suite = "convection_permitting";
+         c.config_convection_scheme = "cu_kain_fritsch";
+       }},
+      {"scalars other than qv, qc, qr, qi, qs, qg, ni, nr with convection_permitting", [](DycoreConfig& c) {
+         c.config_physics_suite = "convection_permitting";
+         c.config_convection_scheme = "cu_ntiedtke";
+       }},
+      {"a scheme other than 'suite' with config_physics_suite = 'mesoscale_reference'", [](DycoreConfig& c) {
+         c.config_physics_suite = "mesoscale_reference";
+         c.config_convection_scheme = "cu_ntiedtke";
+       }},
+      {"scalars other than qv, qc, qr, qi, qs, qg, ni, nr with convection_permitting", [](DycoreConfig& c) {
+         c.config_physics_suite = "convection_permitting";
+         c.config_radt_lw_scheme = "cam_lw";
+         c.config_radt_sw_scheme = "cam_sw";
        }},
       {"config_sfclayer_scheme = 'sf_mynn'", [](DycoreConfig& c) { c.config_sfclayer_scheme = "sf_mynn"; }},
       {"config_gwdo_scheme = 'bl_ysu_gwdo'", [](DycoreConfig& c) { c.config_gwdo_scheme = "bl_ysu_gwdo"; }},
