@@ -2,7 +2,7 @@
 """Synthetic columns for the MYNN PBL column check, and the comparison of the two programs' outputs.
 
   columns.py make <in.bin> <nCellsSolve> <nVertLevels> <nsteps> <seed> <restart> <dacycling> <cu> <radt>
-                  <scaleaware> <dheat_opt> <len_disp> [<mynn options>]
+                  <scaleaware> <dheat_opt> <len_disp> [<mynn options> [<aers>]]
   columns.py compare <in.bin> <ref out.bin> <cpp out.bin>   (the input gives nsteps: every step must be in both)
 
 restart: config_do_restart (initflag = 0 from the first step; the MYNN state of in.bin is a previous run's);
@@ -11,6 +11,8 @@ convection branches); radt: 0 'off', 1 'rrtmg_lw' / 'rrtmg_sw'; scaleaware, dhea
 config_mynn_dheat_opt (MPAS's defaults are 1); len_disp: config_len_disp (m; dx = len_disp / meshDensity**0.25);
 mynn options: '0' (MPAS's defaults), a set of the references (L, P, M, B, C, D, T: MYNN_SETS) or name=value pairs joined by
 '+' (e.g. cloudpdf=1+mixqt=1; closure=3.0), the other config_mynn_* options at MPAS's defaults.
+aers: 1 for mp_thompson_aerosols (the scalars nc, nifa, nwfa after nr, indices 9-11, and the record "aers" after
+"dtl"), 0 or absent for mp_thompson.
 
 Both files are native-endian streams of records: name (32 bytes, blank padded), int32 kind (0 float64, 1 int32),
 int32 ndim, int32 dims[4], then the data in Fortran order. in.bin starts with the records "hdr" (int32: nCellsSolve,
@@ -142,9 +144,10 @@ def mynn_options(text, scaleaware, dheat):
     return list(ints.values()), closure, scaleaware, dheat
 
 
-def make(path, nC, nV, nsteps, seed, restart, dacyc, cu, radt, scaleaware, dheat, len_disp, opts="0"):
+def make(path, nC, nV, nsteps, seed, restart, dacyc, cu, radt, scaleaware, dheat, len_disp, opts="0", aers=0):
     mynn_ints, closure, scaleaware, dheat = mynn_options(opts, scaleaware, dheat)
     rng = np.random.default_rng(seed)
+    nsc = 11 if aers else 8
     nCt = nC + 2
     nE = 3 * nCt
     nEs = nE - 3
@@ -157,7 +160,7 @@ def make(path, nC, nV, nsteps, seed, restart, dacyc, cu, radt, scaleaware, dheat
               "uReconstructMeridional"]
     f = {n: np.empty((nCt + 1, nV)) for n in names3}
     w = np.empty((nCt + 1, nV + 1))
-    sc = np.zeros((nCt + 1, nV, 8))
+    sc = np.zeros((nCt + 1, nV, nsc))
     sfc = {n: np.empty(shape_c) for n in ["skintemp", "xland"]}
     d1 = {n: np.empty(shape_c) for n in ["plrad", "hpbl", "hfx", "qfx", "ust", "wspd", "znt", "ch", "qsfc", "rmol",
                                          "delta", "wstar"]}
@@ -229,6 +232,15 @@ def make(path, nC, nV, nsteps, seed, restart, dacyc, cu, radt, scaleaware, dheat
             sc[i, 2, 0] = -1e-7
             sc[i, 4, :] = -0.0
             sc[i, 6, 6] = -1.0
+        if aers:  # nc where there is cloud water, nifa and nwfa decreasing with height (MPAS's profiles' scales)
+            sc[i, :, 8] = np.where(qc > 0, rng.uniform(1e7, 3e8, nV), rng.uniform(0, 1e3, nV))
+            sc[i, :, 9] = 1e6 * rng.uniform(0.5, 2) * np.exp(-z / 2000.0) * rng.uniform(0.9, 1.1, nV)
+            sc[i, :, 10] = 3e8 * rng.uniform(0.5, 2) * np.exp(-z / 1500.0) * rng.uniform(0.9, 1.1, nV)
+            if reg == 5:  # negative and -0.0 from the transport
+                sc[i, 1::7, 8:11] = -1e2 * rng.uniform(0, 1, (len(range(1, nV, 7)), 3))
+                sc[i, 4, 8:11] = -0.0
+            if i in (0, nC - 1):
+                sc[i, 5, 8:11] = -0.0
         if i in (0, nC - 1):  # ni = -0.0 in the first cell and the last (an odd last cell of 18 or more is the
             sc[i, 3, 6] = -0.0  # reference's scalar maxsd with +0.0 as the destination, PI:397: it stays -0.0)
             sc[i, nV - 2, 6] = -0.0
@@ -312,6 +324,8 @@ def make(path, nC, nV, nsteps, seed, restart, dacyc, cu, radt, scaleaware, dheat
         put(o, "hdr", np.array([nC, nCt, nEs, nE, nV, nsteps, restart, dacyc, cu, radt, scaleaware, dheat] + mynn_ints,
                                dtype=np.int32), kind=1)
         put(o, "dtl", np.array([600.0, float(len_disp), closure]))
+        if aers:
+            put(o, "aers", np.array([1], dtype=np.int32), kind=1)
         # mesh
         put(o, "latCell", rng.uniform(-1.5, 1.5, nCt + 1))
         put(o, "lonCell", rng.uniform(0, 6.28, nCt + 1))
@@ -359,7 +373,7 @@ def make(path, nC, nV, nsteps, seed, restart, dacyc, cu, radt, scaleaware, dheat
         put(o, "rublten_Edge", rng.uniform(-1, 1, (nE + 1, nV)))
         put(o, "rucuten_Edge", rng.uniform(-1, 1, (nE + 1, nV)))
         # tend
-        put(o, "scalars_tend", rng.uniform(-1, 1, (nCt + 1, nV, 8)))
+        put(o, "scalars_tend", rng.uniform(-1, 1, (nCt + 1, nV, nsc)))
         # the dynamics' arrays of physics_get_tend
         put(o, "tend_ru_physics", rng.uniform(-1, 1, (nE + 1, nV)))
         put(o, "tend_rtheta_physics", rng.uniform(-1, 1, (nCt + 1, nV)))
@@ -410,6 +424,6 @@ def compare(inp, ref, cpp):
 
 if __name__ == "__main__":
     if sys.argv[1] == "make":
-        make(sys.argv[2], *map(int, sys.argv[3:14]), *sys.argv[14:15])
+        make(sys.argv[2], *map(int, sys.argv[3:14]), *sys.argv[14:15], *map(int, sys.argv[15:16]))
     else:
         sys.exit(compare(sys.argv[2], sys.argv[3], sys.argv[4]))

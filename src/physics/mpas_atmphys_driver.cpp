@@ -757,6 +757,7 @@ void physics_driver(PhysicsRun& r, const Mesh& m, State& s, Diag& d, RegistryPoo
     tp.index_qs = r.index_qs;
     tp.index_qg = r.index_qg;
     tp.index_ni = r.index_ni;  // bl_mynn (PI:390-397)
+    tp.index_nc = r.index_nc;  // bl_mynn with mp_thompson_aerosols (PI:408-410)
     tp.index_nifa = r.index_nifa;  // mp_thompson_aerosols (PI:357-375)
     tp.index_nwfa = r.index_nwfa;
     tp.f_ni = r.f_ni;
@@ -922,6 +923,7 @@ void physics_driver(PhysicsRun& r, const Mesh& m, State& s, Diag& d, RegistryPoo
       CPPMPAS_P(edmf_ent) CPPMPAS_P(edmf_qc) CPPMPAS_P(edmf_qt) CPPMPAS_P(edmf_thl) CPPMPAS_P(edmf_w) CPPMPAS_P(sub_thl)
       CPPMPAS_P(sub_qv) CPPMPAS_P(det_thl) CPPMPAS_P(det_qv) CPPMPAS_P(dqke) CPPMPAS_P(qbuoy) CPPMPAS_P(qdiss)
       CPPMPAS_P(qshear) CPPMPAS_P(qwt) CPPMPAS_P(rqsblten) CPPMPAS_P(rniblten)
+      CPPMPAS_P(rncblten) CPPMPAS_P(rnifablten) CPPMPAS_P(rnwfablten)  // PB:705-718 (bl_mynn_in)
 #undef CPPMPAS_C
 #undef CPPMPAS_P
     }
@@ -991,6 +993,9 @@ void physics_get_tend_for_dynamics(PhysicsRun& r, const Mesh& m, const State& s,
   q.index_qi = r.index_qi;
   q.index_qs = r.index_qs;
   q.index_ni = r.index_ni;
+  q.index_nc = r.index_nc;  // TD:414-422 (bl_mynn with mp_thompson_aerosols)
+  q.index_nifa = r.index_nifa;
+  q.index_nwfa = r.index_nwfa;
   q.tend_u_phys = p.v("tend_u_phys");
   if (c.config_pbl_scheme != "off") {
 #define CPPMPAS_C(x) q.x = cv(p.R(#x));
@@ -998,6 +1003,9 @@ void physics_get_tend_for_dynamics(PhysicsRun& r, const Mesh& m, const State& s,
     q.rublten_Edge = p.v("rublten_Edge");
     if (c.config_pbl_scheme == "bl_mynn") {  // TD:405-412
       CPPMPAS_C(rqsblten) CPPMPAS_C(rniblten)
+      if (c.config_microp_scheme == "mp_thompson_aerosols") {  // TD:414-422
+        CPPMPAS_C(rncblten) CPPMPAS_C(rnifablten) CPPMPAS_C(rnwfablten)
+      }
     }
   }
   if (c.config_convection_scheme != "off") {

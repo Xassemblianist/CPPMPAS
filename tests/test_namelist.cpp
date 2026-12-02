@@ -627,10 +627,48 @@ int main(int argc, char** argv) {
       q.config_ysu_pblmix = true;
       expect(refuses_cp(q, "config_sfc_albedo = false with config_microp_scheme = 'mp_thompson_aerosols'"),
              "check_physics_supported refuses RGOFF's switches with mp_thompson_aerosols");
-      q = p;
-      q.config_microp_scheme = "mp_thompson_aerosols";
-      expect(refuses_cp(q, "config_microp_scheme = 'mp_thompson_aerosols' (convection_permitting: 'mp_thompson')"),
-             "check_physics_supported refuses mp_thompson_aerosols with convection_permitting");
+      // and as the single change to convection_permitting (RGCPTHA, with its restart from the 12:10 checkpoint)
+      phys::PhysicsConfig cth = p;
+      cth.config_microp_scheme = "mp_thompson_aerosols";
+      expect(accepts(cth), "check_physics_supported accepts RGCPTHA's convection_permitting with mp_thompson_aerosols");
+      q = cth;
+      q.config_do_restart = true;
+      expect(accepts(q), "check_physics_supported accepts RGCPTHA's convection_permitting restart");
+      q = cth;
+      q.config_radtlw_interval = "01:00:00";
+      q.config_radtsw_interval = "00:20:00";
+      q.config_bucket_update = "00:50:00";
+      q.config_conv_interval = "00:30:00";
+      q.config_pbl_interval = "00:24:00";
+      expect(refuses_cp(q, "config_bucket_update = '00:50:00' with config_microp_scheme = 'mp_thompson_aerosols'"),
+             "check_physics_supported refuses RGCPOV's cadences with convection_permitting and mp_thompson_aerosols");
+      q = cth;
+      q.config_convection_scheme = "off";
+      expect(refuses_cp(q, "a scheme switched off with config_microp_scheme = 'mp_thompson_aerosols'") ||
+                 refuses_cp(q, "config_convection_scheme = 'off' with config_microp_scheme = 'mp_thompson_aerosols'"),
+             "check_physics_supported refuses a scheme off with convection_permitting and mp_thompson_aerosols");
+      q = cth;
+      q.config_sounding_interval = "01:00:00";
+      expect(refuses_cp(q, "config_microp_scheme = 'mp_thompson_aerosols' with convection_permitting and "
+                           "config_sounding_interval set"),
+             "check_physics_supported refuses RGCPSND's soundings with convection_permitting and mp_thompson_aerosols");
+      q = cth;
+      q.config_microp_re = true;
+      expect(refuses_cp(q, "config_microp_re = true with another single change"),
+             "check_physics_supported refuses config_microp_re with convection_permitting and mp_thompson_aerosols");
+      {  // RGCPTHA with a MYNN set (RGMYC's mixclouds 0 turns the aerosol mixing off, RGMYP's mixscalars 0 too; RGMYL's
+         // closure only changes khdz): no reference runs the pair
+        bool all = true;
+        for (int s = 0; s < 4; ++s) {
+          q = cth;
+          if (s == 0) q.config_mynn_closure = 3.0;
+          if (s == 1) q.config_mynn_edmf = q.config_mynn_mixclouds = 0;
+          if (s == 2) q.config_mynn_mixscalars = 0;
+          if (s == 3) q.config_mynn_tkeadvect = true;
+          all = refuses_cp(q, "with config_microp_scheme = 'mp_thompson_aerosols' (RGCPTHA has MYNN's defaults only)") && all;
+        }
+        expect(all, "check_physics_supported refuses the MYNN options with convection_permitting and mp_thompson_aerosols");
+      }
       // config_microp_re = true is proven as the single change to mesoscale_reference (RGRE) and to
       // convection_permitting (RGCPRE; its restart RGCPRRE)
       phys::PhysicsConfig re = th;
@@ -651,7 +689,7 @@ int main(int argc, char** argv) {
              "check_physics_supported refuses a convection_permitting restart with config_microp_re and an override");
       q.config_conv_interval = "none";
       q.config_microp_scheme = "mp_thompson_aerosols";
-      expect(refuses_cp(q, "config_microp_scheme = 'mp_thompson_aerosols' (convection_permitting: 'mp_thompson')"),
+      expect(refuses_cp(q, "config_microp_re = true with another single change"),
              "check_physics_supported refuses a convection_permitting restart with config_microp_re and another scheme");
       const char* re_other = "config_microp_re = true with another single change";
       for (int s = 0; s < 6; ++s) {  // KF, Noah-MP, cu_tiedtke, RGCFT, RGSFC, RGTHA

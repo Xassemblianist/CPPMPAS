@@ -333,3 +333,8 @@ mpi_dycore_restart0_run_MWP2	20
 mpi_dycore_restart_run_long_MWP2	200
 mpi_dycore_restart0_run_MWP4	20
 mpi_dycore_restart_run_long_MWP4	200
+dycore_run_RGCPTHA	200
+dycore_run_long_RGCPTHA_forecast	3600
+dycore_run_long_RGCPTHA_restart	2400
+dycore_RGCPTHA_forecast_all	60
+dycore_RGCPTHA_restart_all	30

@@ -76,7 +76,7 @@ void marker(std::FILE* o, const char* name, int step) {
 }
 void dump_all(std::FILE* o) {
   for (const Rec& r : recs) {
-    if (r.name == "hdr" || r.name == "dtl") continue;
+    if (r.name == "hdr" || r.name == "dtl" || r.name == "aers") continue;
     write_header(o, r.name, r.kind, r.nd, r.dims);
     if (r.kind == 0)
       std::fwrite(r.r.data(), 8, r.r.size(), o);
@@ -160,6 +160,50 @@ int guards() {
     g.index_ni = 7;
     ph::physics_get_tend(g, 1, 1, {}, {}, {}, [](const char*) {});
   });
+  expect_error("physics_get_tend with mp_thompson_aerosols and an inactive nc", "needs the scalars nc, nifa and nwfa", [] {
+    ph::GetTendPools g;
+    g.pbl_scheme = "bl_mynn";
+    g.convection_scheme = "off";
+    g.microp_scheme = "mp_thompson_aerosols";
+    g.index_qs = 5;
+    g.index_ni = 7;
+    g.index_nc = -1;
+    g.index_nifa = 10;
+    g.index_nwfa = 11;
+    ph::physics_get_tend(g, 1, 1, {}, {}, {}, [](const char*) {});
+  });
+  expect_error("physics_get_tend with mp_thompson_aerosols without rncblten", "rnwfablten (tend_physics", [] {
+    ph::GetTendPools g;
+    g.pbl_scheme = "bl_mynn";
+    g.convection_scheme = "off";
+    g.microp_scheme = "mp_thompson_aerosols";
+    g.index_qs = 5;
+    g.index_ni = 7;
+    g.index_nc = 9;
+    g.index_nifa = 10;
+    g.index_nwfa = 11;
+    ph::physics_get_tend(g, 1, 1, {}, {}, {}, [](const char*) {});
+  });
+  expect_error("driver_pbl with nc but not nifa / nwfa", "only a part of nc, nifa and nwfa", [] {
+    ph::PblPools b;
+    b.pbl_scheme = "bl_mynn";
+    b.nVertLevels = 55;
+    b.mynn_const = ph::mynn_init_pbl();
+    b.f_nc = true;
+    ph::PhysicsVars v;
+    ph::driver_pbl(1, b, v, 1, 1);
+  });
+  expect_error("MPAS_to_physics with nc, nifa, nwfa and an inactive nc", "needs index_nc", [] {
+    ph::ToPhysicsPools t;
+    t.pbl_scheme = "bl_mynn";
+    t.microp_scheme = "mp_thompson";
+    t.f_nc = t.f_nifa = t.f_nwfa = true;
+    t.index_nc = -1;
+    t.index_nifa = 10;
+    t.index_nwfa = 11;
+    ph::PhysicsVars v;
+    ph::MPAS_to_physics(t, v, 1, 1);
+  });
   expect_error("driver_pbl without init_pbl", "without init_pbl", [] {
     ph::PblPools b;
     b.pbl_scheme = "bl_mynn";
@@ -216,8 +260,11 @@ int main(int argc, char** argv) {
     const std::string convection = cu_names[hdr[8]];
     const std::string radt_lw = hdr[9] == 1 ? "rrtmg_lw" : "off", radt_sw = hdr[9] == 1 ? "rrtmg_sw" : "off";
     const real dt = rec("dtl").r[0], len_disp = rec("dtl").r[1];
-    const std::string microp = "mp_thompson", pbl = "bl_mynn";
+    // mp_thompson_aerosols when in.bin has the record "aers" (columns.py): nc, nifa, nwfa after nr
+    const bool aers = by_name.count("aers") != 0;
+    const std::string microp = aers ? "mp_thompson_aerosols" : "mp_thompson", pbl = "bl_mynn";
     const int iqv = 1, iqc = 2, iqr = 3, iqi = 4, iqs = 5, iqg = 6, ini = 7;
+    const int inc = aers ? 9 : -1, inifa = aers ? 10 : -1, inwfa = aers ? 11 : -1;
 
     ph::ToPhysicsPools tp;
     tp.nVertLevels = nV;
@@ -231,7 +278,9 @@ int main(int argc, char** argv) {
     tp.scalars = C("scalars");
     tp.index_qv = iqv; tp.index_qc = iqc; tp.index_qr = iqr; tp.index_qi = iqi; tp.index_qs = iqs; tp.index_qg = iqg;
     tp.index_ni = ini;
-    tp.f_ni = true;  // init_physics_flags: index_ni > -1 (ni with bl_mynn); nc, nifa, nwfa absent
+    tp.f_ni = true;  // init_physics_flags: index_ni > -1 (ni with bl_mynn); nc, nifa, nwfa with aers
+    tp.index_nc = inc; tp.index_nifa = inifa; tp.index_nwfa = inwfa;
+    tp.f_nc = tp.f_nifa = tp.f_nwfa = aers;
     tp.surface_pressure = R("surface_pressure");
     tp.exner = C("exner");
     tp.pressure_base = C("pressure_base");
@@ -254,6 +303,8 @@ int main(int argc, char** argv) {
     bp.rqsblten = R("rqsblten"); bp.rniblten = R("rniblten");
     bp.dt_pbl = dt;
     bp.f_qc = bp.f_qi = bp.f_qs = bp.f_ni = true;
+    bp.f_nc = bp.f_nifa = bp.f_nwfa = aers;
+    bp.rncblten = R("rncblten"); bp.rnifablten = R("rnifablten"); bp.rnwfablten = R("rnwfablten");
     bp.config_do_restart = do_restart;
     bp.config_len_disp = len_disp;
     bp.mynn.do_DAcycling = dacycling;
@@ -303,10 +354,12 @@ int main(int argc, char** argv) {
     gp.theta_m = C("theta_m"); gp.scalars = C("scalars"); gp.mass = C("rho_zz"); gp.mass_edge = C("rho_edge");
     gp.index_qv = iqv; gp.index_qc = iqc; gp.index_qr = iqr; gp.index_qi = iqi; gp.index_qs = iqs;
     gp.index_ni = ini;
+    gp.index_nc = inc; gp.index_nifa = inifa; gp.index_nwfa = inwfa;
     gp.tend_u_phys = R("tend_u_phys");
     gp.rublten = C("rublten"); gp.rvblten = C("rvblten"); gp.rthblten = C("rthblten"); gp.rqvblten = C("rqvblten");
     gp.rqcblten = C("rqcblten"); gp.rqiblten = C("rqiblten"); gp.rqsblten = C("rqsblten");
     gp.rniblten = C("rniblten");
+    gp.rncblten = C("rncblten"); gp.rnifablten = C("rnifablten"); gp.rnwfablten = C("rnwfablten");
     gp.rucuten = C("rucuten"); gp.rvcuten = C("rvcuten"); gp.rthcuten = C("rthcuten"); gp.rqvcuten = C("rqvcuten");
     gp.rqccuten = C("rqccuten"); gp.rqrcuten = C("rqrcuten"); gp.rqicuten = C("rqicuten"); gp.rqscuten = C("rqscuten");
     gp.rthratenlw = C("rthratenlw"); gp.rthratensw = C("rthratensw");

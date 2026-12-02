@@ -173,7 +173,7 @@ void check_dycore_supported(const DycoreConfig& c, const Mesh& m, const State& s
     for (const std::string* x : {&c.config_microp_scheme, &c.config_pbl_scheme, &c.config_radt_lw_scheme,
                                  &c.config_radt_sw_scheme, &c.config_sfclayer_scheme})
       if (*x != "suite" && !(x == &c.config_sfclayer_scheme && !cp && *x == "sf_monin_obukhov") &&  // RGSFC
-          !(x == &c.config_microp_scheme && !cp && *x == "mp_thompson_aerosols") &&                 // RGTHA
+          !(x == &c.config_microp_scheme && *x == "mp_thompson_aerosols") &&                        // RGTHA, RGCPTHA
           !(x == &c.config_radt_lw_scheme && !cp && *x == "cam_lw") &&                              // RGCAM
           !(x == &c.config_radt_sw_scheme && !cp && *x == "cam_sw"))
         no("a scheme other than 'suite' with config_physics_suite = '" + c.config_physics_suite + "'");
@@ -215,19 +215,19 @@ void check_dycore_supported(const DycoreConfig& c, const Mesh& m, const State& s
     no("config_dt that is not a whole number of seconds in 1..86400");
   if (c.config_number_of_sub_steps < 2) no("config_number_of_sub_steps < 2");
   // convection_permitting: Thompson's and MYNN's number concentrations ni, nr (array_group "number") follow the moist
-  // group (Registry.xml:1725-1736); mesoscale_reference with mp_thompson_aerosols (RGTHA): ni, nr, nc, nifa, nwfa
-  const bool tha = suite && !cp && c.config_microp_scheme == "mp_thompson_aerosols";
-  std::vector<std::string> want = cp      ? std::vector<std::string>{"qv", "qc", "qr", "qi", "qs", "qg", "ni", "nr"}
-                                        : tha   ? std::vector<std::string>{"qv", "qc", "qr", "qi", "qs", "qg", "ni", "nr",
+  // group (Registry.xml:1725-1736); either suite with mp_thompson_aerosols (RGTHA, RGCPTHA): ni, nr, nc, nifa, nwfa
+  const bool tha = suite && c.config_microp_scheme == "mp_thompson_aerosols";
+  std::vector<std::string> want = tha     ? std::vector<std::string>{"qv", "qc", "qr", "qi", "qs", "qg", "ni", "nr",
                                                                          "nc", "nifa", "nwfa"}
+                                        : cp    ? std::vector<std::string>{"qv", "qc", "qr", "qi", "qs", "qg", "ni", "nr"}
                                         : suite ? std::vector<std::string>{"qv", "qc", "qr", "qi", "qs", "qg"}
                                         : kessler ? std::vector<std::string>{"qv", "qc", "qr"}
                                                   : std::vector<std::string>{"qv"};
   if (c.les.model != LES_MODEL_NONE) want.push_back("tke");  // the 'les' package (Registry.xml:1745-1747), group turbulence
   if (s.scalar_names != want)
     no(c.les.model != LES_MODEL_NONE ? std::string("scalars other than qv, qc, qr, tke with Kessler and an LES model") :
-       cp ? "scalars other than qv, qc, qr, qi, qs, qg, ni, nr with convection_permitting"
-          : tha ? "scalars other than qv, qc, qr, qi, qs, qg, ni, nr, nc, nifa, nwfa with mp_thompson_aerosols"
+       tha  ? "scalars other than qv, qc, qr, qi, qs, qg, ni, nr, nc, nifa, nwfa with mp_thompson_aerosols"
+       : cp ? "scalars other than qv, qc, qr, qi, qs, qg, ni, nr with convection_permitting"
           : suite ? "scalars other than qv, qc, qr, qi, qs, qg with mesoscale_reference"
           : kessler ? "scalars other than qv, qc, qr with Kessler" : "scalars other than qv alone");
   if (s.scalar_names.size() > 1 && !c.config_scalar_advection) no("moist scalars without scalar advection");

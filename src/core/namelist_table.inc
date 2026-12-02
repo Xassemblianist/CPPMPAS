@@ -62,6 +62,9 @@
 //   namelists/RGOML/steps/namelist.atmosphere
 //   namelists/RGOML/forecast/namelist.atmosphere
 //   namelists/RGOML/restart/namelist.atmosphere
+//   namelists/RGCPTHA/steps/namelist.atmosphere
+//   namelists/RGCPTHA/forecast/namelist.atmosphere
+//   namelists/RGCPTHA/restart/namelist.atmosphere
 //   namelists/RGIAU/steps/namelist.atmosphere
 //   namelists/RGIAU/forecast/namelist.atmosphere
 //   namelists/RGIAU/restart/namelist.atmosphere

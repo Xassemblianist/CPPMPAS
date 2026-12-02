@@ -287,6 +287,15 @@ std::string mynn_options_refused(const PhysicsConfig& c) {
       c.config_convection_scheme == "off" || c.config_gwdo_scheme == "off" || c.config_radt_cld_scheme == "cld_incidence" ||
       !c.config_sfc_albedo || !c.config_sfc_snowalbedo || c.config_sounding_interval != "none")
     return all + " with another change to convection_permitting (config_microp_re, an override or soundings)";
+  // the aerosol-aware Thompson scheme (RGCPTHA) with any of these sets: no reference runs the pair. In MPAS the options
+  // reach the nc / nwfa / nifa mixing through bl_mynn_cloudmix (config_mynn_mixclouds, module_bl_mynn.F:322) and
+  // bl_mynn_mixscalars: the three solvers (bl_mynn_subroutines.F90:3653-3656, 3693-3695, 3735-3737), Dqnc inside the
+  // cloudmix branch (:3915), Dqnwfa / Dqnifa on mixscalars alone (:4018-4021), the copies out (bl_mynn.F90:1097-1116),
+  // their plume fluxes in DMP_mf on mixscalars (:5410-5417), and every option through khdz and s_aw. The port follows
+  // these conditions (physics/bl_mynn.hpp; tests/mynn_column's aerosol cases with the sets L, P, M, B, C, T), but the
+  // model run stays unverified
+  if (c.config_microp_scheme == "mp_thompson_aerosols")
+    return all + " with config_microp_scheme = 'mp_thompson_aerosols' (RGCPTHA has MYNN's defaults only)";
   return "";
 }
 }  // namespace
@@ -309,8 +318,10 @@ void check_physics_supported(const PhysicsConfig& c) {
     if (v == off) return;
     want(v, name, value);
   };
-  // mesoscale_reference with mp_thompson_aerosols: RGTHA (physics/mp_thompson.hpp aero, ra_rrtmg_sw_aerosols.hpp)
-  if (cp || c.config_microp_scheme != "mp_thompson_aerosols")
+  // mp_thompson_aerosols: RGTHA with mesoscale_reference (physics/mp_thompson.hpp aero, ra_rrtmg_sw_aerosols.hpp);
+  // RGCPTHA with convection_permitting (mpas842-dbl-rgcptha-001, with its restart from the 12:10 checkpoint: MYNN
+  // mixes nc, nifa and nwfa, physics/bl_mynn.hpp mynn_tendencies, mpas_atmphys_todynamics.F:414-422)
+  if (c.config_microp_scheme != "mp_thompson_aerosols")
     want(c.config_microp_scheme, "config_microp_scheme", cp ? "mp_thompson" : "mp_wsm6");
   // mesoscale_reference with cu_kain_fritsch: RGKF (physics/cu_kf.hpp); with cu_tiedtke: RGTDK (physics/cu_tiedtke.hpp)
   if (cp || (c.config_convection_scheme != "cu_kain_fritsch" && c.config_convection_scheme != "cu_tiedtke"))
@@ -387,7 +398,8 @@ void check_physics_supported(const PhysicsConfig& c) {
   // Noah-MP (RGNMP), Kain-Fritsch (RGKF), the original Tiedtke (RGTDK), the Thompson cloud fraction (RGCFT), the
   // MM5 surface layer (RGSFC) and the aerosol-aware Thompson microphysics (RGTHA) are each proven only as the single
   // change to mesoscale_reference: no run verifies two of them together, nor one with the overrides of RGSST, RGOV
-  // and RGOFF
+  // and RGOFF. The aerosol-aware Thompson microphysics is proven as the single change to convection_permitting too
+  // (RGCPTHA), not with RGCPSST's, RGCPOV's or RGCPOFF's set nor with the soundings
   const bool nmp = c.config_lsm_scheme == "sf_noahmp", kf = c.config_convection_scheme == "cu_kain_fritsch";
   const bool tdk = c.config_convection_scheme == "cu_tiedtke";
   const bool tha = c.config_microp_scheme == "mp_thompson_aerosols";
@@ -429,6 +441,8 @@ void check_physics_supported(const PhysicsConfig& c) {
     overrides(w);
   }
   if (tha) overrides(" with config_microp_scheme = 'mp_thompson_aerosols'");
+  if (tha && cp && c.config_sounding_interval != "none")  // RGCPSND and RGCPTHA each alone
+    no("config_microp_scheme = 'mp_thompson_aerosols' with convection_permitting and config_sounding_interval set");
   // the CAM radiation (cam_lw with cam_sw): proven as the single change to mesoscale_reference with RG24's set-up
   // (RGCAM, mpas842-dbl-rgcam-001, with its restart from 12:00), with Registry's camdim1 = 4 and
   // config_camrad_abs_update = '06:00:00'; not with another single change, an override or config_microp_re

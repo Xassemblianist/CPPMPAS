@@ -55,6 +55,7 @@ The table gives representative verification cases. Release tags point to the [re
 | WSM6 microphysics | `mp_wsm6` | RG24 (`mpas842-dbl-rg24-001`) |
 | Thompson microphysics | `mp_thompson` | RGCP24 (`mpas842-dbl-rgcp24-001`) |
 | Aerosol-aware Thompson microphysics | `mp_thompson_aerosols` with RRTMG shortwave aerosol optics (`aer_opt = 3`) | RGTHA (`mpas842-dbl-rgtha-001`) |
+| Aerosol-aware Thompson with `convection_permitting` | `mp_thompson_aerosols` with the MYNN PBL mixing `nc`, `nifa` and `nwfa`, and its restart from 12:10. CPU match recorded, CUDA checks defined | RGCPTHA (`mpas842-dbl-rgcptha-001`) |
 | Kessler microphysics | `mp_kessler` | SC (`mpas842-dbl-sc-001`) |
 | New Tiedtke convection | `cu_ntiedtke` | RG24 (`mpas842-dbl-rg24-001`) |
 | Grell–Freitas convection | `cu_grell_freitas` | RGCP24 (`mpas842-dbl-rgcp24-001`) |
