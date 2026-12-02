@@ -461,6 +461,22 @@ void canonical_physics(std::map<std::string, std::string>& out, const std::strin
     cam[kSw] = "cam_sw";
     verified.push_back({"mesoscale_reference with cam_lw and cam_sw (RGCAM)", "mesoscale_reference", cam});
   }
+  // convection_permitting with one scheme in place of its own (RGCPKF, RGCPTDK, RGCPNTK, RGCPNMP, RGCPCFT, RGCPCAM;
+  // cppmpas-data ci/rgcpsc/README.md): every other selector the suite's
+  {
+    std::vector<std::string> ntk(9, "suite"), nmp(9, "suite"), cft(9, "suite"), cam(9, "suite");
+    ntk[kCu] = "cu_ntiedtke";
+    nmp[8] = "sf_noahmp";
+    cft[kCld] = "cld_fraction_thompson";
+    cam[kLw] = "cam_lw";
+    cam[kSw] = "cam_sw";
+    verified.push_back({"convection_permitting with cu_kain_fritsch (RGCPKF)", "convection_permitting", kf});
+    verified.push_back({"convection_permitting with cu_tiedtke (RGCPTDK)", "convection_permitting", tdk});
+    verified.push_back({"convection_permitting with cu_ntiedtke (RGCPNTK)", "convection_permitting", ntk});
+    verified.push_back({"convection_permitting with sf_noahmp (RGCPNMP)", "convection_permitting", nmp});
+    verified.push_back({"convection_permitting with cld_fraction_thompson (RGCPCFT)", "convection_permitting", cft});
+    verified.push_back({"convection_permitting with cam_lw and cam_sw (RGCPCAM)", "convection_permitting", cam});
+  }
   for (const auto& v : verified) {
     if (resolve(v.suite, v.schemes) != have) continue;
     out["config_physics_suite"] = v.suite;

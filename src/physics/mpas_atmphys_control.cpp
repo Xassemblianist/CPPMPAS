@@ -324,25 +324,36 @@ void check_physics_supported(const PhysicsConfig& c) {
   if (c.config_microp_scheme != "mp_thompson_aerosols")
     want(c.config_microp_scheme, "config_microp_scheme", cp ? "mp_thompson" : "mp_wsm6");
   // mesoscale_reference with cu_kain_fritsch: RGKF (physics/cu_kf.hpp); with cu_tiedtke: RGTDK (physics/cu_tiedtke.hpp)
-  if (cp || (c.config_convection_scheme != "cu_kain_fritsch" && c.config_convection_scheme != "cu_tiedtke"))
+  // convection_permitting with cu_kain_fritsch, cu_tiedtke or cu_ntiedtke in place of Grell-Freitas: RGCPKF, RGCPTDK,
+  // RGCPNTK (mpas842-dbl-rgcpkf-001, -rgcptdk-001, -rgcpntk-001, each with its restart from the 12:10 checkpoint;
+  // the scheme reads MYNN's rthblten / rqvblten and the MYNN surface layer's hfx / qfx, mpas_atmphys_driver_convection.F)
+  const bool cu_other = c.config_convection_scheme == "cu_kain_fritsch" || c.config_convection_scheme == "cu_tiedtke" ||
+                        (cp && c.config_convection_scheme == "cu_ntiedtke");
+  if (!cu_other)
     want_or_off(c.config_convection_scheme, "config_convection_scheme", cp ? "cu_grell_freitas" : "cu_ntiedtke", "off");
   want(c.config_pbl_scheme, "config_pbl_scheme", cp ? "bl_mynn" : "bl_ysu");
   want_or_off(c.config_gwdo_scheme, "config_gwdo_scheme", "bl_ysu_gwdo", "off");
-  // mesoscale_reference with the CAM longwave and shortwave radiation together: RGCAM (physics/mpas_atmphys_radiation_cam.hpp)
-  const bool cam = !cp && c.config_radt_lw_scheme == "cam_lw" && c.config_radt_sw_scheme == "cam_sw";
+  // mesoscale_reference with the CAM longwave and shortwave radiation together: RGCAM (physics/mpas_atmphys_radiation_cam.hpp);
+  // convection_permitting with them: RGCPCAM (mpas842-dbl-rgcpcam-001, with its restart from 12:00; CAM reads Thompson's
+  // qc, qi, qs and qg through the same f_q* flags as WSM6's, mpas_atmphys_driver_radiation_lw.F:925-928)
+  const bool cam = c.config_radt_lw_scheme == "cam_lw" && c.config_radt_sw_scheme == "cam_sw";
   if (!cam) {
     want(c.config_radt_lw_scheme, "config_radt_lw_scheme", "rrtmg_lw");
     want(c.config_radt_sw_scheme, "config_radt_sw_scheme", "rrtmg_sw");
   }
-  // mesoscale_reference with cld_fraction_thompson: RGCFT (physics/mp_thompson_cldfra3.hpp)
-  if (cp || c.config_radt_cld_scheme != "cld_fraction_thompson")
+  // mesoscale_reference with cld_fraction_thompson: RGCFT (physics/mp_thompson_cldfra3.hpp); convection_permitting with
+  // it: RGCPCFT (mpas842-dbl-rgcpcft-001, with its restart from 12:10; cal_cldfra3 on Thompson's qc, qi, qs,
+  // mpas_atmphys_driver_cloudiness.F:213-224)
+  if (c.config_radt_cld_scheme != "cld_fraction_thompson")
     want_or_off(c.config_radt_cld_scheme, "config_radt_cld_scheme", "cld_fraction", "cld_incidence");
   // mesoscale_reference with the original MM5 surface layer: RGSFC (physics/sf_sfclay.hpp)
   if (cp || c.config_sfclayer_scheme != "sf_monin_obukhov")
     want(c.config_sfclayer_scheme, "config_sfclayer_scheme", cp ? "sf_mynn" : "sf_monin_obukhov_rev");
   // mesoscale_reference with config_lsm_scheme = 'sf_noahmp' (RGNMP, mpas842-dbl-rgnmp-001): Noah-MP with the
   // Registry defaults of the config_noahmp_iopt_* options (physics/mpas_atmphys_driver_lsm_noahmp.hpp)
-  if (!(c.config_lsm_scheme == "sf_noahmp" && !cp)) want(c.config_lsm_scheme, "config_lsm_scheme", "sf_noah");
+  // convection_permitting with it: RGCPNMP (mpas842-dbl-rgcpnmp-001, with its restart from 12:10; Noah-MP after the MYNN
+  // surface layer, mpas_atmphys_driver.F:283-318)
+  if (c.config_lsm_scheme != "sf_noahmp") want(c.config_lsm_scheme, "config_lsm_scheme", "sf_noah");
   if (cp) {  // RGCP's values (the Registry defaults): the ones the column checks and the RGCP runs verify
     if (c.config_gfconv_closure_deep != 0) no("config_gfconv_closure_deep /= 0 in the model run");
     if (c.config_gfconv_closure_shallow != 8) no("config_gfconv_closure_shallow /= 8 in the model run");
@@ -446,6 +457,27 @@ void check_physics_supported(const PhysicsConfig& c) {
   if (tha) overrides(" with config_microp_scheme = 'mp_thompson_aerosols'");
   if (tha && cp && c.config_sounding_interval != "none")  // RGCPSND and RGCPTHA each alone
     no("config_microp_scheme = 'mp_thompson_aerosols' with convection_permitting and config_sounding_interval set");
+  // the single scheme changes of convection_permitting (RGCPKF, RGCPTDK, RGCPNTK, RGCPNMP, RGCPCFT, RGCPCAM; cppmpas-data
+  // ci/rgcpsc/README.md: RGCP24 with one scheme option and the restart run to 24:00), each alone: not two of them
+  // together or with mp_thompson_aerosols, nor with an override set, config_microp_re, the soundings or a config_mynn_*
+  // option (no run verifies the pairs)
+  if (cp) {
+    const bool ntk = c.config_convection_scheme == "cu_ntiedtke";
+    const int n = int(kf) + int(tdk) + int(ntk) + int(nmp) + int(cft) + int(cam);
+    if (n + int(tha) > 1) no("two scheme changes of convection_permitting together");
+    if (n == 1) {
+      const std::string w = kf    ? " with convection_permitting and cu_kain_fritsch"
+                            : tdk ? " with convection_permitting and cu_tiedtke"
+                            : ntk ? " with convection_permitting and cu_ntiedtke"
+                            : nmp ? " with convection_permitting and sf_noahmp"
+                            : cft ? " with convection_permitting and cld_fraction_thompson"
+                                  : " with convection_permitting and cam_lw / cam_sw";
+      overrides(w);
+      if (c.config_microp_re) no("config_microp_re = true" + w);
+      if (c.config_sounding_interval != "none") no("config_sounding_interval = '" + c.config_sounding_interval + "'" + w);
+      if (!mynn_changes(c).empty()) no("the MYNN option " + mynn_changes(c)[0] + w);
+    }
+  }
   // the CAM radiation (cam_lw with cam_sw): proven as the single change to mesoscale_reference with RG24's set-up
   // (RGCAM, mpas842-dbl-rgcam-001, with its restart from 12:00), with Registry's camdim1 = 4 and
   // config_camrad_abs_update = '06:00:00'; not with another single change, an override or config_microp_re
@@ -624,6 +656,9 @@ void check_physics_supported_on_ranks(const PhysicsConfig& c, int nranks, bool l
   }
   want(c.config_gwdo_scheme, "config_gwdo_scheme", {"bl_ysu_gwdo", "off"});
   const bool cam = c.config_radt_lw_scheme == "cam_lw" && c.config_radt_sw_scheme == "cam_sw";
+  // the CAM radiation with convection_permitting (RGCPCAM) has a one-rank run only (as the other single scheme changes
+  // of convection_permitting, which the scheme values above refuse)
+  if (cp && cam) no("config_radt_lw_scheme = 'cam_lw' with convection_permitting");
   if (!cam) {
     want(c.config_radt_lw_scheme, "config_radt_lw_scheme", {"rrtmg_lw"});
     want(c.config_radt_sw_scheme, "config_radt_sw_scheme", {"rrtmg_sw"});

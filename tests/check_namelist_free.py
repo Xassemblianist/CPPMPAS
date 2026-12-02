@@ -139,15 +139,19 @@ CASES = [
     ("mr_noahmp", physics("mesoscale_reference", lsm="sf_noahmp"), {"config_lsm_scheme": "sf_noahmp"}),
     ("mr_noahmp_cu_off", physics("mesoscale_reference", lsm="sf_noahmp", convection="off"),
      ("refused", "config_convection_scheme = off")),
+    # and with convection_permitting (RGCPNMP)
     ("cp_noahmp", physics("convection_permitting", lsm="sf_noahmp"),
+     {"config_lsm_scheme": "sf_noahmp", "config_physics_suite": "convection_permitting"}),
+    ("cp_noahmp_cft", physics("convection_permitting", lsm="sf_noahmp", radt_cld="cld_fraction_thompson"),
      ("refused", "config_microp_scheme = mp_thompson, config_convection_scheme = cu_grell_freitas")),
     # mesoscale_reference with the Thompson cloud fraction (RGCFT): cld_fraction_thompson alone
     ("mr_cft", physics("mesoscale_reference", radt_cld="cld_fraction_thompson"),
      {"config_radt_cld_scheme": "cld_fraction_thompson"}),
     ("mr_cft_noahmp", physics("mesoscale_reference", radt_cld="cld_fraction_thompson", lsm="sf_noahmp"),
      ("refused", "config_radt_cld_scheme = cld_fraction_thompson")),
+    # and with convection_permitting (RGCPCFT)
     ("cp_cft", physics("convection_permitting", radt_cld="cld_fraction_thompson"),
-     ("refused", "config_microp_scheme = mp_thompson, config_convection_scheme = cu_grell_freitas")),
+     {"config_radt_cld_scheme": "cld_fraction_thompson", "config_physics_suite": "convection_permitting"}),
     # mesoscale_reference with the MM5 surface layer (RGSFC): sf_monin_obukhov alone
     ("mr_sfc", physics("mesoscale_reference", sfclayer="sf_monin_obukhov"),
      {"config_sfclayer_scheme": "sf_monin_obukhov"}),
@@ -157,8 +161,15 @@ CASES = [
     ("mr_tiedtke", physics("mesoscale_reference", convection="cu_tiedtke"), {"config_convection_scheme": "cu_tiedtke"}),
     ("mr_tiedtke_noahmp", physics("mesoscale_reference", convection="cu_tiedtke", lsm="sf_noahmp"),
      ("refused", "config_convection_scheme = cu_tiedtke")),
+    # convection_permitting with cu_tiedtke, cu_kain_fritsch or cu_ntiedtke (RGCPTDK, RGCPKF, RGCPNTK)
     ("cp_tiedtke", physics("convection_permitting", convection="cu_tiedtke"),
-     ("refused", "config_microp_scheme = mp_thompson, config_convection_scheme = cu_tiedtke")),
+     {"config_convection_scheme": "cu_tiedtke", "config_physics_suite": "convection_permitting"}),
+    ("cp_kf", physics("convection_permitting", convection="cu_kain_fritsch"),
+     {"config_convection_scheme": "cu_kain_fritsch", "config_physics_suite": "convection_permitting"}),
+    ("cp_ntiedtke", physics("convection_permitting", convection="cu_ntiedtke"),
+     {"config_convection_scheme": "cu_ntiedtke", "config_physics_suite": "convection_permitting"}),
+    ("cp_ntiedtke_noahmp", physics("convection_permitting", convection="cu_ntiedtke", lsm="sf_noahmp"),
+     ("refused", "config_microp_scheme = mp_thompson, config_convection_scheme = cu_ntiedtke")),
     # mesoscale_reference with the aerosol-aware Thompson (RGTHA): mp_thompson_aerosols alone
     ("mr_thompson_aerosols", physics("mesoscale_reference", microp="mp_thompson_aerosols"),
      {"config_microp_scheme": "mp_thompson_aerosols"}),
@@ -174,8 +185,11 @@ CASES = [
      {"config_radt_lw_scheme": "cam_lw", "config_radt_sw_scheme": "cam_sw"}),
     ("mr_cam_lw_only", physics("mesoscale_reference", radt_lw="cam_lw"),
      ("refused", "config_radt_lw_scheme = cam_lw, config_radt_sw_scheme = rrtmg_sw")),
+    # and with convection_permitting (RGCPCAM)
     ("cp_cam", physics("convection_permitting", radt_lw="cam_lw", radt_sw="cam_sw"),
-     ("refused", "config_radt_lw_scheme = cam_lw, config_radt_sw_scheme = cam_sw")),
+     {"config_radt_lw_scheme": "cam_lw", "config_radt_sw_scheme": "cam_sw", "config_physics_suite": "convection_permitting"}),
+    ("cp_cam_lw_only", physics("convection_permitting", radt_lw="cam_lw"),
+     ("refused", "config_radt_lw_scheme = cam_lw, config_radt_sw_scheme = rrtmg_sw")),
 ]
 
 
