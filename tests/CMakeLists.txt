@@ -172,7 +172,8 @@ set(CPPMPAS_MESH_NAMELIST_CASES RG120/steps RG120/forecast RGV48/steps RGV48/for
   RG120L/forecast RGL/steps RGL/forecast RGSST/steps RGSST/forecast RGSST/restart RGOV/steps RGOV/forecast
   RGOV/restart RGOFF/steps RGOFF/forecast RGOFF/restart RGKF/steps RGKF/forecast RGKF/restart RGNMP/steps RGNMP/forecast RGNMP/restart
   RGCFT/steps RGCFT/forecast RGCFT/restart RGSFC/steps RGSFC/forecast RGSFC/restart RGTDK/steps RGTDK/forecast RGTDK/restart
-  RGTHA/steps RGTHA/forecast RGTHA/restart RGRE/steps RGRE/forecast RGRE/restart RGCPRE/steps RGCPRE/forecast)
+  RGTHA/steps RGTHA/forecast RGTHA/restart RGRE/steps RGRE/forecast RGRE/restart RGCPRE/steps RGCPRE/forecast
+  RGCAM/steps RGCAM/forecast RGCAM/restart)
 set(CPPMPAS_MESH_NAMELISTS)
 foreach(c IN LISTS CPPMPAS_MESH_NAMELIST_CASES)
   list(APPEND CPPMPAS_MESH_NAMELISTS "'${CMAKE_SOURCE_DIR}/tests/namelists/${c}/namelist.atmosphere'")
@@ -573,6 +574,15 @@ add_test(NAME radiation_column COMMAND ${CMAKE_COMMAND} -E env CPPMPAS_CPPWRF_RR
   ${T}/radiation_column/run_check.sh ${CPPMPAS_MPAS_SRC} ${CPPMPAS_MPAS_TABLES} ${W}/radiation_column
   $<TARGET_FILE:test_radiation_column>)
 set_tests_properties(radiation_column PROPERTIES FIXTURES_REQUIRED work_dir)
+# The CAM radiation (cam_lw, cam_sw: camradinit, the cloudiness, the SW and LW drivers with camrad and its stored
+# absorptivities between doabsems steps) against MPAS's own code built with the reference compiler and flags
+# (tests/cam_column/run_check.sh, on tests/radiation_column/build_ref.sh's objects). Needs gfortran 14.2, the MPAS v8.4.2
+# source tree and the reference build's tables directory (CAM_ABS_DATA.DBL, CAM_AEROPT_DATA.DBL, OZONE_*.TBL).
+add_executable(test_cam_column cam_column/test_cam_column.cpp)
+target_link_libraries(test_cam_column PRIVATE cppmpas)
+add_test(NAME cam_column COMMAND ${T}/cam_column/run_check.sh ${CPPMPAS_MPAS_SRC} ${CPPMPAS_MPAS_TABLES} ${W}/cam_column
+  $<TARGET_FILE:test_cam_column>)
+set_tests_properties(cam_column PROPERTIES FIXTURES_REQUIRED work_dir)
 # The Noah land surface (driver_lsm, driver_seaice, init_lsm and the tables, atmphys_sfc_diagnostics) against MPAS's
 # own code built with the reference compiler and flags (tests/noah_column/run_check.sh). Needs gfortran 14.2, the
 # MPAS v8.4.2 source tree and the reference build's tables (VEGPARM.TBL, SOILPARM.TBL, GENPARM.TBL: the mpas-build
@@ -1162,7 +1172,7 @@ set_tests_properties(dycore_RGSST_restart_all PROPERTIES FIXTURES_REQUIRED dycor
 # the label long. Optional: SCALARS <list> (the run's --scalars, default qv,qc,qr,qi,qs,qg), THOMPSON (--thompson with
 # the reference run's own Thompson tables, <ref>/tables), STEPVARS <n> (the variables of steps 0-10, default 165).
 function(cppmpas_rg_override case tag fvars rvars)
-  cmake_parse_arguments(O "THOMPSON" "SCALARS;STEPVARS" "" ${ARGN})
+  cmake_parse_arguments(O "THOMPSON;HISTORY_3H" "SCALARS;STEPVARS" "" ${ARGN})
   if(NOT O_SCALARS)
     set(O_SCALARS qv,qc,qr,qi,qs,qg)
   endif()
@@ -1185,7 +1195,11 @@ function(cppmpas_rg_override case tag fvars rvars)
     ${W}/dycore_${case} ${W}/dycore_${case}_compare.json ${O_STEPVARS})
   set_tests_properties(dycore_${case}_steps PROPERTIES FIXTURES_REQUIRED dycore_${case})
   set(ffiles restart.2026-10-12_12.00.00 restart.2026-10-13_00.00.00)
-  foreach(h 00 06 12 18)
+  set(hist 00 06 12 18)
+  if(O_HISTORY_3H)  # RG24's history every 3 h (RGCAM)
+    set(hist 00 03 06 09 12 15 18 21)
+  endif()
+  foreach(h IN LISTS hist)
     list(APPEND ffiles history.2026-10-12_${h}.00.00)
   endforeach()
   foreach(h 00 03 06 09 12 15 18 21)
@@ -1297,6 +1311,12 @@ cppmpas_rg_override(RGTHA mpas842-dbl-rgtha-001 2121 1162 SCALARS qv,qc,qr,qi,qs
 # WSM6's mp_wsm6_effectRad_run (physics/module_mp_wsm6.cpp) gives re_cloud / re_ice / re_snow, which RRTMG LW and SW
 # read (has_reqc = has_reqi = has_reqs = 1, inflg = iceflg = 5, physics/module_ra_rrtmg.cpp); the restart carries them
 cppmpas_rg_override(RGRE mpas842-dbl-rgre-001 2068 1128)
+# RGCAM (mpas842-dbl-rgcam-001, cppmpas-data ci/rgcam): mesoscale_reference with config_radt_lw_scheme = 'cam_lw' and
+# config_radt_sw_scheme = 'cam_sw' (physics/mpas_atmphys_radiation_cam.hpp) on RG24's set-up (radiation every 30 min,
+# history every 3 h), the restart written at 12:00 and 24:00 and the restart run from 12:00 to 24:00: the CAM
+# absorptivities are recomputed at the restart (not in the restart stream). CAM_ABS_DATA.DBL and CAM_AEROPT_DATA.DBL
+# come from the build's tables (--tables).
+cppmpas_rg_override(RGCAM mpas842-dbl-rgcam-001 2464 1128 HISTORY_3H)
 
 # RGCPRE (mpas842-dbl-rgcpre-001, cppmpas-data ci/rgcpre): RGCP24 with config_microp_re = true: Thompson's
 # calc_effectRad (physics/mp_thompson.hpp) after each substep and the radii in RRTMG. Steps 0-10 of the steps run and
@@ -2411,6 +2431,14 @@ foreach(phase streams restart)
     ${REF_RGTHA}/${dir} ${W}/gpu_dycore_RGTHA_${phase} ${W}/gpu_dycore_RGTHA_${phase}.json ${nfiles} ${nvars})
   cppmpas_gpu_props(gpu_dycore_RGTHA_${phase}_all FIXTURES_REQUIRED gpu_dycore_RGTHA_${phase} LABELS long)
 endforeach()
+# The CUDA build refuses the CAM radiation (phase 1 runs it on the CPU only: physics/mpas_atmphys_control.hpp
+# check_physics_supported_device) before any field is read or any kernel runs
+set(REF_RGCAM ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgcam-001/RGCAM)
+add_test(NAME gpu_err_cam COMMAND ${GPU} -- ${PY} ${T}/expect_error.py
+  "config_radt_lw_scheme = 'cam_lw' / config_radt_sw_scheme = 'cam_sw' run on the CPU only" ${GEXE} run
+  ${REF_RGCAM}/init/x1.10242.init.nc ${W}/gpu_err_cam --namelist ${REF_RGCAM}/steps/namelist.atmosphere --steps 1
+  --scalars qv,qc,qr,qi,qs,qg --tables ${CPPMPAS_MPAS_TABLES} --rrtmg ${CPPMPAS_CPPWRF_RRTMG})
+cppmpas_gpu_props(gpu_err_cam)
 # RGRE and RGCPRE on the GPU (the effective radii: WSM6's in its column kernel, Thompson's calc_effectRad in the
 # column work buffer, RRTMG's inflg = iceflg = 5 paths): steps 0-10 against the reference and against the CPU build's,
 # and (label long) RGRE's 24 h forecast and restart run and RGCPRE's 24 h forecast, every file at tolerance 0

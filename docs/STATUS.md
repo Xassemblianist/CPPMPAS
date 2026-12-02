@@ -89,6 +89,16 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   variables), the 24 h forecast (16 files, 2068 variables) and the restart run from the 12:00 checkpoint (9 files,
   1128 variables). RGCPRE is RGCP24 with the same option (Thompson); against `mpas842-dbl-rgcpre-001`: steps 0
   through 10 (187 variables) and the 24 h forecast (19 files, 2227 variables).
+- **RGCAM (the CAM radiation, CPU only).** `config_radt_lw_scheme = 'cam_lw'` with `config_radt_sw_scheme =
+  'cam_sw'` on RG24's set-up (radiation every 30 min, history every 3 h): `camradinit` (the absorptivity and
+  emissivity tables of `CAM_ABS_DATA.DBL`, the aerosol optics of `CAM_AEROPT_DATA.DBL`, the ozone and aerosol
+  climatologies) and `camrad` (`src/physics/cam`, `src/physics/mpas_atmphys_radiation_cam.cpp`), with the CAM
+  absorptivities recomputed every 6 h (`config_camrad_abs_update`) and kept between the radiation steps; they are not
+  in the restart stream, so the restart run recomputes them at its start. `tests/cam_column` compares the drivers
+  with MPAS's own code built with the reference flags on synthetic columns (identical). Against
+  `mpas842-dbl-rgcam-001`: steps 0 through 10 (165 variables), the 24 h forecast (20 files,
+  2464 variables) and the restart run from the 12:00 checkpoint (9 files, 1128 variables). The CUDA
+  build refuses `cam_lw` / `cam_sw` (the device port is phase 2).
 - **RGCPRRE (`convection_permitting` restart with the effective radii).** RGCPRE's forecast restarted from its
   12:10 checkpoint to 24:00 with `config_microp_re = true` and the trial's Thompson tables; the first radiation
   step after the restart reads the checkpoint's `re_cloud`, `re_ice` and `re_snow`. The CPU build matches
@@ -162,7 +172,8 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   that is not a positive whole number of steps after the start, a stop time in a run without `--streams`, and a
   `restart_timestamp` file in any form other than the one MPAS writes. With `mesoscale_reference`, the RGSST switches, RGOV intervals and RGOFF switches are each accepted
   only as a complete set, one set at a time. RGKF, RGNMP, RGCFT, RGSFC, RGTDK and RGTHA each change one scheme
-  in that suite, and `config_microp_re = true` (RGRE; with `convection_permitting`, RGCPRE and its restart RGCPRRE) is one more single change.
+  in that suite, `config_microp_re = true` (RGRE; with `convection_permitting`, RGCPRE and its restart RGCPRRE) and the
+  CAM radiation (`cam_lw` with `cam_sw`, RGCAM; CPU build only) are single changes too.
   The port refuses combinations of these changes with one another or with the RGSST, RGOV or RGOFF sets.
   Both real-data suites require microphysics, PBL, longwave and shortwave radiation, the land surface and
   the surface layer. With `convection_permitting` the same three sets are accepted the same way (RGCPSST,

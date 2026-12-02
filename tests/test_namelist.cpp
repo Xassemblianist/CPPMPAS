@@ -617,6 +617,64 @@ int main(int argc, char** argv) {
       q.config_ysu_pblmix = true;
       expect(refuses_cp(q, "config_sfc_albedo = false with config_microp_re = true"),
              "check_physics_supported refuses RGOFF's switches with config_microp_re");
+      // the CAM radiation (cam_lw with cam_sw) is proven as the single change to mesoscale_reference (RGCAM, with its
+      // restart from 12:00); the CUDA build refuses it (check_physics_supported_device)
+      phys::PhysicsConfig cam = th;
+      cam.config_microp_scheme = "mp_wsm6";
+      cam.config_radt_lw_scheme = "cam_lw";
+      cam.config_radt_sw_scheme = "cam_sw";
+      cam.camdim1 = 4;
+      cam.config_camrad_abs_update = "06:00:00";
+      expect(accepts(cam), "check_physics_supported accepts RGCAM's mesoscale_reference with cam_lw and cam_sw");
+      q = cam;
+      q.config_do_restart = true;
+      expect(accepts(q), "check_physics_supported accepts RGCAM's restart with cam_lw and cam_sw");
+      bool dev_refused = false;
+      try {
+        phys::check_physics_supported_device(cam);
+      } catch (const Error& e) {
+        dev_refused = std::string(e.what()).find("run on the CPU only") != std::string::npos;
+      }
+      expect(dev_refused, "check_physics_supported_device (the CUDA build) refuses cam_lw / cam_sw");
+      bool dev_rrtmg_ok = true;
+      try {
+        phys::check_physics_supported_device(th);
+      } catch (const Error&) {
+        dev_rrtmg_ok = false;
+      }
+      expect(dev_rrtmg_ok, "check_physics_supported_device accepts RRTMG");
+      q = cam;
+      q.config_radt_sw_scheme = "rrtmg_sw";
+      expect(refuses_cp(q, "config_radt_lw_scheme = 'cam_lw' (mesoscale_reference: 'rrtmg_lw')"),
+             "check_physics_supported refuses cam_lw without cam_sw");
+      q = cam;
+      q.config_radt_lw_scheme = "rrtmg_lw";
+      expect(refuses_cp(q, "config_radt_sw_scheme = 'cam_sw' (mesoscale_reference: 'rrtmg_sw')"),
+             "check_physics_supported refuses cam_sw without cam_lw");
+      q = cam;
+      q.config_microp_re = true;
+      expect(refuses_cp(q, "cam_lw / cam_sw with config_microp_re = true"),
+             "check_physics_supported refuses the CAM radiation with config_microp_re");
+      q = cam;
+      q.config_lsm_scheme = "sf_noahmp";
+      expect(refuses_cp(q, "cam_lw / cam_sw with another single change"),
+             "check_physics_supported refuses the CAM radiation with another single change");
+      q = cam;
+      q.camdim1 = 5;
+      expect(refuses_cp(q, "camdim1 /= 4"), "check_physics_supported refuses camdim1 /= 4");
+      q = cam;
+      q.config_camrad_abs_update = "03:00:00";
+      expect(refuses_cp(q, "config_camrad_abs_update /= '06:00:00'"),
+             "check_physics_supported refuses another config_camrad_abs_update");
+      q = cam;
+      q.config_conv_interval = "00:30:00";
+      expect(refuses_cp(q, "config_conv_interval = '00:30:00' with cam_lw / cam_sw"),
+             "check_physics_supported refuses an RGOV cadence with the CAM radiation");
+      q = p;
+      q.config_radt_lw_scheme = "cam_lw";
+      q.config_radt_sw_scheme = "cam_sw";
+      expect(refuses_cp(q, "config_radt_lw_scheme = 'cam_lw' (convection_permitting: 'rrtmg_lw')"),
+             "check_physics_supported refuses the CAM radiation with convection_permitting");
     }
     // each of the other physics choices is an error
     auto refuses = [&](InitConfig x, const std::string& text) {

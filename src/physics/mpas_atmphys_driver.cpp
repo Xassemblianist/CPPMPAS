@@ -117,6 +117,31 @@ RadiationPools radiation_pools(PhysicsRun& r, const Mesh& m, RegistryPools& p) {
   return q;
 }
 
+#if !defined(CPPMPAS_USE_CUDA)
+// the CAM radiation's pools (mpas_atmphys_radiation_cam.hpp): the aerosols var_array (Registry.xml:1752-1790, index
+// order), m_hybi, m_ps and pressure_base
+CamPools cam_pools(PhysicsRun& r, Diag& d, RegistryPools& p) {
+  (void)r;
+  CamPools q;
+  q.aerosols.resize(1);
+  for (const char* n : {"sul", "sslt", "dust1", "dust2", "dust3", "dust4", "ocpho", "bcpho", "ocphi", "bcphi", "bg", "volc"})
+    q.aerosols.push_back(p.v(n));
+  q.m_hybi = p.v("m_hybi");
+  q.m_ps = p.v("m_ps");
+  q.pressure_base = cv(d.pressure_base);
+  return q;
+}
+CamFlags cam_flags(const PhysicsRun& r) {
+  CamFlags f;
+  f.f_qc = r.f_qc;
+  f.f_qr = r.f_qr;
+  f.f_qi = r.f_qi;
+  f.f_qs = r.f_qs;
+  f.dt_dyn = r.dt_dyn;
+  return f;
+}
+#endif
+
 LsmConfig lsm_config(const PhysicsRun& r) {
   LsmConfig c;
   c.config_lsm_scheme = r.cfg.config_lsm_scheme;
@@ -398,6 +423,12 @@ void physics_core_init(PhysicsRun& r, const Mesh& m, State& s, Diag& d, Registry
     r.sfcbdy_alarm.interval = interval_seconds(si);
     if (r.sfcbdy_alarm.interval <= 0) throw Error("physics_run_init: the 'surface' stream's input_interval is not positive");
   }
+  if (c.config_radt_lw_scheme == "cam_lw" || c.config_radt_sw_scheme == "cam_sw") {  // MG:567-574
+    r.cam_alarm.defined = true;
+    r.cam_alarm.ring = 0;  // alarmStartTime = startTime
+    r.cam_alarm.interval = interval_seconds(c.config_camrad_abs_update);
+    if (r.cam_alarm.interval <= 0) throw Error("physics_run_init: config_camrad_abs_update is not a positive interval");
+  }
   if (c.config_bucket_update != "none") {  // MG:593-613: alarmStartTime = startTime + alarmTimeStep
     for (ClockAlarm* al : {&r.acrain_alarm, &r.acradt_alarm}) {
       al->defined = true;
@@ -597,9 +628,21 @@ void physics_core_init(PhysicsRun& r, const Mesh& m, State& s, Diag& d, Registry
     while (!lu.empty() && lu.back() == ' ') lu.pop_back();
     init_lsm_noahmp(c.config_do_restart, lu, r.table_dir, c.config_dt, q, r.noahmp_io);
   }
-  // IN:353-380 init_radiation_sw / init_radiation_lw: rrtmg_initsw_forMPAS / rrtmg_initlw_forMPAS
-  if (c.config_radt_sw_scheme != "off" || c.config_radt_lw_scheme != "off")
+  // IN:353-380 init_radiation_sw / init_radiation_lw: rrtmg_initsw_forMPAS / rrtmg_initlw_forMPAS, or camradinit
+  // once for cam_sw and cam_lw (IN:428-449)
+  if (c.config_radt_sw_scheme == "rrtmg_sw" || c.config_radt_lw_scheme == "rrtmg_lw")
     init_radiation_rrtmg(r.rrtmg_lw_tables, r.rrtmg_sw_tables, r.rrtmg);
+  if (c.config_radt_sw_scheme == "cam_sw" || c.config_radt_lw_scheme == "cam_lw") {
+#if defined(CPPMPAS_USE_CUDA)
+    throw Error("cam_lw / cam_sw: the CAM radiation runs on the CPU only (the CPU build of cppmpas)");
+#else
+    RadiationPools q = radiation_pools(r, m, p);
+    CamPools cq = cam_pools(r, d, p);
+    r.cam.num_aerosols = static_cast<int>(cq.aerosols.size()) - 1;  // MG:453, 730-731
+    r.cam.num_aerlevels = p.dim("nAerLevels", false);
+    camradinit(r.table_dir, q, cq, r.cam, m.nCells, m.nCellsSolve(), m.nVertLevels, c.camdim1, log);
+#endif
+  }
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -646,6 +689,15 @@ void physics_timetracker(PhysicsRun& r, const Mesh& m, RegistryPools& p, const s
       o3climatology_from_MPAS(r.rad.curr_julday, q, m.nCellsSolve());
       log.push_back("--- time to update the ozone climatology for RRTMG radiation codes");
     }
+  }
+  if (c.config_radt_lw_scheme == "cam_lw" || c.config_radt_sw_scheme == "cam_sw") {  // MG:318-328
+    r.cam.doabsems = false;
+    if (r.cam_alarm.ringing(now_s)) {
+      r.cam_alarm.reset(now_s);
+      r.cam.doabsems = true;
+    }
+    log.push_back(std::string("--- time to update CAM absorptivity and emissivity arrays DOABSEMS =") +
+                  (r.cam.doabsems ? "T" : "F"));
   }
   // MG:342-361: the bucket alarms with the interval dt (an alarm that is not created, config_bucket_update = 'none',
   // never rings). With config_convection_scheme = 'off' l_acrain keeps physics_run_init's .false. (MG:709): the
@@ -733,11 +785,29 @@ void physics_driver(PhysicsRun& r, const Mesh& m, State& s, Diag& d, RegistryPoo
     }
     if (r.l_radtsw) {
       timers::Scope t_("rrtmg_swrad");
-      driver_radiation_sw(itimestep, q, v, r.rad, r.rrtmg, xtime_s, its, ite);
+      if (c.config_radt_sw_scheme == "cam_sw") {  // RS:947-996
+#if defined(CPPMPAS_USE_CUDA)
+        throw Error("cam_sw: the CAM radiation runs on the CPU only");
+#else
+        CamPools cq = cam_pools(r, d, p);
+        driver_radiation_sw_cam(xtime_s, q, cq, v, r.rad, r.cam, cam_flags(r), its, ite);
+#endif
+      } else {
+        driver_radiation_sw(itimestep, q, v, r.rad, r.rrtmg, xtime_s, its, ite);
+      }
     }
     if (r.l_radtlw) {
       timers::Scope t_("rrtmg_lwrad");
-      driver_radiation_lw(xtime_s, q, v, r.rad, r.rrtmg, its, ite);
+      if (c.config_radt_lw_scheme == "cam_lw") {  // RL:888-950
+#if defined(CPPMPAS_USE_CUDA)
+        throw Error("cam_lw: the CAM radiation runs on the CPU only");
+#else
+        CamPools cq = cam_pools(r, d, p);
+        driver_radiation_lw_cam(xtime_s, q, cq, v, r.rad, r.cam, cam_flags(r), its, ite);
+#endif
+      } else {
+        driver_radiation_lw(xtime_s, q, v, r.rad, r.rrtmg, its, ite);
+      }
     }
   }
   if (c.config_bucket_update != "none" && c.config_bucket_radt > 0.)  // DR:251-258

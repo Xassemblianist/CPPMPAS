@@ -238,8 +238,12 @@ void check_physics_supported(const PhysicsConfig& c) {
     want_or_off(c.config_convection_scheme, "config_convection_scheme", cp ? "cu_grell_freitas" : "cu_ntiedtke", "off");
   want(c.config_pbl_scheme, "config_pbl_scheme", cp ? "bl_mynn" : "bl_ysu");
   want_or_off(c.config_gwdo_scheme, "config_gwdo_scheme", "bl_ysu_gwdo", "off");
-  want(c.config_radt_lw_scheme, "config_radt_lw_scheme", "rrtmg_lw");
-  want(c.config_radt_sw_scheme, "config_radt_sw_scheme", "rrtmg_sw");
+  // mesoscale_reference with the CAM longwave and shortwave radiation together: RGCAM (physics/mpas_atmphys_radiation_cam.hpp)
+  const bool cam = !cp && c.config_radt_lw_scheme == "cam_lw" && c.config_radt_sw_scheme == "cam_sw";
+  if (!cam) {
+    want(c.config_radt_lw_scheme, "config_radt_lw_scheme", "rrtmg_lw");
+    want(c.config_radt_sw_scheme, "config_radt_sw_scheme", "rrtmg_sw");
+  }
   // mesoscale_reference with cld_fraction_thompson: RGCFT (physics/mp_thompson_cldfra3.hpp)
   if (cp || c.config_radt_cld_scheme != "cld_fraction_thompson")
     want_or_off(c.config_radt_cld_scheme, "config_radt_cld_scheme", "cld_fraction", "cld_incidence");
@@ -338,6 +342,16 @@ void check_physics_supported(const PhysicsConfig& c) {
     overrides(w);
   }
   if (tha) overrides(" with config_microp_scheme = 'mp_thompson_aerosols'");
+  // the CAM radiation (cam_lw with cam_sw): proven as the single change to mesoscale_reference with RG24's set-up
+  // (RGCAM, mpas842-dbl-rgcam-001, with its restart from 12:00), with Registry's camdim1 = 4 and
+  // config_camrad_abs_update = '06:00:00'; not with another single change, an override or config_microp_re
+  if (cam) {
+    if (nmp || kf || tdk || cft || sfc || tha) no("cam_lw / cam_sw with another single change");
+    if (c.config_microp_re) no("cam_lw / cam_sw with config_microp_re = true");
+    if (c.camdim1 != 4) no("camdim1 /= 4");
+    if (c.config_camrad_abs_update != "06:00:00") no("config_camrad_abs_update /= '06:00:00'");
+    overrides(" with cam_lw / cam_sw");
+  }
   // config_microp_re = true (the microphysics' effective radii in RRTMG): proven as the single change to
   // mesoscale_reference (RGRE: WSM6, mpas842-dbl-rgre-001, with its restart) and to convection_permitting (RGCPRE:
   // Thompson, mpas842-dbl-rgcpre-001, a forecast; RGCPRRE, mpas842-dbl-rgcprre-001, its restart from the 12:10
@@ -387,6 +401,14 @@ void check_physics_supported(const PhysicsConfig& c) {
         s % static_cast<long long>(c.config_dt) != 0)
       no(what + " (not a whole number of time steps of config_dt)");
   }
+}
+
+// The configurations the CUDA build refuses although the CPU build runs them (phase 1 of the CAM radiation: the CAM
+// column code runs on the host only)
+void check_physics_supported_device(const PhysicsConfig& c) {
+  if (c.config_radt_lw_scheme == "cam_lw" || c.config_radt_sw_scheme == "cam_sw")
+    throw Error("physics: config_radt_lw_scheme = 'cam_lw' / config_radt_sw_scheme = 'cam_sw' run on the CPU only: "
+                "the CUDA build of cppmpas has no device port of the CAM radiation (use the CPU build)");
 }
 
 }  // namespace cppmpas::phys

@@ -449,6 +449,15 @@ void canonical_physics(std::map<std::string, std::string>& out, const std::strin
     sfc[kSfc] = "sf_monin_obukhov";
     verified.push_back({"mesoscale_reference with sf_monin_obukhov (RGSFC)", "mesoscale_reference", sfc});
   }
+  // mesoscale_reference with the CAM longwave and shortwave radiation (RGCAM): config_radt_lw_scheme = 'cam_lw' and
+  // config_radt_sw_scheme = 'cam_sw' together, every other selector the suite's (mpas_atmphys_driver_radiation_lw.F
+  // and _sw.F; physics/mpas_atmphys_radiation_cam.hpp)
+  {
+    std::vector<std::string> cam(9, "suite");
+    cam[kLw] = "cam_lw";
+    cam[kSw] = "cam_sw";
+    verified.push_back({"mesoscale_reference with cam_lw and cam_sw (RGCAM)", "mesoscale_reference", cam});
+  }
   for (const auto& v : verified) {
     if (resolve(v.suite, v.schemes) != have) continue;
     out["config_physics_suite"] = v.suite;

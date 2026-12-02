@@ -41,6 +41,7 @@
 #include "physics/mp_wsm6.hpp"
 #include "physics/mp_wsm6_refl.hpp"
 #include "physics/mpas_atmphys_driver_lsm_noahmp.hpp"
+#include "physics/mpas_atmphys_radiation_cam.hpp"
 #include "physics/sf_noah.hpp"
 
 namespace cppmpas::phys {
@@ -87,6 +88,8 @@ struct PhysicsRun {
   int index_qv = 0, index_qc = 0, index_qr = 0, index_qi = 0, index_qs = 0, index_qg = 0;
   int index_ni = 0, index_nr = 0, index_nc = 0, index_nifa = 0, index_nwfa = 0;
   RadiationVars rad;
+  CamRad cam;            // the CAM radiation's tables and module arrays (cam_lw / cam_sw)
+  ClockAlarm cam_alarm;  // MG:567-574 (config_camrad_abs_update, from the start)
   ClockAlarm radtlw_alarm, radtsw_alarm, green_alarm, diag_alarm;
   ClockAlarm sfcbdy_alarm;  // MG:556-565 (config_sst_update)
   ClockAlarm conv_alarm, pbl_alarm;  // MG:515-546 (config_conv_interval, config_pbl_interval /= 'none')
