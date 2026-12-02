@@ -113,6 +113,11 @@ dycore_run_RGTHA_streams	2400
 dycore_run_RGTHA_restart	1300
 dycore_RGTHA_streams_all	200
 dycore_RGTHA_restart_all	130
+dycore_run_RGTHAG	120
+dycore_run_RGTHAG_streams	2400
+dycore_run_RGTHAG_restart	1300
+dycore_RGTHAG_streams_all	200
+dycore_RGTHAG_restart_all	130
 dycore_run_RGRE	80
 dycore_run_RGRE_streams	1500
 dycore_run_RGRE_restart	800

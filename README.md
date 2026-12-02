@@ -54,7 +54,7 @@ The table gives representative verification cases. Release tags point to the [re
 | `none` suite | Idealized dynamics, including the Kessler option in SC | MW (`mpas842-dbl-mw-001`), JW (`mpas842-dbl-jw-001`), SC (`mpas842-dbl-sc-001`) |
 | WSM6 microphysics | `mp_wsm6` | RG24 (`mpas842-dbl-rg24-001`) |
 | Thompson microphysics | `mp_thompson` | RGCP24 (`mpas842-dbl-rgcp24-001`) |
-| Aerosol-aware Thompson microphysics | `mp_thompson_aerosols` with RRTMG shortwave aerosol optics (`aer_opt = 3`) | RGTHA (`mpas842-dbl-rgtha-001`) |
+| Aerosol-aware Thompson microphysics | `mp_thompson_aerosols` with RRTMG shortwave aerosol optics (`aer_opt = 3`) | RGTHA (`mpas842-dbl-rgtha-001`), RGTHAG with GOCART aerosols (`mpas842-dbl-rgthag-001`) |
 | Kessler microphysics | `mp_kessler` | SC (`mpas842-dbl-sc-001`) |
 | New Tiedtke convection | `cu_ntiedtke` | RG24 (`mpas842-dbl-rg24-001`) |
 | Grell–Freitas convection | `cu_grell_freitas` | RGCP24 (`mpas842-dbl-rgcp24-001`) |

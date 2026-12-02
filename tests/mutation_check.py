@@ -2672,6 +2672,12 @@ MUTATIONS += [
     (MYK, "  if (cloudflg)  // BS:6034\n    kernel_fail(", "  if (false)  // BS:6034\n    kernel_fail(", ["mynn_column"]),
 ]
 
+# --- RGTHAG (mpas842-dbl-rgthag-001): the init's GOCART aerosols kept by init_thompson_aerosols_forMPAS (IM:169-230)
+MUTATIONS += [
+    # the GOCART aerosols of the init overwritten by MPAS's exponential profiles
+    (THD, "    if (!(mn == 0. && mx == 0.)) {", "    if (false) {", ["dycore_RGTHAG_steps"]),
+]
+
 def ctest(build, regex):
     """CTest on the tests the regex selects, one at a time (-j 1 overrides CTEST_PARALLEL_LEVEL)"""
     # without CTEST_OUTPUT_ON_FAILURE: a failing test's own output could hold a line that reads as another test's status
