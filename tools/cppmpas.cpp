@@ -377,6 +377,7 @@ int run(int argc, char** argv) {
       // from an init file with the step files only
       if (cfg.config_do_restart && suite == "none") refuse("a restart (config_do_restart = true) without the physics suite");
       if (cfg.config_apply_lbcs) refuse("a limited-area run (config_apply_lbcs = true)");
+      if (effective_namelist(a.namelist).at("config_iau_option") != "off") refuse("the IAU (config_IAU_option)");
       if (suite == "none" && !a.streams.empty()) refuse("--streams without the physics suite");
       if (!a.lbc_streams.empty() || !a.sfc_streams.empty()) refuse("--lbc-streams / --sfc-streams");
     }

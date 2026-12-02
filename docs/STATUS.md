@@ -180,7 +180,8 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   the dynamics spreads within 21 cells in that step; then WSM6's diffac / venfac (mp_wsm6.F90:850-856) at cell 10236
   (rank 1's last). `updraft_helicity_max` at 00:00 differs through the vertex loop's scatter-add order
   (mpas_convective_diagnostics.F:169-173: the block's local vertex order). Still refused on several ranks: the other
-  physics configurations (the scheme changes, the RGSST / RGOV / RGOFF sets, `config_microp_re`, the soundings), a
+  physics configurations (the scheme changes, the RGSST / RGOV / RGOFF sets, `config_microp_re`, the soundings,
+  CAM radiation, the ocean mixed layer, the IAU), a
   restart with `convection_permitting`, a restart or `--streams` without the physics suite, the limited-area LBCs,
   and every command other than `run`.
 - **Refused configurations.** The clock refuses a `config_stop_time` that disagrees with `config_run_duration`, one

@@ -411,6 +411,11 @@ void check_physics_supported_on_ranks(const PhysicsConfig& c, int nranks) {
   want(c.config_radt_cld_scheme, "config_radt_cld_scheme", "cld_fraction");
   want(c.config_sfclayer_scheme, "config_sfclayer_scheme", cp ? "sf_mynn" : "sf_monin_obukhov_rev");
   want(c.config_lsm_scheme, "config_lsm_scheme", "sf_noah");
+  // RRTMG only (CAM's radiation takes mpas_dmpar_max_int of mxaerl over the ranks, mpas_atmphys_camrad_init.F:480,
+  // not ported on several ranks), and no ocean mixed layer
+  want(c.config_radt_lw_scheme, "config_radt_lw_scheme", "rrtmg_lw");
+  want(c.config_radt_sw_scheme, "config_radt_sw_scheme", "rrtmg_sw");
+  if (c.config_oml1d) no("config_oml1d = true");
   if (c.config_sst_update || c.config_sstdiurn_update || c.config_deepsoiltemp_update) no("RGSST's surface updates");
   if (c.config_radtlw_interval != "00:30:00" || c.config_radtsw_interval != "00:30:00" ||
       c.config_bucket_update != "none" || c.config_conv_interval != "none" || c.config_pbl_interval != "none")
