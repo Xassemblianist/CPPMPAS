@@ -65,9 +65,43 @@ HaloPlan make_halo_plan(const std::vector<BlockElements>& blocks, int rank) {
           if (owner[lq[i - 1]] == rank) plan.send[e][L - 1][q].push_back(ownedLocal[lq[i - 1]]);
       }
     }
+    // the lists of each layer, peer after peer, where the kernels read them
+    for (int w = 0; w < 2; ++w) {
+      const auto& lists = w == 0 ? plan.send[e] : plan.recv[e];
+      auto& all = w == 0 ? plan.send_all[e] : plan.recv_all[e];
+      auto& start = w == 0 ? plan.send_start[e] : plan.recv_start[e];
+      all.clear();
+      start.assign(nLayers, std::vector<std::size_t>(nprocs + 1, 0));
+      for (int L = 1; L <= nLayers; ++L) {
+        std::vector<int> flat;
+        for (int p = 0; p < nprocs; ++p) {
+          start[L - 1][p] = flat.size();
+          flat.insert(flat.end(), lists[L - 1][p].begin(), lists[L - 1][p].end());
+        }
+        start[L - 1][nprocs] = flat.size();
+        all.emplace_back(flat.begin(), flat.end());
+      }
+    }
   }
   return plan;
 }
+
+namespace {
+// the elements idx[0..n-1] (local, 1-based) of a field of inner values per element, one after another: buf[t] for
+// t = j * inner + r is a(r, idx[j]) (pack), or the other way round (unpack); a copy, no arithmetic
+void pack(const real* a, std::size_t inner, const int* idx, std::size_t n, real* buf) {
+  parallel_for_n(n * inner, [=] CPPMPAS_LAMBDA(std::size_t t) {
+    const std::size_t j = t / inner, r = t % inner;
+    buf[t] = a[static_cast<std::size_t>(idx[j] - 1) * inner + r];
+  });
+}
+void unpack(const real* buf, std::size_t inner, const int* idx, std::size_t n, real* a) {
+  parallel_for_n(n * inner, [=] CPPMPAS_LAMBDA(std::size_t t) {
+    const std::size_t j = t / inner, r = t % inner;
+    a[static_cast<std::size_t>(idx[j] - 1) * inner + r] = buf[t];
+  });
+}
+}  // namespace
 
 void halo_exchange(const Mesh& m, FArray<real>& a, Element e, std::initializer_list<int> layers) {
   if (!m.halo) return;  // one rank: every halo exchange is a no-op
@@ -83,34 +117,60 @@ void halo_exchange(const Mesh& m, FArray<real>& a, Element e, std::initializer_l
       throw Error("halo_exchange: halo layers must be increasing in 1.." + std::to_string(plan.layers(e)));
     last = L;
   }
+  // the message to and from each peer: its elements of the given layers, layer after layer, inner values each
+  std::vector<std::size_t> ns(plan.nprocs, 0), nr(plan.nprocs, 0);
+  std::size_t ns_all = 0, nr_all = 0;
+  for (int p = 0; p < plan.nprocs; ++p) {
+    for (int L : layers) {
+      ns[p] += plan.send[ie][L - 1][p].size() * inner;
+      nr[p] += plan.recv[ie][L - 1][p].size() * inner;
+    }
+    ns_all += ns[p];
+    nr_all += nr[p];
+  }
+  // pack: the sent elements into one buffer where the field lives (value-initialised, then written by the kernels)
+  FStorage<real> sbuf(ns_all);
+  {
+    std::size_t pos = 0;
+    for (int p = 0; p < plan.nprocs; ++p)
+      for (int L : layers) {
+        const auto& st = plan.send_start[ie][L - 1];
+        const std::size_t cnt = st[p + 1] - st[p];
+        if (cnt == 0) continue;
+        pack(a.data(), inner, plan.send_all[ie][L - 1].data() + st[p], cnt, sbuf.data() + pos);
+        pos += cnt * inner;
+      }
+  }
 #if defined(CPPMPAS_USE_CUDA)
-  // MPI with CUDA is not ported (the CUDA build runs on one rank, without a halo plan); the host reads the array here
+  // the host reads the pack kernels' buffer next: inside an AsyncRegion (atm_srk3, physics_driver) they may still be
+  // queued (core/backend.hpp)
   gpu::synchronize("halo_exchange");
 #endif
   std::vector<std::vector<double>> send(plan.nprocs), recv(plan.nprocs);
-  for (int p = 0; p < plan.nprocs; ++p) {
-    std::size_t ns = 0, nr = 0;
-    for (int L : layers) {
-      ns += plan.send[ie][L - 1][p].size();
-      nr += plan.recv[ie][L - 1][p].size();
+  {
+    std::size_t pos = 0;
+    for (int p = 0; p < plan.nprocs; ++p) {
+      send[p].assign(sbuf.data() + pos, sbuf.data() + pos + ns[p]);
+      recv[p].assign(nr[p], 0.0);
+      pos += ns[p];
     }
-    send[p].reserve(ns * inner);
-    recv[p].assign(nr * inner, 0.0);
-    for (int L : layers)
-      for (int i : plan.send[ie][L - 1][p]) {
-        const real* src = a.data() + static_cast<std::size_t>(i - 1) * inner;
-        send[p].insert(send[p].end(), src, src + inner);
-      }
   }
   par::comm().exchange(send, recv);
-  for (int p = 0; p < plan.nprocs; ++p) {
-    std::size_t k = 0;
-    for (int L : layers)
-      for (int i : plan.recv[ie][L - 1][p]) {
-        real* dst = a.data() + static_cast<std::size_t>(i - 1) * inner;
-        for (std::size_t r = 0; r < inner; ++r) dst[r] = recv[p][k++];
-      }
-  }
+  // unpack: the received values, written by the host into a buffer the kernels read (core/field.hpp: a vector the
+  // host fills gets no block a launch still queued in an AsyncRegion may use), then into the halo elements
+  std::vector<double> flat;
+  flat.reserve(nr_all);
+  for (int p = 0; p < plan.nprocs; ++p) flat.insert(flat.end(), recv[p].begin(), recv[p].end());
+  const FStorage<real> rbuf(flat.begin(), flat.end());
+  std::size_t pos = 0;
+  for (int p = 0; p < plan.nprocs; ++p)
+    for (int L : layers) {
+      const auto& st = plan.recv_start[ie][L - 1];
+      const std::size_t cnt = st[p + 1] - st[p];
+      if (cnt == 0) continue;
+      unpack(rbuf.data() + pos, inner, plan.recv_all[ie][L - 1].data() + st[p], cnt, a.data());
+      pos += cnt * inner;
+    }
 }
 
 }  // namespace cppmpas

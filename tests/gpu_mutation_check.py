@@ -441,10 +441,25 @@ CAM_GPU_MUTATIONS = [
 ]
 
 
+# several ranks on the GPU (core/halo.cpp: the pack kernels' buffer read by the host, the buffer the host fills for
+# the unpack kernels; cppmpas_mpi_gpu, tests/mpi_gpu.cmake's delayed runs)
+HALO = "src/core/halo.cpp"
+MPI_DELAY = ["mpi_gpu_dycore_MWP2_async_delay", "mpi_gpu_dycore_RGP4_async_delay"]
+MPI_GPU_MUTATIONS = [
+    # the host copies the pack buffer into the messages without waiting for the pack kernels queued in atm_srk3's
+    # AsyncRegion: the delayed run sends the buffer's bytes from before the kernels
+    (HALO, '  gpu::synchronize("halo_exchange");\n', "", MPI_DELAY),
+    # the receive buffer value-initialised on the device (a memset queued behind the delay) and then filled by the host:
+    # the queued memset zeroes the received values before the unpack kernels read them
+    (HALO, "  const FStorage<real> rbuf(flat.begin(), flat.end());",
+     "  FStorage<real> rbuf(flat.size());\n  std::copy(flat.begin(), flat.end(), rbuf.begin());", MPI_DELAY),
+]
+
 def mutants():
     return ([m for m in GPU_MUTATIONS] + [cpu_mutant(p) + (t,) for p, t in CPU_MUTANTS] + PHYSICS_MUTATIONS +
             HARDENING_MUTATIONS + [cpu_mutant(p) + (t,) for p, t in RESTART_MUTANTS] + CP_GPU_MUTATIONS +
-            PERF_GPU_MUTATIONS + ASYNC_GPU_MUTATIONS + ASYNC2_GPU_MUTATIONS + THA_GPU_MUTATIONS + CAM_GPU_MUTATIONS)
+            PERF_GPU_MUTATIONS + ASYNC_GPU_MUTATIONS + ASYNC2_GPU_MUTATIONS + THA_GPU_MUTATIONS + CAM_GPU_MUTATIONS +
+            MPI_GPU_MUTATIONS)
 
 
 def build(b):

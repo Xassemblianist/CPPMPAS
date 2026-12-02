@@ -30,9 +30,14 @@ class MpiComm final : public Comm {
   MpiComm() {
     check(MPI_Comm_size(MPI_COMM_WORLD, &size_), "MPI_Comm_size");
     check(MPI_Comm_rank(MPI_COMM_WORLD, &rank_), "MPI_Comm_rank");
+    MPI_Comm node = MPI_COMM_NULL;
+    check(MPI_Comm_split_type(MPI_COMM_WORLD, MPI_COMM_TYPE_SHARED, rank_, MPI_INFO_NULL, &node), "MPI_Comm_split_type");
+    check(MPI_Comm_rank(node, &local_rank_), "MPI_Comm_rank");
+    check(MPI_Comm_free(&node), "MPI_Comm_free");
   }
   int size() const override { return size_; }
   int rank() const override { return rank_; }
+  int local_rank() const override { return local_rank_; }
 
   // Every rank posts its receives, then its sends (MPI_Irecv / MPI_Isend as mpas_dmpar_exch_group_* posts them), and
   // waits for all; the tag is the same for every message of one exchange, and the exchanges are called in the same
@@ -105,7 +110,7 @@ class MpiComm final : public Comm {
 
  private:
   static constexpr int kTag = 7;
-  int size_ = 1, rank_ = 0;
+  int size_ = 1, rank_ = 0, local_rank_ = 0;
 };
 
 }  // namespace

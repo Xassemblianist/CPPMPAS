@@ -3534,3 +3534,5 @@ set_tests_properties(mynn_column PROPERTIES FIXTURES_REQUIRED work_dir)
 
 # runs on several ranks (CMake option CPPMPAS_MPI)
 include(${CMAKE_CURRENT_SOURCE_DIR}/mpi.cmake)
+# the same runs on the GPU (cppmpas_mpi_gpu: CPPMPAS_MPI with CPPMPAS_ENABLE_CUDA)
+include(${CMAKE_CURRENT_SOURCE_DIR}/mpi_gpu.cmake)

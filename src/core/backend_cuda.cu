@@ -17,6 +17,7 @@
 #include "core/backend.hpp"
 #include "core/column_work.hpp"
 #include "core/gpu_probe.hpp"
+#include "core/par.hpp"
 
 namespace cppmpas {
 
@@ -30,7 +31,8 @@ static_assert(static_cast<int>(cudaSuccess) == kCudaSuccess && static_cast<int>(
 namespace {
 KernelError* g_err = nullptr;  // managed: written by the device, read by the host after the launch
 bool g_ready = false;
-bool g_concurrent_managed = false;  // cudaDevAttrConcurrentManagedAccess of device 0 (core/backend.hpp AsyncRegion)
+bool g_concurrent_managed = false;  // cudaDevAttrConcurrentManagedAccess of the device (core/backend.hpp AsyncRegion)
+int g_device = 0;  // the device of this process: its rank on the node modulo the node's devices (par::Comm::local_rank)
 int g_async_depth = 0;  // open AsyncRegions
 
 [[noreturn]] void fail(const char* what, cudaError_t e) {
@@ -88,9 +90,13 @@ bool init(std::string& why_not) {
       (void)cudaGetLastError();
       fail("cudaGetDeviceCount", e);
   }
-  ck(cudaSetDevice(0), "cudaSetDevice");
+  // one rank (cppmpas_gpu): device 0. Several ranks (cppmpas_mpi_gpu): rank r of a node on device r modulo the
+  // node's devices, so ranks share a device when there are more ranks than devices (each its own context; the
+  // device time-slices them)
+  const int dev = par::comm().local_rank() % n;
+  ck(cudaSetDevice(dev), "cudaSetDevice");
   int cma = 0;
-  ck(cudaDeviceGetAttribute(&cma, cudaDevAttrConcurrentManagedAccess, 0), "cudaDeviceGetAttribute");
+  ck(cudaDeviceGetAttribute(&cma, cudaDevAttrConcurrentManagedAccess, dev), "cudaDeviceGetAttribute");
   void* p = nullptr;
   ck(cudaMallocManaged(&p, sizeof(KernelError)), "cudaMallocManaged (kernel error slot)");
   KernelError* slot = static_cast<KernelError*>(p);
@@ -103,6 +109,7 @@ bool init(std::string& why_not) {
     fail("setting the kernel error slot", e2);
   }
   g_err = slot;
+  g_device = dev;
   g_concurrent_managed = cma != 0;
   g_ready = true;
   return true;
@@ -291,10 +298,10 @@ void advise_read_mostly(const void* p, std::size_t bytes) noexcept {
 #if CUDART_VERSION >= 13000
   cudaMemLocation loc{};
   loc.type = cudaMemLocationTypeDevice;
-  loc.id = 0;
+  loc.id = g_device;
   if (cudaMemAdvise(p, bytes, cudaMemAdviseSetReadMostly, loc) != cudaSuccess) (void)cudaGetLastError();
 #else
-  if (cudaMemAdvise(p, bytes, cudaMemAdviseSetReadMostly, 0) != cudaSuccess) (void)cudaGetLastError();
+  if (cudaMemAdvise(p, bytes, cudaMemAdviseSetReadMostly, g_device) != cudaSuccess) (void)cudaGetLastError();
 #endif
 }
 
