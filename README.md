@@ -71,6 +71,7 @@ The table gives representative verification cases. Release tags point to the [re
 | Effective radii | `config_microp_re` passes WSM6 or Thompson radii to RRTMG | RGRE (`mpas842-dbl-rgre-001`), RGCPRE (`mpas842-dbl-rgcpre-001`) |
 | Revised MM5 surface layer | `sf_monin_obukhov_rev` | RG24 (`mpas842-dbl-rg24-001`) |
 | MYNN surface layer | `sf_mynn` | RGCP24 (`mpas842-dbl-rgcp24-001`) |
+| MYNN PBL options | `config_mynn_*` sets with `convection_permitting` (each set whole or one value alone; `edmf_dd` refused). CPU match recorded, CUDA checks defined | RGMYL, RGMYP, RGMYM, RGMYB, RGMYC, RGMYT (`mpas842-dbl-rgmy*-001`) |
 | Original MM5 surface layer | `sf_monin_obukhov` | RGSFC (`mpas842-dbl-rgsfc-001`) |
 | Noah land surface | `sf_noah` | RG24 (`mpas842-dbl-rg24-001`), RGCP24 (`mpas842-dbl-rgcp24-001`) |
 | Noah-MP land surface | `sf_noahmp` with Registry defaults | RGNMP (`mpas842-dbl-rgnmp-001`) |

@@ -179,7 +179,9 @@ set(CPPMPAS_MESH_NAMELIST_CASES RG120/steps RG120/forecast RGV48/steps RGV48/for
   SCLES/steps SCLES/forecast SCLES_restart SCTKE/steps SCTKE/forecast SCTKE_restart SC_restart
   RGOVLN/steps RGOVLN/forecast RGOVLR/steps RGOVLR/forecast RGOVLM/steps RGOVLM/forecast RGOVLE/steps RGOVLE/forecast
   RGOVLX/steps RGOVLX/forecast RGOVLEL/steps RGOVLEL/forecast RGOVLXL/steps RGOVLXL/forecast RGMPT/steps RGMPT/forecast
-  RGNMIC/steps RGNMIC/forecast RGGRN/steps RGGRN/forecast RGGRN/restart)
+  RGNMIC/steps RGNMIC/forecast RGGRN/steps RGGRN/forecast RGGRN/restart
+  RGMYL/steps RGMYL/forecast RGMYP/steps RGMYP/forecast RGMYM/steps RGMYM/forecast RGMYB/steps RGMYB/forecast
+  RGMYC/steps RGMYC/forecast RGMYT/steps RGMYT/forecast RGMYT/restart)
 set(CPPMPAS_MESH_NAMELISTS)
 foreach(c IN LISTS CPPMPAS_MESH_NAMELIST_CASES)
   list(APPEND CPPMPAS_MESH_NAMELISTS "'${CMAKE_SOURCE_DIR}/tests/namelists/${c}/namelist.atmosphere'")
@@ -1576,6 +1578,81 @@ endforeach()
 add_test(NAME dycore_RGCPRRE_restart_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
   ${REF_RGCPRRE}/restart ${W}/dycore_long_RGCPRRE ${W}/dycore_long_RGCPRRE.json 7 ${RGCPRRE_VARIABLES})
 set_tests_properties(dycore_RGCPRRE_restart_all PROPERTIES FIXTURES_REQUIRED dycore_long_RGCPRRE LABELS long)
+
+# The MYNN options with convection_permitting (cppmpas-data ci/rgmy; physics/bl_mynn.hpp): RGCP24's set-up with
+# config_mynn_* sets, steps 0-10 and a 6 h forecast (history and diagnostics every 3 h, the restart at 03:10; the
+# history also writes the MYNN fields of diag_physics and the TKE budget). RGMYL: closure 3.0, a 2 h forecast (hourly
+# history, the diagnostics at 00:00, the restart at 01:10: MPAS's own 6 h forecast with closure 3.0 stops near 03:00);
+# RGMYP: cloudpdf 0, scaleaware 0, dheat_opt 0, mixscalars 0; RGMYM: mixlength 0, stfunc 0; RGMYB: cloudpdf 1,
+# mixlength 1, topdown, edmf_mom, edmf_tke, edmf_output, mixqt, the TKE budget; RGMYC: edmf 0, mixclouds 0 (RGMYD,
+# edmf_dd, is refused: DDMF_JPL reads an unset value in MPAS, physics/bl_mynn.hpp ddmf_jpl); RGMYT: tkeadvect, with the restart run from 03:10 to 06:00 (history, diagnostics and the checkpoint at
+# 06:00). The Thompson tables are each reference trial's; the namelist copies in tests/namelists/<case> are the
+# references'.
+set(RGMY_CASES RGMYL RGMYP RGMYM RGMYB RGMYC RGMYT)
+set(RGMY_FORECAST_FILES restart.2026-10-12_03.10.00)
+foreach(stamp 2026-10-12_00.00.00 2026-10-12_03.00.00 2026-10-12_06.00.00)
+  list(APPEND RGMY_FORECAST_FILES history.${stamp} diag.${stamp})
+endforeach()
+set(RGMY_RESTART_FILES history.2026-10-12_06.00.00 diag.2026-10-12_06.00.00 restart.2026-10-12_06.00.00)
+set(RGMY_FORECAST_VARIABLES 1045)  # the variables of the 7 files of each rgmy*-001 forecast/ (RGMYL: below)
+set(RGMY_RESTART_VARIABLES 573)  # the variables of the 3 files of rgmyt-001 restart/
+set(RGMYL_FORECAST_FILES diag.2026-10-12_00.00.00 restart.2026-10-12_01.10.00)
+foreach(stamp 2026-10-12_00.00.00 2026-10-12_01.00.00 2026-10-12_02.00.00)
+  list(APPEND RGMYL_FORECAST_FILES history.${stamp})
+endforeach()
+set(RGMYL_FORECAST_VARIABLES 827)  # the variables of the 5 files of rgmyl-001 forecast/
+foreach(c IN LISTS RGMY_CASES)
+  string(TOLOWER ${c} lc)
+  set(REF_${c} ${CPPMPAS_REFS_DIR}/mpas842-dbl-${lc}-001/${c})
+  set(ref ${REF_${c}})
+  set(opts "--scalars ${RGCP_SCALARS} --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' --thompson '${ref}/tables'")
+  if(c STREQUAL "RGMYT")
+    set(phases forecast restart)
+  else()
+    set(phases forecast)
+  endif()
+  set(cmp "cmp '${CMAKE_SOURCE_DIR}/tests/namelists/${c}/steps/namelist.atmosphere' '${ref}/steps/namelist.atmosphere'")
+  foreach(phase IN LISTS phases)
+    string(APPEND cmp " && cmp '${CMAKE_SOURCE_DIR}/tests/namelists/${c}/${phase}/namelist.atmosphere' '${ref}/${phase}/namelist.atmosphere'")
+  endforeach()
+  add_test(NAME namelist_copy_${c} COMMAND ${CMAKE_COMMAND} -E env sh -c "${cmp}")
+  add_test(NAME dycore_run_${c} COMMAND ${CMAKE_COMMAND} -E env sh -c
+    "rm -rf '${W}/dycore_${c}' && mkdir -p '${W}/dycore_${c}' && '${EXE}' run '${ref}/init/x1.10242.init.nc' '${W}/dycore_${c}' --namelist '${ref}/steps/namelist.atmosphere' --steps 10 ${opts}")
+  set_tests_properties(dycore_run_${c} PROPERTIES FIXTURES_SETUP dycore_${c} TIMEOUT 3600)
+  add_test(NAME dycore_${c}_steps COMMAND ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE} ${ref}/steps
+    ${W}/dycore_${c} ${W}/dycore_${c}_compare.json 187)
+  set_tests_properties(dycore_${c}_steps PROPERTIES FIXTURES_REQUIRED dycore_${c})
+  foreach(phase IN LISTS phases)
+    if(phase STREQUAL "forecast" AND c STREQUAL "RGMYL")
+      set(input ${ref}/init/x1.10242.init.nc)
+      set(files ${RGMYL_FORECAST_FILES})
+      set(nvars ${RGMYL_FORECAST_VARIABLES})
+    elseif(phase STREQUAL "forecast")
+      set(input ${ref}/init/x1.10242.init.nc)
+      set(files ${RGMY_FORECAST_FILES})
+      set(nvars ${RGMY_FORECAST_VARIABLES})
+    else()
+      set(input ${ref}/forecast/restart.2026-10-12_03.10.00.nc)
+      set(files ${RGMY_RESTART_FILES})
+      set(nvars ${RGMY_RESTART_VARIABLES})
+    endif()
+    set(d ${W}/dycore_long_${c}_${phase})
+    add_test(NAME dycore_run_long_${c}_${phase} COMMAND ${CMAKE_COMMAND} -E env sh -c
+      "rm -rf '${d}' && mkdir -p '${d}' && '${EXE}' run '${input}' '${d}' --namelist '${ref}/${phase}/namelist.atmosphere' --streams '${ref}/${phase}/streams.atmosphere' --every 0 ${opts}")
+    set_tests_properties(dycore_run_long_${c}_${phase} PROPERTIES FIXTURES_SETUP dycore_long_${c}_${phase}
+      TIMEOUT 7200 LABELS long)
+    foreach(file IN LISTS files)
+      add_test(NAME dycore_${c}_${phase}_${file} COMMAND ${PY} ${CPPMPAS_MPAS_COMPARE} ${ref}/${phase}/${file}.nc
+        ${d}/${file}.nc)
+      set_tests_properties(dycore_${c}_${phase}_${file} PROPERTIES FIXTURES_REQUIRED dycore_long_${c}_${phase}
+        LABELS long)
+    endforeach()
+    list(LENGTH files nfiles)
+    add_test(NAME dycore_${c}_${phase}_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+      ${ref}/${phase} ${d} ${d}.json ${nfiles} ${nvars})
+    set_tests_properties(dycore_${c}_${phase}_all PROPERTIES FIXTURES_REQUIRED dycore_long_${c}_${phase} LABELS long)
+  endforeach()
+endforeach()
 
 # RGLY (mpas842-dbl-rgly-001, cppmpas-data ci/rgly; label "long"): MPAS's clock in a leap year
 # (core/mpas_timekeeping.hpp). RG's package from 2024-02-28_18:00:00: the forecast ends by config_stop_time
@@ -3034,6 +3111,57 @@ cppmpas_gpu_props(gpu_dycore_RGCPRRE_restart_all FIXTURES_REQUIRED gpu_dycore_lo
 add_test(NAME gpu_dycore_RGCPRRE_vs_cpu COMMAND ${GPU} -- ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
   ${W}/dycore_long_RGCPRRE ${W}/gpu_dycore_long_RGCPRRE ${W}/gpu_dycore_RGCPRRE_vs_cpu.json 7 ${RGCPRRE_VARIABLES})
 cppmpas_gpu_props(gpu_dycore_RGCPRRE_vs_cpu FIXTURES_REQUIRED "gpu_dycore_long_RGCPRRE;dycore_long_RGCPRRE" LABELS long)
+
+# The MYNN option cases on the GPU (BlMynnKernel's option branches, physics/bl_mynn.hpp: mym_length's mixing lengths
+# with boulac_length, the level-3 closure, the cloud PDFs 0 and 1 with erf, topdown_cloudrad, ddmf_jpl, the TKE
+# budget, the mixqt / mixclouds solvers, in the column work buffer): steps 0-10 against the reference and against the
+# CPU build's, and (label long) the forecast (and RGMYT's restart run) against the reference and the CPU build's
+foreach(c IN LISTS RGMY_CASES)
+  set(ref ${REF_${c}})
+  set(opts "--scalars ${RGCP_SCALARS} --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' --thompson '${ref}/tables'")
+  add_test(NAME gpu_dycore_run_${c} COMMAND ${GPU} --clean ${W}/gpu_dycore_${c} -- ${CMAKE_COMMAND} -E env sh -c
+    "rm -rf '${W}/gpu_dycore_${c}' && mkdir -p '${W}/gpu_dycore_${c}' && '${GEXE}' run '${ref}/init/x1.10242.init.nc' '${W}/gpu_dycore_${c}' --namelist '${ref}/steps/namelist.atmosphere' --steps 10 ${opts}")
+  cppmpas_gpu_props(gpu_dycore_run_${c} FIXTURES_SETUP gpu_dycore_${c})
+  set_tests_properties(gpu_dycore_run_${c} PROPERTIES TIMEOUT 3600)
+  add_test(NAME gpu_dycore_${c}_steps COMMAND ${GPU} -- ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE}
+    ${ref}/steps ${W}/gpu_dycore_${c} ${W}/gpu_dycore_${c}_compare.json 187)
+  cppmpas_gpu_props(gpu_dycore_${c}_steps FIXTURES_REQUIRED gpu_dycore_${c})
+  add_test(NAME gpu_dycore_${c}_vs_cpu COMMAND ${GPU} -- ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE}
+    ${W}/dycore_${c} ${W}/gpu_dycore_${c} ${W}/gpu_dycore_${c}_vs_cpu.json 187)
+  cppmpas_gpu_props(gpu_dycore_${c}_vs_cpu FIXTURES_REQUIRED "gpu_dycore_${c};dycore_${c}")
+  if(c STREQUAL "RGMYT")
+    set(phases forecast restart)
+  else()
+    set(phases forecast)
+  endif()
+  foreach(phase IN LISTS phases)
+    if(phase STREQUAL "forecast" AND c STREQUAL "RGMYL")
+      set(input ${ref}/init/x1.10242.init.nc)
+      list(LENGTH RGMYL_FORECAST_FILES n)
+      set(nvars ${RGMYL_FORECAST_VARIABLES})
+    elseif(phase STREQUAL "forecast")
+      set(input ${ref}/init/x1.10242.init.nc)
+      list(LENGTH RGMY_FORECAST_FILES n)
+      set(nvars ${RGMY_FORECAST_VARIABLES})
+    else()
+      set(input ${ref}/forecast/restart.2026-10-12_03.10.00.nc)
+      list(LENGTH RGMY_RESTART_FILES n)
+      set(nvars ${RGMY_RESTART_VARIABLES})
+    endif()
+    set(d ${W}/gpu_dycore_long_${c}_${phase})
+    add_test(NAME gpu_dycore_run_long_${c}_${phase} COMMAND ${GPU} --clean ${d} -- ${CMAKE_COMMAND} -E env sh -c
+      "rm -rf '${d}' && mkdir -p '${d}' && '${GEXE}' run '${input}' '${d}' --namelist '${ref}/${phase}/namelist.atmosphere' --streams '${ref}/${phase}/streams.atmosphere' --every 0 ${opts}")
+    cppmpas_gpu_props(gpu_dycore_run_long_${c}_${phase} FIXTURES_SETUP gpu_dycore_long_${c}_${phase} LABELS long)
+    set_tests_properties(gpu_dycore_run_long_${c}_${phase} PROPERTIES TIMEOUT 7200)
+    add_test(NAME gpu_dycore_${c}_${phase}_all COMMAND ${GPU} -- ${PY} ${T}/streams_compare.py
+      ${CPPMPAS_MPAS_COMPARE} ${ref}/${phase} ${d} ${d}.json ${n} ${nvars})
+    cppmpas_gpu_props(gpu_dycore_${c}_${phase}_all FIXTURES_REQUIRED gpu_dycore_long_${c}_${phase} LABELS long)
+    add_test(NAME gpu_dycore_${c}_${phase}_vs_cpu COMMAND ${GPU} -- ${PY} ${T}/streams_compare.py
+      ${CPPMPAS_MPAS_COMPARE} ${W}/dycore_long_${c}_${phase} ${d} ${d}_vs_cpu.json ${n} ${nvars})
+    cppmpas_gpu_props(gpu_dycore_${c}_${phase}_vs_cpu FIXTURES_REQUIRED
+      "gpu_dycore_long_${c}_${phase};dycore_long_${c}_${phase}" LABELS long)
+  endforeach()
+endforeach()
 # RGLY on the GPU (label long): the forecast to config_stop_time and the restart run from restart_timestamp, every
 # file against the reference and against the CPU build's files
 foreach(phase forecast restart)

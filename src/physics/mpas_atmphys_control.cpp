@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "physics/mpas_atmphys_control.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <map>
+#include <string>
+#include <vector>
 
 #include "core/error.hpp"
 #include "io/mpas_streams.hpp"
@@ -218,6 +221,76 @@ ActivePackages physics_packages(const PhysicsConfig& c) {
   return p;
 }
 
+namespace {
+// the non-default config_mynn_* values of c ("" when MYNN runs with MPAS's defaults), each "name = value"
+std::vector<std::string> mynn_changes(const PhysicsConfig& c) {
+  std::vector<std::string> v;
+  auto i = [&](const char* n, int x, int def) {
+    if (x != def) v.push_back(std::string(n) + " = " + std::to_string(x));
+  };
+  if (c.config_mynn_tkeadvect) v.push_back("config_mynn_tkeadvect = true");
+  i("config_mynn_tkebudget", c.config_mynn_tkebudget, 0);
+  if (c.config_mynn_closure != 2.5)
+    v.push_back(c.config_mynn_closure == 3.0 ? "config_mynn_closure = 3.0" : "config_mynn_closure not 2.5 or 3.0");
+  i("config_mynn_cloudpdf", c.config_mynn_cloudpdf, 2);
+  i("config_mynn_mixlength", c.config_mynn_mixlength, 2);
+  i("config_mynn_stfunc", c.config_mynn_stfunc, 1);
+  i("config_mynn_topdown", c.config_mynn_topdown, 0);
+  i("config_mynn_scaleaware", c.config_mynn_scaleaware, 1);
+  i("config_mynn_dheat_opt", c.config_mynn_dheat_opt, 1);
+  i("config_mynn_edmf", c.config_mynn_edmf, 1);
+  i("config_mynn_edmf_dd", c.config_mynn_edmf_dd, 0);
+  i("config_mynn_edmf_mom", c.config_mynn_edmf_mom, 0);
+  i("config_mynn_edmf_tke", c.config_mynn_edmf_tke, 0);
+  i("config_mynn_edmf_output", c.config_mynn_edmf_output, 0);
+  i("config_mynn_mixscalars", c.config_mynn_mixscalars, 1);
+  i("config_mynn_mixclouds", c.config_mynn_mixclouds, 1);
+  i("config_mynn_mixqt", c.config_mynn_mixqt, 0);
+  return v;
+}
+// the MYNN option sets the references verify (RGMYL .. RGMYT, ci/rgmy/README.md of cppmpas-data)
+const std::vector<std::vector<std::string>>& mynn_sets() {
+  static const std::vector<std::vector<std::string>> s = {
+      {"config_mynn_closure = 3.0"},                                // RGMYL
+      {"config_mynn_cloudpdf = 0", "config_mynn_scaleaware = 0", "config_mynn_dheat_opt = 0",
+       "config_mynn_mixscalars = 0"},                                  // RGMYP
+      {"config_mynn_mixlength = 0", "config_mynn_stfunc = 0"},     // RGMYM
+      {"config_mynn_tkebudget = 1", "config_mynn_cloudpdf = 1", "config_mynn_mixlength = 1",
+       "config_mynn_topdown = 1", "config_mynn_edmf_mom = 1", "config_mynn_edmf_tke = 1",
+       "config_mynn_edmf_output = 1", "config_mynn_mixqt = 1"},  // RGMYB
+      {"config_mynn_edmf = 0", "config_mynn_mixclouds = 0"},     // RGMYC
+      {"config_mynn_tkeadvect = true"}};                         // RGMYT
+  return s;
+}
+// "" when the config_mynn_* values are MPAS's defaults, one value of a verified set alone, or a whole set; else why not
+std::string mynn_options_refused(const PhysicsConfig& c) {
+  const std::vector<std::string> v = mynn_changes(c);
+  if (v.empty()) return "";
+  bool known = true;
+  for (const std::string& x : v) {
+    bool in = false;
+    for (const auto& set : mynn_sets())
+      for (const std::string& y : set) in = in || x == y;
+    known = known && in;
+  }
+  bool whole = v.size() == 1;
+  for (const auto& set : mynn_sets())
+    whole = whole || (set.size() == v.size() && std::is_permutation(set.begin(), set.end(), v.begin()));
+  std::string all;
+  for (const std::string& x : v) all += (all.empty() ? "" : ", ") + x;
+  if (!known || !whole) return "the MYNN options " + all + " (verified: each value of RGMYL .. RGMYT alone, or a whole set)";
+  if (c.config_do_restart && !(v.size() == 1 && v[0] == "config_mynn_tkeadvect = true"))
+    return "config_do_restart = true with " + all + " (only RGMYT's tkeadvect has a verified restart)";
+  if (c.config_microp_re || c.config_sst_update || c.config_sstdiurn_update || c.config_deepsoiltemp_update ||
+      c.config_radtlw_interval != "00:30:00" || c.config_radtsw_interval != "00:30:00" ||
+      c.config_bucket_update != "none" || c.config_conv_interval != "none" || c.config_pbl_interval != "none" ||
+      c.config_convection_scheme == "off" || c.config_gwdo_scheme == "off" || c.config_radt_cld_scheme == "cld_incidence" ||
+      !c.config_sfc_albedo || !c.config_sfc_snowalbedo || c.config_sounding_interval != "none")
+    return all + " with another change to convection_permitting (config_microp_re, an override or soundings)";
+  return "";
+}
+}  // namespace
+
 void check_physics_supported(const PhysicsConfig& c) {
   auto no = [](const std::string& what) { throw Error("physics: " + what + " has no verified port"); };
   if (c.config_physics_suite == "none") return;  // the dycore's own checks refuse any scheme it does not run
@@ -262,23 +335,17 @@ void check_physics_supported(const PhysicsConfig& c) {
   if (cp) {  // RGCP's values (the Registry defaults): the ones the column checks and the RGCP runs verify
     if (c.config_gfconv_closure_deep != 0) no("config_gfconv_closure_deep /= 0 in the model run");
     if (c.config_gfconv_closure_shallow != 8) no("config_gfconv_closure_shallow /= 8 in the model run");
-    if (c.config_mynn_tkeadvect) no("config_mynn_tkeadvect = true");
-    if (c.config_mynn_tkebudget != 0) no("config_mynn_tkebudget /= 0");
-    if (c.config_mynn_closure != 2.5) no("config_mynn_closure /= 2.5");
-    if (c.config_mynn_cloudpdf != 2) no("config_mynn_cloudpdf /= 2");
-    if (c.config_mynn_mixlength != 2) no("config_mynn_mixlength /= 2");
-    if (c.config_mynn_stfunc != 1) no("config_mynn_stfunc /= 1");
-    if (c.config_mynn_topdown != 0) no("config_mynn_topdown /= 0");
-    if (c.config_mynn_scaleaware != 1) no("config_mynn_scaleaware /= 1 in the model run");
-    if (c.config_mynn_dheat_opt != 1) no("config_mynn_dheat_opt /= 1 in the model run");
-    if (c.config_mynn_edmf != 1) no("config_mynn_edmf /= 1");
-    if (c.config_mynn_edmf_dd != 0) no("config_mynn_edmf_dd /= 0");
-    if (c.config_mynn_edmf_mom != 0) no("config_mynn_edmf_mom /= 0");
-    if (c.config_mynn_edmf_tke != 0) no("config_mynn_edmf_tke /= 0");
-    if (c.config_mynn_edmf_output != 0) no("config_mynn_edmf_output /= 0");
-    if (c.config_mynn_mixscalars != 1) no("config_mynn_mixscalars /= 1");
-    if (c.config_mynn_mixclouds != 1) no("config_mynn_mixclouds /= 1");
-    if (c.config_mynn_mixqt != 0) no("config_mynn_mixqt /= 0");
+    // the MYNN options (physics/bl_mynn.hpp, MPAS's bl_mynn.F90 / bl_mynn_subroutines.F90): RGMYL (closure 3.0,
+    // a 2 h forecast: MPAS's own stops near 03:00), RGMYP (cloudpdf 0, scaleaware 0, dheat_opt 0, mixscalars 0),
+    // RGMYM (mixlength 0, stfunc 0), RGMYB (cloudpdf 1, mixlength 1, topdown 1, edmf_mom 1, edmf_tke 1, edmf_output
+    // 1, mixqt 1, tkebudget 1), RGMYC (edmf 0, mixclouds 0) and RGMYT (tkeadvect, with its restart) prove each set
+    // whole; the options of a set switch independent code (none turns another's code off), so each value also alone.
+    // edmf_dd = 1 is refused: DDMF_JPL's stratocumulus branch, which runs from the first step in RGMYD
+    // (mpas842-dbl-rgmyd-002: 57067 "qstar=" lines in its forecast's output), starts condensation_edmf from QCn before
+    // QCn is set (BS:6166), a value MPAS's own code does not define. Any other combination, value (closure 2.0 too,
+    // though MPAS compares closure only with 2.5 and 3.0, BS:1857, 2353, 2402) or restart (but RGMYT's) has no run
+    // that verifies it
+    if (const std::string r = mynn_options_refused(c); !r.empty()) no(r);
     if (c.config_do_DAcycling) no("config_do_DAcycling = true in the model run");
     // a restart run (config_do_restart = true) is proven with RGCP24's options: RGCPR (mpas842-dbl-rgcpr-001), the
     // restart of RGCP24 from its 12:10 checkpoint; and with each set of overrides below: the restart runs of RGCPSST,

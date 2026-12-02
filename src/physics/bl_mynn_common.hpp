@@ -75,25 +75,24 @@ struct Options {
   real closure = 2.5;
   int icloud_bl = 0, spp_pbl = 0;
   bool do_DAcycling = false;
-  // the option values without a verified port, or nullptr
+  // the option values without a verified port, or nullptr (which combinations: check_physics_supported)
   const char* refused() const {
-    if (tkeadvect) return "config_mynn_tkeadvect = .true.";
-    if (tkebudget != 0) return "config_mynn_tkebudget /= 0";
-    if (cloudpdf != 2) return "config_mynn_cloudpdf /= 2";
-    if (mixlength != 2) return "config_mynn_mixlength /= 2";
-    if (stfunc != 1) return "config_mynn_stfunc /= 1";
-    if (topdown != 0) return "config_mynn_topdown /= 0";
+    if (tkebudget != 0 && tkebudget != 1) return "config_mynn_tkebudget not 0 or 1";
+    if (cloudpdf != 0 && cloudpdf != 1 && cloudpdf != 2) return "config_mynn_cloudpdf not 0, 1 or 2";
+    if (mixlength != 0 && mixlength != 1 && mixlength != 2) return "config_mynn_mixlength not 0, 1 or 2";
+    if (stfunc != 0 && stfunc != 1) return "config_mynn_stfunc not 0 or 1";
+    if (topdown != 0 && topdown != 1) return "config_mynn_topdown not 0 or 1";
     if (scaleaware != 1 && scaleaware != 0) return "config_mynn_scaleaware not 0 or 1";
     if (dheat_opt != 1 && dheat_opt != 0) return "config_mynn_dheat_opt not 0 or 1";
-    if (edmf != 1) return "config_mynn_edmf /= 1";
-    if (edmf_dd != 0) return "config_mynn_edmf_dd /= 0";
-    if (edmf_mom != 0) return "config_mynn_edmf_mom /= 0";
-    if (edmf_tke != 0) return "config_mynn_edmf_tke /= 0";
-    if (output != 0) return "config_mynn_edmf_output /= 0";
-    if (mixscalars != 1) return "config_mynn_mixscalars /= 1";
-    if (cloudmix != 1) return "config_mynn_mixclouds /= 1";
-    if (mixqt != 0) return "config_mynn_mixqt /= 0";
-    if (!(closure <= 2.5)) return "config_mynn_closure > 2.5";
+    if (edmf != 0 && edmf != 1) return "config_mynn_edmf not 0 or 1";
+    if (edmf_dd != 0 && edmf_dd != 1) return "config_mynn_edmf_dd not 0 or 1";
+    if (edmf_mom != 0 && edmf_mom != 1) return "config_mynn_edmf_mom not 0 or 1";
+    if (edmf_tke != 0 && edmf_tke != 1) return "config_mynn_edmf_tke not 0 or 1";
+    if (output != 0 && output != 1) return "config_mynn_edmf_output not 0 or 1";
+    if (mixscalars != 0 && mixscalars != 1) return "config_mynn_mixscalars not 0 or 1";
+    if (cloudmix != 0 && cloudmix != 1) return "config_mynn_mixclouds not 0 or 1";
+    if (mixqt != 0 && mixqt != 1) return "config_mynn_mixqt not 0 or 1";
+    if (closure != 2.5 && closure != 3.0) return "config_mynn_closure not 2.5 or 3.0";
     if (icloud_bl != 0) return "icloud_bl /= 0";
     if (spp_pbl != 0) return "spp_pbl /= 0";
     return nullptr;

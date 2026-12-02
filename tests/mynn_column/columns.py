@@ -2,18 +2,20 @@
 """Synthetic columns for the MYNN PBL column check, and the comparison of the two programs' outputs.
 
   columns.py make <in.bin> <nCellsSolve> <nVertLevels> <nsteps> <seed> <restart> <dacycling> <cu> <radt>
-                  <scaleaware> <dheat_opt> <len_disp>
+                  <scaleaware> <dheat_opt> <len_disp> [<mynn options>]
   columns.py compare <in.bin> <ref out.bin> <cpp out.bin>   (the input gives nsteps: every step must be in both)
 
 restart: config_do_restart (initflag = 0 from the first step; the MYNN state of in.bin is a previous run's);
 dacycling: config_do_DAcycling; cu: 0 'off', 1 'cu_grell_freitas', 2 'cu_kain_fritsch' (physics_get_tend's
 convection branches); radt: 0 'off', 1 'rrtmg_lw' / 'rrtmg_sw'; scaleaware, dheat_opt: config_mynn_scaleaware,
-config_mynn_dheat_opt (MPAS's defaults are 1); len_disp: config_len_disp (m; dx = len_disp / meshDensity**0.25).
+config_mynn_dheat_opt (MPAS's defaults are 1); len_disp: config_len_disp (m; dx = len_disp / meshDensity**0.25);
+mynn options: '0' (MPAS's defaults), a set of the references (L, P, M, B, C, D, T: MYNN_SETS) or name=value pairs joined by
+'+' (e.g. cloudpdf=1+mixqt=1; closure=3.0), the other config_mynn_* options at MPAS's defaults.
 
 Both files are native-endian streams of records: name (32 bytes, blank padded), int32 kind (0 float64, 1 int32),
 int32 ndim, int32 dims[4], then the data in Fortran order. in.bin starts with the records "hdr" (int32: nCellsSolve,
-nCells, nEdgesSolve, nEdges, nVertLevels, nsteps, restart, dacycling, cu, radt, scaleaware, dheat_opt) and "dtl"
-(float64: dt = 600 s, config_len_disp), then the pool arrays (their Registry names; the harnesses register each in its
+nCells, nEdgesSolve, nEdges, nVertLevels, nsteps, restart, dacycling, cu, radt, scaleaware, dheat_opt, then the
+MYNN_INT options in that order) and "dtl" (float64: dt = 600 s, config_len_disp, config_mynn_closure), then the pool arrays (their Registry names; the harnesses register each in its
 pool). The outputs are, per step, the snapshots "A" (after MPAS_to_physics: every pool array and the mpas_atmphys_vars
 arrays, names starting with "@"), "C" (after driver_pbl: the plume diagnostics kbl_plume_p, maxwidthbl_p, maxmfbl_p,
 zbl_plume_p, then every pool array), "D" (after physics_get_tend with rk_step = 1, dynamics_substep = 1) and "E"
@@ -111,7 +113,37 @@ def layout_problems(inp, recs):
     return problems
 
 
-def make(path, nC, nV, nsteps, seed, restart, dacyc, cu, radt, scaleaware, dheat, len_disp):
+# config_mynn_* (without the prefix) written in hdr after dheat_opt, with MPAS's defaults; closure goes in dtl
+MYNN_INT = {"tkeadvect": 0, "tkebudget": 0, "cloudpdf": 2, "mixlength": 2, "stfunc": 1, "topdown": 0, "edmf": 1,
+            "edmf_dd": 0, "edmf_mom": 0, "edmf_tke": 0, "edmf_output": 0, "mixscalars": 1, "mixclouds": 1, "mixqt": 0}
+# the option sets of the references RGMYL .. RGMYT (cppmpas-data ci/cases.py MYNN_CASES)
+MYNN_SETS = {"L": "closure=3.0", "P": "cloudpdf=0+scaleaware=0+dheat_opt=0+mixscalars=0",
+             "M": "mixlength=0+stfunc=0",
+             "B": "cloudpdf=1+mixlength=1+topdown=1+edmf_mom=1+edmf_tke=1+edmf_output=1+mixqt=1+tkebudget=1",
+             "C": "edmf=0+mixclouds=0", "D": "edmf_dd=1", "T": "tkeadvect=1"}
+
+
+def mynn_options(text, scaleaware, dheat):
+    """(the MYNN_INT values, closure, scaleaware, dheat_opt) of an option text"""
+    ints, closure = dict(MYNN_INT), 2.5
+    text = MYNN_SETS.get(text, text)
+    for item in [] if text == "0" else text.split("+"):
+        name, value = item.split("=")
+        if name == "closure":
+            closure = float(value)
+        elif name == "scaleaware":
+            scaleaware = int(value)
+        elif name == "dheat_opt":
+            dheat = int(value)
+        elif name in ints:
+            ints[name] = int(value)
+        else:
+            raise ValueError(f"unknown MYNN option {name}")
+    return list(ints.values()), closure, scaleaware, dheat
+
+
+def make(path, nC, nV, nsteps, seed, restart, dacyc, cu, radt, scaleaware, dheat, len_disp, opts="0"):
+    mynn_ints, closure, scaleaware, dheat = mynn_options(opts, scaleaware, dheat)
     rng = np.random.default_rng(seed)
     nCt = nC + 2
     nE = 3 * nCt
@@ -277,9 +309,9 @@ def make(path, nC, nV, nsteps, seed, restart, dacyc, cu, radt, scaleaware, dheat
     north -= (north * east).sum(1, keepdims=True) * east
     north /= np.linalg.norm(north, axis=1, keepdims=True)
     with open(path, "wb") as o:
-        put(o, "hdr", np.array([nC, nCt, nEs, nE, nV, nsteps, restart, dacyc, cu, radt, scaleaware, dheat],
+        put(o, "hdr", np.array([nC, nCt, nEs, nE, nV, nsteps, restart, dacyc, cu, radt, scaleaware, dheat] + mynn_ints,
                                dtype=np.int32), kind=1)
-        put(o, "dtl", np.array([600.0, float(len_disp)]))
+        put(o, "dtl", np.array([600.0, float(len_disp), closure]))
         # mesh
         put(o, "latCell", rng.uniform(-1.5, 1.5, nCt + 1))
         put(o, "lonCell", rng.uniform(0, 6.28, nCt + 1))
@@ -378,6 +410,6 @@ def compare(inp, ref, cpp):
 
 if __name__ == "__main__":
     if sys.argv[1] == "make":
-        make(sys.argv[2], *map(int, sys.argv[3:14]))
+        make(sys.argv[2], *map(int, sys.argv[3:14]), *sys.argv[14:15])
     else:
         sys.exit(compare(sys.argv[2], sys.argv[3], sys.argv[4]))

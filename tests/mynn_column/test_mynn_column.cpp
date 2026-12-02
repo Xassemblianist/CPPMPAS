@@ -126,11 +126,21 @@ int guards() {
     int kzi = 0;
     my::get_pblh(kte, zi, th, qke, zw, dz, 1., kzi);
   });
-  expect_error("mym_length with the PBL top above a 320 m column", "mym_length", [&] {
-    column(80.);
-    const my::Const C = ph::mynn_init_pbl();
-    my::mym_length(C, kte, 1., dz, 240000., zw, 100., 0.01, 0.01, 1e-5, zero, zero, zero, zero, qke, zero, el, 1000.,
-                   th, qkw, 1., zero, zero, zero, cppmpas::ColumnSlots());
+  for (int ml : {2, 1, 0})  // the DO WHILE of each mixing length (BS:1094, 997, 908)
+    expect_error(("mym_length " + std::to_string(ml) + " with the PBL top above a 320 m column").c_str(),
+                 "mym_length", [&] {
+      column(80.);
+      const my::Const C = ph::mynn_init_pbl();
+      my::mym_length(C, kte, 1., dz, 240000., zw, 100., 0.01, 0.01, 1e-5, zero, zero, zero, zero, qke, zero, el, 1000.,
+                     th, qkw, 1., zero, ml, zero, zero, cppmpas::ColumnSlots());
+    });
+  expect_error("ddmf_jpl at a stratocumulus top (MPAS reads an unset first guess)", "ddmf_jpl", [&] {
+    static real qc[my::KM + 1], cf[my::KM + 1], sd[8][my::KM + 1];
+    for (int k = 0; k <= my::KM; ++k) {
+      qc[k] = k == 3 ? 1.e-4 : 0.;
+      cf[k] = k == 3 ? 0.9 : 0.;
+    }
+    my::ddmf_jpl(10, qc, cf, 2, sd[0], sd[1], sd[2], sd[3], sd[4], sd[5], sd[6], sd[7]);
   });
   expect_error("physics_get_tend with an inactive ni (index -1)", "needs the scalars qs and ni", [] {
     ph::GetTendPools g;
@@ -249,6 +259,21 @@ int main(int argc, char** argv) {
     bp.mynn.do_DAcycling = dacycling;
     bp.mynn.scaleaware = hdr[10];
     bp.mynn.dheat_opt = hdr[11];
+    bp.mynn.tkeadvect = hdr[12] == 1;  // columns.py MYNN_INT
+    bp.mynn.tkebudget = hdr[13];
+    bp.mynn.cloudpdf = hdr[14];
+    bp.mynn.mixlength = hdr[15];
+    bp.mynn.stfunc = hdr[16];
+    bp.mynn.topdown = hdr[17];
+    bp.mynn.edmf = hdr[18];
+    bp.mynn.edmf_dd = hdr[19];
+    bp.mynn.edmf_mom = hdr[20];
+    bp.mynn.edmf_tke = hdr[21];
+    bp.mynn.output = hdr[22];
+    bp.mynn.mixscalars = hdr[23];
+    bp.mynn.cloudmix = hdr[24];
+    bp.mynn.mixqt = hdr[25];
+    bp.mynn.closure = rec("dtl").r[2];
     bp.meshDensity = C("meshDensity"); bp.skintemp = C("skintemp"); bp.ch = C("ch"); bp.qsfc = C("qsfc");
     bp.rmol = C("rmol");
     bp.el_pbl = R("el_pbl"); bp.cov = R("cov"); bp.qke = R("qke"); bp.qke_adv = R("qke_adv"); bp.qsq = R("qsq");

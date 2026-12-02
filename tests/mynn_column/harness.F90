@@ -135,7 +135,7 @@ program mynn_column_ref
   type(block_type) :: block
   type(domain_type), target :: domain
   character(len=512) :: fin, fout
-  integer :: hdr(12), nC, nCt, nEs, nE, nV, nsteps, step, rk
+  integer :: hdr(26), nC, nCt, nEs, nE, nV, nsteps, step, rk
   integer, target :: d_nCells, d_nEdges, d_nCellsSolve, d_nEdgesSolve
   integer, target :: iqv = 1, iqc = 2, iqr = 3, iqi = 4, iqs = 5, iqg = 6, ini = 7, inr = 8, inone = -1
   real(kind=RKIND), target :: len_disp, mynn_closure = 2.5
@@ -151,7 +151,7 @@ program mynn_column_ref
   open(10, file=trim(fin), access='stream', form='unformatted', status='old')
   call read_all(10)
   close(10)
-  hdr = recs(rec_index('hdr'))%iv(1:12)
+  hdr = recs(rec_index('hdr'))%iv(1:26)
   nC = hdr(1); nCt = hdr(2); nEs = hdr(3); nE = hdr(4); nV = hdr(5); nsteps = hdr(6)
   do_restart = hdr(7) == 1
   do_dacycling = hdr(8) == 1
@@ -166,6 +166,12 @@ program mynn_column_ref
   end if
   mynn_scaleaware = hdr(11)
   mynn_dheat_opt = hdr(12)
+  ! the other config_mynn_* options (columns.py MYNN_INT order) and config_mynn_closure
+  mynn_tkeadvect = hdr(13) == 1; mynn_tkebudget = hdr(14); mynn_cloudpdf = hdr(15); mynn_mixlength = hdr(16)
+  mynn_stfunc = hdr(17); mynn_topdown = hdr(18); mynn_edmf = hdr(19); mynn_edmf_dd = hdr(20); mynn_edmf_mom = hdr(21)
+  mynn_edmf_tke = hdr(22); mynn_edmf_output = hdr(23); mynn_mixscalars = hdr(24); mynn_mixclouds = hdr(25)
+  mynn_mixqt = hdr(26)
+  mynn_closure = recs(rec_index('dtl'))%r(3)
   len_disp = recs(rec_index('dtl'))%r(2)
 
   d_nCells = nCt; d_nEdges = nE; d_nCellsSolve = nC; d_nEdgesSolve = nEs

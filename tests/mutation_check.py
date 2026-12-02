@@ -2640,6 +2640,38 @@ MUTATIONS += [
      "  r.green_alarm.interval = 86400;", ["dycore_RGGRN_forecast_all"]),
 ]
 
+# --- the MYNN options (RGMYL, RGMYP, RGMYM, RGMYB, RGMYC, RGMYD, RGMYT): the acceptance of check_physics_supported
+# (each set whole, each value alone, the restart, another change) and the option branches of bl_mynn.hpp in the
+# column check (tests/mynn_column's cases L, P, M, B, C, D, T against MPAS's own code)
+MUTATIONS += [
+    # two sets' values together accepted
+    (CTL, "  bool whole = v.size() == 1;", "  bool whole = true;", ["unit_namelist"]),
+    # a restart with a set other than RGMYT's accepted
+    (CTL, "  if (c.config_do_restart && !(v.size() == 1 && v[0] == \"config_mynn_tkeadvect = true\"))",
+     "  if (false)", ["unit_namelist"]),
+    # a set with config_microp_re accepted
+    (CTL, "  if (c.config_microp_re || c.config_sst_update || c.config_sstdiurn_update ||",
+     "  if (c.config_sst_update || c.config_sstdiurn_update ||", ["unit_namelist"]),
+    # the original mixing length (mixlength 0) runs CASE (2)
+    (MYK, "  if (bl_mynn_mixlength == 0) {  // BS:880", "  if (false) {  // BS:880", ["mynn_column"]),
+    # the level-3 closure keeps qdiv of the Helfand-Labraga check for elh
+    (MYK, "      qdiv = 1.0;  // BS:1967", "", ["mynn_column"]),
+    # cloudpdf 0 takes CASE (1)'s sigma
+    (MYK, "      if (bl_mynn_cloudpdf == 0) {  // BS:2662", "      if (bl_mynn_cloudpdf == 1) {  // BS:2662",
+     ["mynn_column"]),
+    # the total-water split gives all condensate to the liquid
+    (MYK, "        const real portion_qc = I.sqc[k] / (I.sqc[k] + I.sqi[k]);", "        const real portion_qc = 1.0;",
+     ["mynn_column"]),
+    # config_mynn_tkeadvect: qke not taken from qke_adv
+    (MYK, "      for (int k = kts; k <= kte; ++k) qke1[k] = qke_adv1[k];", "      ;", ["mynn_column"]),
+    # config_mynn_edmf_output: edmf_a not written
+    (MYK, "        edmf_a(i, k) = edmf_a1[k];", "        edmf_a(i, k) = 0.;", ["mynn_column"]),
+    # the top-down TKE source never runs
+    (MYK, "    if (o.topdown == 1) {  // BM:862", "    if (false) {  // BM:862", ["mynn_column"]),
+    # DDMF_JPL's stratocumulus branch (MPAS's unset QCn) not refused
+    (MYK, "  if (cloudflg)  // BS:6034\n    kernel_fail(", "  if (false)  // BS:6034\n    kernel_fail(", ["mynn_column"]),
+]
+
 def ctest(build, regex):
     """CTest on the tests the regex selects, one at a time (-j 1 overrides CTEST_PARALLEL_LEVEL)"""
     # without CTEST_OUTPUT_ON_FAILURE: a failing test's own output could hold a line that reads as another test's status

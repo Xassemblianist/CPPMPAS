@@ -290,6 +290,80 @@ int main(int argc, char** argv) {
       cp_sets = cp_sets && accepts_cp(cpsst) && accepts_cp(cpov) && accepts_cp(cpoff);
       for (phys::PhysicsConfig* x : {&cpsst, &cpov, &cpoff}) x->config_do_restart = false;
       expect(cp_sets, "check_physics_supported accepts RGCPSST's, RGCPOV's and RGCPOFF's overrides each, also restarted");
+      {  // the MYNN options (RGMYL, RGMYP, RGMYM, RGMYB, RGMYC, RGMYT): each set whole, each value alone; edmf_dd refused
+        auto set = [&](std::initializer_list<const char*> opts) {
+          phys::PhysicsConfig q = p;
+          for (std::string o : opts) {
+            const auto eq = o.find('=');
+            const std::string n = o.substr(0, eq), v = o.substr(eq + 1);
+            if (n == "tkeadvect") q.config_mynn_tkeadvect = v == "1";
+            if (n == "tkebudget") q.config_mynn_tkebudget = std::stoi(v);
+            if (n == "closure") q.config_mynn_closure = std::stod(v);
+            if (n == "cloudpdf") q.config_mynn_cloudpdf = std::stoi(v);
+            if (n == "mixlength") q.config_mynn_mixlength = std::stoi(v);
+            if (n == "stfunc") q.config_mynn_stfunc = std::stoi(v);
+            if (n == "topdown") q.config_mynn_topdown = std::stoi(v);
+            if (n == "scaleaware") q.config_mynn_scaleaware = std::stoi(v);
+            if (n == "dheat_opt") q.config_mynn_dheat_opt = std::stoi(v);
+            if (n == "edmf") q.config_mynn_edmf = std::stoi(v);
+            if (n == "edmf_dd") q.config_mynn_edmf_dd = std::stoi(v);
+            if (n == "edmf_mom") q.config_mynn_edmf_mom = std::stoi(v);
+            if (n == "edmf_tke") q.config_mynn_edmf_tke = std::stoi(v);
+            if (n == "edmf_output") q.config_mynn_edmf_output = std::stoi(v);
+            if (n == "mixscalars") q.config_mynn_mixscalars = std::stoi(v);
+            if (n == "mixclouds") q.config_mynn_mixclouds = std::stoi(v);
+            if (n == "mixqt") q.config_mynn_mixqt = std::stoi(v);
+          }
+          return q;
+        };
+        const phys::PhysicsConfig myl = set({"closure=3.0"});
+        const phys::PhysicsConfig myp = set({"cloudpdf=0", "scaleaware=0", "dheat_opt=0", "mixscalars=0"});
+        const phys::PhysicsConfig mym = set({"mixlength=0", "stfunc=0"});
+        const phys::PhysicsConfig myb = set({"cloudpdf=1", "mixlength=1", "topdown=1", "edmf_mom=1", "edmf_tke=1",
+                                             "edmf_output=1", "mixqt=1", "tkebudget=1"});
+        const phys::PhysicsConfig myc = set({"edmf=0", "mixclouds=0"});
+        phys::PhysicsConfig myt = set({"tkeadvect=1"});
+        bool sets = accepts_cp(myl) && accepts_cp(myp) && accepts_cp(mym) && accepts_cp(myb) && accepts_cp(myc) &&
+                    accepts_cp(myt);
+        myt.config_do_restart = true;
+        sets = sets && accepts_cp(myt);
+        expect(sets, "check_physics_supported accepts each MYNN set of RGMYL .. RGMYT whole (RGMYT also restarted)");
+        bool singles = true;
+        for (const char* o : {"closure=3.0", "tkebudget=1", "cloudpdf=0", "cloudpdf=1", "mixlength=0", "mixlength=1",
+                              "stfunc=0", "topdown=1", "scaleaware=0", "dheat_opt=0", "edmf=0", "edmf_mom=1",
+                              "edmf_tke=1", "edmf_output=1", "mixscalars=0", "mixclouds=0", "mixqt=1"})
+          singles = accepts_cp(set({o})) && singles;
+        expect(singles, "check_physics_supported accepts each verified MYNN value alone");
+        expect(refuses_cp(set({"closure=3.0", "mixlength=0"}), "the MYNN options config_mynn_closure = 3.0"),
+               "check_physics_supported refuses MYNN values of two sets together");
+        expect(refuses_cp(set({"cloudpdf=1", "mixqt=1"}), "the MYNN options"),
+               "check_physics_supported refuses a part of RGMYB's set");
+        expect(refuses_cp(set({"closure=2.0"}), "config_mynn_closure not 2.5 or 3.0"),
+               "check_physics_supported refuses config_mynn_closure = 2.0");
+        expect(refuses_cp(set({"cloudpdf=-1"}), "the MYNN options config_mynn_cloudpdf = -1"),
+               "check_physics_supported refuses config_mynn_cloudpdf = -1");
+        expect(refuses_cp(set({"edmf=0", "edmf_dd=1"}), "the MYNN options"),
+               "check_physics_supported refuses the EDMF downdrafts without EDMF");
+        phys::PhysicsConfig q = myl;
+        q.config_do_restart = true;
+        expect(refuses_cp(q, "config_do_restart = true with config_mynn_closure = 3.0"),
+               "check_physics_supported refuses a restart with RGMYL's set");
+        q = myc;
+        q.config_microp_re = true;
+        expect(refuses_cp(q, "with another change to convection_permitting"),
+               "check_physics_supported refuses RGMYC's set with config_microp_re");
+        expect(refuses_cp(set({"edmf_dd=1"}), "the MYNN options config_mynn_edmf_dd = 1"),
+               "check_physics_supported refuses config_mynn_edmf_dd = 1 (DDMF_JPL reads an unset value in MPAS)");
+        q = myt;
+        q.config_do_restart = false;
+        q.config_conv_interval = "00:30:00";
+        q.config_radtlw_interval = "01:00:00";
+        q.config_radtsw_interval = "00:20:00";
+        q.config_bucket_update = "00:50:00";
+        q.config_pbl_interval = "00:24:00";
+        expect(refuses_cp(q, "config_mynn_tkeadvect = true with another change to convection_permitting"),
+               "check_physics_supported refuses RGMYT's set with RGCPOV's cadences");
+      }
       {  // the soundings (RGSND, mpas842-dbl-rgsnd-001): an interval of whole time steps on a cold start
         phys::PhysicsConfig snd = p;
         snd.config_dt = 600.0;

@@ -438,7 +438,23 @@ int run(int argc, char** argv) {
                                    {"config_conv_interval /= 'none'", pr.cfg.config_conv_interval != "none"},
                                    {"config_pbl_interval /= 'none'", pr.cfg.config_pbl_interval != "none"},
                                    {"config_sfc_albedo = false", !pr.cfg.config_sfc_albedo},
-                                   {"config_sfc_snowalbedo = false", !pr.cfg.config_sfc_snowalbedo}});
+                                   {"config_sfc_snowalbedo = false", !pr.cfg.config_sfc_snowalbedo},
+                                   {"config_radt_cld_overlap /= 'maximum_random'",
+                                    pr.cfg.config_radt_cld_overlap != "maximum_random"},
+                                   {"config_radt_cld_dcorrlen /= 'constant'", pr.cfg.config_radt_cld_dcorrlen != "constant"},
+                                   {"config_microphysics_top /= 45000", pr.cfg.config_microphysics_top != 45000.0},
+                                   {"config_n_microp /= 1", pr.cfg.config_n_microp != 1},
+                                   {"config_greeness_update /= '24:00:00'", pr.cfg.config_greeness_update != "24:00:00"},
+                                   {"a config_mynn_* option other than its default",
+                                    pr.cfg.config_mynn_tkeadvect || pr.cfg.config_mynn_closure != 2.5 ||
+                                        pr.cfg.config_mynn_tkebudget != 0 || pr.cfg.config_mynn_cloudpdf != 2 ||
+                                        pr.cfg.config_mynn_mixlength != 2 || pr.cfg.config_mynn_stfunc != 1 ||
+                                        pr.cfg.config_mynn_topdown != 0 || pr.cfg.config_mynn_scaleaware != 1 ||
+                                        pr.cfg.config_mynn_dheat_opt != 1 || pr.cfg.config_mynn_edmf != 1 ||
+                                        pr.cfg.config_mynn_edmf_dd != 0 || pr.cfg.config_mynn_edmf_mom != 0 ||
+                                        pr.cfg.config_mynn_edmf_tke != 0 || pr.cfg.config_mynn_edmf_output != 0 ||
+                                        pr.cfg.config_mynn_mixscalars != 1 || pr.cfg.config_mynn_mixclouds != 1 ||
+                                        pr.cfg.config_mynn_mixqt != 0}});
       const std::string& ls = !a.streams.empty() ? a.streams : a.lbc_streams;
       if (!a.streams.empty() && !a.lbc_streams.empty()) throw Error("run: --lbc-streams goes without --streams");
       if (ls.empty()) throw Error("run: config_apply_lbcs = true needs the lbc_in stream (--streams or --lbc-streams)");
