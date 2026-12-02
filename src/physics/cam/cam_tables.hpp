@@ -6,8 +6,13 @@
 // (CS:2780-2962: estbl), aerosol_init (CI:393-554: mxaerl and the aerosol indices) and aer_optics_initialize
 // (CI:557-736: CAM_AEROPT_DATA.DBL and the optics tables on the 1000-point humidity grid).
 // r8 = R8KIND = 8: every CAM variable is a double, whatever MPAS's RKIND.
+// CamTables is trivially copyable: the large tables are pointers into a CamTableStore (managed memory in the CUDA
+// build), so the CUDA build keeps one copy of the struct in managed memory for the column kernel (CamRad::dev_tables).
+#include <cstddef>
 #include <string>
-#include <vector>
+
+#include "core/backend.hpp"
+#include "core/field.hpp"
 
 namespace cppmpas::phys::cam {
 
@@ -66,7 +71,9 @@ struct CamTables {
   double p0 = 0, amd = 0, amco2 = 0, c16 = 0, c17 = 0, c26 = 0, c27 = 0, c28 = 0, c29 = 0, c30 = 0, c31 = 0;
   double fwcoef = 0, fwc1 = 0, fwc2 = 0, fc1 = 0;
   // ah2onw, eh2onw, ah2ow, cn_ah2ow, cn_eh2ow, ln_ah2ow, ln_eh2ow (n_p, n_tp, n_u, n_te, n_rh), Fortran order
-  std::vector<double> ah2onw, eh2onw, ah2ow, cn_ah2ow, cn_eh2ow, ln_ah2ow, ln_eh2ow;
+  // (CamTableStore::h2o)
+  const double *ah2onw = nullptr, *eh2onw = nullptr, *ah2ow = nullptr, *cn_ah2ow = nullptr, *cn_eh2ow = nullptr,
+               *ln_ah2ow = nullptr, *ln_eh2ow = nullptr;
   double estblh2o[ntemp + 1] = {};  // estblh2o(0:ntemp): module array, 0 where radaeini does not set it
   // gestbl (CS:2831-2962)
   double tmin = 0, tmax = 0, epsqs = 0, tmelt = 0;
@@ -76,27 +83,40 @@ struct CamTables {
   int mxaerl = 0;
   int idxSUL = 0, idxSSLT = 0, idxDUSTfirst = 0, idxCARBONfirst = 0, idxOCPHO = 0, idxBCPHO = 0, idxOCPHI = 0,
       idxBCPHI = 0, idxBG = 0, idxVOLC = 0;
-  // aer_optics_initialize (CI:557-736): (nrh, nspint) tables in Fortran order, the (nspint) and (ndstsz, nspint) ones
-  std::vector<double> ksul, wsul, gsul, ksslt, wsslt, gsslt, kcphil, wcphil, gcphil;
+  // aer_optics_initialize (CI:557-736): (nrh, nspint) tables in Fortran order (CamTableStore::opt), the (nspint)
+  // and (ndstsz, nspint) ones
+  const double *ksul = nullptr, *wsul = nullptr, *gsul = nullptr, *ksslt = nullptr, *wsslt = nullptr, *gsslt = nullptr,
+               *kcphil = nullptr, *wcphil = nullptr, *gcphil = nullptr;
   double kbg[nspint] = {}, wbg[nspint] = {}, gbg[nspint] = {};
   double kcphob[nspint] = {}, wcphob[nspint] = {}, gcphob[nspint] = {};
   double kcb[nspint] = {}, wcb[nspint] = {}, gcb[nspint] = {};
   double kvolc[nspint] = {}, wvolc[nspint] = {}, gvolc[nspint] = {};
   double kdst[nspint][ndstsz] = {}, wdst[nspint][ndstsz] = {}, gdst[nspint][ndstsz] = {};
+  // retab (CS:364-383) for reitab: the module DATA, copied here for the device
+  double retab[95] = {};
 
   // ah2onw(ip, itp, iu, ite, irh) and its kin, 1-based
-  static std::size_t ix5(int ip, int itp, int iu, int ite, int irh) {
+  static CPPMPAS_HD std::size_t ix5(int ip, int itp, int iu, int ite, int irh) {
     return std::size_t(ip - 1) +
            std::size_t(n_p) * (std::size_t(itp - 1) +
                                std::size_t(n_tp) * (std::size_t(iu - 1) +
                                                     std::size_t(n_u) * (std::size_t(ite - 1) + std::size_t(n_te) * (irh - 1))));
   }
-  double estblf(double td) const;  // CS:3091-3107
+  CPPMPAS_HD double estblf(double td) const;  // CS:3091-3107
 };
 
+// The storage of CamTables' large tables: h2o = the seven (n_p, n_tp, n_u, n_te, n_rh) tables one after another,
+// opt = the nine (nrh, nspint) ones
+struct CamTableStore {
+  FStorage<double> h2o, opt;
+};
+inline constexpr std::size_t n_h2o = std::size_t(n_p) * n_tp * n_u * n_te * n_rh;
+inline constexpr std::size_t n_opt = std::size_t(nrh) * nspint;
+
 // camradinit's tables (CI:70-153 without oznini and the pool fields of aerosol_init): reads CAM_ABS_DATA.DBL and
-// CAM_AEROPT_DATA.DBL from dir; mxaerl and the aerosol indices are set by cam_aerosol_init.
-void camradinit_tables(const std::string& dir, CamTables& t);
+// CAM_AEROPT_DATA.DBL from dir into store, t's pointers into it; mxaerl and the aerosol indices are set by
+// cam_aerosol_init.
+void camradinit_tables(const std::string& dir, CamTables& t, CamTableStore& store);
 
 // gffgch (CS:2964-3089): the saturation vapour pressure over water (itype = 0) or ice (itype = 1, or < 0: the
 // transition range -itype); tmelt as the module's

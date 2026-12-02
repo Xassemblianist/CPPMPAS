@@ -1817,6 +1817,11 @@ if(CPPMPAS_ENABLE_CUDA)
   cppmpas_cuda_test(test_gpu_wsm6_column wsm6_column/test_wsm6_column.cpp)
   cppmpas_cuda_test(test_gpu_radiation_column radiation_column/test_radiation_column.cpp)
   cppmpas_cuda_test(test_gpu_noah_column noah_column/test_noah_column.cpp)
+  # the CAM radiation's column kernel against the CPU port on the columns of cam_column, bit for bit, also in launches
+  # of 3 columns (tests/cam_column/gpu_check.sh)
+  cppmpas_cuda_test(test_gpu_cam_column cam_column/test_cam_column.cpp)
+  add_test(NAME gpu_cam_column COMMAND ${GPU} -- ${T}/cam_column/gpu_check.sh ${W}/gpu_cam_column ${CPPMPAS_MPAS_TABLES}
+    $<TARGET_FILE:test_cam_column> $<TARGET_FILE:test_gpu_cam_column>)
   add_test(NAME gpu_hardening_wsm6_1km COMMAND ${GPU} -- ${_hc} wsm6_1km $<TARGET_FILE:test_gpu_wsm6_column>
     ${W}/gpu_hardening_wsm6 --vs $<TARGET_FILE:test_wsm6_column>)
   add_test(NAME gpu_hardening_mcica COMMAND ${GPU} -- ${_hc} mcica $<TARGET_FILE:test_gpu_radiation_column>
@@ -1828,7 +1833,7 @@ if(CPPMPAS_ENABLE_CUDA)
   add_test(NAME gpu_hardening_noah COMMAND ${GPU} -- ${_hc} noah $<TARGET_FILE:test_gpu_noah_column> ${W}/gpu_hardening_noah
     ${CPPMPAS_NOAH_TABLES} --vs $<TARGET_FILE:test_noah_column>)
   set_tests_properties(gpu_hardening_wsm6_1km gpu_hardening_mcica gpu_hardening_lw_layers gpu_hardening_noah
-    PROPERTIES FIXTURES_REQUIRED work_dir)
+    gpu_cam_column PROPERTIES FIXTURES_REQUIRED work_dir)
   # libm::log / log10 and the libmvec lanes mvec_log / mvec_log10 on the device against the host, bit for bit
   add_executable(test_gpu_mvec_log test_gpu_mvec_log.cu)
   target_link_libraries(test_gpu_mvec_log PRIVATE cppmpas_cuda)
@@ -1855,13 +1860,14 @@ else()
     add_test(NAME gpu_hardening_${c} COMMAND ${GPU} device)
   endforeach()
   add_test(NAME gpu_mvec_log COMMAND ${GPU} device)
+  add_test(NAME gpu_cam_column COMMAND ${GPU} device)
   add_test(NAME gpu_minmax COMMAND ${GPU} device)
   add_test(NAME gpu_no_fp_minmax COMMAND ${GPU} device)
 endif()
 foreach(c IN LISTS HARDENING_CHECKS GPU_HARDENING_COLUMNS)
   cppmpas_gpu_props(gpu_hardening_${c})
 endforeach()
-cppmpas_gpu_props(gpu_mvec_log gpu_minmax)
+cppmpas_gpu_props(gpu_mvec_log gpu_minmax gpu_cam_column)
 if(CPPMPAS_ENABLE_CUDA)
   set_tests_properties(gpu_no_fp_minmax PROPERTIES LABELS gpu)  # cuobjdump only: no device needed
 else()
@@ -2603,14 +2609,12 @@ foreach(phase streams restart)
     ${REF_RGTHA}/${dir} ${W}/gpu_dycore_RGTHA_${phase} ${W}/gpu_dycore_RGTHA_${phase}.json ${nfiles} ${nvars})
   cppmpas_gpu_props(gpu_dycore_RGTHA_${phase}_all FIXTURES_REQUIRED gpu_dycore_RGTHA_${phase} LABELS long)
 endforeach()
-# The CUDA build refuses the CAM radiation (phase 1 runs it on the CPU only: physics/mpas_atmphys_control.hpp
-# check_physics_supported_device) before any field is read or any kernel runs
+# RGCAM on the GPU (the CAM radiation: camrad's columns as one kernel, one thread per column, in the column work
+# buffer; the tables and abstot / absnxt / emstot in managed memory; physics/mpas_atmphys_radiation_cam.cpp): steps
+# 0-10 against the reference and against the CPU build's, and (label long) the 24 h forecast and the restart run from
+# 12:00, every file at tolerance 0
 set(REF_RGCAM ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgcam-001/RGCAM)
-add_test(NAME gpu_err_cam COMMAND ${GPU} -- ${PY} ${T}/expect_error.py
-  "config_radt_lw_scheme = 'cam_lw' / config_radt_sw_scheme = 'cam_sw' run on the CPU only" ${GEXE} run
-  ${REF_RGCAM}/init/x1.10242.init.nc ${W}/gpu_err_cam --namelist ${REF_RGCAM}/steps/namelist.atmosphere --steps 1
-  --scalars qv,qc,qr,qi,qs,qg --tables ${CPPMPAS_MPAS_TABLES} --rrtmg ${CPPMPAS_CPPWRF_RRTMG})
-cppmpas_gpu_props(gpu_err_cam)
+cppmpas_gpu_rg_case(RGCAM ${REF_RGCAM} "" "" restart.2026-10-12_12.00.00.nc 20 2464 9 1128)
 # RGRE and RGCPRE on the GPU (the effective radii: WSM6's in its column kernel, Thompson's calc_effectRad in the
 # column work buffer, RRTMG's inflg = iceflg = 5 paths): steps 0-10 against the reference and against the CPU build's,
 # and (label long) RGRE's 24 h forecast and restart run and RGCPRE's 24 h forecast, every file at tolerance 0

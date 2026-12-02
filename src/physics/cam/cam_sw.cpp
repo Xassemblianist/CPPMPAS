@@ -9,7 +9,6 @@
 #include "core/error.hpp"
 #include "core/libm.hpp"
 #include "physics/cam/cam_column.hpp"
-#include "physics/cam/cam_column_impl.hpp"
 #include "physics/cam/cam_lw_detail.hpp"
 
 namespace cppmpas::phys::cam {
@@ -19,52 +18,10 @@ using detail::c_min;
 
 namespace {
 
-// RC:7-185: the DATA of module_ra_cam (with -fdefault-real-8 every literal a double)
-constexpr double abarl[4] = {2.817e-02, 2.682e-02, 2.264e-02, 1.281e-02};
-constexpr double bbarl[4] = {1.305, 1.346, 1.454, 1.641};
-constexpr double cbarl[4] = {-5.62e-08, -6.94e-06, 4.64e-04, 0.201};
-constexpr double dbarl[4] = {1.63e-07, 2.35e-05, 1.24e-03, 7.56e-03};
-constexpr double ebarl[4] = {0.829, 0.794, 0.754, 0.826};
-constexpr double fbarl[4] = {2.482e-03, 4.226e-03, 6.560e-03, 4.353e-03};
-constexpr double abari[4] = {3.448e-03, 3.448e-03, 3.448e-03, 3.448e-03};
-constexpr double bbari[4] = {2.431, 2.431, 2.431, 2.431};
-constexpr double cbari[4] = {1.00e-05, 1.10e-04, 1.861e-02, .46658};
-constexpr double dbari[4] = {0.0, 1.405e-05, 8.328e-04, 2.05e-05};
-constexpr double ebari[4] = {0.7661, 0.7730, 0.794, 0.9595};
-constexpr double fbari[4] = {5.851e-04, 5.665e-04, 7.267e-04, 1.076e-04};
-constexpr double delta = 0.0014257179260883;
-constexpr double o2mmr = .23143;
-constexpr double frcsol[nspint] = {.001488, .001389, .001290, .001686, .002877, .003869, .026336, .360739, .065392, .526861,
-                                   .526861, .526861, .526861, .526861, .526861, .526861, .006239, .001834, .001834};
-constexpr double nirwgt[nspint] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.320518, 1.0,
-                                   1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0};
-constexpr double wavmin[nspint] = {.200, .245, .265, .275, .285, .295, .305, .350, .640, .700,
-                                   .701, .701, .701, .701, .702, .702, 2.630, 4.160, 4.160};
-constexpr double wavmax[nspint] = {.245, .265, .275, .285, .295, .305, .350, .640, .700, 5.000,
-                                   5.000, 5.000, 5.000, 5.000, 5.000, 5.000, 2.860, 4.550, 4.550};
-constexpr double v_raytau_35 = 0.155208, v_raytau_64 = 0.0392, v_abo3_35 = 2.4058030e+01, v_abo3_64 = 2.210e+01;
-constexpr double raytau[nspint] = {4.020, 2.180, 1.700, 1.450, 1.250, 1.085, 0.730, v_raytau_35, v_raytau_64,
-                                   0.02899756, 0.01356763, 0.00537341, 0.00228515, 0.00105028, 0.00046631, 0.00025734,
-                                   .0001, .0001, .0001};
-constexpr double abh2o[nspint] = {.000, .000, .000, .000, .000, .000, .000, .000, .000, 0.00256608,
-                                  0.06310504, 0.42287445, 2.45397941, 11.20070807, 47.66091389, 240.19010243,
-                                  .000, .000, .000};
-constexpr double abo3[nspint] = {5.370e+04, 13.080e+04, 9.292e+04, 4.530e+04, 1.616e+04, 4.441e+03, 1.775e+02,
-                                 v_abo3_35, v_abo3_64, .000, .000, .000, .000, .000, .000, .000, .000, .000, .000};
-constexpr double abco2[nspint] = {.000, .000, .000, .000, .000, .000, .000, .000, .000, .000,
-                                  .000, .000, .000, .000, .000, .000, .094, .196, 1.963};
-constexpr double abo2[nspint] = {.000, .000, .000, .000, .000, .000, .000, .000, 1.11e-05, 6.69e-05,
-                                 .000, .000, .000, .000, .000, .000, .000, .000, .000};
-constexpr double ph2o[nspint] = {.000, .000, .000, .000, .000, .000, .000, .000, .000, .505,
-                                 .210, .120, .070, .048, .029, .018, .000, .000, .000};
-constexpr double pco2[nspint] = {.000, .000, .000, .000, .000, .000, .000, .000, .000, .000,
-                                 .000, .000, .000, .000, .000, .000, 1.000, .640, .360};
-constexpr double po2[nspint] = {.000, .000, .000, .000, .000, .000, .000, .000, 1.000, 1.000,
-                                .000, .000, .000, .000, .000, .000, .000, .000, .000};
 constexpr int nconfgmax = 15;
 
 // CS:3110-3202 (ain, indxa: 1-based)
-int findvalue(int ix, int n, const double* ain, int* indxa) {
+CPPMPAS_HD int findvalue(int ix, int n, const double* ain, int* indxa) {
   int il = 1, ir = n;
   for (;;) {
     if (ir - il <= 1) {
@@ -117,7 +74,7 @@ int findvalue(int ix, int n, const double* ain, int* indxa) {
   }
 }
 
-void sortarray_sw(int n, double* ain, int* indxa) {  // CS:385-440 (1-based)
+CPPMPAS_HD void sortarray_sw(int n, double* ain, int* indxa) {  // CS:385-440 (1-based)
   int ni = 1;
   for (;;) {
     ni = 3 * ni + 1;
@@ -149,17 +106,18 @@ void sortarray_sw(int n, double* ain, int* indxa) {  // CS:385-440 (1-based)
 }  // namespace
 
 
-void Column::sw_alloc() {
-  sw_ = std::make_unique<Sw>();
-  Sw& S = *sw_;
+CPPMPAS_HD void Column::sw_alloc() {
+  Sw& S = sw_;
   S.pflx = ar_.a1(0, pverp);
-  for (A1* a : {&S.uh2o, &S.uo3, &S.uco2, &S.uo2, &S.wcl, &S.gcl, &S.fcl, &S.wci, &S.gci, &S.fci, &S.tauxar, &S.wa,
-                &S.ga, &S.fa})
-    *a = ar_.a1(0, pver);
-  for (A1* a : {&S.usul, &S.ubg, &S.usslt, &S.ucphil, &S.ucphob, &S.ucb, &S.uvolc}) *a = ar_.a1(1, pver);
+  A1* const pver0_arrays[] = {&S.uh2o, &S.uo3, &S.uco2, &S.uo2, &S.wcl, &S.gcl, &S.fcl, &S.wci, &S.gci, &S.fci,
+                              &S.tauxar, &S.wa, &S.ga, &S.fa};
+  for (A1* a : pver0_arrays) *a = ar_.a1(0, pver);
+  A1* const pver_arrays[] = {&S.usul, &S.ubg, &S.usslt, &S.ucphil, &S.ucphob, &S.ucb, &S.uvolc};
+  for (A1* a : pver_arrays) *a = ar_.a1(1, pver);
   S.udst = ar_.a2(1, ndstsz, 1, pver);
-  for (A2* a : {&S.rdir, &S.rdif, &S.tdir, &S.tdif, &S.explay, &S.rdirc, &S.rdifc, &S.tdirc, &S.tdifc, &S.explayc})
-    *a = ar_.a2(1, nspint, 0, pver);
+  A2* const spint_arrays[] = {&S.rdir, &S.rdif, &S.tdir, &S.tdif, &S.explay, &S.rdirc, &S.rdifc, &S.tdirc, &S.tdifc,
+                              &S.explayc};
+  for (A2* a : spint_arrays) *a = ar_.a2(1, nspint, 0, pver);
   S.asort = ar_.a1(1, pverp);
   S.wstr = ar_.a2(1, pverp, 1, pverp);
   S.ccon = ar_.i2(0, pverp, 1, nconfgmax);
@@ -175,10 +133,11 @@ void Column::sw_alloc() {
   S.nstr = ar_.i1(1, pverp);
   S.nuniqd = ar_.i1(0, pverp);
   S.nuniqu = ar_.i1(0, pverp);
-  for (A2* a : {&S.exptdn, &S.rdndif, &S.rupdif, &S.rupdir, &S.tdntot}) *a = ar_.a2(0, pverp, 1, nconfgmax);
-  for (A1* a : {&S.exptdnc, &S.rdndifc, &S.rupdifc, &S.rupdirc, &S.tdntotc, &S.fluxup, &S.fluxdn, &S.fswup, &S.fswdn,
-                &S.fswupc, &S.fswdnc})
-    *a = ar_.a1(0, pverp);
+  A2* const config_arrays[] = {&S.exptdn, &S.rdndif, &S.rupdif, &S.rupdir, &S.tdntot};
+  for (A2* a : config_arrays) *a = ar_.a2(0, pverp, 1, nconfgmax);
+  A1* const pverp0_arrays[] = {&S.exptdnc, &S.rdndifc, &S.rupdifc, &S.rupdirc, &S.tdntotc, &S.fluxup, &S.fluxdn,
+                               &S.fswup, &S.fswdn, &S.fswupc, &S.fswdnc};
+  for (A1* a : pverp0_arrays) *a = ar_.a1(0, pverp);
   S.totfld = ar_.a1(0, pver);
 }
 
@@ -186,8 +145,51 @@ void Column::sw_alloc() {
 // pmxrgn / nmxrgn: param_cldoptics_calc's, which radcswmx may reset, RC:6860-6861). Outputs: qrs, fsns, fsnt, fsds,
 // sols, soll, solsd, solld, swcf's fsntoa / fsntoac, the fluxes; tauxcl / tauxci. aertau, aerssa, aerasm, aerfwd and
 // frc_day (RC:6139-6147, 6319-6548) are outputs nothing reads (radctl's locals): not computed.
-void Column::radcswmx(const CamCall& c) {
-  Sw& S = *sw_;
+CPPMPAS_HD void Column::radcswmx(const CamCall& c) {
+  // RC:7-185: the DATA of module_ra_cam (with -fdefault-real-8 every literal a double)
+  constexpr double abarl[4] = {2.817e-02, 2.682e-02, 2.264e-02, 1.281e-02};
+  constexpr double bbarl[4] = {1.305, 1.346, 1.454, 1.641};
+  constexpr double cbarl[4] = {-5.62e-08, -6.94e-06, 4.64e-04, 0.201};
+  constexpr double dbarl[4] = {1.63e-07, 2.35e-05, 1.24e-03, 7.56e-03};
+  constexpr double ebarl[4] = {0.829, 0.794, 0.754, 0.826};
+  constexpr double fbarl[4] = {2.482e-03, 4.226e-03, 6.560e-03, 4.353e-03};
+  constexpr double abari[4] = {3.448e-03, 3.448e-03, 3.448e-03, 3.448e-03};
+  constexpr double bbari[4] = {2.431, 2.431, 2.431, 2.431};
+  constexpr double cbari[4] = {1.00e-05, 1.10e-04, 1.861e-02, .46658};
+  constexpr double dbari[4] = {0.0, 1.405e-05, 8.328e-04, 2.05e-05};
+  constexpr double ebari[4] = {0.7661, 0.7730, 0.794, 0.9595};
+  constexpr double fbari[4] = {5.851e-04, 5.665e-04, 7.267e-04, 1.076e-04};
+  constexpr double delta = 0.0014257179260883;
+  constexpr double o2mmr = .23143;
+  constexpr double frcsol[nspint] = {.001488, .001389, .001290, .001686, .002877, .003869, .026336,
+                                     .360739, .065392, .526861, .526861, .526861, .526861, .526861,
+                                     .526861, .526861, .006239, .001834, .001834};
+  constexpr double nirwgt[nspint] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.320518, 1.0,
+                                     1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0};
+  constexpr double wavmin[nspint] = {.200, .245, .265, .275, .285, .295, .305, .350, .640, .700,
+                                     .701, .701, .701, .701, .702, .702, 2.630, 4.160, 4.160};
+  constexpr double wavmax[nspint] = {.245, .265, .275, .285, .295, .305, .350, .640, .700, 5.000,
+                                     5.000, 5.000, 5.000, 5.000, 5.000, 5.000, 2.860, 4.550, 4.550};
+  constexpr double v_raytau_35 = 0.155208, v_raytau_64 = 0.0392, v_abo3_35 = 2.4058030e+01, v_abo3_64 = 2.210e+01;
+  constexpr double raytau[nspint] = {4.020, 2.180, 1.700, 1.450, 1.250, 1.085, 0.730, v_raytau_35, v_raytau_64,
+                                     0.02899756, 0.01356763, 0.00537341, 0.00228515, 0.00105028, 0.00046631, 0.00025734,
+                                     .0001, .0001, .0001};
+  constexpr double abh2o[nspint] = {.000, .000, .000, .000, .000, .000, .000, .000, .000, 0.00256608,
+                                    0.06310504, 0.42287445, 2.45397941, 11.20070807, 47.66091389, 240.19010243,
+                                    .000, .000, .000};
+  constexpr double abo3[nspint] = {5.370e+04, 13.080e+04, 9.292e+04, 4.530e+04, 1.616e+04, 4.441e+03, 1.775e+02,
+                                   v_abo3_35, v_abo3_64, .000, .000, .000, .000, .000, .000, .000, .000, .000, .000};
+  constexpr double abco2[nspint] = {.000, .000, .000, .000, .000, .000, .000, .000, .000, .000,
+                                    .000, .000, .000, .000, .000, .000, .094, .196, 1.963};
+  constexpr double abo2[nspint] = {.000, .000, .000, .000, .000, .000, .000, .000, 1.11e-05, 6.69e-05,
+                                   .000, .000, .000, .000, .000, .000, .000, .000, .000};
+  constexpr double ph2o[nspint] = {.000, .000, .000, .000, .000, .000, .000, .000, .000, .505,
+                                   .210, .120, .070, .048, .029, .018, .000, .000, .000};
+  constexpr double pco2[nspint] = {.000, .000, .000, .000, .000, .000, .000, .000, .000, .000,
+                                   .000, .000, .000, .000, .000, .000, 1.000, .640, .360};
+  constexpr double po2[nspint] = {.000, .000, .000, .000, .000, .000, .000, .000, 1.000, 1.000,
+                                  .000, .000, .000, .000, .000, .000, .000, .000, .000};
+  Sw& S = sw_;
   const double gravit = T.gravit, sslp = T.sslp, rga = T.rga;
   // RC:6096-6149
   fsds = 0.0;
@@ -314,9 +316,9 @@ void Column::radcswmx(const CamCall& c) {
       S.fci(k) = S.gci(k) * S.gci(k);
       double rhtrunc = rh(k);
       rhtrunc = c_min(rh(k), 1.);
-      const int krh = std::min(int(std::floor(rhtrunc * nrh)) + 1, nrh - 1);
+      const int krh = detail::i_min(int(std::floor(rhtrunc * nrh)) + 1, nrh - 1);
       const double wrh = rhtrunc * nrh - krh;
-      auto tb = [&](const std::vector<double>& a, int r) { return a[std::size_t(r - 1) + std::size_t(nrh) * (ns - 1)]; };
+      auto tb = [&](const double* a, int r) { return a[std::size_t(r - 1) + std::size_t(nrh) * (ns - 1)]; };
       const double ksuli = tb(T.ksul, krh + 1) * (wrh + 1) - tb(T.ksul, krh) * wrh;
       const double ksslti = tb(T.ksslt, krh + 1) * (wrh + 1) - tb(T.ksslt, krh) * wrh;
       const double kcphili = tb(T.kcphil, krh + 1) * (wrh + 1) - tb(T.kcphil, krh) * wrh;
@@ -530,7 +532,7 @@ void Column::radcswmx(const CamCall& c) {
       if (region_found) {
         int nxs = 0;
         if (cldeps > 0) {
-          throw Error("radcswmx: cldeps > 0 is not ported");  // a parameter, 0 (RC:5643)
+          kernel_fail("radcswmx: cldeps > 0 is not ported");  // a parameter, 0 (RC:5643)
         } else {
           for (int k = k1; k <= k2; ++k) {
             if (cld(k) >= cldmin) {
@@ -541,7 +543,8 @@ void Column::radcswmx(const CamCall& c) {
           }
         }
         if (nxs == 2) {
-          if (S.asort(2) < S.asort(1)) {
+          // asort(2) < asort(1), as a predicate: no device min.f64 / max.f64 of the swap (core/minmax.hpp)
+          if (cmp_lt(S.asort(2), S.asort(1))) {
             const int ktmp = S.ksort(1);
             S.ksort(1) = S.ksort(2);
             S.ksort(2) = ktmp;

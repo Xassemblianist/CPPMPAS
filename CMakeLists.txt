@@ -201,17 +201,13 @@ set(CPPMPAS_SOURCES
   src/io/mpas_writer.cpp
   src/io/mpas_streams.cpp
   src/core/timers.cpp
-)
-# CPU-only sources (not in the CUDA library): the CAM radiation (phase 1 on the host; the CUDA build refuses
-# cam_lw / cam_sw: physics/mpas_atmphys_control.hpp check_physics_supported_device)
-set(CPPMPAS_CPU_ONLY_SOURCES
   src/physics/cam/cam_tables.cpp
   src/physics/cam/cam_rad.cpp
   src/physics/cam/cam_lw.cpp
   src/physics/cam/cam_sw.cpp
   src/physics/mpas_atmphys_radiation_cam.cpp
 )
-add_library(cppmpas STATIC ${CPPMPAS_SOURCES} ${CPPMPAS_CPU_ONLY_SOURCES})
+add_library(cppmpas STATIC ${CPPMPAS_SOURCES})
 target_include_directories(cppmpas PUBLIC ${CMAKE_SOURCE_DIR}/src ${NETCDF_INCDIR})
 target_link_libraries(cppmpas PUBLIC ${NETCDF_LIB})
 target_compile_options(cppmpas PRIVATE -Wall -Wextra)

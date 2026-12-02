@@ -65,7 +65,7 @@ The table gives representative verification cases. Release tags point to the [re
 | YSU gravity-wave drag | `bl_ysu_gwdo` | RG24 (`mpas842-dbl-rg24-001`), RGCP24 (`mpas842-dbl-rgcp24-001`) |
 | RRTMG longwave radiation | `rrtmg_lw` | RG24 (`mpas842-dbl-rg24-001`), RGCP24 (`mpas842-dbl-rgcp24-001`) |
 | RRTMG shortwave radiation | `rrtmg_sw` | RG24 (`mpas842-dbl-rg24-001`), RGCP24 (`mpas842-dbl-rgcp24-001`) |
-| CAM longwave and shortwave radiation | `cam_lw` with `cam_sw` (CPU build only) | RGCAM (`mpas842-dbl-rgcam-001`) |
+| CAM longwave and shortwave radiation | `cam_lw` with `cam_sw` (GPU proof pending) | RGCAM (`mpas842-dbl-rgcam-001`) |
 | Cloud fraction | `cld_fraction` | RG24 (`mpas842-dbl-rg24-001`), RGCP24 (`mpas842-dbl-rgcp24-001`) |
 | Thompson cloud fraction | `cld_fraction_thompson` | RGCFT (`mpas842-dbl-rgcft-001`) |
 | Effective radii | `config_microp_re` passes WSM6 or Thompson radii to RRTMG | RGRE (`mpas842-dbl-rgre-001`), RGCPRE (`mpas842-dbl-rgcpre-001`) |

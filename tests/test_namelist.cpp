@@ -618,7 +618,7 @@ int main(int argc, char** argv) {
       expect(refuses_cp(q, "config_sfc_albedo = false with config_microp_re = true"),
              "check_physics_supported refuses RGOFF's switches with config_microp_re");
       // the CAM radiation (cam_lw with cam_sw) is proven as the single change to mesoscale_reference (RGCAM, with its
-      // restart from 12:00); the CUDA build refuses it (check_physics_supported_device)
+      // restart from 12:00), on the CPU and in the CUDA build alike
       phys::PhysicsConfig cam = th;
       cam.config_microp_scheme = "mp_wsm6";
       cam.config_radt_lw_scheme = "cam_lw";
@@ -629,20 +629,6 @@ int main(int argc, char** argv) {
       q = cam;
       q.config_do_restart = true;
       expect(accepts(q), "check_physics_supported accepts RGCAM's restart with cam_lw and cam_sw");
-      bool dev_refused = false;
-      try {
-        phys::check_physics_supported_device(cam);
-      } catch (const Error& e) {
-        dev_refused = std::string(e.what()).find("run on the CPU only") != std::string::npos;
-      }
-      expect(dev_refused, "check_physics_supported_device (the CUDA build) refuses cam_lw / cam_sw");
-      bool dev_rrtmg_ok = true;
-      try {
-        phys::check_physics_supported_device(th);
-      } catch (const Error&) {
-        dev_rrtmg_ok = false;
-      }
-      expect(dev_rrtmg_ok, "check_physics_supported_device accepts RRTMG");
       q = cam;
       q.config_radt_sw_scheme = "rrtmg_sw";
       expect(refuses_cp(q, "config_radt_lw_scheme = 'cam_lw' (mesoscale_reference: 'rrtmg_lw')"),

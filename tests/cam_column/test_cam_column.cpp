@@ -209,9 +209,10 @@ int main(int argc, char** argv) {
       put("t_scalars", {T.tmin, T.tmax, T.epsqs, T.tmelt, T.gravit, T.rga, T.gravmks, T.cpair, T.epsilo, T.sslp,
                         T.stebol, T.rgsslp, T.dpfo3, T.dpfco2, T.cplos, T.cplol, T.mwdry, T.mwco2, T.amd, T.amco2, T.p0,
                         T.c16, T.c17, T.c26, T.c27, double(T.mxaerl)});
-      put("t_ksul", T.ksul); put("t_wsul", T.wsul); put("t_gsul", T.gsul); put("t_ksslt", T.ksslt);
-      put("t_wsslt", T.wsslt); put("t_gsslt", T.gsslt); put("t_kcphil", T.kcphil); put("t_wcphil", T.wcphil);
-      put("t_gcphil", T.gcphil);
+      const std::size_t no = ph::cam::n_opt, nh = ph::cam::n_h2o;
+      put("t_ksul", arr(T.ksul, no)); put("t_wsul", arr(T.wsul, no)); put("t_gsul", arr(T.gsul, no));
+      put("t_ksslt", arr(T.ksslt, no)); put("t_wsslt", arr(T.wsslt, no)); put("t_gsslt", arr(T.gsslt, no));
+      put("t_kcphil", arr(T.kcphil, no)); put("t_wcphil", arr(T.wcphil, no)); put("t_gcphil", arr(T.gcphil, no));
       std::vector<double> o19;
       for (const double* p : {T.kbg, T.wbg, T.gbg, T.kcphob, T.wcphob, T.gcphob, T.kcb, T.wcb, T.gcb, T.kvolc, T.wvolc,
                               T.gvolc})
@@ -220,9 +221,11 @@ int main(int argc, char** argv) {
       std::vector<double> dst;
       for (const auto* p : {&T.kdst, &T.wdst, &T.gdst}) dst.insert(dst.end(), &(*p)[0][0], &(*p)[0][0] + 4 * ph::cam::nspint);
       put("t_dst", dst);
-      put("t_h2o", {sum(T.ah2onw), sum(T.eh2onw), sum(T.ah2ow), sum(T.cn_ah2ow), sum(T.cn_eh2ow), sum(T.ln_ah2ow),
-                    sum(T.ln_eh2ow), T.ah2onw[ph::cam::CamTables::ix5(3, 4, 5, 6, 7)],
-                    T.eh2onw[ph::cam::CamTables::ix5(10, 10, 25, 21, 7)], T.ln_eh2ow[ph::cam::CamTables::ix5(1, 1, 1, 1, 1)]});
+      put("t_h2o", {sum(arr(T.ah2onw, nh)), sum(arr(T.eh2onw, nh)), sum(arr(T.ah2ow, nh)), sum(arr(T.cn_ah2ow, nh)),
+                    sum(arr(T.cn_eh2ow, nh)), sum(arr(T.ln_ah2ow, nh)), sum(arr(T.ln_eh2ow, nh)),
+                    T.ah2onw[ph::cam::CamTables::ix5(3, 4, 5, 6, 7)],
+                    T.eh2onw[ph::cam::CamTables::ix5(10, 10, 25, 21, 7)],
+                    T.ln_eh2ow[ph::cam::CamTables::ix5(1, 1, 1, 1, 1)]});
     }
     aerosols_back();
     marker(o, "#I", 0);

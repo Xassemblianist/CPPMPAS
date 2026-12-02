@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // See mpas_atmphys_radiation_cam.hpp. CI = physics/mpas_atmphys_camrad_init.F, RL / RS =
 // mpas_atmphys_driver_radiation_lw.F / _sw.F, RC = physics_wrf/module_ra_cam.F, CS = module_ra_cam_support.F
-// (MPAS v8.4.2). Host code: the CUDA build refuses the CAM schemes before any of it runs.
+// (MPAS v8.4.2). camradinit and camrad's values of the call are host code; camrad's columns run in CamColumnKernel
+// (a kernel in the CUDA build).
 #include "physics/mpas_atmphys_radiation_cam.hpp"
 
 #include <cmath>
-#include <memory>
+#include <vector>
 
+#include "core/column_work.hpp"
 #include "core/error.hpp"
 #include "core/libm.hpp"
 #include "core/minmax.hpp"
@@ -28,7 +30,7 @@ constexpr int idx_sul = 1, idx_sslt = 2, idx_dust1 = 3, idx_ocpho = 7, idx_bcpho
 
 // CPPWRF's lane rule (as cldfra_lane in mpas_atmphys_radiation.cpp): a loop gfortran vectorises in pairs from its
 // first iteration, the last iteration of an odd count scalar
-inline bool lane(int i0, int n) { return n > 1 && !((n & 1) && i0 == n - 1); }
+CPPMPAS_HD inline bool lane(int i0, int n) { return n > 1 && !((n & 1) && i0 == n - 1); }
 
 // getfactors (CS:2528-2611; the bad-value messages go to unit 6 only)
 void getfactors(bool cycflag, int np1, double cdayminus, double cdayplus, double cday, double& fact1, double& fact2) {
@@ -49,7 +51,161 @@ void getfactors(bool cycflag, int np1, double cdayminus, double cdayplus, double
   }
 }
 
-// camrad (RC:197-787) on its..ite with dolw / dosw; radt in minutes
+}  // namespace
+
+namespace cam_detail {
+
+// camrad's column part (RC:428-779) for column i of its..ite: the inputs from the pools, param_cldoptics_calc,
+// radctl, the outputs to the pools. One call per column, in the column's block of bytes (cam::Column::make): the CPU
+// build calls it for i = its..ite in order, the CUDA build from a kernel, one thread per column.
+struct CamColumnKernel {
+  const cam::CamTables* T;
+  cam::CamCall c;
+  int its, ncol, kts, kte, pver, pverp, levsiz, num_months, paerlev, naer_c;
+  bool dolw, dosw;
+  bool f_qc, f_qr, f_qi, f_qs;
+  double gmt, xt24, sindec, cosdec;
+  std::size_t nabs, nnxt;
+  double *abstot, *absnxt, *emstot;
+  FView<const real> latCell, lonCell, sfc_albedo, sfc_emiss, skintemp, snow, xice, xland;
+  FView<real> cldfrac, pin, ozmixm, m_hybi, m_ps;
+  FView<real> aerosols[cam::naer_all + 1];  // index 1..naer_c
+  PCView qv_p, qc_p, qi_p, qs_p, t_p, pres2_hyd_p, pres_hyd_p, zmid_p, pi_p;
+  FView<real> rthratenlw, rthratensw, swupt, swuptc, swdnt, swdntc, swupb, swupbc, swdnb, swdnbc, lwupt, lwuptc, lwdnt,
+      lwdntc, lwupb, lwupbc, lwdnb, lwdnbc, glw, lwcf, olrtoa, gsw, swcf, coszr;
+
+  CPPMPAS_HD void operator()(int i, char* block, std::size_t bytes) const {
+    const cam::CamTables& TT = *T;
+    cam::Column& col = *cam::Column::make(block, bytes, TT, pver, levsiz, num_months, paerlev);
+    col.pin = pin.p;
+    col.m_hybi = m_hybi.p;  // m_hybi(:,1) (RL:587-589)
+    const int ii = i - its + 1;
+    col.lv = lane(ii - 1, ncol);
+    // RC:496-508
+    {
+      const double xlat = latCell(i) / degrad, xlong = lonCell(i) / degrad;  // RL:518-519 / RS:419-420
+      const double TLOCTM = gmt + xt24 / 60. + xlong / 15.;
+      const double HRANG = 15. * (TLOCTM - 12.) * degrad;
+      const double XXLAT = xlat * degrad;
+      col.clat = XXLAT;
+      double s, cx, ch;
+      if (col.lv) {
+        s = libm::mvec_sin(XXLAT);
+        cx = libm::mvec_cos(XXLAT);
+        ch = libm::mvec_cos(HRANG);
+      } else {
+        libm::sincos(XXLAT, &s, &cx);
+        ch = libm::cos(HRANG);
+      }
+      col.coszrs = s * sindec + cx * cosdec * ch;
+    }
+    // RC:510-546
+    for (int k = kts; k <= kte; ++k) {
+      const int kk = kte - k + kts;
+      const double qv = qv_p(i, k), qc = qc_p(i, k);
+      col.q(kk, 1) = cam::detail::c_max(1.e-10, qv / (1. + qv));
+      if (f_qi && f_qc && f_qs) {
+        col.q(kk, TT.ixcldliq) = cam::detail::c_max(0., qc / (1. + qv));
+        col.q(kk, TT.ixcldice) = cam::detail::c_max(0., (qi_p(i, k) + qs_p(i, k)) / (1. + qv));
+      } else if (f_qc && f_qr) {
+        col.q(kk, TT.ixcldliq) = 0.;
+        col.q(kk, TT.ixcldice) = 0.;
+        if (t_p(i, k) > 273.15) col.q(kk, TT.ixcldliq) = cam::detail::c_max(0., qc / (1. + qv));
+        if (t_p(i, k) <= 273.15) col.q(kk, TT.ixcldice) = cam::detail::c_max(0., qc / (1. + qv));
+      } else if (f_qc && f_qs) {  // f_ice_phy = f_rain_phy = 0 (RL:375-382)
+        col.q(kk, TT.ixcldice) = cam::detail::c_max(0., qc / (1. + qv) * 0.);
+        col.q(kk, TT.ixcldliq) = cam::detail::c_max(0., qc / (1. + qv) * (1. - 0.) * (1. - 0.));
+      } else {
+        col.q(kk, TT.ixcldliq) = 0.;
+        col.q(kk, TT.ixcldice) = 0.;
+      }
+      col.cld(kk) = cldfrac(k, i);  // cldfrac_p (RL:373-378)
+    }
+    col.landfrac = 2. - xland(i);
+    col.landm = col.landfrac;
+    col.snowh = 0.001 * snow(i);
+    col.icefrac = xice(i);
+    for (int mm = 1; mm <= num_months; ++mm)
+      for (int k = 1; k <= levsiz; ++k) col.ozmixmj(k, mm) = ozmixm(mm, k, i);
+    col.m_psjp = m_ps(i);
+    col.m_psjn = m_ps(i);
+    for (int n = 1; n <= naer_c; ++n)
+      for (int k = 1; k <= paerlev; ++k) {
+        col.aerosoljp(k, n) = aerosols[n](k, i);
+        col.aerosoljn(k, n) = aerosols[n](k, i);
+      }
+    {
+      const double tsk = skintemp(i);
+      const double t2 = tsk * tsk;
+      col.lwups = TT.stebol * sfc_emiss(i) * (t2 * t2);  // TSK**4
+    }
+    for (int k = kts; k <= kte + 1; ++k) {  // RC:592-600
+      const int kk = kte - k + kts + 1;
+      col.pint(kk) = pres2_hyd_p(i, k);
+      if (k == kts) col.ps = col.pint(kk);
+      col.lnpint(kk) = cam::detail::vlog(col.lv, col.pint(kk));
+    }
+    // the column's abstot_3d / absnxt_3d / emstot_3d (RC:603-626 copies them in, RC:683-704 out)
+    col.abstot = cam::A2{abstot + nabs * (ii - 1), 1, pverp, 1};
+    col.absnxt = cam::A2{absnxt + nnxt * (ii - 1), 1, pver, 1};
+    col.emstot = cam::A1{emstot + std::size_t(pverp) * (ii - 1), 1};
+    for (int k = kts; k <= kte; ++k) {  // RC:627-638
+      const int kk = kte - k + kts;
+      col.pmid(kk) = pres_hyd_p(i, k);
+      col.lnpmid(kk) = cam::detail::vlog(col.lv, col.pmid(kk));
+      col.lnpint(kk) = cam::detail::vlog(col.lv, col.pint(kk));
+      col.pdel(kk) = col.pint(kk + 1) - col.pint(kk);
+      col.t(kk) = t_p(i, k);
+      col.zm(kk) = zmid_p(i, k);
+    }
+    col.param_cldoptics_calc();
+    col.asdir = sfc_albedo(i);
+    col.asdif = sfc_albedo(i);
+    col.aldir = sfc_albedo(i);
+    col.aldif = sfc_albedo(i);
+    col.radctl(c);
+    // RC:666-681 and radiation_lw_to_MPAS / radiation_sw_to_MPAS (RL:613-650, RS:714-794): cemiss, taucldc, taucldi
+    // (camrad's cemiss_p, taucldc_p, taucldi_p) are copied to no pool
+    for (int k = kts; k <= kte; ++k) {
+      const int kk = kte - k + kts;
+      if (dolw) rthratenlw(k, i) = 1.e4 * col.qrl(kk) / (TT.cpair * pi_p(i, k));
+      if (dosw) rthratensw(k, i) = 1.e4 * col.qrs(kk) / (TT.cpair * pi_p(i, k));
+    }
+    if (dosw) {  // RC:706-733 (k = kte+1: kk = 1, the top; k = kts: kk = pverp, the surface)
+      swupt(i) = col.fsup(1);
+      swuptc(i) = col.fsupc(1);
+      swdnt(i) = col.fsdn(1);
+      swdntc(i) = col.fsdnc(1);
+      swupb(i) = col.fsup(pverp);
+      swupbc(i) = col.fsupc(pverp);
+      swdnb(i) = col.fsdn(pverp);
+      swdnbc(i) = col.fsdnc(pverp);
+    }
+    if (dolw) {  // RC:735-760
+      lwupt(i) = col.flup(1);
+      lwuptc(i) = col.flupc(1);
+      lwdnt(i) = col.fldn(1);
+      lwdntc(i) = col.fldnc(1);
+      lwupb(i) = col.flup(pverp);
+      lwupbc(i) = col.flupc(pverp);
+      lwdnb(i) = col.fldn(pverp);
+      lwdnbc(i) = col.fldnc(pverp);
+    }
+    if (dolw) {  // RC:762-775
+      glw(i) = col.flwds;
+      lwcf(i) = col.lwcf;
+      olrtoa(i) = col.flut;
+    }
+    if (dosw) {
+      gsw(i) = col.fsns;
+      swcf(i) = col.swcf;
+      coszr(i) = col.coszrs;
+    }
+  }
+};
+
+// camrad (RC:197-787) on its..ite with dolw / dosw; radt in minutes. The values of the call on the host, the columns
+// in CamColumnKernel.
 void camrad(bool dolw, bool dosw, real xtime_s, real radt, RadiationPools& m, CamPools& cp, const PhysicsVars& v,
             RadiationVars& r, CamRad& cam, const CamFlags& f, int its, int ite) {
   const cam::CamTables& T = cam.tables;
@@ -58,6 +214,9 @@ void camrad(bool dolw, bool dosw, real xtime_s, real radt, RadiationPools& m, Ca
   const int levsiz = m.nOznLevels, num_months = m.nMonths, paerlev = cam.num_aerlevels, naer_c = cam.num_aerosols;
   if (naer_c != cam::naer_all) throw Error("camrad: naer_c-1 ne naer_all");  // RC:398-403
   if (cam.cam_abs_dim1 != 4) throw Error("camrad: cam_abs_dim1 /= 4 (camdim1): radabs writes absnxt(:,:,1:4)");
+  if (cam.dev_tables.size() != 1) throw Error("camrad: camradinit has not run");
+  if (static_cast<int>(cp.aerosols.size()) != naer_c + 1)
+    throw Error("camrad: the aerosols var_array is not 1..naer_c");
   // allocate_radiation_lw / _sw: abstot_p, absnxt_p, emstot_p on the first step of a run (RL:196-201, RS:221-228),
   // zeroed by radiation_lw_from_MPAS / _sw (RL:549-570, RS:651-674)
   const std::size_t nabs = std::size_t(pverp) * pverp, nnxt = std::size_t(pver) * cam.cam_abs_dim1;
@@ -90,8 +249,15 @@ void camrad(bool dolw, bool dosw, real xtime_s, real radt, RadiationPools& m, Ca
     c.co2vmr = (cam::co2_ppmv[nyrm - 1] * fact1 + cam::co2_ppmv[nyrp - 1] * fact2) * 1.e-06;
     c.co2mmr = c.co2vmr * T.mwco2 / T.mwdry;
   }
-  // RC:436-446: the restart test on the first column (its, kts, kts)
-  if (cam.abstot[0] == 0.0 && !cam.doabsems && dolw) cam.doabsems = true;
+  // RC:436-446: the restart test on the first column (its, kts, kts), abstot_3d(its,kts,kts) == 0 .and. .not.
+  // doabsems .and. dolw (the host reads abstot, which the kernels of the earlier calls wrote: physics_driver runs in an
+  // AsyncRegion, core/backend.hpp)
+  if (dolw && !cam.doabsems) {
+#if defined(CPPMPAS_USE_CUDA)
+    gpu::synchronize("camrad abstot");
+#endif
+    if (cam.abstot[0] == 0.0) cam.doabsems = true;
+  }
   c.doabsems = cam.doabsems;
   // oznint (RC:917-986): the months and factors, the same for every column
   {
@@ -130,148 +296,69 @@ void camrad(bool dolw, bool dosw, real xtime_s, real radt, RadiationPools& m, Ca
   c.solcon = solcon;
   c.eccf = 1.;
   const double xtime = xtime_s / 60.;
-  const double gmt = r.gmt;
   double sindec, cosdec;  // SIN(DECLIN), COS(DECLIN): one sincos call before the loop (RC:496-508's object code)
   libm::sincos(declin, &sindec, &cosdec);
-  const double xt24 = std::fmod(xtime + radt * 0.5, 1440.);  // MOD (x87 fprem: exact, as fmod)
 
-  cam::Column col(T, pver, levsiz, num_months, paerlev);
-  const FView<const real> latCell = m.latCell, lonCell = m.lonCell, sfc_albedo = m.sfc_albedo,
-                          sfc_emiss = m.sfc_emiss, skintemp = m.skintemp, snow = m.snow, xice = m.xice, xland = m.xland;
-  const FView<real> cldfrac = m.cldfrac, pin = m.pin, ozmixm = m.ozmixm;
-  col.pin = pin.p;
-  col.m_hybi = cp.m_hybi.p;  // m_hybi(:,1) (RL:587-589)
-  for (int i = its; i <= ite; ++i) {
-    const int ii = i - its + 1;
-    col.lv = lane(ii - 1, ncol);
-    // RC:496-508
-    {
-      const double xlat = latCell(i) / degrad, xlong = lonCell(i) / degrad;  // RL:518-519 / RS:419-420
-      const double TLOCTM = gmt + xt24 / 60. + xlong / 15.;
-      const double HRANG = 15. * (TLOCTM - 12.) * degrad;
-      const double XXLAT = xlat * degrad;
-      col.clat = XXLAT;
-      double s, cx, ch;
-      if (col.lv) {
-        s = libm::mvec_sin(XXLAT);
-        cx = libm::mvec_cos(XXLAT);
-        ch = libm::mvec_cos(HRANG);
-      } else {
-        libm::sincos(XXLAT, &s, &cx);
-        ch = libm::cos(HRANG);
-      }
-      col.coszrs = s * sindec + cx * cosdec * ch;
-    }
-    // RC:510-546
-    for (int k = kts; k <= kte; ++k) {
-      const int kk = kte - k + kts;
-      const double qv = v.qv_p(i, k), qc = v.qc_p(i, k);
-      col.q(kk, 1) = cam::detail::c_max(1.e-10, qv / (1. + qv));
-      if (f.f_qi && f.f_qc && f.f_qs) {
-        col.q(kk, T.ixcldliq) = cam::detail::c_max(0., qc / (1. + qv));
-        col.q(kk, T.ixcldice) = cam::detail::c_max(0., (v.qi_p(i, k) + v.qs_p(i, k)) / (1. + qv));
-      } else if (f.f_qc && f.f_qr) {
-        col.q(kk, T.ixcldliq) = 0.;
-        col.q(kk, T.ixcldice) = 0.;
-        if (v.t_p(i, k) > 273.15) col.q(kk, T.ixcldliq) = cam::detail::c_max(0., qc / (1. + qv));
-        if (v.t_p(i, k) <= 273.15) col.q(kk, T.ixcldice) = cam::detail::c_max(0., qc / (1. + qv));
-      } else if (f.f_qc && f.f_qs) {  // f_ice_phy = f_rain_phy = 0 (RL:375-382)
-        col.q(kk, T.ixcldice) = cam::detail::c_max(0., qc / (1. + qv) * 0.);
-        col.q(kk, T.ixcldliq) = cam::detail::c_max(0., qc / (1. + qv) * (1. - 0.) * (1. - 0.));
-      } else {
-        col.q(kk, T.ixcldliq) = 0.;
-        col.q(kk, T.ixcldice) = 0.;
-      }
-      col.cld(kk) = cldfrac(k, i);  // cldfrac_p (RL:373-378)
-    }
-    col.landfrac = 2. - xland(i);
-    col.landm = col.landfrac;
-    col.snowh = 0.001 * snow(i);
-    col.icefrac = xice(i);
-    for (int mm = 1; mm <= num_months; ++mm)
-      for (int k = 1; k <= levsiz; ++k) col.ozmixmj(k, mm) = ozmixm(mm, k, i);
-    col.m_psjp = cp.m_ps(i);
-    col.m_psjn = cp.m_ps(i);
-    for (int n = 1; n <= naer_c; ++n)
-      for (int k = 1; k <= paerlev; ++k) {
-        col.aerosoljp(k, n) = cp.aerosols[n](k, i);
-        col.aerosoljn(k, n) = cp.aerosols[n](k, i);
-      }
-    {
-      const double tsk = skintemp(i);
-      const double t2 = tsk * tsk;
-      col.lwups = T.stebol * sfc_emiss(i) * (t2 * t2);  // TSK**4
-    }
-    for (int k = kts; k <= kte + 1; ++k) {  // RC:592-600
-      const int kk = kte - k + kts + 1;
-      col.pint(kk) = v.pres2_hyd_p(i, k);
-      if (k == kts) col.ps = col.pint(kk);
-      col.lnpint(kk) = cam::detail::vlog(col.lv, col.pint(kk));
-    }
-    // the column's abstot_3d / absnxt_3d / emstot_3d (RC:603-626 copies them in, RC:683-704 out)
-    col.abstot = cam::A2{cam.abstot.data() + nabs * (ii - 1), 1, pverp, 1};
-    col.absnxt = cam::A2{cam.absnxt.data() + nnxt * (ii - 1), 1, pver, 1};
-    col.emstot = cam::A1{cam.emstot.data() + std::size_t(pverp) * (ii - 1), 1};
-    for (int k = kts; k <= kte; ++k) {  // RC:627-638
-      const int kk = kte - k + kts;
-      col.pmid(kk) = v.pres_hyd_p(i, k);
-      col.lnpmid(kk) = cam::detail::vlog(col.lv, col.pmid(kk));
-      col.lnpint(kk) = cam::detail::vlog(col.lv, col.pint(kk));
-      col.pdel(kk) = col.pint(kk + 1) - col.pint(kk);
-      col.t(kk) = v.t_p(i, k);
-      col.zm(kk) = v.zmid_p(i, k);
-    }
-    col.param_cldoptics_calc();
-    col.asdir = sfc_albedo(i);
-    col.asdif = sfc_albedo(i);
-    col.aldir = sfc_albedo(i);
-    col.aldif = sfc_albedo(i);
-    col.radctl(c);
-    // RC:666-681 and radiation_lw_to_MPAS / radiation_sw_to_MPAS (RL:613-650, RS:714-794): cemiss, taucldc, taucldi
-    // (camrad's cemiss_p, taucldc_p, taucldi_p) are copied to no pool
-    for (int k = kts; k <= kte; ++k) {
-      const int kk = kte - k + kts;
-      if (dolw) m.rthratenlw(k, i) = 1.e4 * col.qrl(kk) / (T.cpair * v.pi_p(i, k));
-      if (dosw) m.rthratensw(k, i) = 1.e4 * col.qrs(kk) / (T.cpair * v.pi_p(i, k));
-    }
-    if (dosw) {  // RC:706-733 (k = kte+1: kk = 1, the top; k = kts: kk = pverp, the surface)
-      m.swupt(i) = col.fsup(1);
-      m.swuptc(i) = col.fsupc(1);
-      m.swdnt(i) = col.fsdn(1);
-      m.swdntc(i) = col.fsdnc(1);
-      m.swupb(i) = col.fsup(pverp);
-      m.swupbc(i) = col.fsupc(pverp);
-      m.swdnb(i) = col.fsdn(pverp);
-      m.swdnbc(i) = col.fsdnc(pverp);
-    }
-    if (dolw) {  // RC:735-760
-      m.lwupt(i) = col.flup(1);
-      m.lwuptc(i) = col.flupc(1);
-      m.lwdnt(i) = col.fldn(1);
-      m.lwdntc(i) = col.fldnc(1);
-      m.lwupb(i) = col.flup(pverp);
-      m.lwupbc(i) = col.flupc(pverp);
-      m.lwdnb(i) = col.fldn(pverp);
-      m.lwdnbc(i) = col.fldnc(pverp);
-    }
-    if (dolw) {  // RC:762-775
-      m.glw(i) = col.flwds;
-      m.lwcf(i) = col.lwcf;
-      m.olrtoa(i) = col.flut;
-    }
-    if (dosw) {
-      m.gsw(i) = col.fsns;
-      m.swcf(i) = col.swcf;
-      m.coszr(i) = col.coszrs;
-    }
-  }
+  CamColumnKernel K{};
+  K.T = cam.dev_tables.data();
+  K.c = c;
+  K.its = its;
+  K.ncol = ncol;
+  K.kts = kts;
+  K.kte = kte;
+  K.pver = pver;
+  K.pverp = pverp;
+  K.levsiz = levsiz;
+  K.num_months = num_months;
+  K.paerlev = paerlev;
+  K.naer_c = naer_c;
+  K.dolw = dolw;
+  K.dosw = dosw;
+  K.f_qc = f.f_qc;
+  K.f_qr = f.f_qr;
+  K.f_qi = f.f_qi;
+  K.f_qs = f.f_qs;
+  K.gmt = r.gmt;
+  K.xt24 = std::fmod(xtime + radt * 0.5, 1440.);  // MOD (x87 fprem: exact, as fmod)
+  K.sindec = sindec;
+  K.cosdec = cosdec;
+  K.nabs = nabs;
+  K.nnxt = nnxt;
+  K.abstot = cam.abstot.data();
+  K.absnxt = cam.absnxt.data();
+  K.emstot = cam.emstot.data();
+  K.latCell = m.latCell; K.lonCell = m.lonCell; K.sfc_albedo = m.sfc_albedo; K.sfc_emiss = m.sfc_emiss;
+  K.skintemp = m.skintemp; K.snow = m.snow; K.xice = m.xice; K.xland = m.xland;
+  K.cldfrac = m.cldfrac; K.pin = m.pin; K.ozmixm = m.ozmixm; K.m_hybi = cp.m_hybi; K.m_ps = cp.m_ps;
+  for (int n = 1; n <= naer_c; ++n) K.aerosols[n] = cp.aerosols[n];
+  K.qv_p = v.qv_p.cview(); K.qc_p = v.qc_p.cview(); K.qi_p = v.qi_p.cview(); K.qs_p = v.qs_p.cview();
+  K.t_p = v.t_p.cview(); K.pres2_hyd_p = v.pres2_hyd_p.cview(); K.pres_hyd_p = v.pres_hyd_p.cview();
+  K.zmid_p = v.zmid_p.cview(); K.pi_p = v.pi_p.cview();
+  K.rthratenlw = m.rthratenlw; K.rthratensw = m.rthratensw;
+  K.swupt = m.swupt; K.swuptc = m.swuptc; K.swdnt = m.swdnt; K.swdntc = m.swdntc;
+  K.swupb = m.swupb; K.swupbc = m.swupbc; K.swdnb = m.swdnb; K.swdnbc = m.swdnbc;
+  K.lwupt = m.lwupt; K.lwuptc = m.lwuptc; K.lwdnt = m.lwdnt; K.lwdntc = m.lwdntc;
+  K.lwupb = m.lwupb; K.lwupbc = m.lwupbc; K.lwdnb = m.lwdnb; K.lwdnbc = m.lwdnbc;
+  K.glw = m.glw; K.lwcf = m.lwcf; K.olrtoa = m.olrtoa; K.gsw = m.gsw; K.swcf = m.swcf; K.coszr = m.coszr;
+  // the bytes of one column (the Column and its arrays, about 0.3 MB at 55 levels)
+  const std::size_t bpc = cam::Column::block_bytes(T, pver, levsiz, num_months, paerlev);
+#if defined(CPPMPAS_USE_CUDA)
+  // one thread per column, each in its bpc bytes of the column work buffer (in chunks of columns when the buffer
+  // does not hold every column: core/column_work.hpp)
+  column_for(its, ite, bpc, [=] CPPMPAS_LAMBDA(int i, const ColumnWork& w) {
+    K(i, w.base + std::size_t(i - w.first) * w.bpc, w.bpc);
+  });
+#else
+  std::vector<double> block((bpc + 7) / 8);
+  for (int i = its; i <= ite; ++i) K(i, reinterpret_cast<char*>(block.data()), block.size() * sizeof(double));
+#endif
 }
 
-}  // namespace
+}  // namespace cam_detail
 
 void camradinit(const std::string& dir, RadiationPools& m, CamPools& cp, CamRad& cam, int nCells, int nCellsSolve,
                 int nVertLevels, int camdim1, std::vector<std::string>& log) {
-  cam::camradinit_tables(dir, cam.tables);
+  cam::camradinit_tables(dir, cam.tables, cam.store);
   // oznini (CI:739-878): init_o3climatology's reading and latitude interpolation, with pin in Pa (CI:822-823)
   init_o3climatology(dir, m, nCells);
   for (int k = 1; k <= m.nOznLevels; ++k) m.pin(k) = m.pin(k) * 100.;
@@ -329,20 +416,21 @@ void camradinit(const std::string& dir, RadiationPools& m, CamPools& cp, CamRad&
   cam.cam_abs_dim1 = camdim1;  // MG:713-731
   cam.cam_abs_dim2 = nVertLevels + 1;
   cam.doabsems = false;
+  cam.dev_tables.assign(1, cam.tables);  // the column kernel's copy (managed memory in the CUDA build)
 }
 
 void driver_radiation_sw_cam(real xtime_s, RadiationPools& m, CamPools& cp, const PhysicsVars& v, RadiationVars& r,
                              CamRad& cam, const CamFlags& f, int its, int ite) {
   if (its != 1) throw Error("driver_radiation_sw: its /= 1");
   if (r.cldfrac_p.ldi != ite) throw Error("driver_radiation_sw: driver_cloudiness has not run");
-  camrad(false, true, xtime_s, r.dt_radtsw / 60., m, cp, v, r, cam, f, its, ite);  // RS:895, RS:947-996
+  cam_detail::camrad(false, true, xtime_s, r.dt_radtsw / 60., m, cp, v, r, cam, f, its, ite);  // RS:895, RS:947-996
 }
 
 void driver_radiation_lw_cam(real xtime_s, RadiationPools& m, CamPools& cp, const PhysicsVars& v, RadiationVars& r,
                              CamRad& cam, const CamFlags& f, int its, int ite) {
   if (its != 1) throw Error("driver_radiation_lw: its /= 1");
   if (r.cldfrac_p.ldi != ite) throw Error("driver_radiation_lw: driver_cloudiness has not run");
-  camrad(true, false, xtime_s, r.dt_radtlw / 60., m, cp, v, r, cam, f, its, ite);  // RL:897-950
+  cam_detail::camrad(true, false, xtime_s, r.dt_radtlw / 60., m, cp, v, r, cam, f, its, ite);  // RL:897-950
 }
 
 }  // namespace cppmpas::phys
