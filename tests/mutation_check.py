@@ -2892,6 +2892,14 @@ MUTATIONS += [
      ["unit_namelist"]),
 ]
 
+# --- several ranks: the config_noahmp_iopt_* options other than the Registry defaults (check_physics_supported_on_ranks;
+# RGNMA ... RGNMH have one-rank runs only)
+MUTATIONS += [
+    # every config_noahmp_iopt_* value accepted on several ranks
+    (CTL, '      if (x.v != x.def) no(std::string("config_noahmp_iopt_")', '      if (false) no(std::string("config_noahmp_iopt_")',
+     ["unit_namelist", "mpi_err_rgnma"]),
+]
+
 def ctest(build, regex):
     """CTest on the tests the regex selects, one at a time (-j 1 overrides CTEST_PARALLEL_LEVEL)"""
     # without CTEST_OUTPUT_ON_FAILURE: a failing test's own output could hold a line that reads as another test's status

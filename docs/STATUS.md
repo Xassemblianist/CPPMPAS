@@ -292,8 +292,9 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   without the physics suite, and every command other than `run`; and the options verified on one rank only: the
   `config_mynn_*` options (RGMY*), the cloud overlap and decorrelation length (RGOVL*), `config_microphysics_top`
   (RGMPT), `config_n_microp` (RGNMIC), the greenness cadence (RGGRN), `mp_thompson_aerosols` with
-  `convection_permitting` (RGCPTHA), RGKFSND's soundings (Kain-Fritsch), the LES models (SCLES, SCTKE) and SC's Kessler restart; a variable-resolution
-  mesh (meshDensity other than 1), more than 9 ranks and a `config_block_decomp_file_prefix` with a directory.
+  `convection_permitting` (RGCPTHA), every `config_noahmp_iopt_*` value other than the Registry default
+  (RGNMA ... RGNMH), RGKFSND's soundings (Kain-Fritsch), the LES models (SCLES, SCTKE) and SC's Kessler restart;
+  a variable-resolution mesh (meshDensity other than 1), more than 9 ranks and a `config_block_decomp_file_prefix` with a directory.
   The soundings run only in the configurations of RGSND, RGKFSND and RGCPSND (`check_soundings_configuration`, on
   several ranks RGSND's and RGCPSND's only), and `config_o3climatology = false` is refused with a physics suite (no
   reference runs it).

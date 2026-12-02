@@ -84,7 +84,8 @@ void check_physics_supported(const PhysicsConfig& c);
 // sets and the soundings; each from an init file and (but the soundings) from a restart file. lbcs
 // (config_apply_lbcs = true): the limited-area runs, verified with RG's own options only (RGLP4, RGLRP4). Refused on
 // several ranks although accepted on one: the config_mynn_* options, the cloud overlap and decorrelation length,
-// config_microphysics_top, config_n_microp, the greenness cadence and RGKFSND's soundings (no N-rank run); without the physics suite an
+// config_microphysics_top, config_n_microp, the greenness cadence, the config_noahmp_iopt_* options other than the
+// Registry defaults (RGNMA ... RGNMH) and RGKFSND's soundings (no N-rank run); without the physics suite an
 // LES model and the restart with Kessler (SC's).
 void check_physics_supported_on_ranks(const PhysicsConfig& c, int nranks, bool lbcs = false);
 // The config_noahmp_iopt_* values of a Noah-MP run that have no verified port (why), or ""

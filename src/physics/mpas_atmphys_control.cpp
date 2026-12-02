@@ -799,6 +799,26 @@ void check_physics_supported_on_ranks(const PhysicsConfig& c, int nranks, bool l
   if (c.config_microphysics_top != 45000.0) no("config_microphysics_top /= 45000");
   if (c.config_n_microp != 1) no("config_n_microp = " + std::to_string(c.config_n_microp));
   if (c.config_greeness_update != "24:00:00") no("config_greeness_update = '" + c.config_greeness_update + "'");
+  // the config_noahmp_iopt_* options (Registry_noahmp.xml:52-166, every option of &physics_lsm_noahmp) other than the
+  // Registry defaults: RGNMA ... RGNMH verify them on one rank only (RGNMPP4 runs Noah-MP with the defaults on 4 ranks;
+  // soil 2 and 3 read soilcl1-4 / soilcomp, which no N-rank run reads). Refused whatever config_lsm_scheme says
+  {
+    const NoahmpIopt d{};
+    const NoahmpIopt& o = c.noahmp;
+    const struct {
+      const char* name;
+      int v, def;
+    } opts[] = {{"dveg", o.dveg, d.dveg},       {"crs", o.crs, d.crs},       {"btr", o.btr, d.btr},
+                {"runsrf", o.runsrf, d.runsrf}, {"runsub", o.runsub, d.runsub}, {"sfc", o.sfc, d.sfc},
+                {"frz", o.frz, d.frz},          {"inf", o.inf, d.inf},       {"rad", o.rad, d.rad},
+                {"alb", o.alb, d.alb},          {"snf", o.snf, d.snf},       {"tksno", o.tksno, d.tksno},
+                {"tbot", o.tbot, d.tbot},       {"stc", o.stc, d.stc},       {"gla", o.gla, d.gla},
+                {"rsf", o.rsf, d.rsf},          {"soil", o.soil, d.soil},    {"pedo", o.pedo, d.pedo},
+                {"crop", o.crop, d.crop},       {"irr", o.irr, d.irr},       {"irrm", o.irrm, d.irrm},
+                {"infdv", o.infdv, d.infdv},    {"tdrn", o.tdrn, d.tdrn}};
+    for (const auto& x : opts)
+      if (x.v != x.def) no(std::string("config_noahmp_iopt_") + x.name + " = " + std::to_string(x.v));
+  }
   // the soundings: the one-rank check again with the rank count (RGSNDP4, RGCPSNDP4; not RGKFSND's Kain-Fritsch)
   if (c.config_sounding_interval != "none") check_soundings_configuration(c, nranks);
   // the limited-area runs on several ranks: RGL's and RGLR's mesoscale_reference with RG's options (an apply_lbcs

@@ -521,7 +521,8 @@ endforeach()
 
 # options accepted on one rank that no N-rank run covers, refused on several ranks (phys::check_physics_supported_on_ranks)
 # with the namelists of their one-rank references (tests/namelists): the config_mynn_* options (RGMYL), the cloud overlap
-# (RGOVLX), config_microphysics_top (RGMPT), config_n_microp (RGNMIC), the greenness cadence (RGGRN) and RGCPTHA on 4
+# (RGOVLX), config_microphysics_top (RGMPT), config_n_microp (RGNMIC), the greenness cadence (RGGRN), RGCPTHA and the
+# config_noahmp_iopt_* options (RGNMA) on 4
 # ranks (RGP4's init and partition: the run is refused before the init file is read); an LES model (SCLES) and SC's
 # Kessler restart on 2 ranks (SCP2's)
 set(ref ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgp4-001/RGP4)
@@ -532,7 +533,8 @@ foreach(item
     "rgmpt|RGMPT|config_microphysics_top /= 45000|qv,qc,qr,qi,qs,qg"
     "rgnmic|RGNMIC|config_n_microp = 3|qv,qc,qr,qi,qs,qg"
     "rggrn|RGGRN|config_greeness_update = '05:00:00'|qv,qc,qr,qi,qs,qg"
-    "rgcptha|RGCPTHA|config_microp_scheme = 'mp_thompson_aerosols'|qv,qc,qr,qi,qs,qg,ni,nr,nc,nifa,nwfa")
+    "rgcptha|RGCPTHA|config_microp_scheme = 'mp_thompson_aerosols'|qv,qc,qr,qi,qs,qg,ni,nr,nc,nifa,nwfa"
+    "rgnma|RGNMA|config_noahmp_iopt_dveg = 1|qv,qc,qr,qi,qs,qg")
   string(REPLACE "|" ";" item "${item}")
   list(GET item 0 name)
   list(GET item 1 case)

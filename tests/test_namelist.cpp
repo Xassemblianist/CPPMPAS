@@ -919,6 +919,26 @@ int main(int argc, char** argv) {
                "check_physics_supported_on_ranks refuses the greenness cadence (RGGRN) on several ranks");
         expect(refuses_n(cth, "config_microp_scheme = 'mp_thompson_aerosols'"),
                "check_physics_supported_on_ranks refuses RGCPTHA on several ranks");
+        // the config_noahmp_iopt_* options other than the Registry defaults (RGNMA ... RGNMH: one rank only), with
+        // Noah-MP or not; RGNMP's defaults accepted
+        q = rg;
+        q.config_lsm_scheme = "sf_noahmp";
+        expect(accepts_n(q, 4), "check_physics_supported_on_ranks accepts RGNMP's Noah-MP defaults on several ranks");
+        {
+          const char* name[] = {"dveg = 1", "runsrf = 5", "soil = 2", "snf = 5", "tdrn = 1"};
+          bool every = true;
+          for (int s = 0; s < 5; ++s) {
+            q = rg;
+            q.config_lsm_scheme = s % 2 ? "sf_noah" : "sf_noahmp";
+            if (s == 0) q.noahmp.dveg = 1;
+            if (s == 1) q.noahmp.runsrf = 5;
+            if (s == 2) q.noahmp.soil = 2;
+            if (s == 3) q.noahmp.snf = 5;
+            if (s == 4) q.noahmp.tdrn = 1;
+            every = refuses_n(q, std::string("config_noahmp_iopt_") + name[s]) && accepts_n(q, 1) && every;
+          }
+          expect(every, "check_physics_supported_on_ranks refuses every non-default config_noahmp_iopt_* on several ranks");
+        }
         // the soundings on several ranks: RGSND and RGCPSND (rgsndp4, rgcpsndp4); not RGKFSND's Kain-Fritsch
         {
           auto with_snd = [](phys::PhysicsConfig x) {
