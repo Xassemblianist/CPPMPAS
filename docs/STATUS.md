@@ -277,7 +277,10 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   'surface' stream read per block element, `--sfc-streams` too) and the soundings with `convection_permitting`
   (`rgcpsndp4`); and the dycore's restart (MW on 2 and 4 ranks from the checkpoint MPAS wrote on as many ranks,
   against its forecast's 01:00 history). Still refused on several ranks: LBCs with anything but RG's own options or
-  without the physics suite, and every command other than `run`.
+  without the physics suite, and every command other than `run`; and the options verified on one rank only: the
+  `config_mynn_*` options (RGMY*), the cloud overlap and decorrelation length (RGOVL*), `config_microphysics_top`
+  (RGMPT), `config_n_microp` (RGNMIC), the greenness cadence (RGGRN), `mp_thompson_aerosols` with
+  `convection_permitting` (RGCPTHA), the LES models (SCLES, SCTKE) and SC's Kessler restart.
 - **Refused configurations.** The clock refuses a `config_stop_time` that disagrees with `config_run_duration`, one
   that is not a positive whole number of steps after the start, a stop time in a run without `--streams`, and a
   `restart_timestamp` file in any form other than the one MPAS writes. With `mesoscale_reference`, the RGSST switches, RGOV intervals and RGOFF switches are each accepted
