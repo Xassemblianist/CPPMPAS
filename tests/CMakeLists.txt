@@ -2669,7 +2669,7 @@ set_tests_properties(mynn_column PROPERTIES FIXTURES_REQUIRED work_dir)
 # 12:10 and 18:10: its alarm is anchored at the restart time and, unlike history and diagnostics, not reset at the
 # start, mpas_atm_core.F:666-673), every file and `_all`; GPU tests of the forecast and restart.
 set(RGUGWP_COUNTS 165 2168 920)  # step variables, forecast variables (19 files), restart variables (7 files)
-set(RGNGW_COUNTS 165 2168 920)
+set(RGNGW_COUNTS 165 2278 964)  # (24 files, 9 files: the diag_ugwp files)
 foreach(c RGUGWP RGNGW)
   string(TOLOWER ${c} lc)
   set(ref ${CPPMPAS_REFS_DIR}/mpas842-dbl-${lc}-001/${c})

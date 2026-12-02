@@ -104,6 +104,16 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   `config_apply_lbcs`. A stations file whose two MPAS reading passes would disagree (or that stops MPAS: a name
   longer than 10 characters, a blank line before a station, fewer than three values, repeat counts, slashes) is an
   error; a missing file gives MPAS's log line and no soundings. CTest also defines CUDA comparisons.
+- **RGUGWP and RGNGW (NOAA-GSL UGWP drag).** RG24 with `config_gwdo_scheme = 'bl_ugwp_gwdo'`: `bl_ugwp_run` of the
+  UGWP external pinned by MPAS (c1c893e) in `src/physics/bl_ugwp.hpp` (mesoscale, blocking, small-scale and form drag)
+  and MPAS's driver branch and `ugwp_oro_data_in` stream (`src/physics/mpas_atmphys_driver_ugwp.cpp`; the file the
+  init writes with `config_native_gwd_gsl_static = true` from NCAR's `topo_ugwp` data). RGNGW adds
+  `config_ngw_scheme = true` (`ugwpv1_ngw_init` / `ugwpv1_ngw_run`, NCAR's `ugwp_limb_tau.nc`, in
+  `src/physics/ugwp_ngw.{hpp,cpp}`, with libmvec's 2-lane `exp` and `sin` where gfortran vectorises) and
+  `config_ugwp_diags = true` (the `diag_ugwp` stream). Steps 0-10, the 24 h forecast and the restart run from 12:10
+  are compared with `mpas842-dbl-rgugwp-001` and `mpas842-dbl-rgngw-001`. Accepted only with `mesoscale_reference`
+  and RG24's options, the NGW only together with the diagnostics, `config_knob_ugwp_tauamp` at its default and grid
+  spacings of at least 13 km (the tapered branch has no reference). CTest also defines CUDA comparisons.
 - **RGR (restart with physics).** A restart run with `mesoscale_reference` physics from the 01:10 checkpoint
   matches `mpas842-dbl-rgr-001` in all 712 variables of its 5 stream files (history and diagnostics at 02:00 and
   02:50, restart at 02:10) on the CPU and the GPU. RGR24, the long restart from RG24's 12:10 checkpoint to 24:00,
