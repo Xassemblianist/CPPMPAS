@@ -2501,7 +2501,8 @@ MUTATIONS += [
     # RGOV's cadences accepted on several ranks
     (CT, '    no("RGOV\'s cadences");', "    ;", ["mpi_err_rgov"]),
     # a convection scheme other than RG's accepted on several ranks
-    (CT, '  want(c.config_convection_scheme, "config_convection_scheme", "cu_ntiedtke");', "", ["mpi_err_rgkf"]),
+    (CT, '  want(c.config_convection_scheme, "config_convection_scheme", cp ? "cu_grell_freitas" : "cu_ntiedtke");', "",
+     ["mpi_err_rgkf"]),
     # --streams of a dycore run accepted on several ranks
     (X, 'if (suite == "none" && !a.streams.empty()) refuse(', "if (false) refuse(", ["mpi_err_streams_dycore"]),
     # 'physics:blten' without rublten; 'physics:cuten' with rucuten's first halo layer only
