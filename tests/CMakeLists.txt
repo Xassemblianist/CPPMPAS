@@ -1493,6 +1493,12 @@ cppmpas_rg_override(RGTDK mpas842-dbl-rgtdk-001 2068 1128)
 # the build's tables; RG's init has no aerosols, so the model sets MPAS's exponential profiles
 cppmpas_rg_override(RGTHA mpas842-dbl-rgtha-001 2121 1162 SCALARS qv,qc,qr,qi,qs,qg,ni,nr,nc,nifa,nwfa
   THOMPSON STEPVARS 220)
+# RGTHAG (mpas842-dbl-rgthag-001, cppmpas-data ci/rgtha "RGTHAG"): RGTHA with an init made with NCAR's GOCART aerosol
+# climatology (QNWFA_QNIFA_SIGMA_MONTHLY.dat): nwfa and nifa of the init are non-zero, so the model keeps them (the
+# "climatological GOCART data" branch of init_thompson_aerosols_forMPAS, mpas_atmphys_init_microphysics.F:169-230)
+# and nwfa2d comes from their lowest level
+cppmpas_rg_override(RGTHAG mpas842-dbl-rgthag-001 2121 1162 SCALARS qv,qc,qr,qi,qs,qg,ni,nr,nc,nifa,nwfa
+  THOMPSON STEPVARS 220)
 # RGRE (mpas842-dbl-rgre-001, cppmpas-data ci/rgre): mesoscale_reference with config_microp_re = true on RGOV's set-up:
 # WSM6's mp_wsm6_effectRad_run (physics/module_mp_wsm6.cpp) gives re_cloud / re_ice / re_snow, which RRTMG LW and SW
 # read (has_reqc = has_reqi = has_reqs = 1, inflg = iceflg = 5, physics/module_ra_rrtmg.cpp); the restart carries them
@@ -3193,6 +3199,10 @@ foreach(phase streams restart)
     ${REF_RGTHA}/${dir} ${W}/gpu_dycore_RGTHA_${phase} ${W}/gpu_dycore_RGTHA_${phase}.json ${nfiles} ${nvars})
   cppmpas_gpu_props(gpu_dycore_RGTHA_${phase}_all FIXTURES_REQUIRED gpu_dycore_RGTHA_${phase} LABELS long)
 endforeach()
+# RGTHAG on the GPU (RGTHA's paths with the GOCART aerosols of the init): steps 0-10 against rgthag-001 and against the
+# CPU build's, and (label long) the 24 h forecast and the restart run from 12:00, every file
+cppmpas_gpu_rg_case(RGTHAG ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgthag-001/RGTHAG "" "" restart.2026-10-12_12.00.00.nc 16 2121
+  9 1162 SCALARS qv,qc,qr,qi,qs,qg,ni,nr,nc,nifa,nwfa THOMPSON STEPVARS 220)
 # RGCAM on the GPU (the CAM radiation: camrad's columns as one kernel, one thread per column, in the column work
 # buffer; the tables and abstot / absnxt / emstot in managed memory; physics/mpas_atmphys_radiation_cam.cpp): steps
 # 0-10 against the reference and against the CPU build's, and (label long) the 24 h forecast and the restart run from

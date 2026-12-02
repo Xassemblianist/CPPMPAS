@@ -88,7 +88,11 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   the aerosol scalars `nc`, `nifa`, `nwfa`, MPAS's initial aerosol profiles, and the RRTMG shortwave aerosol optics of
   `aer_opt = 3` (`gt_aod`, `calc_aerosol_rrtmg_sw`, `src/physics/ra_rrtmg_sw_aerosols.hpp`). Against
   `mpas842-dbl-rgtha-001`: steps 0 through 10 (220 variables), the 24 h forecast (16 files, 2121 variables) and the
-  restart run from the 12:00 checkpoint (9 files, 1162 variables).
+  restart run from the 12:00 checkpoint (9 files, 1162 variables). RGTHAG is RGTHA with an init made by
+  init_atmosphere with NCAR's GOCART aerosol climatology (`QNWFA_QNIFA_SIGMA_MONTHLY.dat`): `nwfa` and `nifa` of the
+  init are non-zero, so the model keeps them (the "climatological GOCART data" branch of
+  `init_thompson_aerosols_forMPAS`); against `mpas842-dbl-rgthag-001` with the same counts. A limited-area run with
+  `mp_thompson_aerosols` stays refused (a scheme override), so `lbc_nwfa` / `lbc_nifa` are never read.
 - **RGCPTHA (aerosol-aware Thompson with `convection_permitting`).** RGCP24 with `config_microp_scheme =
   'mp_thompson_aerosols'`: RGTHA's microphysics, scalars and shortwave aerosol optics, and the MYNN PBL's mixing of
   `nc`, `nifa` and `nwfa` (the qnc, qnwfa and qnifa solvers of `mynn_tendencies` with their mass flux,
