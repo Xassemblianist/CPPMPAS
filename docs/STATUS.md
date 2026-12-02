@@ -133,6 +133,18 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   another 6 h). Refused: any other option value or window, another physics suite, a single scheme change or an
   override set, `config_microp_re`, soundings, `config_apply_lbcs`, and an increment file with more than one record
   or a missing field. CTest also defines CUDA comparisons.
+- **RGMYL, RGMYP, RGMYM, RGMYB, RGMYC, RGMYT (the MYNN options).** The `config_mynn_*` values MPAS's MYNN PBL
+  implements, with `convection_permitting` on RGCP24's set-up (`src/physics/bl_mynn.hpp`): the original and BouLac
+  mixing lengths, the level-3 closure (prognostic `tsq`, `qsq`, `cov`), cloud PDFs 0 and 1, the Kansas stability
+  functions, the top-down cloud-radiation TKE source, EDMF off, its momentum and TKE transport and its output, the
+  TKE budget, total-water mixing, cloud and number-concentration mixing off, no scale awareness, no dissipative
+  heating, and `config_mynn_tkeadvect` (MPAS takes the TKE from `qke_adv`, which it never writes). Steps 0-10 and a
+  6 h forecast per set (RGMYL, closure 3.0: 2 h, as MPAS's own 6 h forecast with it stops near 03:00), RGMYT also
+  its restart run; the history also writes the MYNN fields and the TKE budget. Each set is accepted whole and each
+  of its values alone; `config_mynn_edmf_dd = 1` is refused (MPAS's DDMF_JPL starts from an unset value at every
+  stratocumulus top), as are closure 2.0, other combinations, and restarts other than RGMYT's. The column check
+  (`tests/mynn_column`) runs the sets and single options against MPAS's own code. CTest also defines CUDA
+  comparisons.
 - **RGR (restart with physics).** A restart run with `mesoscale_reference` physics from the 01:10 checkpoint
   matches `mpas842-dbl-rgr-001` in all 712 variables of its 5 stream files (history and diagnostics at 02:00 and
   02:50, restart at 02:10) on the CPU and the GPU. RGR24, the long restart from RG24's 12:10 checkpoint to 24:00,
