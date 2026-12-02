@@ -66,10 +66,11 @@ ActivePackages physics_packages(const PhysicsConfig& c);
 // snow albedo switches false (RGOFF), and the convection and PBL intervals and the bucket rollover (RGOV).
 void check_physics_supported(const PhysicsConfig& c);
 // On several MPI ranks (nranks > 1): only the configurations whose N-rank runs are verified against MPAS's own runs on
-// as many ranks. mesoscale_reference with RG's options exactly (mpas842-dbl-rgp{2,4}-001; the 24 h forecast and its
-// restart from the 12:10 checkpoint, mpas842-dbl-rgr24p{2,4}-001) and convection_permitting with RGCP's from an init
-// file (mpas842-dbl-rgcpp4-001); every scheme change, override set, config_microp_re, the soundings and a restart
-// with convection_permitting are refused there.
-void check_physics_supported_on_ranks(const PhysicsConfig& c, int nranks);
+// as many ranks (docs/REFERENCES.md, the *p2 / *p4 references): mesoscale_reference with RG's options, each of its
+// single scheme changes (RGKF, RGNMP, RGCFT, RGSFC, RGTDK, RGTHA), CAM, OML, IAU, the soundings, config_microp_re and
+// the override sets of RGSST, RGOV and RGOFF; convection_permitting with RGCP's options, config_microp_re, the three
+// sets and the soundings; each from an init file and (but the soundings) from a restart file. lbcs
+// (config_apply_lbcs = true): the limited-area runs, verified with RG's own options only (RGLP4, RGLRP4).
+void check_physics_supported_on_ranks(const PhysicsConfig& c, int nranks, bool lbcs = false);
 
 }  // namespace cppmpas::phys

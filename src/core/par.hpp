@@ -27,6 +27,8 @@ struct Comm {
   // (mpas_dmpar_max_real, mpas_dmpar.F:1008-1028): exact on any number of ranks (a minimum or maximum rounds nothing)
   virtual int min_int(int v) { return v; }
   virtual double max_real(double v) { return v; }
+  // MPI_Allreduce(MPI_MIN) of a real (mpas_dmpar_min_real, mpas_dmpar.F:944-964): exact as the maximum
+  virtual double min_real(double v) { return v; }
   virtual void barrier() {}
 };
 

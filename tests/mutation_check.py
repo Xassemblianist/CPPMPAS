@@ -2615,6 +2615,22 @@ MUTATIONS += [
     (CT, '  if (cp && c.config_sounding_interval != "none") no(', "  if (false) no(", ["mpi_err_cp_soundings"]),
 ]
 
+# --- several MPI ranks, phase 4: the Thompson aerosols' initial range over the ranks, the scheme values accepted on
+# several ranks, the limited-area refusals (MPI tests: mutated commits on GitHub)
+TH = "src/physics/mpas_atmphys_microphysics_thompson.cpp"
+MUTATIONS += [
+    # each rank decides on its own maximum of nwfa (no mpas_dmpar_max_real); on its own minimum of nifa
+    (TH, "    mx = par::comm().max_real(mx);\n", "", ["mpi_physics_thompson_aerosols"]),
+    (TH, "    mn = par::comm().min_real(mn);\n", "", ["mpi_physics_thompson_aerosols"]),
+    # Kain-Fritsch refused on several ranks again
+    (CT, '{"cu_ntiedtke", "cu_kain_fritsch", "cu_tiedtke", "off"}', '{"cu_ntiedtke", "cu_tiedtke", "off"}',
+     ["mpi_dycore_RGKFP4_mpas_compare"]),
+    # the limited-area runs accepted with convection_permitting, with a scheme change, without the physics suite
+    (CT, '    if (cp) no(w + "convection_permitting");', "", ["mpi_err_lbc_cp"]),
+    (CT, '      no(w + "a scheme change");', "      ;", ["mpi_err_lbc_kf"]),
+    (X, '      if (cfg.config_apply_lbcs && suite == "none") refuse(', "      if (false) refuse(", ["mpi_err_lbc_none"]),
+]
+
 def ctest(build, regex):
     """CTest on the tests the regex selects, one at a time (-j 1 overrides CTEST_PARALLEL_LEVEL)"""
     # without CTEST_OUTPUT_ON_FAILURE: a failing test's own output could hold a line that reads as another test's status

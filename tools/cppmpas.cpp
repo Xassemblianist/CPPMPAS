@@ -68,12 +68,13 @@
 // --partition, whose name must be the namelist's config_block_decomp_file_prefix followed by N (MPAS reads that file
 // in its run directory, mpas_block_decomp.F:107-124), exchanges the halos where atm_srk3 and atm_core_init do, and
 // rank 0 writes every file with the owned elements of all ranks (io/mpas_writer.hpp). Ported on several ranks: run of
-// the dycore (physics suite 'none', SC's Kessler microphysics) from an init file, with the step files and --write-at;
-// the physics suites with RG's and RGCP's options and RG's single changes cam_lw / cam_sw, config_oml1d and the
-// soundings (phys::check_physics_supported_on_ranks: the physics on the owned cells, the exchange groups 'physics:blten'
-// and 'physics:cuten', the reductions of physics_compatibility_check and of CAM's mxaerl), from an init or a restart
-// file, with --streams; with the physics suite also the limited-area runs (the lbc_in stream) and the IAU. A restart,
-// --streams or LBCs without the physics suite, --sfc-streams and every other command are errors.
+// the dycore (physics suite 'none', SC's Kessler microphysics) from an init or a restart file, with the step files and
+// --write-at; the physics suites with RG's and RGCP's options, the single scheme changes, CAM, OML, config_microp_re,
+// the override sets and the soundings (phys::check_physics_supported_on_ranks: the physics on the owned cells, the
+// exchange groups 'physics:blten' and 'physics:cuten', the reductions of physics_compatibility_check, CAM's mxaerl and
+// the Thompson aerosols' initial range), from an init or a restart file, with --streams or --sfc-streams; with the
+// physics suite and RG's options also the limited-area runs (the lbc_in stream), and the IAU. LBCs without the
+// physics suite and every other command are errors.
 // dump writes every array as MPAS holds it in memory on one rank: local order, local 1-based indices, the garbage
 // element included (dimensions <dim>_mem); compare with MPAS memory dumps after nothing more than a type change.
 // The var_array scalars is written whole, as "scalars" (num_scalars, nVertLevels, nCells+1) with the attribute
@@ -381,17 +382,16 @@ int run(int argc, char** argv) {
         throw Error("run on " + std::to_string(par::size()) + " ranks: " + what +
                     " is not ported on several ranks (one rank only)");
       };
-      // the physics suite on several ranks: RG's and RGCP's configurations and RG's single changes CAM, OML and the
-      // soundings (phys::check_physics_supported_on_ranks), from an init or a restart file, with --streams; the
-      // limited-area runs (RGLP4, RGLRP4: mpas842-dbl-rgl{,r}p4-001; the lbc_in fields of each block element from its
-      // global record, the zones over the owned cells, mpas_atm_time_integration.F:7836-8504) and the IAU (RGIAUP4,
-      // mpas842-dbl-rgiaup4-001: the increments of each block element from its global record, added over the owned
-      // edges and cells, mpas_atm_iau.F:242-283) with the physics suite; the dycore runs (suite 'none') from an init
-      // file with the step files only
-      if (cfg.config_do_restart && suite == "none") refuse("a restart (config_do_restart = true) without the physics suite");
+      // the physics suite on several ranks: the configurations of phys::check_physics_supported_on_ranks, from an init
+      // or a restart file, with --streams or (RGSSTP4's steps) --sfc-streams (the 'surface' stream's fields of each block
+      // element from their global record, as the input stream's); the limited-area runs (RGLP4, RGLRP4:
+      // mpas842-dbl-rgl{,r}p4-001; the lbc_in fields of each block element from its global record, the zones over the
+      // owned cells, mpas_atm_time_integration.F:7836-8504) with RG's options and the IAU (RGIAUP4) with the physics
+      // suite; the dycore runs (suite 'none') from an init file and from a restart file (MW's checkpoint at 00:30:06
+      // that MPAS wrote on 2 and 4 ranks, mpas842-dbl-mwp{2,4}-001: the restart stream's fields of each block element
+      // from their global record, mpas_atm_core.F:129-149), with the step files (--streams without the physics suite
+      // has no verified port on one rank either)
       if (cfg.config_apply_lbcs && suite == "none") refuse("a limited-area run (config_apply_lbcs = true) without the physics suite");
-      if (suite == "none" && !a.streams.empty()) refuse("--streams without the physics suite");
-      if (!a.sfc_streams.empty()) refuse("--sfc-streams");
     }
     // config_do_restart: <init> is the restart file, read as the restart stream (io/mpas_restart.hpp)
     RestartInput rst;
@@ -426,7 +426,7 @@ int run(int argc, char** argv) {
     if (physics) {
       if (a.tables.empty() || a.rrtmg.empty()) throw Error("run: the physics suite needs --tables and --rrtmg");
       phys::check_physics_supported(pr.cfg);
-      phys::check_physics_supported_on_ranks(pr.cfg, par::size());
+      phys::check_physics_supported_on_ranks(pr.cfg, par::size(), cfg.config_apply_lbcs);
       if (pr.cfg.config_microp_scheme == "mp_thompson" || pr.cfg.config_microp_scheme == "mp_thompson_aerosols") {
         if (a.thompson.empty())
           throw Error("run: " + pr.cfg.config_microp_scheme + " needs --thompson DIR (its MP_THOMPSON_*_DATA.DBL tables)");
