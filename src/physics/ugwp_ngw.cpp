@@ -1,4 +1,6 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later AND Apache-2.0
+// Ported to C++ by CPPMPAS from NOAA-GSL/UGWP (tag MPAS_20241223 = c1c893e), Copyright 2026, NOAA, UCAR/NCAR
+// CU/CIRES, licensed under the Apache License, Version 2.0 (licenses/Apache-2.0.txt, THIRD_PARTY.md).
 // See ugwp_ngw.hpp. NG = bl_ugwpv1_ngw.F, CM = cires_ugwpv1_module.F, CI = cires_ugwpv1_initialize.F,
 // CT = cires_tauamf_data.F (NOAA-GSL/UGWP c1c893e); MC = MPAS v8.4.2 src/framework/mpas_constants.F.
 #include "physics/ugwp_ngw.hpp"

@@ -1,4 +1,6 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later AND Apache-2.0
+// Ported to C++ by CPPMPAS from NOAA-GSL/UGWP (tag MPAS_20241223 = c1c893e), Copyright 2026, NOAA, UCAR/NCAR
+// CU/CIRES, licensed under the Apache License, Version 2.0 (licenses/Apache-2.0.txt, THIRD_PARTY.md).
 #pragma once
 // The non-stationary gravity wave drag of UGWP v1 (NOAA-GSL/UGWP tag MPAS_20241223 = c1c893e), statement by
 // statement: ugwpv1_ngw_init and ugwpv1_ngw_run (bl_ugwpv1_ngw.F, NG), cires_ugwpv1_init and ngwflux_update

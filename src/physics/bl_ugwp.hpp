@@ -1,4 +1,6 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later AND Apache-2.0
+// Ported to C++ by CPPMPAS from NOAA-GSL/UGWP (tag MPAS_20241223 = c1c893e), Copyright 2026, NOAA, UCAR/NCAR
+// CU/CIRES, licensed under the Apache License, Version 2.0 (licenses/Apache-2.0.txt, THIRD_PARTY.md).
 #pragma once
 // The NOAA-GSL orographic drag suite of UGWP (bl_ugwp_run, NOAA-GSL/UGWP tag MPAS_20241223 = c1c893e, bl_ugwp.F,
 // cited UG) for one column, statement by statement: the mesoscale gravity wave drag, the flow-blocking drag, the
