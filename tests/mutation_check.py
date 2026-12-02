@@ -2505,10 +2505,11 @@ MUTATIONS += [
      ["mpi_err_rgkf"]),
     # --streams of a dycore run accepted on several ranks
     (X, 'if (suite == "none" && !a.streams.empty()) refuse(', "if (false) refuse(", ["mpi_err_streams_dycore"]),
-    # 'physics:blten' without rublten; 'physics:cuten' with rucuten's first halo layer only
+    # 'physics:blten' without rublten; 'physics:cuten' without rucuten. The second halo layer of either group feeds
+    # only rublten_Edge / rucuten_Edge / tend_u_phys of halo edges, which no stream writes (the PV diagnostics that
+    # read tend_u_phys are refused): dropping layer 2 alone changes nothing observable (it survived, run 46782874576)
     (DRV, '      halo_exchange(m, p.R("rublten"), Element::Cell, {1, 2});', "", RGP),
-    (DRV, '      halo_exchange(m, p.R("rucuten"), Element::Cell, {1, 2});',
-     '      halo_exchange(m, p.R("rucuten"), Element::Cell, {1});', RGP),
+    (DRV, '      halo_exchange(m, p.R("rucuten"), Element::Cell, {1, 2});', "", RGP),
     # var2d's maximum of this rank only (no mpas_dmpar_max_real)
     (DRV, "  maxvar2d = par::comm().max_real(maxvar2d);", "", ["mpi_physics_check_var2d"]),
     # the pool reader expects the block's cell count in the file
