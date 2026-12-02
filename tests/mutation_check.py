@@ -2596,6 +2596,12 @@ MUTATIONS += [
     # soil 3: the clay fraction read from soilcomp's sand (RGNMB: soil 3, pedo 1)
     (NMPD, "          SoilClay[k - 1] = 0.01 * P.soilcomp(nsoil + k, i);", "          SoilClay[k - 1] = 0.01 * P.soilcomp(k, i);",
      ["dycore_RGNMB_steps"]),
+    # runsrf 5: WRF's TOPMODEL decay factor of RunoffSurfaceTopModelEqui in place of the MMF one (RGNMD: runsrf 5)
+    ("src/physics/noahmp/noahmp_water.hpp", "  RunoffDecayFac   = real(6.0);\n", "  RunoffDecayFac   = real(2.0);\n",
+     ["dycore_RGNMD_steps"]),
+    # PedoTransferSR2006's bexp clamp with std::min's NaN order (a NaN bexp becomes 2.5, MPAS's 12; RGNME: soil 3)
+    (NMPD, "    bexp[k] = sel_max(real(2.50), sel_lt(bexp[k], real(12.0)));",
+     "    bexp[k] = sel_max(real(2.50), sel_min(bexp[k], real(12.0)));", ["dycore_RGNME_steps"]),
 ]
 
 def ctest(build, regex):
