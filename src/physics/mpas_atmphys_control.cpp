@@ -337,6 +337,15 @@ std::string mynn_options_refused(const PhysicsConfig& c) {
 //  * pedo /= 1: read only with soil 3 (drivers/mpas/WaterVarInTransferMod.F90:230), and no run has another value;
 //  * values outside the branches of the code (e.g. dveg 10: PhenologyMainMod.F90:141-143 stops; crs 3 computes no
 //    stomatal resistance).
+// the Registry defaults of the 23 config_noahmp_iopt_* options (NoahmpIopt's initialisers, RGNMP's)
+bool noahmp_iopt_defaults(const NoahmpIopt& o) {
+  const NoahmpIopt d;
+  return o.dveg == d.dveg && o.crs == d.crs && o.btr == d.btr && o.runsrf == d.runsrf && o.runsub == d.runsub &&
+         o.sfc == d.sfc && o.frz == d.frz && o.inf == d.inf && o.rad == d.rad && o.alb == d.alb && o.snf == d.snf &&
+         o.tksno == d.tksno && o.tbot == d.tbot && o.stc == d.stc && o.gla == d.gla && o.rsf == d.rsf &&
+         o.soil == d.soil && o.pedo == d.pedo && o.crop == d.crop && o.irr == d.irr && o.irrm == d.irrm &&
+         o.infdv == d.infdv && o.tdrn == d.tdrn;
+}
 std::string noahmp_options_refused(const NoahmpIopt& o) {
   if (o.soil == 4) return "config_noahmp_iopt_soil = 4 (MPAS: \"NOAHmp: iopt_soil = 4 is not an available option\")";
   if (o.crop > 0) return "config_noahmp_iopt_crop > 0 (MPAS: \"NOAHmp: crop model is not an available option\")";
@@ -562,7 +571,15 @@ void check_physics_supported(const PhysicsConfig& c) {
     if (c.config_sounding_interval != "none") no("config_oml1d = true with config_sounding_interval set");
   }
   if (c.config_ngw_scheme) no("config_ngw_scheme = true");
-  if (c.config_urban_physics) no("config_urban_physics = true");
+  // config_urban_physics = true: MPAS reads it only in Noah-MP's init (mpas_atmphys_lsm_noahmpinit.F:281-286; no urban
+  // canopy model runs, physics/mpas_atmphys_driver_lsm_noahmp.hpp). Proven by RGURB (mpas842-dbl-rgurb-001, RGNMP's
+  // change with the Registry defaults of config_noahmp_iopt_* on x1.40962, which has urban cells; its restart from
+  // 12:00). With Noah MPAS ignores it (sf_urban_physics = 0 is a parameter, mpas_atmphys_driver_lsm.F:37-38), but no
+  // run verifies that; nor urban cells with the other Noah-MP options
+  if (c.config_urban_physics) {
+    if (c.config_lsm_scheme != "sf_noahmp") no("config_urban_physics = true without config_lsm_scheme = 'sf_noahmp'");
+    if (!noahmp_iopt_defaults(c.noahmp)) no("config_urban_physics = true with non-default config_noahmp_iopt_* values");
+  }
   // config_n_microp: below, with the single-option cases
   // false (xice_threshold 0.5, MG:740-744): MPAS 8.4.2 stops with a segmentation fault in the first step on a mesh
   // with sea ice (RG's x1.10242, 2026-10-12): seaice_to_MPAS blends every cell with 0.5 <= xice <= 1 with the

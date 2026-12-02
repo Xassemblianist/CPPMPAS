@@ -53,6 +53,12 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   steps 0 through 10, the 24 h forecast and the restart run from 12:00. Refused: `runsrf` 8 and `infdv` /= 1 (the
   dynamic VIC runoff reads an unset local in MPAS), `runsub` 5 (MPAS never initialises the MMF groundwater), `pedo`
   /= 1, and `soil` 4, `crop`, `irr`, `irrm`, `tdrn` > 0, which MPAS itself stops on.
+- **RGURB (urban physics).** `config_urban_physics = true` with Noah-MP (Registry defaults) on x1.40962 with MPAS's
+  generated default namelist and streams (x1.10242 has no urban cell; x1.40962 has six). MPAS runs no urban canopy
+  model: the option only makes Noah-MP give its urban cells NATURAL's vegetation tables and, on a cold start, a
+  vegetated initial state (cppmpas-data `ci/rgurb/README.md`). Against `mpas842-dbl-rgurb-001`: steps 0 through 10,
+  the 24 h forecast and the restart run from 12:00 on the CPU; CUDA checks defined. Refused: the option with Noah
+  (which MPAS ignores) or with non-default `config_noahmp_iopt_*` values.
 - **RGCFT (Thompson cloud fraction).** RG's mesh with MPAS's generated default namelist and streams and
   `config_radt_cld_scheme = 'cld_fraction_thompson'` (`cal_cldfra3`, `src/physics/mp_thompson_cldfra3.hpp`, which
   also changes the radiation's cloud water and ice). Against `mpas842-dbl-rgcft-001`: steps 0 through 10, the 24 h

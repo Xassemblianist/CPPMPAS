@@ -96,5 +96,7 @@ std::string noahmp_options_refused(const NoahmpIopt& o);
 // (convection_permitting), the suite's schemes and every other physics option at its Registry default. On several
 // ranks (check_physics_supported_on_ranks calls it with nranks > 1) only RGSND and RGCPSND (their 4-rank references).
 void check_soundings_configuration(const PhysicsConfig& c, int nranks = 1);
+// true when every config_noahmp_iopt_* option has its Registry default
+bool noahmp_iopt_defaults(const NoahmpIopt& o);
 
 }  // namespace cppmpas::phys

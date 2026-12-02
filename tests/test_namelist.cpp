@@ -496,6 +496,33 @@ int main(int argc, char** argv) {
                     "check_physics_supported refuses config_noahmp_iopt_snf = 6");
         nmp_refuses([](phys::NoahmpIopt& o) { o.alb = 3; }, "this value of config_noahmp_iopt_alb",
                     "check_physics_supported refuses config_noahmp_iopt_alb = 3 (SNICAR, not in MPAS's revision)");
+        // config_urban_physics = true: RGURB (Noah-MP with the Registry defaults, its restart from 12:00)
+        bool urb_ok = true;
+        for (const bool restart : {false, true}) {
+          q = m;
+          q.config_urban_physics = true;
+          q.config_do_restart = restart;
+          try {
+            phys::check_physics_supported(q);
+          } catch (const Error& e) {
+            urb_ok = false;
+            std::printf("  unexpected: %s\n", e.what());
+          }
+        }
+        expect(urb_ok, "check_physics_supported accepts RGURB's config_urban_physics = true with sf_noahmp");
+        q = m;
+        q.config_urban_physics = true;
+        q.config_lsm_scheme = "sf_noah";
+        expect(refuses_cp(q, "config_urban_physics = true without config_lsm_scheme = 'sf_noahmp'"),
+               "check_physics_supported refuses config_urban_physics = true with Noah");
+        q.config_lsm_scheme = "sf_noahmp";
+        q.noahmp.dveg = 1;
+        expect(refuses_cp(q, "config_urban_physics = true with non-default config_noahmp_iopt_* values"),
+               "check_physics_supported refuses config_urban_physics = true with RGNMA's dveg");
+        q.noahmp = phys::NoahmpIopt{};
+        q.noahmp.rsf = 1;
+        expect(refuses_cp(q, "config_urban_physics = true with non-default config_noahmp_iopt_* values"),
+               "check_physics_supported refuses config_urban_physics = true with config_noahmp_iopt_rsf = 1");
       }
       // Noah-MP and Kain-Fritsch are each proven only as the single change to mesoscale_reference
       q = m;

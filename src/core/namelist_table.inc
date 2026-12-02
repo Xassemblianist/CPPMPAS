@@ -151,6 +151,9 @@
 //   namelists/RGNMH/steps/namelist.atmosphere
 //   namelists/RGNMH/forecast/namelist.atmosphere
 //   namelists/RGNMH/restart/namelist.atmosphere
+//   namelists/RGURB/steps/namelist.atmosphere
+//   namelists/RGURB/forecast/namelist.atmosphere
+//   namelists/RGURB/restart/namelist.atmosphere
 // Do not edit by hand. Columns: record, option, type, Registry default, accepted values (normalised, one
 // per line: reals as the shortest round-trip decimal, logicals true / false; "*": any value that
 // src/core/namelist.cpp free_option_error accepts).
@@ -244,7 +247,7 @@ CPPMPAS_NML_OPTION("physics", "config_deepsoiltemp_update", "logical", "false", 
 CPPMPAS_NML_OPTION("physics", "config_o3climatology", "logical", "true", "false\ntrue")
 CPPMPAS_NML_OPTION("physics", "config_microp_re", "logical", "false", "false\ntrue")
 CPPMPAS_NML_OPTION("physics", "config_ysu_pblmix", "logical", "false", "false\ntrue")
-CPPMPAS_NML_OPTION("physics", "config_urban_physics", "logical", "false", "false")
+CPPMPAS_NML_OPTION("physics", "config_urban_physics", "logical", "false", "false\ntrue")
 CPPMPAS_NML_OPTION("physics", "config_n_microp", "integer", "1", "1\n3")
 CPPMPAS_NML_OPTION("physics", "config_microphysics_top", "real", "45000.0", "45000.0\n15000.0")
 CPPMPAS_NML_OPTION("physics", "config_radtlw_interval", "character", "00:30:00", "00:30:00\n01:00:00")

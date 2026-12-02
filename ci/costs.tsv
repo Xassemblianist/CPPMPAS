@@ -92,6 +92,12 @@ dycore_run_RGNMP_streams	1300
 dycore_run_RGNMP_restart	700
 dycore_RGNMP_streams_all	130
 dycore_RGNMP_restart_all	90
+dycore_run_RGURB	330
+dycore_RGURB_steps	80
+dycore_run_RGURB_streams	6600
+dycore_run_RGURB_restart	3400
+dycore_RGURB_streams_all	200
+dycore_RGURB_restart_all	130
 dycore_run_RGNMA	80
 dycore_run_RGNMA_streams	1300
 dycore_run_RGNMA_restart	700

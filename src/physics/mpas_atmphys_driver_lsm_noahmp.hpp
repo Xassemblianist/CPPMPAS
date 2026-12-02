@@ -27,8 +27,17 @@
 // defaults (dveg 4, crs 1, btr 1, runsrf 3, runsub 3, sfc 1, frz 1, inf 1, rad 3, alb 1, snf 1, tksno 1, tbot 2, stc 1,
 // gla 1, rsf 4, soil 1, pedo 1, crop 0, irr 0, irrm 0, infdv 1, tdrn 0; Registry_noahmp.xml:52-165) and the other
 // values check_physics_supported accepts (noahmp_options_refused: every value MPAS's code has but runsrf 8, runsub 5,
-// soil 4, pedo /= 1, infdv /= 1, crop, irr, irrm, tdrn), with config_urban_physics = false (sf_urban_physics = 0). soil 2
-// and 3 read the soil composition of the mesh pool (soilcl1-4, soilcomp; LI:309-320).
+// soil 4, pedo /= 1, infdv /= 1, crop, irr, irrm, tdrn). soil 2 and 3 read the soil composition of the mesh pool
+// (soilcl1-4, soilcomp; LI:309-320).
+//
+// config_urban_physics (NoahmpPools::sf_urban_physics, LI:281-286: 1 when true): MPAS runs no urban canopy model
+// (module_sf_urban.F is called only by Noah's WRF driver, with sf_urban_physics = 0, mpas_atmphys_driver_lsm.F:37-38).
+// With 1, Noah-MP's urban cells (ivgtyp == isurban or > urbtype_beg) take the vegetation tables of NATURAL and
+// gvfmax = 96 % (CI:130-139) and, on a cold start, the vegetated initial state (IM:154-176). The urban irrigation
+// (DM:186-197) never runs: it needs iri_urban == 1, and iri_urban is set only by NoahmpIOVarInitDefault with
+// sf_urban_physics > 0 (NoahmpIOVarInitMod.F90:716-718, to undefined_int_neg), which LI:68 calls before LI:286 sets
+// it, so iri_urban keeps the module variable's 0. The option is accepted with the Registry defaults of the
+// config_noahmp_iopt_* options only (RGURB, mpas842-dbl-rgurb-001).
 #include <string>
 
 #include "core/field.hpp"
@@ -74,6 +83,7 @@ struct NoahmpPools {
 #undef CPPMPAS_X
   FView<real> raincv;  // a field of the convection packages: read only with a convection scheme
   NoahmpIopt iopt;     // &physics_lsm_noahmp (noahmp_read_namelist, LI:144-206)
+  int sf_urban_physics = 0;  // LI:285-286: 1 with config_urban_physics = true
   // the soil composition (mesh pool, package sf_noahmp_in), read only with iopt.soil > 1 (LI:309-320): soilcl1-4
   // (iCell), soilcomp (nSoilComps, iCell)
   FView<const real> soilcl1, soilcl2, soilcl3, soilcl4, soilcomp;

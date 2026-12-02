@@ -2939,6 +2939,24 @@ MUTATIONS += [
      "", ["namelist_free"]),
 ]
 
+# --- config_urban_physics = true (RGURB, mpas842-dbl-rgurb-001): its acceptance in check_physics_supported (Noah-MP
+# with the Registry defaults only), the flag reaching the Noah-MP kernels, NATURAL's vegetation type for an urban
+# cell (CI:130-139) and the vegetated initial state of an urban cell (IM:154-176)
+MUTATIONS += [
+    # config_urban_physics = true accepted with Noah
+    (CTL, '    if (c.config_lsm_scheme != "sf_noahmp") no("config_urban_physics = true without',
+     '    if (false) no("config_urban_physics = true without', ["unit_namelist"]),
+    # config_urban_physics = true accepted with any config_noahmp_iopt_* values
+    (CTL, '    if (!noahmp_iopt_defaults(c.noahmp)) no(', '    if (false) no(', ["unit_namelist"]),
+    # sf_urban_physics left 0 (the option read but not passed to Noah-MP)
+    ("src/physics/mpas_atmphys_driver.cpp", "  q.sf_urban_physics = c.config_urban_physics ? 1 : 0;",
+     "  q.sf_urban_physics = 0;", ["dycore_RGURB_steps"]),
+    # an urban cell keeps the urban vegetation type (roughness, canopy height of category 13)
+    (NMPD, "          dom.VegType = tb.natural;", "          dom.VegType = tb.isurban;", ["dycore_RGURB_steps"]),
+    # an urban cell's vegetation state initialised as without urban physics (zeros; lfmassxy ... in the restart files)
+    (NMPD, "((P.sf_urban_physics == 0) && urbanpt_flag)", "(urbanpt_flag)", ["dycore_RGURB_streams_all"]),
+]
+
 def ctest(build, regex):
     """CTest on the tests the regex selects, one at a time (-j 1 overrides CTEST_PARALLEL_LEVEL)"""
     # without CTEST_OUTPUT_ON_FAILURE: a failing test's own output could hold a line that reads as another test's status
