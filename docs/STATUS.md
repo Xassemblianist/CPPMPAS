@@ -280,7 +280,10 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   without the physics suite, and every command other than `run`; and the options verified on one rank only: the
   `config_mynn_*` options (RGMY*), the cloud overlap and decorrelation length (RGOVL*), `config_microphysics_top`
   (RGMPT), `config_n_microp` (RGNMIC), the greenness cadence (RGGRN), `mp_thompson_aerosols` with
-  `convection_permitting` (RGCPTHA), the LES models (SCLES, SCTKE) and SC's Kessler restart.
+  `convection_permitting` (RGCPTHA), the LES models (SCLES, SCTKE) and SC's Kessler restart; a variable-resolution
+  mesh (meshDensity other than 1), more than 9 ranks and a `config_block_decomp_file_prefix` with a directory.
+  The soundings run only with their suite's own schemes and options (RGSND, RGCPSND), and `config_o3climatology =
+  false` is refused with a physics suite (no reference runs it).
 - **Refused configurations.** The clock refuses a `config_stop_time` that disagrees with `config_run_duration`, one
   that is not a positive whole number of steps after the start, a stop time in a run without `--streams`, and a
   `restart_timestamp` file in any form other than the one MPAS writes. With `mesoscale_reference`, the RGSST switches, RGOV intervals and RGOFF switches are each accepted
