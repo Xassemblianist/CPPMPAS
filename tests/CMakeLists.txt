@@ -1509,9 +1509,9 @@ set_tests_properties(dycore_RGCPRRE_restart_all PROPERTIES FIXTURES_REQUIRED dyc
 # variable of the reference's forecast/ and restart/ directories and restart_timestamp; the namelists in
 # tests/namelists/RGCPTHA are the reference's
 set(REF_RGCPTHA ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgcptha-001/RGCPTHA)
-set(RGCPTHA_STEPVARS @RGCPTHA_STEPVARS@)
-set(RGCPTHA_FORECAST_VARIABLES @RGCPTHA_FORECAST_VARIABLES@)  # the variables of the 19 files of rgcptha-001 forecast/
-set(RGCPTHA_RESTART_VARIABLES @RGCPTHA_RESTART_VARIABLES@)  # the variables of the 7 files of rgcptha-001 restart/
+set(RGCPTHA_STEPVARS 220)
+set(RGCPTHA_FORECAST_VARIABLES 2262)  # the variables of the 19 files of rgcptha-001 forecast/
+set(RGCPTHA_RESTART_VARIABLES 984)  # the variables of the 7 files of rgcptha-001 restart/
 set(RGCPTHA_OPTS "--scalars qv,qc,qr,qi,qs,qg,ni,nr,nc,nifa,nwfa --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' --thompson '${REF_RGCPTHA}/tables'")
 add_test(NAME namelist_copy_RGCPTHA COMMAND ${CMAKE_COMMAND} -E env sh -c
   "cmp '${CMAKE_SOURCE_DIR}/tests/namelists/RGCPTHA/steps/namelist.atmosphere' '${REF_RGCPTHA}/steps/namelist.atmosphere' && cmp '${CMAKE_SOURCE_DIR}/tests/namelists/RGCPTHA/forecast/namelist.atmosphere' '${REF_RGCPTHA}/forecast/namelist.atmosphere' && cmp '${CMAKE_SOURCE_DIR}/tests/namelists/RGCPTHA/restart/namelist.atmosphere' '${REF_RGCPTHA}/restart/namelist.atmosphere'")

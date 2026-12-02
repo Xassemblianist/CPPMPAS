@@ -85,8 +85,8 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   'mp_thompson_aerosols'`: RGTHA's microphysics, scalars and shortwave aerosol optics, and the MYNN PBL's mixing of
   `nc`, `nifa` and `nwfa` (the qnc, qnwfa and qnifa solvers of `mynn_tendencies` with their mass flux,
   `src/physics/bl_mynn.hpp`; the copies of `MPAS_to_physics`, `pbl_to_MPAS` and `physics_get_tend`). Grell-Freitas
-  does not read the aerosols. Against `mpas842-dbl-rgcptha-001`: steps 0 through 10 (@STEPVARS@ variables), the 24 h
-  forecast (19 files, @FVARS@ variables) and the restart run from the 12:10 checkpoint (7 files, @RVARS@ variables).
+  does not read the aerosols. Against `mpas842-dbl-rgcptha-001`: steps 0 through 10 (220 variables), the 24 h
+  forecast (19 files, 2262 variables) and the restart run from the 12:10 checkpoint (7 files, 984 variables).
 - **RGRE, RGCPRE (the microphysics' effective radii).** `config_microp_re = true`: the microphysics computes
   `re_cloud`, `re_ice` and `re_snow` (WSM6's `mp_wsm6_effectRad_run`, `src/physics/module_mp_wsm6.cpp`; Thompson's
   `calc_effectRad`, `src/physics/mp_thompson.hpp`) and RRTMG LW and SW use them instead of their own radii, with the
