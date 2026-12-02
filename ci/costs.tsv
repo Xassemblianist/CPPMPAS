@@ -150,6 +150,10 @@ err_clock_inconsistent	40
 err_clock_stop_at_start	40
 err_clock_stop_steps	40
 dycore_run_long_RGSND	1500
+dycore_run_long_RGCPSND	3000
+dycore_RGCPSND_all	200
+dycore_run_long_RGKFSND	1500
+dycore_RGKFSND_all	150
 dycore_run_RGOML	80
 dycore_run_long_RGOML_forecast	1500
 dycore_run_long_RGOML_restart	800
