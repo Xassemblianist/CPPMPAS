@@ -45,6 +45,14 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
 - **RGNMP (Noah-MP).** The same set-up with `config_lsm_scheme = 'sf_noahmp'` as the only physics override and
   the 23 `config_noahmp_iopt_*` options at their Registry defaults. Both builds match `mpas842-dbl-rgnmp-001` at
   steps 0 through 10, in the 24 h forecast and in the restart run from the 12:00 checkpoint.
+- **RGNMA ... RGNMH (Noah-MP options).** RGNMP's set-up with the other `config_noahmp_iopt_*` values that MPAS's
+  code has, several per case where their code is independent (cppmpas-data `ci/rgnm/README.md`): every `dveg` 1-9,
+  `crs` 2, `btr` 2-3, `runsrf` 1-7, `runsub` 1-4 and 6-8, `sfc` 2, `frz` 2, `inf` 2, `rad` 1-2, `alb` 2, `snf` 2-5,
+  `tksno` 2-5, `tbot` 1, `stc` 2-3, `gla` 2, `rsf` 1-3 and `soil` 2-3 (the soil composition `soilcl1`-`soilcl4`,
+  `soilcomp` and MPAS's `PedoTransferSR2006`). Each case has RGNMP's tests against `mpas842-dbl-rgnm{ab,cd,ef,gh}-001`:
+  steps 0 through 10, the 24 h forecast and the restart run from 12:00. Refused: `runsrf` 8 and `infdv` /= 1 (the
+  dynamic VIC runoff reads an unset local in MPAS), `runsub` 5 (MPAS never initialises the MMF groundwater), `pedo`
+  /= 1, and `soil` 4, `crop`, `irr`, `irrm`, `tdrn` > 0, which MPAS itself stops on.
 - **RGCFT (Thompson cloud fraction).** RG's mesh with MPAS's generated default namelist and streams and
   `config_radt_cld_scheme = 'cld_fraction_thompson'` (`cal_cldfra3`, `src/physics/mp_thompson_cldfra3.hpp`, which
   also changes the radiation's cloud water and ice). Against `mpas842-dbl-rgcft-001`: steps 0 through 10, the 24 h

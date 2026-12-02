@@ -181,7 +181,11 @@ set(CPPMPAS_MESH_NAMELIST_CASES RG120/steps RG120/forecast RGV48/steps RGV48/for
   RGOVLX/steps RGOVLX/forecast RGOVLEL/steps RGOVLEL/forecast RGOVLXL/steps RGOVLXL/forecast RGMPT/steps RGMPT/forecast
   RGNMIC/steps RGNMIC/forecast RGGRN/steps RGGRN/forecast RGGRN/restart
   RGMYL/steps RGMYL/forecast RGMYP/steps RGMYP/forecast RGMYM/steps RGMYM/forecast RGMYB/steps RGMYB/forecast
-  RGMYC/steps RGMYC/forecast RGMYT/steps RGMYT/forecast RGMYT/restart)
+  RGMYC/steps RGMYC/forecast RGMYT/steps RGMYT/forecast RGMYT/restart
+  RGNMA/steps RGNMA/forecast RGNMA/restart RGNMB/steps RGNMB/forecast RGNMB/restart
+  RGNMC/steps RGNMC/forecast RGNMC/restart RGNMD/steps RGNMD/forecast RGNMD/restart
+  RGNME/steps RGNME/forecast RGNME/restart RGNMF/steps RGNMF/forecast RGNMF/restart
+  RGNMG/steps RGNMG/forecast RGNMG/restart RGNMH/steps RGNMH/forecast RGNMH/restart)
 set(CPPMPAS_MESH_NAMELISTS)
 foreach(c IN LISTS CPPMPAS_MESH_NAMELIST_CASES)
   list(APPEND CPPMPAS_MESH_NAMELISTS "'${CMAKE_SOURCE_DIR}/tests/namelists/${c}/namelist.atmosphere'")
@@ -1420,6 +1424,23 @@ set_tests_properties(dycore_RGKF_restart_all PROPERTIES FIXTURES_REQUIRED dycore
 # RGNMP (mpas842-dbl-rgnmp-001, cppmpas-data ci/rgnmp): mesoscale_reference with config_lsm_scheme = 'sf_noahmp' (the
 # Registry defaults of the config_noahmp_iopt_* options) on RGOV's set-up (physics/mpas_atmphys_driver_lsm_noahmp.hpp)
 cppmpas_rg_override(RGNMP mpas842-dbl-rgnmp-001 2198 1193)
+# RGNMA ... RGNMH (cppmpas-data ci/rgnm/README.md; two cases per release: mpas842-dbl-rgnmab-001 holds RGNMA and RGNMB,
+# rgnmcd-001 RGNMC and RGNMD, rgnmef-001 RGNME and RGNMF, rgnmgh-001 RGNMG and RGNMH): RGNMP's set-up with the other
+# config_noahmp_iopt_* values MPAS runs, several per case (every dveg 1-9, crs 2, btr 2-3, runsrf 1-7, runsub 1-4 and
+# 6-8, sfc 2, frz 2, inf 2, rad 1-2, alb 2, snf 2-5, tksno 2-5, tbot 1, stc 2-3, gla 2, rsf 1-3, soil 2-3), each with
+# RGNMP's tests (steps 0-10, the 24 h forecast and the restart run from 12:00, every file)
+set(RGNM_CASES RGNMA RGNMB RGNMC RGNMD RGNME RGNMF RGNMG RGNMH)
+set(RGNM_TAG_RGNMA mpas842-dbl-rgnmab-001)
+set(RGNM_TAG_RGNMB mpas842-dbl-rgnmab-001)
+set(RGNM_TAG_RGNMC mpas842-dbl-rgnmcd-001)
+set(RGNM_TAG_RGNMD mpas842-dbl-rgnmcd-001)
+set(RGNM_TAG_RGNME mpas842-dbl-rgnmef-001)
+set(RGNM_TAG_RGNMF mpas842-dbl-rgnmef-001)
+set(RGNM_TAG_RGNMG mpas842-dbl-rgnmgh-001)
+set(RGNM_TAG_RGNMH mpas842-dbl-rgnmgh-001)
+foreach(_c IN LISTS RGNM_CASES)
+  cppmpas_rg_override(${_c} ${RGNM_TAG_${_c}} 2198 1193)
+endforeach()
 # RGCFT (mpas842-dbl-rgcft-001, cppmpas-data ci/rgcft): mesoscale_reference with config_radt_cld_scheme =
 # 'cld_fraction_thompson' (physics/mp_thompson_cldfra3.hpp); RGSFC (mpas842-dbl-rgsfc-001, ci/rgsfc): with
 # config_sfclayer_scheme = 'sf_monin_obukhov' (physics/sf_sfclay.hpp). Both on RGOV's set-up.
@@ -2921,6 +2942,41 @@ foreach(phase streams restart)
   add_test(NAME gpu_dycore_RGNMP_${phase}_all COMMAND ${GPU} -- ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
     ${REF_RGNMP}/${dir} ${W}/gpu_dycore_RGNMP_${phase} ${W}/gpu_dycore_RGNMP_${phase}.json ${nfiles} ${nvars})
   cppmpas_gpu_props(gpu_dycore_RGNMP_${phase}_all FIXTURES_REQUIRED gpu_dycore_RGNMP_${phase} LABELS long)
+endforeach()
+# RGNMA ... RGNMH on the GPU (the Noah-MP column kernel with their options: the soil composition of soil 2 and 3,
+# PedoTransferSR2006 and the MPAS revision's branches in the column): as RGNMP's GPU tests
+foreach(case IN LISTS RGNM_CASES)
+  set(ref ${CPPMPAS_REFS_DIR}/${RGNM_TAG_${case}}/${case})
+  add_test(NAME gpu_dycore_run_${case} COMMAND ${GPU} --clean ${W}/gpu_dycore_${case} -- ${CMAKE_COMMAND} -E env sh -c
+    "rm -rf '${W}/gpu_dycore_${case}' && mkdir -p '${W}/gpu_dycore_${case}' && '${GEXE}' run '${ref}/init/x1.10242.init.nc' '${W}/gpu_dycore_${case}' --namelist '${ref}/steps/namelist.atmosphere' --scalars qv,qc,qr,qi,qs,qg --steps 10 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
+  cppmpas_gpu_props(gpu_dycore_run_${case} FIXTURES_SETUP gpu_dycore_${case})
+  set_tests_properties(gpu_dycore_run_${case} PROPERTIES TIMEOUT 3600)
+  add_test(NAME gpu_dycore_${case}_steps COMMAND ${GPU} -- ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE}
+    ${ref}/steps ${W}/gpu_dycore_${case} ${W}/gpu_dycore_${case}_compare.json 165)
+  cppmpas_gpu_props(gpu_dycore_${case}_steps FIXTURES_REQUIRED gpu_dycore_${case})
+  add_test(NAME gpu_dycore_${case}_vs_cpu COMMAND ${GPU} -- ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE}
+    ${W}/dycore_${case} ${W}/gpu_dycore_${case} ${W}/gpu_dycore_${case}_vs_cpu.json 165)
+  cppmpas_gpu_props(gpu_dycore_${case}_vs_cpu FIXTURES_REQUIRED "gpu_dycore_${case};dycore_${case}")
+  foreach(phase streams restart)
+    if(phase STREQUAL "streams")
+      set(input ${ref}/init/x1.10242.init.nc)
+      set(dir forecast)
+      set(nfiles 16)
+      set(nvars 2198)
+    else()
+      set(input ${ref}/forecast/restart.2026-10-12_12.00.00.nc)
+      set(dir restart)
+      set(nfiles 9)
+      set(nvars 1193)
+    endif()
+    add_test(NAME gpu_dycore_run_${case}_${phase} COMMAND ${GPU} --clean ${W}/gpu_dycore_${case}_${phase} -- ${CMAKE_COMMAND} -E env sh -c
+      "rm -rf '${W}/gpu_dycore_${case}_${phase}' && mkdir -p '${W}/gpu_dycore_${case}_${phase}' && '${GEXE}' run '${input}' '${W}/gpu_dycore_${case}_${phase}' --namelist '${ref}/${dir}/namelist.atmosphere' --streams '${ref}/${dir}/streams.atmosphere' --scalars qv,qc,qr,qi,qs,qg --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
+    cppmpas_gpu_props(gpu_dycore_run_${case}_${phase} FIXTURES_SETUP gpu_dycore_${case}_${phase} LABELS long)
+    set_tests_properties(gpu_dycore_run_${case}_${phase} PROPERTIES TIMEOUT 7200)
+    add_test(NAME gpu_dycore_${case}_${phase}_all COMMAND ${GPU} -- ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+      ${ref}/${dir} ${W}/gpu_dycore_${case}_${phase} ${W}/gpu_dycore_${case}_${phase}.json ${nfiles} ${nvars})
+    cppmpas_gpu_props(gpu_dycore_${case}_${phase}_all FIXTURES_REQUIRED gpu_dycore_${case}_${phase} LABELS long)
+  endforeach()
 endforeach()
 # RGCFT and RGSFC on the GPU (cal_cldfra3's column kernel with its arrays in the column work buffer; SFCLAY1D one
 # point per thread): steps 0-10 against the reference and against the CPU build's, and (label long) the 24 h forecast
