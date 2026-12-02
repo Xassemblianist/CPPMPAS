@@ -380,7 +380,7 @@ set_tests_properties(mpi_dycore_RGSNDP4_soundings PROPERTIES FIXTURES_REQUIRED m
 #   RGSSTP4, RGOVP4, RGOFFP4, RGCPSSTP4, RGCPOVP4, RGCPOFFP4  the override sets (RGSST's surface file read per block
 #                                                        element, --sfc-streams for the steps)
 #   RGCPSNDP4                                            the soundings with convection_permitting (RGCPSND: RGSND with
-#                                                        CP_NAMELIST; no one-rank reference of its own)
+#                                                        CP_NAMELIST and the tables phase)
 # each with its steps (dycore_compare.py), its forecast and its restart run (every file and variable through
 # streams_compare.py, and restart_timestamp); and the dycore's restart run on 2 and 4 ranks (MW).
 # cppmpas_mpi_case(<case> <fvars> <rvars> [THOMPSON] [SFC] [SCALARS s] [STEPVARS n] [FFILES n] [RFILES n]
