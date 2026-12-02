@@ -243,7 +243,7 @@ set_tests_properties(mpi_dycore_${id}_streams_all PROPERTIES FIXTURES_REQUIRED m
 
 # the physics configurations not verified on several ranks are refused before anything is written (2 ranks, RGP2's
 # init and partition): RGCPOV's convection_permitting with RGOV's cadences, RGOV's cadences, a scheme change (RGKF's
-# cu_kain_fritsch), RGOFF's switches, RGSST's surface updates, config_microp_re (RGRE), the soundings with
+# cu_kain_fritsch), RGOFF's set (refused at its convection 'off'), RGSST's surface updates, config_microp_re (RGRE), the soundings with
 # convection_permitting (RGCP's options with RGSND's interval); and the dycore runs' --streams (MW's forecast streams)
 set(MPI_REF_RGP2 ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgp2-001/RGP2)
 set(MPI_RGP2_RUN run ${MPI_REF_RGP2}/init/x1.10242.init.nc ${W}/x_dir --tables ${CPPMPAS_MPAS_TABLES} --rrtmg
@@ -257,7 +257,7 @@ cppmpas_mpi_error_test(rgov "RGOV's cadences on 2 ranks has no verified port"
 cppmpas_mpi_error_test(rgkf "config_convection_scheme = 'cu_kain_fritsch' on 2 ranks has no verified port"
   ${MPI_RGP2_RUN} --namelist ${CMAKE_SOURCE_DIR}/tests/namelists/RGKF/steps/namelist.atmosphere
   --scalars qv,qc,qr,qi,qs,qg)
-cppmpas_mpi_error_test(rgoff "RGOFF's switches on 2 ranks has no verified port"
+cppmpas_mpi_error_test(rgoff "config_convection_scheme = 'off' on 2 ranks has no verified port"
   ${MPI_RGP2_RUN} --namelist ${CMAKE_SOURCE_DIR}/tests/namelists/RGOFF/steps/namelist.atmosphere
   --scalars qv,qc,qr,qi,qs,qg)
 cppmpas_mpi_error_test(rgsst "RGSST's surface updates on 2 ranks has no verified port"
