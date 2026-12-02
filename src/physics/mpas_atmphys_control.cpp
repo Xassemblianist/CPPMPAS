@@ -251,7 +251,7 @@ std::vector<std::string> mynn_changes(const PhysicsConfig& c) {
 // the MYNN option sets the references verify (RGMYL .. RGMYT, ci/rgmy/README.md of cppmpas-data)
 const std::vector<std::vector<std::string>>& mynn_sets() {
   static const std::vector<std::vector<std::string>> s = {
-      {"config_mynn_tkebudget = 1", "config_mynn_closure = 3.0"},  // RGMYL
+      {"config_mynn_closure = 3.0"},                                // RGMYL
       {"config_mynn_cloudpdf = 0", "config_mynn_scaleaware = 0", "config_mynn_dheat_opt = 0",
        "config_mynn_mixscalars = 0"},                                  // RGMYP
       {"config_mynn_mixlength = 0", "config_mynn_stfunc = 0"},     // RGMYM
@@ -259,7 +259,6 @@ const std::vector<std::vector<std::string>>& mynn_sets() {
        "config_mynn_topdown = 1", "config_mynn_edmf_mom = 1", "config_mynn_edmf_tke = 1",
        "config_mynn_edmf_output = 1", "config_mynn_mixqt = 1"},  // RGMYB
       {"config_mynn_edmf = 0", "config_mynn_mixclouds = 0"},     // RGMYC
-      {"config_mynn_edmf_dd = 1"},                               // RGMYD
       {"config_mynn_tkeadvect = true"}};                         // RGMYT
   return s;
 }
@@ -337,13 +336,15 @@ void check_physics_supported(const PhysicsConfig& c) {
     if (c.config_gfconv_closure_deep != 0) no("config_gfconv_closure_deep /= 0 in the model run");
     if (c.config_gfconv_closure_shallow != 8) no("config_gfconv_closure_shallow /= 8 in the model run");
     // the MYNN options (physics/bl_mynn.hpp, MPAS's bl_mynn.F90 / bl_mynn_subroutines.F90): RGMYL (closure 3.0,
-    // tkebudget 1), RGMYP (cloudpdf 0, scaleaware 0, dheat_opt 0, mixscalars 0), RGMYM (mixlength 0, stfunc 0),
-    // RGMYB (cloudpdf 1,
-    // mixlength 1, topdown 1, edmf_mom 1, edmf_tke 1, edmf_output 1, mixqt 1, tkebudget 1), RGMYC (edmf 0,
-    // mixclouds 0), RGMYD (edmf_dd 1) and RGMYT (tkeadvect, with its restart) prove each set whole; the options of a
-    // set switch independent code (none turns another's code off), so each value also alone. Any other
-    // combination, value (closure 2.0 too, though MPAS compares closure only with 2.5 and 3.0, BS:1857, 2353, 2402)
-    // or restart (but RGMYT's) has no run that verifies it
+    // a 2 h forecast: MPAS's own stops near 03:00), RGMYP (cloudpdf 0, scaleaware 0, dheat_opt 0, mixscalars 0),
+    // RGMYM (mixlength 0, stfunc 0), RGMYB (cloudpdf 1, mixlength 1, topdown 1, edmf_mom 1, edmf_tke 1, edmf_output
+    // 1, mixqt 1, tkebudget 1), RGMYC (edmf 0, mixclouds 0) and RGMYT (tkeadvect, with its restart) prove each set
+    // whole; the options of a set switch independent code (none turns another's code off), so each value also alone.
+    // edmf_dd = 1 is refused: DDMF_JPL's stratocumulus branch, which runs from the first step in RGMYD
+    // (mpas842-dbl-rgmyd-002: 57067 "qstar=" lines in its forecast's output), starts condensation_edmf from QCn before
+    // QCn is set (BS:6166), a value MPAS's own code does not define. Any other combination, value (closure 2.0 too,
+    // though MPAS compares closure only with 2.5 and 3.0, BS:1857, 2353, 2402) or restart (but RGMYT's) has no run
+    // that verifies it
     if (const std::string r = mynn_options_refused(c); !r.empty()) no(r);
     if (c.config_do_DAcycling) no("config_do_DAcycling = true in the model run");
     // a restart run (config_do_restart = true) is proven with RGCP24's options: RGCPR (mpas842-dbl-rgcpr-001), the

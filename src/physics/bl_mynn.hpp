@@ -6,19 +6,18 @@
 // Written from MPAS's Fortran: CPPWRF ports MYNN-EDMF v6 (WRF 4.8), whose routines differ from this v5 line, so no
 // CPPWRF code is shared.
 //
-// Ported (the path of MPAS's defaults, Registry.xml config_mynn_*): bl_mynn_init (BM:24-122), bl_mynn_run for one
-// column (BM:130-1240), and from BS: mym_initialize (473-633), mym_level2 (677-788), mym_length (808-1202, mixlength 2),
-// mym_turbulence (1577-2108, closure < 3), mym_predict (2156-2526, closure <= 2.5), mym_condensation (2562-2981,
-// cloudpdf 2), mynn_tendencies (2987-4092, mixqt 0), moisture_check (4095-4182), retrieve_exchange_coeffs
-// (4316-4340), tridiag2 (4380-4412), get_pblh (4475-4615), dmp_mf (4637-5785, momentum and TKE transport off, no
-// chemistry), condensation_edmf (5789-5846), scale_aware (6273-6344), phim (6346-6395), phih (6398-6444); MS
-// esat_blend, qsat_blend (waterice absent), xl_blend. Refused (BlMynnOptions::check): bl_mynn_mixlength 0 / 1 (BS
-// 880-1057 and boulac_length), bl_mynn_closure > 2.5 (the prognostic tsq / qsq / cov of level 3), bl_mynn_cloudpdf
-// other than 2 (BS:2649-2772, erf), bl_mynn_stfunc 0 (BM:831-837), bl_mynn_topdown (topdown_cloudrad), bl_mynn_edmf
-// off and bl_mynn_edmf_mom / _tke / _dd on (DMP_mf's momentum and TKE plumes, ddmf_jpl), bl_mynn_mixqt,
-// bl_mynn_cloudmix off, bl_mynn_mixscalars off, bl_mynn_tkebudget, bl_mynn_tkeadvect, bl_mynn_output, spp_pbl > 0,
-// icloud_bl > 0, and the number concentrations of the aerosol-aware Thompson scheme (flag_qnc / qnwfa / qnifa /
-// qnbca) and ozone (flag_qoz).
+// Ported: bl_mynn_init (BM:24-122), bl_mynn_run for one column (BM:130-1240) with the config_mynn_* options as
+// MPAS passes them (module_bl_mynn.F:309-337), and from BS: mym_initialize (473-633), mym_level2 (677-788),
+// mym_length (808-1202, mixlength 0, 1 and 2) with boulac_length (1376-1526), mym_turbulence (1577-2108, closure
+// 2.5 and 3), mym_predict (2156-2526), mym_condensation (2562-2981, cloudpdf 0, 1 and 2), mynn_tendencies
+// (2987-4092, mixqt, cloudmix), moisture_check (4095-4182), retrieve_exchange_coeffs (4316-4340), tridiag2
+// (4380-4412), get_pblh (4475-4615), dmp_mf (4637-5785, with momentum and TKE transport; no chemistry),
+// condensation_edmf (5789-5846), DDMF_JPL (5892-6269) up to its stratocumulus branch, scale_aware (6273-6344),
+// phim (6346-6395), phih (6398-6444), topdown_cloudrad (6446-6560); MS esat_blend, qsat_blend (waterice absent),
+// xl_blend. Hard errors: DDMF_JPL's stratocumulus branch (an unset first guess in MPAS, ddmf_jpl), bl_mynn_cloudpdf
+// < 0 (BS:2960), spp_pbl > 0, icloud_bl > 0, and the number concentrations of the aerosol-aware Thompson scheme
+// (flag_qnc / qnwfa / qnifa / qnbca) and ozone (flag_qoz) (BlMynnOptions::refused and the driver); which option
+// values and sets run: check_physics_supported.
 //
 // Reference object code (bin/atmosphere_model sha256 524a1cf4...): bl_mynn.F90, bl_mynn_subroutines.F90 and
 // mynn_shared.F90 compiled standalone with the reference flags (gfortran 14.2 -O3 -ffree-line-length-none

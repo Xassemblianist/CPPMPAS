@@ -75,8 +75,6 @@
 //   namelists/RGMYB/forecast/namelist.atmosphere
 //   namelists/RGMYC/steps/namelist.atmosphere
 //   namelists/RGMYC/forecast/namelist.atmosphere
-//   namelists/RGMYD/steps/namelist.atmosphere
-//   namelists/RGMYD/forecast/namelist.atmosphere
 //   namelists/RGMYT/steps/namelist.atmosphere
 //   namelists/RGMYT/forecast/namelist.atmosphere
 //   namelists/RGMYT/restart/namelist.atmosphere
@@ -203,19 +201,19 @@ CPPMPAS_NML_OPTION("physics", "config_gfconv_closure_shallow", "integer", "8", "
 CPPMPAS_NML_OPTION("physics", "config_mynn_tkeadvect", "logical", "false", "false\ntrue")
 CPPMPAS_NML_OPTION("physics", "config_mynn_tkebudget", "integer", "0", "0\n1")
 CPPMPAS_NML_OPTION("physics", "config_mynn_closure", "real", "2.5", "2.5\n3.0")
-CPPMPAS_NML_OPTION("physics", "config_mynn_cloudpdf", "integer", "2", "0\n1\n2")
-CPPMPAS_NML_OPTION("physics", "config_mynn_mixlength", "integer", "2", "0\n1\n2")
-CPPMPAS_NML_OPTION("physics", "config_mynn_stfunc", "integer", "1", "0\n1")
+CPPMPAS_NML_OPTION("physics", "config_mynn_cloudpdf", "integer", "2", "2\n0\n1")
+CPPMPAS_NML_OPTION("physics", "config_mynn_mixlength", "integer", "2", "2\n0\n1")
+CPPMPAS_NML_OPTION("physics", "config_mynn_stfunc", "integer", "1", "1\n0")
 CPPMPAS_NML_OPTION("physics", "config_mynn_topdown", "integer", "0", "0\n1")
-CPPMPAS_NML_OPTION("physics", "config_mynn_scaleaware", "integer", "1", "0\n1")
-CPPMPAS_NML_OPTION("physics", "config_mynn_dheat_opt", "integer", "1", "0\n1")
-CPPMPAS_NML_OPTION("physics", "config_mynn_edmf", "integer", "1", "0\n1")
-CPPMPAS_NML_OPTION("physics", "config_mynn_edmf_dd", "integer", "0", "0\n1")
+CPPMPAS_NML_OPTION("physics", "config_mynn_scaleaware", "integer", "1", "1\n0")
+CPPMPAS_NML_OPTION("physics", "config_mynn_dheat_opt", "integer", "1", "1\n0")
+CPPMPAS_NML_OPTION("physics", "config_mynn_edmf", "integer", "1", "1\n0")
+CPPMPAS_NML_OPTION("physics", "config_mynn_edmf_dd", "integer", "0", "0")
 CPPMPAS_NML_OPTION("physics", "config_mynn_edmf_mom", "integer", "0", "0\n1")
 CPPMPAS_NML_OPTION("physics", "config_mynn_edmf_tke", "integer", "0", "0\n1")
 CPPMPAS_NML_OPTION("physics", "config_mynn_edmf_output", "integer", "0", "0\n1")
-CPPMPAS_NML_OPTION("physics", "config_mynn_mixscalars", "integer", "1", "0\n1")
-CPPMPAS_NML_OPTION("physics", "config_mynn_mixclouds", "integer", "1", "0\n1")
+CPPMPAS_NML_OPTION("physics", "config_mynn_mixscalars", "integer", "1", "1\n0")
+CPPMPAS_NML_OPTION("physics", "config_mynn_mixclouds", "integer", "1", "1\n0")
 CPPMPAS_NML_OPTION("physics", "config_mynn_mixqt", "integer", "0", "0\n1")
 CPPMPAS_NML_OPTION("physics", "config_bucket_radt", "real", "1000000000.0", "1000000000.0\n5000000.0")
 CPPMPAS_NML_OPTION("physics", "config_bucket_rainc", "real", "100.0", "100.0\n2.0")

@@ -117,7 +117,7 @@ def layout_problems(inp, recs):
 MYNN_INT = {"tkeadvect": 0, "tkebudget": 0, "cloudpdf": 2, "mixlength": 2, "stfunc": 1, "topdown": 0, "edmf": 1,
             "edmf_dd": 0, "edmf_mom": 0, "edmf_tke": 0, "edmf_output": 0, "mixscalars": 1, "mixclouds": 1, "mixqt": 0}
 # the option sets of the references RGMYL .. RGMYT (cppmpas-data ci/cases.py MYNN_CASES)
-MYNN_SETS = {"L": "closure=3.0+tkebudget=1", "P": "cloudpdf=0+scaleaware=0+dheat_opt=0+mixscalars=0",
+MYNN_SETS = {"L": "closure=3.0", "P": "cloudpdf=0+scaleaware=0+dheat_opt=0+mixscalars=0",
              "M": "mixlength=0+stfunc=0",
              "B": "cloudpdf=1+mixlength=1+topdown=1+edmf_mom=1+edmf_tke=1+edmf_output=1+mixqt=1+tkebudget=1",
              "C": "edmf=0+mixclouds=0", "D": "edmf_dd=1", "T": "tkeadvect=1"}

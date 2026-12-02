@@ -149,3 +149,16 @@ dycore_run_RGIAU_streams	800
 dycore_run_RGIAU_restart	600
 dycore_RGIAU_streams_all	100
 dycore_RGIAU_restart_all	60
+dycore_run_RGMYL	150
+dycore_run_long_RGMYL_forecast	300
+dycore_run_RGMYP	150
+dycore_run_long_RGMYP_forecast	800
+dycore_run_RGMYM	150
+dycore_run_long_RGMYM_forecast	800
+dycore_run_RGMYB	150
+dycore_run_long_RGMYB_forecast	800
+dycore_run_RGMYC	150
+dycore_run_long_RGMYC_forecast	800
+dycore_run_RGMYT	150
+dycore_run_long_RGMYT_forecast	800
+dycore_run_long_RGMYT_restart	400
