@@ -9,7 +9,6 @@
 #include "core/error.hpp"
 #include "core/libm.hpp"
 #include "physics/cam/cam_column.hpp"
-#include "physics/cam/cam_column_impl.hpp"
 #include "physics/cam/cam_lw_detail.hpp"
 
 namespace cppmpas::phys::cam {
@@ -17,68 +16,77 @@ namespace cppmpas::phys::cam {
 using detail::c_max;
 using detail::c_min;
 
-A1 Arena::a1(int lo, int hi) {
-  d_.emplace_back(new double[std::size_t(hi - lo + 1)]());
-  return A1{d_.back().get(), lo};
-}
-A2 Arena::a2(int lo1, int hi1, int lo2, int hi2) {
-  d_.emplace_back(new double[std::size_t(hi1 - lo1 + 1) * std::size_t(hi2 - lo2 + 1)]());
-  return A2{d_.back().get(), lo1, hi1 - lo1 + 1, lo2};
-}
-A3 Arena::a3(int lo1, int hi1, int lo2, int hi2, int lo3, int hi3) {
-  d_.emplace_back(new double[std::size_t(hi1 - lo1 + 1) * std::size_t(hi2 - lo2 + 1) * std::size_t(hi3 - lo3 + 1)]());
-  return A3{d_.back().get(), lo1, hi1 - lo1 + 1, lo2, hi2 - lo2 + 1, lo3};
-}
-I1 Arena::i1(int lo, int hi) {
-  i_.emplace_back(new int[std::size_t(hi - lo + 1)]());
-  return I1{i_.back().get(), lo};
-}
-I2 Arena::i2(int lo1, int hi1, int lo2, int hi2) {
-  i_.emplace_back(new int[std::size_t(hi1 - lo1 + 1) * std::size_t(hi2 - lo2 + 1)]());
-  return I2{i_.back().get(), lo1, hi1 - lo1 + 1, lo2};
-}
-
-Column::Column(const CamTables& t, int pver_, int levsiz_, int num_months_, int paerlev_)
-    : T(t), pver(pver_), pverp(pver_ + 1), levsiz(levsiz_), num_months(num_months_), paerlev(paerlev_) {
+// CPU and CUDA: the arrays in the column's bytes (cam_column.hpp), in the order Arena handed them out before
+CPPMPAS_HD Column::Column(const CamTables& t, int pver_, int levsiz_, int num_months_, int paerlev_, char* work,
+                          std::size_t bytes)
+    : T(t), pver(pver_), pverp(pver_ + 1), levsiz(levsiz_), num_months(num_months_), paerlev(paerlev_),
+      ar_(work, bytes) {
   q = ar_.a2(1, pver, 1, 3);
-  for (A1* a : {&cld, &pmid, &lnpmid, &pdel, &this->t, &zm}) *a = ar_.a1(1, pver);
+  cld = ar_.a1(1, pver);
+  pmid = ar_.a1(1, pver);
+  lnpmid = ar_.a1(1, pver);
+  pdel = ar_.a1(1, pver);
+  this->t = ar_.a1(1, pver);
+  zm = ar_.a1(1, pver);
   pint = ar_.a1(1, pverp);
   lnpint = ar_.a1(1, pverp);
   ozmixmj = ar_.a2(1, levsiz, 1, num_months);
   aerosoljp = ar_.a2(1, paerlev, 1, naer_all);
   aerosoljn = ar_.a2(1, paerlev, 1, naer_all);
-  for (A1* a : {&cicewp, &cliqwp, &emis, &rel, &rei}) *a = ar_.a1(1, pver);
+  cicewp = ar_.a1(1, pver);
+  cliqwp = ar_.a1(1, pver);
+  emis = ar_.a1(1, pver);
+  rel = ar_.a1(1, pver);
+  rei = ar_.a1(1, pver);
   pmxrgn = ar_.a1(1, pverp);
   tauxcl = ar_.a1(0, pver);
   tauxci = ar_.a1(0, pver);
-  for (A1* a : {&fsup, &fsupc, &fsdn, &fsdnc, &flup, &flupc, &fldn, &fldnc}) *a = ar_.a1(1, pverp);
+  fsup = ar_.a1(1, pverp);
+  fsupc = ar_.a1(1, pverp);
+  fsdn = ar_.a1(1, pverp);
+  fsdnc = ar_.a1(1, pverp);
+  flup = ar_.a1(1, pverp);
+  flupc = ar_.a1(1, pverp);
+  fldn = ar_.a1(1, pverp);
+  fldnc = ar_.a1(1, pverp);
   qrs = ar_.a1(1, pver);
   qrl = ar_.a1(1, pver);
-  for (A1* a : {&o3vmr, &o3mmr, &pbr, &rh, &esat, &qsat, &n2o, &ch4, &cfc11, &cfc12}) *a = ar_.a1(1, pver);
+  o3vmr = ar_.a1(1, pver);
+  o3mmr = ar_.a1(1, pver);
+  pbr = ar_.a1(1, pver);
+  rh = ar_.a1(1, pver);
+  esat = ar_.a1(1, pver);
+  qsat = ar_.a1(1, pver);
+  n2o = ar_.a1(1, pver);
+  ch4 = ar_.a1(1, pver);
+  cfc11 = ar_.a1(1, pver);
+  cfc12 = ar_.a1(1, pver);
   pnm = ar_.a1(1, pverp);
   ozmix = ar_.a1(1, levsiz);
   aerosol = ar_.a2(1, pver, 1, naer_all);
   aer_m = ar_.a2(1, pver, 1, naer);
   aer_p = ar_.a2(1, pver, 1, naer);
   aer_lev = ar_.a2(1, pverp, 1, naer);
+  ficemr = ar_.a1(1, pver);
   lw_alloc();
   sw_alloc();
 }
 
-Column::~Column() = default;
+std::size_t Column::block_bytes(const CamTables& t, int pver, int levsiz, int num_months, int paerlev) {
+  const Column counted(t, pver, levsiz, num_months, paerlev, nullptr, 0);  // the arrays counted, none carved out
+  return (sizeof(Column) + 7) / 8 * 8 + counted.ar_.used();
+}
 
 // RC:1910-2030 with cldefr (CS:1742-1789: reltab, reitab), cldems and cldovrlap. tgicewp, tgliqwp, tgwp, gwp, tpw
 // and effcld feed nothing MPAS reads.
-void Column::param_cldoptics_calc() {
+CPPMPAS_HD void Column::param_cldoptics_calc() {
   const int ixl = T.ixcldliq, ixi = T.ixcldice;
-  double ficemr_[512];
-  if (pver + 1 > 512) throw Error("param_cldoptics_calc: more than 511 levels");
   for (int k = 1; k <= pver; ++k) {
     const double gicewp = q(k, ixi) * pdel(k) / T.gravmks * 1000.0;
     const double gliqwp = q(k, ixl) * pdel(k) / T.gravmks * 1000.0;
     cicewp(k) = gicewp / c_max(0.01, cld(k));
     cliqwp(k) = gliqwp / c_max(0.01, cld(k));
-    ficemr_[k] = q(k, ixi) / c_max(1.e-10, (q(k, ixi) + q(k, ixl)));
+    ficemr(k) = q(k, ixi) / c_max(1.e-10, (q(k, ixi) + q(k, ixl)));
   }
   // cldefr -> reltab (CS:2306-2364)
   {
@@ -93,9 +101,10 @@ void Column::param_cldoptics_calc() {
   // -> reitab (CS:2366-2389)
   for (int k = 1; k <= pver; ++k) {
     int index = int(t(k) - 179.);
-    index = std::min(std::max(index, 1), 94);
+    index = index > 1 ? index : 1;  // MIN(MAX(index, 1), 94)
+    index = index < 94 ? index : 94;
     const double corr = t(k) - double(int(t(k)));
-    rei(k) = retab[index - 1] * (1. - corr) + retab[index] * corr;
+    rei(k) = T.retab[index - 1] * (1. - corr) + T.retab[index] * corr;
   }
   // cldems (CS:2102-2155; cwp = cicewp + cliqwp, fice = ficemr): the loop is vectorised over i (_ZGVbN2v_exp)
   {
@@ -103,7 +112,7 @@ void Column::param_cldoptics_calc() {
     for (int k = 1; k <= pver; ++k) {
       const double cwp = cicewp(k) + cliqwp(k);
       const double kabsi = 0.005 + 1. / rei(k);
-      const double kabs = kabsl * (1. - ficemr_[k]) + kabsi * ficemr_[k];
+      const double kabs = kabsl * (1. - ficemr(k)) + kabsi * ficemr(k);
       emis(k) = 1. - detail::vexp(lv, -1.66 * kabs * cwp);
     }
   }
@@ -135,10 +144,10 @@ void Column::param_cldoptics_calc() {
 // pin(kk) < pmid <= pin(kk+1) is unique (pin non-decreasing), and with pmid increasing with k it is at or below the
 // column's kupper of the level above, so the column's own search from its kupper finds the same one. A column whose
 // pmid does not increase is a hard error.
-void Column::radozn() {
+CPPMPAS_HD void Column::radozn() {
   int kupper = 1;
   for (int k = 1; k <= pver; ++k) {
-    if (k > 1 && !(pmid(k) > pmid(k - 1))) throw Error("radozn: pmid does not increase downwards in a column");
+    if (k > 1 && !(pmid(k) > pmid(k - 1))) kernel_fail("radozn: pmid does not increase downwards in a column");
     bool found = false;
     for (int kk = kupper; kk <= levsiz - 1; ++kk) {
       if (pin[kk - 1] < pmid(k) && pmid(k) <= pin[kk]) {
@@ -164,7 +173,7 @@ void Column::radozn() {
 }
 
 // RC:7609-7693 (eccf = 1 in the CamCall)
-void Column::radinp() {
+CPPMPAS_HD void Column::radinp() {
   for (int k = 1; k <= pver; ++k) {
     pbr(k) = pmid(k) * 10.0;
     pnm(k) = pint(k) * 10.0;
@@ -176,7 +185,7 @@ void Column::radinp() {
 }
 
 // CS:1677-1740 (kstart..kend = 1..pver)
-void Column::aqsat() {
+CPPMPAS_HD void Column::aqsat() {
   const double omeps = 1.0 - T.epsqs;
   for (int k = 1; k <= pver; ++k) {
     esat(k) = T.estblf(t(k));
@@ -193,12 +202,12 @@ void Column::aqsat() {
 // mixing ratios of the layers into aerosol_mmr (pver, naer). As in radozn, MPAS's search over all columns from the
 // smallest kupper with the early stop when every column found its interval (kount = ncol) gives every column the
 // interval its own search from its kupper finds (m_hybi increasing, pint increasing with k: checked).
-void Column::vert_interpolate(double match_ps, const A2& aerosolc, const A2& aerosol_mmr) {
+CPPMPAS_HD void Column::vert_interpolate(double match_ps, const A2& aerosolc, const A2& aerosol_mmr) {
   const A2& aer = aer_lev;
   int kupper = 1;
   for (int m = 1; m <= naer; ++m) aer(1, m) = aerosolc(1, m);
   for (int k = 2; k <= pver; ++k) {
-    if (!(pint(k) > pint(k - 1))) throw Error("vert_interpolate: pint does not increase downwards in a column");
+    if (!(pint(k) > pint(k - 1))) kernel_fail("vert_interpolate: pint does not increase downwards in a column");
     bool found = false;
     for (int kk = kupper; kk <= paerlev - 1; ++kk) {
       const double v_coord = pint(k);
@@ -235,14 +244,14 @@ void Column::vert_interpolate(double match_ps, const A2& aerosolc, const A2& aer
 }
 
 // RC:988-1169 for this column (the month factors of the call in c; pint in Pa): aerosol (pver, naer_all)
-void Column::get_aerosol(const CamCall& c) {
+CPPMPAS_HD void Column::get_aerosol(const CamCall& c) {
   vert_interpolate(m_psjp, aerosoljp, aer_m);
   vert_interpolate(m_psjn, aerosoljn, aer_p);
   for (int m = 1; m <= naer; ++m)
     for (int k = 1; k <= pver; ++k) aerosol(k, m) = aer_m(k, m) * c.aer_fact1 + aer_p(k, m) * c.aer_fact2;
   // background (CS:1792-1871) into idxBG; tauback = 0 (CS:44)
   {
-    if (T.mxaerl == 0) throw Error("CAMrad abort: mxaerl equals 0 in subroutine background");
+    if (T.mxaerl == 0) kernel_fail("CAMrad abort: mxaerl equals 0 in subroutine background");
     const int pverr = pver, pverrp = pverp;
     constexpr double tauback = 0.;
     const double mass2mmr = T.gravmks / (pint(pverrp) - pint(pverrp - T.mxaerl));
@@ -271,7 +280,7 @@ void Column::get_aerosol(const CamCall& c) {
 }
 
 // RC:1426-1909 (radforce = trace_gas = .false.)
-void Column::radctl(const CamCall& c) {
+CPPMPAS_HD void Column::radctl(const CamCall& c) {
   co2vmr_ = c.co2vmr;
   // oznint (RC:917-986) for this column
   for (int k = 1; k <= levsiz; ++k) ozmix(k) = ozmixmj(k, c.oz_nm) * c.oz_fact1 + ozmixmj(k, c.oz_np) * c.oz_fact2;

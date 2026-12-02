@@ -2482,6 +2482,13 @@ MUTATIONS += [
     ("src/physics/mpas_atmphys_driver.cpp", "      r.cam.doabsems = true;\n", "", RGCAMT),
 ]
 
+# the CAM radiation's column blocks (physics/cam/cam_column.hpp Column::block_bytes, Arena): a block 8 bytes short of
+# the Column and its arrays, refused by Arena's bound (kernel_fail) instead of a write past the block
+MUTATIONS += [
+    ("src/physics/cam/cam_rad.cpp", "  return (sizeof(Column) + 7) / 8 * 8 + counted.ar_.used();",
+     "  return (sizeof(Column) + 7) / 8 * 8 + counted.ar_.used() - 8;", ["cam_column"]),
+]
+
 def ctest(build, regex):
     """CTest on the tests the regex selects, one at a time (-j 1 overrides CTEST_PARALLEL_LEVEL)"""
     # without CTEST_OUTPUT_ON_FAILURE: a failing test's own output could hold a line that reads as another test's status

@@ -403,12 +403,4 @@ void check_physics_supported(const PhysicsConfig& c) {
   }
 }
 
-// The configurations the CUDA build refuses although the CPU build runs them (phase 1 of the CAM radiation: the CAM
-// column code runs on the host only)
-void check_physics_supported_device(const PhysicsConfig& c) {
-  if (c.config_radt_lw_scheme == "cam_lw" || c.config_radt_sw_scheme == "cam_sw")
-    throw Error("physics: config_radt_lw_scheme = 'cam_lw' / config_radt_sw_scheme = 'cam_sw' run on the CPU only: "
-                "the CUDA build of cppmpas has no device port of the CAM radiation (use the CPU build)");
-}
-
 }  // namespace cppmpas::phys

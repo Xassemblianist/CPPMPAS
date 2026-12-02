@@ -117,7 +117,6 @@ RadiationPools radiation_pools(PhysicsRun& r, const Mesh& m, RegistryPools& p) {
   return q;
 }
 
-#if !defined(CPPMPAS_USE_CUDA)
 // the CAM radiation's pools (mpas_atmphys_radiation_cam.hpp): the aerosols var_array (Registry.xml:1752-1790, index
 // order), m_hybi, m_ps and pressure_base
 CamPools cam_pools(PhysicsRun& r, Diag& d, RegistryPools& p) {
@@ -140,7 +139,6 @@ CamFlags cam_flags(const PhysicsRun& r) {
   f.dt_dyn = r.dt_dyn;
   return f;
 }
-#endif
 
 LsmConfig lsm_config(const PhysicsRun& r) {
   LsmConfig c;
@@ -633,15 +631,11 @@ void physics_core_init(PhysicsRun& r, const Mesh& m, State& s, Diag& d, Registry
   if (c.config_radt_sw_scheme == "rrtmg_sw" || c.config_radt_lw_scheme == "rrtmg_lw")
     init_radiation_rrtmg(r.rrtmg_lw_tables, r.rrtmg_sw_tables, r.rrtmg);
   if (c.config_radt_sw_scheme == "cam_sw" || c.config_radt_lw_scheme == "cam_lw") {
-#if defined(CPPMPAS_USE_CUDA)
-    throw Error("cam_lw / cam_sw: the CAM radiation runs on the CPU only (the CPU build of cppmpas)");
-#else
     RadiationPools q = radiation_pools(r, m, p);
     CamPools cq = cam_pools(r, d, p);
     r.cam.num_aerosols = static_cast<int>(cq.aerosols.size()) - 1;  // MG:453, 730-731
     r.cam.num_aerlevels = p.dim("nAerLevels", false);
     camradinit(r.table_dir, q, cq, r.cam, m.nCells, m.nCellsSolve(), m.nVertLevels, c.camdim1, log);
-#endif
   }
 }
 
@@ -786,12 +780,8 @@ void physics_driver(PhysicsRun& r, const Mesh& m, State& s, Diag& d, RegistryPoo
     if (r.l_radtsw) {
       timers::Scope t_("rrtmg_swrad");
       if (c.config_radt_sw_scheme == "cam_sw") {  // RS:947-996
-#if defined(CPPMPAS_USE_CUDA)
-        throw Error("cam_sw: the CAM radiation runs on the CPU only");
-#else
         CamPools cq = cam_pools(r, d, p);
         driver_radiation_sw_cam(xtime_s, q, cq, v, r.rad, r.cam, cam_flags(r), its, ite);
-#endif
       } else {
         driver_radiation_sw(itimestep, q, v, r.rad, r.rrtmg, xtime_s, its, ite);
       }
@@ -799,12 +789,8 @@ void physics_driver(PhysicsRun& r, const Mesh& m, State& s, Diag& d, RegistryPoo
     if (r.l_radtlw) {
       timers::Scope t_("rrtmg_lwrad");
       if (c.config_radt_lw_scheme == "cam_lw") {  // RL:888-950
-#if defined(CPPMPAS_USE_CUDA)
-        throw Error("cam_lw: the CAM radiation runs on the CPU only");
-#else
         CamPools cq = cam_pools(r, d, p);
         driver_radiation_lw_cam(xtime_s, q, cq, v, r.rad, r.cam, cam_flags(r), its, ite);
-#endif
       } else {
         driver_radiation_lw(xtime_s, q, v, r.rad, r.rrtmg, its, ite);
       }

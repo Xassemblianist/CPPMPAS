@@ -14,7 +14,8 @@
 // zeroed by the first call of a run (xtime_s < 1e-12, RL:545-570, RS:651-674). MPAS's registry fields of the same names
 // are not in the restart stream and radiation_camlw_to_MPAS (RL:721-765) is never called: a restart run starts them
 // from zero again (and its CAM alarm, anchored at the restart time, rings at its first step).
-// Phase 1: the CPU only. The CUDA build refuses the CAM schemes (check_physics_supported_device).
+// The CUDA build runs camrad's columns as a kernel, one thread per column (mpas_atmphys_radiation_cam.cpp
+// CamColumnKernel): the tables in managed memory (dev_tables, store), abstot / absnxt / emstot managed arrays.
 #include <string>
 #include <vector>
 
@@ -27,12 +28,16 @@
 namespace cppmpas::phys {
 
 struct CamRad {
-  cam::CamTables tables;
+  cam::CamTables tables;                  // camradinit's (host)
+  cam::CamTableStore store;               // the large tables tables / dev_tables point into
+  FStorage<cam::CamTables> dev_tables;    // one copy of tables for the column kernel (managed in the CUDA build)
   int cam_abs_dim1 = 0, cam_abs_dim2 = 0;  // MG:720-721
   int num_aerosols = 0, num_aerlevels = 0;  // MG:730-731
   bool doabsems = false;                    // MG:719, MG:323-327
   // abstot_p (pverp, pverp), absnxt_p (pver, cam_abs_dim1), emstot_p (pverp) of every column 1..nCellsSolve
-  std::vector<double> abstot, absnxt, emstot;
+  // (managed memory in the CUDA build: the column kernel reads and writes them, the host reads abstot(1,1) of the
+  // first column, RC:436-446)
+  FStorage<double> abstot, absnxt, emstot;
 };
 
 // The CAM views of the pools (besides RadiationPools)

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // See cam_tables.hpp. CI = physics/mpas_atmphys_camrad_init.F, CS = physics_wrf/module_ra_cam_support.F (MPAS v8.4.2).
-// Host code only (the tables are built once, before the first step).
+// Host code (the tables are built once, before the first step) but estblf, which the column kernel calls.
 #include "physics/cam/cam_tables.hpp"
 
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <fstream>
@@ -116,8 +117,12 @@ void gffgch(double t, double& es, int& itype, double tmelt) {
     const double f3 = -1.3816 * (libm::pow(10.0, e1) - 1.0) / 10000000.0;
     const double f4 = 8.1328 * (libm::pow(10.0, e2) - 1.0) / 1000.0;
     // log10(ps) of a constant: gfortran folds it at compile time (no log10 call for it in gffgch's object code),
-    // correctly rounded, as GCC folds __builtin_log10 of a constant here
-    constexpr double f5 = __builtin_log10(1013.246);
+    // correctly rounded. The literal is GCC's fold of __builtin_log10(1013.246) (checked by the static_assert in the
+    // g++ build; nvcc's front end cannot evaluate the builtin in a constant expression)
+    constexpr double f5 = 0x1.80bb4409e541bp+1;
+#if !defined(__CUDACC__)
+    static_assert(__builtin_log10(1013.246) == f5, "log10(1013.246) as gfortran / GCC fold it");
+#endif
     (void)ps;
     const double f = f1 + f2 + f3 + f4 + f5;
     es = (libm::pow(10.0, f)) * 100.0;
@@ -141,10 +146,10 @@ void gffgch(double t, double& es, int& itype, double tmelt) {
 }
 
 // CS:3091-3107
-double CamTables::estblf(double td) const {
+CPPMPAS_HD double CamTables::estblf(double td) const {
   const double e = sel_gt(sel_lt(td, tmax), tmin);  // max(min(td,tmax),tmin)
   const int i = int(e - tmin) + 1;
-  const double ai = __builtin_trunc(e - tmin);  // aint
+  const double ai = std::trunc(e - tmin);  // aint
   return (tmin + ai - e + 1.) * estbl[i - 1] - (tmin + ai - e) * estbl[i];
 }
 
@@ -208,7 +213,8 @@ struct BeRecords {
 
 }  // namespace
 
-void camradinit_tables(const std::string& dir, CamTables& t) {
+void camradinit_tables(const std::string& dir, CamTables& t, CamTableStore& store) {
+  for (int i = 0; i < 95; ++i) t.retab[i] = retab[i];
   // camradinit (CI:70-136)
   const double pstd = 101325.0;
   t.mwdry = 28.966;
@@ -267,11 +273,14 @@ void camradinit_tables(const std::string& dir, CamTables& t) {
     t.fwc1 = .30;
     t.fwc2 = 4.5;
     t.fc1 = 2.6;
-    const std::size_t n5 = std::size_t(n_p) * n_tp * n_u * n_te * n_rh;
+    const std::size_t n5 = n_h2o;
     BeRecords abs(dir + "/CAM_ABS_DATA.DBL", "module_ra_cam: error reading CAM_ABS_DATA (CAM_ABS_DATA.DBL)");
-    for (std::vector<double>* a : {&t.ah2onw, &t.eh2onw, &t.ah2ow, &t.cn_ah2ow, &t.cn_eh2ow, &t.ln_ah2ow, &t.ln_eh2ow}) {
-      a->assign(n5, 0.0);
-      abs.read(a->data(), n5);
+    store.h2o.assign(7 * n5, 0.0);
+    const double** h2o[7] = {&t.ah2onw, &t.eh2onw, &t.ah2ow, &t.cn_ah2ow, &t.cn_eh2ow, &t.ln_ah2ow, &t.ln_eh2ow};
+    for (int a = 0; a < 7; ++a) {
+      double* d = store.h2o.data() + std::size_t(a) * n5;
+      abs.read(d, n5);
+      *h2o[a] = d;
     }
     const int tmin = int(__builtin_lround(min_tp_h2o)), tmax = int(__builtin_lround(max_tp_h2o)) + 1;  // nint
     int itype = 0;
@@ -358,8 +367,25 @@ void camradinit_tables(const std::string& dir, CamTables& t) {
       t.wcphob[i - 1] = wcphil_opac[0 + irh * (i - 1)];
       t.gcphob[i - 1] = gcphil_opac[0 + irh * (i - 1)];
     }
-    for (std::vector<double>* a : {&t.ksul, &t.wsul, &t.gsul, &t.ksslt, &t.wsslt, &t.gsslt, &t.kcphil, &t.wcphil, &t.gcphil})
-      a->assign(std::size_t(nrh) * nspint, 0.0);
+    store.opt.assign(9 * n_opt, 0.0);
+    double* const ksul = store.opt.data();
+    double* const wsul = ksul + n_opt;
+    double* const gsul = wsul + n_opt;
+    double* const ksslt = gsul + n_opt;
+    double* const wsslt = ksslt + n_opt;
+    double* const gsslt = wsslt + n_opt;
+    double* const kcphil = gsslt + n_opt;
+    double* const wcphil = kcphil + n_opt;
+    double* const gcphil = wcphil + n_opt;
+    t.ksul = ksul;
+    t.wsul = wsul;
+    t.gsul = gsul;
+    t.ksslt = ksslt;
+    t.wsslt = wsslt;
+    t.gsslt = gsslt;
+    t.kcphil = kcphil;
+    t.wcphil = wcphil;
+    t.gcphil = gcphil;
     const int nbnd = nspint;
     double tmp[irh];
     // the argument f(:) of exp_interpol / lin_interpol: the array temporary opac(:,kbnd) / opac(1,kbnd)
@@ -372,15 +398,15 @@ void camradinit_tables(const std::string& dir, CamTables& t) {
       const double rh = 1.0 / nrh * (krh - 1);
       for (int kbnd = 1; kbnd <= nbnd; ++kbnd) {
         const std::size_t e = std::size_t(krh - 1) + std::size_t(nrh) * (kbnd - 1);
-        t.ksul[e] = exp_interpol(rh_opac, ratio(ksul_opac, kbnd), rh, irh) * first(ksul_opac, kbnd);
-        t.wsul[e] = lin_interpol(rh_opac, ratio(wsul_opac, kbnd), rh, irh) * first(wsul_opac, kbnd);
-        t.gsul[e] = lin_interpol(rh_opac, ratio(gsul_opac, kbnd), rh, irh) * first(gsul_opac, kbnd);
-        t.ksslt[e] = exp_interpol(rh_opac, ratio(ksslt_opac, kbnd), rh, irh) * first(ksslt_opac, kbnd);
-        t.wsslt[e] = lin_interpol(rh_opac, ratio(wsslt_opac, kbnd), rh, irh) * first(wsslt_opac, kbnd);
-        t.gsslt[e] = lin_interpol(rh_opac, ratio(gsslt_opac, kbnd), rh, irh) * first(gsslt_opac, kbnd);
-        t.kcphil[e] = exp_interpol(rh_opac, ratio(kcphil_opac, kbnd), rh, irh) * first(kcphil_opac, kbnd);
-        t.wcphil[e] = lin_interpol(rh_opac, ratio(wcphil_opac, kbnd), rh, irh) * first(wcphil_opac, kbnd);
-        t.gcphil[e] = lin_interpol(rh_opac, ratio(gcphil_opac, kbnd), rh, irh) * first(gcphil_opac, kbnd);
+        ksul[e] = exp_interpol(rh_opac, ratio(ksul_opac, kbnd), rh, irh) * first(ksul_opac, kbnd);
+        wsul[e] = lin_interpol(rh_opac, ratio(wsul_opac, kbnd), rh, irh) * first(wsul_opac, kbnd);
+        gsul[e] = lin_interpol(rh_opac, ratio(gsul_opac, kbnd), rh, irh) * first(gsul_opac, kbnd);
+        ksslt[e] = exp_interpol(rh_opac, ratio(ksslt_opac, kbnd), rh, irh) * first(ksslt_opac, kbnd);
+        wsslt[e] = lin_interpol(rh_opac, ratio(wsslt_opac, kbnd), rh, irh) * first(wsslt_opac, kbnd);
+        gsslt[e] = lin_interpol(rh_opac, ratio(gsslt_opac, kbnd), rh, irh) * first(gsslt_opac, kbnd);
+        kcphil[e] = exp_interpol(rh_opac, ratio(kcphil_opac, kbnd), rh, irh) * first(kcphil_opac, kbnd);
+        wcphil[e] = lin_interpol(rh_opac, ratio(wcphil_opac, kbnd), rh, irh) * first(wcphil_opac, kbnd);
+        gcphil[e] = lin_interpol(rh_opac, ratio(gcphil_opac, kbnd), rh, irh) * first(gcphil_opac, kbnd);
       }
     }
   }

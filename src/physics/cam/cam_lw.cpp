@@ -8,12 +8,12 @@
 // i that gfortran vectorises (the 2-lane libmvec function in a pair, the scalar one for the last column of an odd
 // count); exp / log / log10 / pow: a scalar call (a loop gfortran does not vectorise, or a call it hoists).
 #include <cmath>
+#include <limits>
 
 #include "core/error.hpp"
 #include "core/libm.hpp"
 #include "core/minmax.hpp"
 #include "physics/cam/cam_column.hpp"
-#include "physics/cam/cam_column_impl.hpp"
 #include "physics/cam/cam_lw_detail.hpp"
 
 namespace cppmpas::phys::cam {
@@ -24,7 +24,7 @@ using detail::c_min;
 namespace {
 
 // psi / phi / fh2oself (CS:2669-2776): functions the object code calls (radtpl, radems and radabs call them)
-double psi(double tpx, int iband) {
+CPPMPAS_HD double psi(double tpx, int iband) {
   constexpr double psi_r0[2] = {5.65308452E-01, -7.30087891E+01};
   constexpr double psi_r1[2] = {4.07519005E-03, 1.22199547E+00};
   constexpr double psi_r2[2] = {-1.04347237E-05, -7.12256227E-03};
@@ -32,7 +32,7 @@ double psi(double tpx, int iband) {
   const int b = iband - 1;
   return (((psi_r3[b] * tpx) + psi_r2[b]) * tpx + psi_r1[b]) * tpx + psi_r0[b];
 }
-double phi(double tpx, int iband) {
+CPPMPAS_HD double phi(double tpx, int iband) {
   constexpr double phi_r0[2] = {9.60917711E-01, -2.21031342E+01};
   constexpr double phi_r1[2] = {4.86076751E-04, 4.24062610E-01};
   constexpr double phi_r2[2] = {-1.84806265E-06, -2.95543415E-03};
@@ -40,40 +40,42 @@ double phi(double tpx, int iband) {
   const int b = iband - 1;
   return (((phi_r3[b] * tpx) + phi_r2[b]) * tpx + phi_r1[b]) * tpx + phi_r0[b];
 }
-double fh2oself(double temp) { return libm::pow(2.0727484, (296.0 - temp) / 36.0); }
+CPPMPAS_HD double fh2oself(double temp) { return libm::pow(2.0727484, (296.0 - temp) / 36.0); }
 
 // the statement function dbvt of radems / radabs (RC:3796-3797, 2407-2408)
-inline double dbvt(double t) {
+CPPMPAS_HD inline double dbvt(double t) {
   return (-2.8911366682e-4 + (2.3771251896e-6 + 1.1305188929e-10 * t) * t) /
          (1.0 + (-6.1364820707e-3 + 1.5550319767e-5 * t) * t);
 }
 // fo3 (RC:3799) and func (CS:600, 890, 1171)
-inline double fo3(double ux, double vx) { return ux / std::sqrt(4. + ux * (1. + vx)); }
-inline double func(double u, double b) { return u / std::sqrt(4.0 + u * (1.0 + 1.0 / b)); }
+CPPMPAS_HD inline double fo3(double ux, double vx) { return ux / std::sqrt(4. + ux * (1. + vx)); }
+CPPMPAS_HD inline double func(double u, double b) { return u / std::sqrt(4.0 + u * (1.0 + 1.0 / b)); }
 
 // int(aint(dvar,r8)) + 1 clamped to [1, n - 1] and the weight dvar - floor(dvar) (FLOOR: a default integer)
 struct Idx {
   int i, i1;
   double w, w1;
 };
-inline Idx table_index(double dvar, int n) {
+CPPMPAS_HD inline Idx table_index(double dvar, int n) {
   Idx r;
-  r.i = std::min(std::max(int(std::trunc(dvar)) + 1, 1), n - 1);
+  r.i = detail::i_min(detail::i_max(int(std::trunc(dvar)) + 1, 1), n - 1);
   r.i1 = r.i + 1;
   r.w = dvar - double(int(std::floor(dvar)));
   r.w1 = 1.0 - r.w;
   return r;
 }
 
-// trcab / trcabn / trcems data (CS:588-595, 878-885, 1159-1166, identical)
-constexpr double g1[6] = {0.0468556, 0.0397454, 0.0407664, 0.0304380, 0.0540398, 0.0321962};
-constexpr double g2[6] = {14.4832, 4.30242, 5.23523, 3.25342, 0.698935, 16.5599};
-constexpr double g3[6] = {26.1898, 18.4476, 15.3633, 12.1927, 9.14992, 8.07092};
-constexpr double g4[6] = {0.0261782, 0.0369516, 0.0307266, 0.0243854, 0.0182932, 0.0161418};
-constexpr double ab[6] = {3.0857e-2, 2.3524e-2, 1.7310e-2, 2.6661e-2, 2.8074e-2, 2.2915e-2};
-constexpr double bb[6] = {-1.3512e-4, -6.8320e-5, -3.2609e-5, -1.0228e-5, -9.5743e-5, -1.0304e-4};
-constexpr double abp[6] = {2.9129e-2, 2.4101e-2, 1.9821e-2, 2.6904e-2, 2.9458e-2, 1.9892e-2};
-constexpr double bbp[6] = {-1.3139e-4, -5.5688e-5, -4.6380e-5, -8.0362e-5, -1.0115e-4, -8.8061e-5};
+// trcab / trcabn / trcems data (CS:588-595, 878-885, 1159-1166, identical): local constants of each routine, as in
+// the Fortran (a namespace-scope array indexed in a loop has no device copy in the CUDA build)
+#define CAM_TRC_DATA                                                                                              \
+  constexpr double g1[6] = {0.0468556, 0.0397454, 0.0407664, 0.0304380, 0.0540398, 0.0321962};                   \
+  constexpr double g2[6] = {14.4832, 4.30242, 5.23523, 3.25342, 0.698935, 16.5599};                               \
+  constexpr double g3[6] = {26.1898, 18.4476, 15.3633, 12.1927, 9.14992, 8.07092};                                \
+  constexpr double g4[6] = {0.0261782, 0.0369516, 0.0307266, 0.0243854, 0.0182932, 0.0161418};                   \
+  constexpr double ab[6] = {3.0857e-2, 2.3524e-2, 1.7310e-2, 2.6661e-2, 2.8074e-2, 2.2915e-2};                    \
+  constexpr double bb[6] = {-1.3512e-4, -6.8320e-5, -3.2609e-5, -1.0228e-5, -9.5743e-5, -1.0304e-4};             \
+  constexpr double abp[6] = {2.9129e-2, 2.4101e-2, 1.9821e-2, 2.6904e-2, 2.9458e-2, 1.9892e-2};                   \
+  constexpr double bbp[6] = {-1.3139e-4, -5.5688e-5, -4.6380e-5, -8.0362e-5, -1.0115e-4, -8.8061e-5};
 // CS:113-117 (idx_LW_*: indices of aer_trn_ttl's bands)
 constexpr int idx_LW_0500_0650 = 3, idx_LW_0650_0800 = 4, idx_LW_0800_1000 = 5, idx_LW_1000_1200 = 6,
               idx_LW_1200_2000 = 7;
@@ -83,7 +85,7 @@ constexpr int idx_LW_0500_0650 = 3, idx_LW_0650_0800 = 4, idx_LW_0800_1000 = 5, 
 // The h2o look-up: the 32-term sum of radabs / radems (RC:2689-2721 and the seven like it), in the source's order:
 // for (ip, ip1) x (itp, itp1) x (iu, iu1) x ((ite, irh), (ite, irh1), (ite1, irh), (ite1, irh1)), each term
 // table * w<p><tp>_<te><rh> * wu<..>, summed left to right
-double detail::h2o_table_sum(const std::vector<double>& tab, int ip, int ip1, int itp, int itp1, int iu, int iu1, int ite,
+CPPMPAS_HD double detail::h2o_table_sum(const double* tab, int ip, int ip1, int itp, int itp1, int iu, int iu1, int ite,
                              int ite1, int irh, int irh1, const H2oWeights& w, double wu, double wu1) {
   auto e = [&](int a, int b, int c, int d, int f) { return tab[CamTables::ix5(a, b, c, d, f)]; };
   const int ips[2] = {ip, ip1}, itps[2] = {itp, itp1}, ius[2] = {iu, iu1}, ites[2] = {ite, ite1}, irhs[2] = {irh, irh1};
@@ -108,8 +110,8 @@ double detail::h2o_table_sum(const std::vector<double>& tab, int ip, int ip1, in
 }
 
 // The weights of the look-up (RC:2575-2587 and 2662-2677): w_<tp>_<te><rh> then w<p><tp>_<te><rh>
-detail::H2oWeights detail::h2o_weights(double wtp, double wtp1, double wte, double wte1, double wrh, double wrh1,
-                                       double wp, double wp1) {
+CPPMPAS_HD detail::H2oWeights detail::h2o_weights(double wtp, double wtp1, double wte, double wte1, double wrh,
+                                                  double wrh1, double wp, double wp1) {
   const double w_0_0_ = wtp * wte, w_0_1_ = wtp * wte1, w_1_0_ = wtp1 * wte, w_1_1_ = wtp1 * wte1;
   double w_[2][2][2];  // w_<tp>_<te><rh>
   w_[0][0][0] = w_0_0_ * wrh;
@@ -139,24 +141,24 @@ namespace {
 // band; aer_trn_ngh = 1.0 in radabs (RC:3104-3106). The products with them are kept (x*1.0 is x, bit for bit).
 constexpr double aer_trn_ttl = 1.0;
 constexpr double aer_trn_ngh = 1.0;
-inline double p4(double x) {  // x**4: gfortran's integer power, (x*x)*(x*x)
+CPPMPAS_HD inline double p4(double x) {  // x**4: gfortran's integer power, (x*x)*(x*x)
   const double x2 = x * x;
   return x2 * x2;
 }
-inline double p3(double x) { return (x * x) * x; }  // x**3
+CPPMPAS_HD inline double p3(double x) { return (x * x) * x; }  // x**3
 }  // namespace
 
 
-void Column::lw_alloc() {
-  lw_ = std::make_unique<Lw>();
-  Lw& L = *lw_;
-  for (A1* a : {&L.plco2, &L.plh2o, &L.plol, &L.plos, &L.aer_mpp, &L.co2em, &L.cldp, &L.ful, &L.fsul, &L.fdl, &L.fsdl,
-                &L.tplnka, &L.s2c, &L.tcg, &L.w, &L.h2otr, &L.co2t, &L.tint, &L.tint4, &L.tlayr, &L.tlayr4, &L.ucfc11,
-                &L.ucfc12, &L.un2o0, &L.un2o1, &L.uch4, &L.uco211, &L.uco212, &L.uco213, &L.uco221, &L.uco222,
-                &L.uco223, &L.bn2o0, &L.bn2o1, &L.bch4, &L.uptype, &L.h2oems, &L.co2ems, &L.o3ems, &L.emstrc, &L.pnmsq,
-                &L.dbvtit})
-    *a = ar_.a1(1, pverp);
-  for (A1* a : {&L.co2eml, &L.asort, &L.dbvtly}) *a = ar_.a1(1, pver);
+CPPMPAS_HD void Column::lw_alloc() {
+  Lw& L = lw_;
+  A1* const pverp_arrays[] = {&L.plco2, &L.plh2o, &L.plol, &L.plos, &L.aer_mpp, &L.co2em, &L.cldp, &L.ful, &L.fsul,
+                              &L.fdl, &L.fsdl, &L.tplnka, &L.s2c, &L.tcg, &L.w, &L.h2otr, &L.co2t, &L.tint, &L.tint4,
+                              &L.tlayr, &L.tlayr4, &L.ucfc11, &L.ucfc12, &L.un2o0, &L.un2o1, &L.uch4, &L.uco211,
+                              &L.uco212, &L.uco213, &L.uco221, &L.uco222, &L.uco223, &L.bn2o0, &L.bn2o1, &L.bch4,
+                              &L.uptype, &L.h2oems, &L.co2ems, &L.o3ems, &L.emstrc, &L.pnmsq, &L.dbvtit};
+  for (A1* a : pverp_arrays) *a = ar_.a1(1, pverp);
+  A1* const pver_arrays[] = {&L.co2eml, &L.asort, &L.dbvtly};
+  for (A1* a : pver_arrays) *a = ar_.a1(1, pver);
   L.fclb4 = ar_.a1(-1, pver);
   L.fclt4 = ar_.a1(0, pver);
   L.emx = ar_.a1(0, pverp);
@@ -171,9 +173,10 @@ void Column::lw_alloc() {
   L.ksort = ar_.i1(0, pverp);
   L.kxs = ar_.i2(0, pverp, 1, pverp);
   L.emplnk = ar_.a1(1, 14);
+  L.ncolmx = ar_.i1(0, pverp);
 }
 
-void Column::trcmix() {  // CS:1295-1429 (pmid in Pa)
+CPPMPAS_HD void Column::trcmix() {  // CS:1295-1429 (pmid in Pa)
   const double rmwn2o = T.mwn2o / T.mwdry, rmwch4 = T.mwch4 / T.mwdry, rmwf11 = T.mwf11 / T.mwdry,
                rmwf12 = T.mwf12 / T.mwdry;
   double coslat = detail::vcos(lv, clat);  // CS:1376-1378 (_ZGVbN2v_cos)
@@ -210,8 +213,8 @@ void Column::trcmix() {  // CS:1295-1429 (pmid in Pa)
 }
 
 // RC:4377-4562 (pnm: radctl's pnm, the interfaces in dyn/cm2; tnm: t; qnm: q(:,1); pmln / piln: lnpmid / lnpint)
-void Column::radtpl() {
-  Lw& L = *lw_;
+CPPMPAS_HD void Column::radtpl() {
+  Lw& L = lw_;
   const A1 pnm = this->pnm;
   auto tnm = [&](int k) { return t(k); };
   auto qnm = [&](int k) { return q(k, 1); };
@@ -266,8 +269,8 @@ void Column::radtpl() {
 }
 
 // RC:7694-7754 (pint: the interfaces in dyn/cm2)
-void Column::radoz2() {
-  Lw& L = *lw_;
+CPPMPAS_HD void Column::radoz2() {
+  Lw& L = lw_;
   const int nt = T.ntoplw;
   L.plos(nt) = 0.1 * T.cplos * o3vmr(nt) * pnm(nt);
   L.plol(nt) = 0.01 * T.cplol * o3vmr(nt) * pnm(nt) * pnm(nt);
@@ -278,8 +281,8 @@ void Column::radoz2() {
 }
 
 // CS:1523-1673. The ntoplw loop (CS:1609-1632) is vectorised (_ZGVbN2v_exp, _ZGVbN2vv_pow); the level loop is not.
-void Column::trcpth(const CamCall& c) {
-  Lw& L = *lw_;
+CPPMPAS_HD void Column::trcpth(const CamCall& c) {
+  Lw& L = lw_;
   auto tnm = [&](int k) { return t(k); };
   auto qnm = [&](int k) { return q(k, 1); };
   const int nt = T.ntoplw;
@@ -333,8 +336,8 @@ void Column::trcpth(const CamCall& c) {
 
 // CS:1431-1521. emplnk: gfortran interchanges the loops and vectorises over wvl (14 bands, 7 pairs; no scalar tail),
 // with tplnke**4.0 a scalar pow per column; abplnk1 / abplnk2: vectorised over i.
-void Column::trcplk() {
-  Lw& L = *lw_;
+CPPMPAS_HD void Column::trcplk() {
+  Lw& L = lw_;
   constexpr double f1[14] = {5.85713e8, 7.94950e8, 1.47009e9, 1.40031e9, 1.34853e8, 1.05158e9, 3.35370e8,
                              3.99601e8, 5.35994e8, 8.42955e8, 4.63682e8, 5.18944e8, 8.83202e8, 1.03279e9};
   constexpr double f2[14] = {2.02493e11, 3.04286e11, 6.90698e11, 6.47333e11, 2.85744e10, 4.41862e11, 9.62780e10,
@@ -357,8 +360,9 @@ void Column::trcplk() {
 }
 
 // CS:1022-1293 at level k: the 6-band loop (CS:1183-1192) vectorised over i, the rest scalar. up2: radems's u(i).
-double Column::trcems(int k, double up2, double th2o, double tco2, double to3) {
-  Lw& L = *lw_;
+CPPMPAS_HD double Column::trcems(int k, double up2, double th2o, double tco2, double to3) {
+  CAM_TRC_DATA
+  Lw& L = lw_;
   const double sslp = T.sslp;
   const double sqti = std::sqrt(L.co2t(k));
   const double tt = std::fabs(L.co2t(k) - 250.0);
@@ -414,8 +418,8 @@ double Column::trcems(int k, double up2, double th2o, double tco2, double to3) {
 }
 
 // RC:3442-4375 (pnm: the interfaces in dyn/cm2; emstot: the column's emstot)
-void Column::radems(const CamCall& c) {
-  Lw& L = *lw_;
+CPPMPAS_HD void Column::radems(const CamCall& c) {
+  Lw& L = lw_;
   const int nt = T.ntoplw;
   const double r250 = 1. / 250., r300 = 1. / 300., rsslp = 1. / T.sslp;
   const double fdif = 1.66, sslp_mks = T.sslp / 10.0, omeps = 1.0 - T.epsilo;
@@ -593,9 +597,10 @@ void Column::radems(const CamCall& c) {
 
 // CS:441-725 for the level pair (k1, k2): the 6-band loop (CS:614-623) vectorised over i, the rest scalar.
 // to3co2, dw, pnew, dplh2o (radabs's u), tco2, th2o, to3: radabs's (i) values of the pair.
-double Column::trcab(int k1, int k2, double to3co2, double dw, double pnew, double dplh2o, double tco2, double th2o,
-                     double to3) {
-  Lw& L = *lw_;
+CPPMPAS_HD double Column::trcab(int k1, int k2, double to3co2, double dw, double pnew, double dplh2o, double tco2,
+                                double th2o, double to3) {
+  CAM_TRC_DATA
+  Lw& L = lw_;
   const double sslp = T.sslp;
   const double sqti = std::sqrt(to3co2);
   const double tt = std::fabs(to3co2 - 250.0);
@@ -667,9 +672,11 @@ double Column::trcab(int k1, int k2, double to3co2, double dw, double pnew, doub
 }
 
 // CS:729-1018 for layer k2 and sub-interval kn: the 6-band loop (CS:905-914) vectorised over i, the rest scalar.
-double Column::trcabn(int k2, int kn, const double* tbar, const A2& bplnk, const double* winpl, const double* pinpl,
-                      double tco2, double th2o, double to3, double dw, double up2, double pnew, const double* uinpl) {
-  Lw& L = *lw_;
+CPPMPAS_HD double Column::trcabn(int k2, int kn, const double* tbar, const A2& bplnk, const double* winpl,
+                                 const double* pinpl, double tco2, double th2o, double to3, double dw, double up2,
+                                 double pnew, const double* uinpl) {
+  CAM_TRC_DATA
+  Lw& L = lw_;
   const double sslp = T.sslp;
   const double sqti = std::sqrt(tbar[kn]);
   const double rsqti = 1. / sqti;
@@ -742,8 +749,8 @@ double Column::trcabn(int k2, int kn, const double* tbar, const A2& bplnk, const
 }
 
 // RC:2032-3438 (pbr / pnm: radctl's pbr / pnm in dyn/cm2; pmln / piln: lnpmid / lnpint)
-void Column::radabs(const CamCall& c) {
-  Lw& L = *lw_;
+CPPMPAS_HD void Column::radabs(const CamCall& c) {
+  Lw& L = lw_;
   const int nt = T.ntoplw;
   const double sslp = T.sslp, rga = T.rga, epsilo = T.epsilo;
   constexpr double inf = 1.e20;  // CS:13
@@ -1107,7 +1114,7 @@ void Column::radabs(const CamCall& c) {
 
 namespace {
 // sortarray (CS:385-440): Shell sort of ain(1:n) with the index vector indxa(1:n) carried along
-void sortarray(int n, double* ain, int* indxa) {  // ain, indxa: 1-based
+CPPMPAS_HD void sortarray(int n, double* ain, int* indxa) {  // ain, indxa: 1-based
   int ni = 1;
   for (;;) {
     ni = 3 * ni + 1;
@@ -1148,8 +1155,8 @@ void sortarray(int n, double* ain, int* indxa) {  // ain, indxa: 1-based
 // fractions are 0 or >= 1e-16 (cld_fraction: 1 - exp(-x) of a double is 0 or at least the double spacing near 1;
 // cld_incidence: 0 or 1), so every region of a cloudy column has a cloud >= cldmin = 1e-80 and that branch never runs:
 // a region without one is a hard error here (MPAS would read undefined memory).
-void Column::radclwmx(const CamCall& c) {
-  Lw& L = *lw_;
+CPPMPAS_HD void Column::radclwmx(const CamCall& c) {
+  Lw& L = lw_;
   const int nt = T.ntoplw;
   const int pverp2 = pver + 2;
   constexpr double cldmin = 1.0e-80;
@@ -1208,7 +1215,7 @@ void Column::radclwmx(const CamCall& c) {
   for (int k = nt; k <= pver; ++k) L.cldp(k) = cld(k);
   L.cldp(pverp) = 0.0;
   // maxval(cldp(i,ntoplw:pver)) (_gfortran_maxval_r8: the largest, NaN only if every value is NaN)
-  double maxcld = -__builtin_inf();
+  double maxcld = -std::numeric_limits<double>::infinity();
   bool any = false;
   for (int k = nt; k <= pver; ++k) {
     if (!any) {
@@ -1216,8 +1223,8 @@ void Column::radclwmx(const CamCall& c) {
         maxcld = L.cldp(k);
         any = true;
       }
-    } else if (L.cldp(k) > maxcld) {
-      maxcld = L.cldp(k);
+    } else {
+      maxcld = sel_gt(L.cldp(k), maxcld);  // if (cldp > maxcld) maxcld = cldp: no device max.f64 (core/minmax.hpp)
     }
   }
   if (!any) maxcld = __builtin_nan("");
@@ -1245,8 +1252,7 @@ void Column::radclwmx(const CamCall& c) {
     for (int irgn = 0; irgn <= nmxrgn; ++irgn) L.kx2(irgn) = nt - 1;
     int nrgn = 0;
     // RC:4977-5058: the regions of this column (ncolmx(irgn) = 0 or 1, this column)
-    int ncolmx[512];
-    if (nmxrgn + 1 > 512) throw Error("radclwmx: more than 511 maximum-overlap regions");
+    const I1 ncolmx = L.ncolmx;
     for (int irgn = 1; irgn <= nmxrgn; ++irgn) {
       int n = 0;
       if (L.kx2(irgn - 1) < pver) {
@@ -1274,9 +1280,11 @@ void Column::radclwmx(const CamCall& c) {
             break;
           }
         }
-        if (n == 0) throw Error("radclwmx: a maximum-overlap region without a cloud >= cldmin (MPAS reads undefined memory there)");
+        if (n == 0)
+          kernel_fail("radclwmx: a maximum-overlap region without a cloud >= cldmin (MPAS reads undefined memory "
+                      "there)");
       }
-      ncolmx[irgn] = n;
+      ncolmx(irgn) = n;
       if (n == 1) {
         int nn = 0;
         for (int k = L.kx1(irgn); k <= L.kx2(irgn); ++k) {
@@ -1288,7 +1296,8 @@ void Column::radclwmx(const CamCall& c) {
         }
         L.nxs(irgn) = nn;
         if (L.nxs(irgn) == 2) {
-          if (L.asort(2) < L.asort(1)) {
+          // asort(2) < asort(1), as a predicate: no device min.f64 / max.f64 of the swap (core/minmax.hpp)
+          if (cmp_lt(L.asort(2), L.asort(1))) {
             const int ktmp = L.ksort(1);
             L.ksort(1) = L.ksort(2);
             L.ksort(2) = ktmp;
@@ -1302,11 +1311,13 @@ void Column::radclwmx(const CamCall& c) {
         for (int l = 1; l <= L.nxs(irgn); ++l) L.kxs(l, irgn) = L.ksort(l);
       }
     }
-    auto smin = [&](int k2, int k3) { return L.s(k2, std::min(k3, pverp)) * double(std::min(1, pverp2 - k3)); };
+    auto smin = [&](int k2, int k3) {
+      return L.s(k2, detail::i_min(k3, pverp)) * double(detail::i_min(1, pverp2 - k3));
+    };
     // RC:5060-5173: downward fluxes, region by region from the top
     for (int irgn = 1; irgn <= nmxrgn; ++irgn) {
       // (the clear-region branch RC:5062-5084 never runs, see above)
-      for (int iimx = 1; iimx <= ncolmx[irgn]; ++iimx) {
+      for (int iimx = 1; iimx <= ncolmx(irgn); ++iimx) {
         int k1 = L.kx1(irgn);
         double emx0 = 0;
         int km1;
@@ -1319,7 +1330,7 @@ void Column::radclwmx(const CamCall& c) {
           emx0 = (L.fdl(k1) - L.fsdl(k1)) / ((L.fclb4(km1) - tmp2 + tmp) - L.fsdl(k1));
           if (emx0 >= 0.0 && emx0 <= 1.0) break;
         }
-        km1 = std::min(km1, k1 - 2);
+        km1 = detail::i_min(km1, k1 - 2);
         L.ksort(0) = km1 + 1;
         int nxsk = 0;
         for (int k = L.kx1(irgn); k <= L.kx2(irgn); ++k) {
@@ -1341,7 +1352,7 @@ void Column::radclwmx(const CamCall& c) {
           const int k3 = k2 + 1;
           const double tmp = smin(k2, k3);
           for (int l = 1; l <= nxsk + 1; ++l) {
-            const double cld1 = L.cldp(L.ksort(l)) * double(std::min(1, nxsk + 1 - l));
+            const double cld1 = L.cldp(L.ksort(l)) * double(detail::i_min(1, nxsk + 1 - l));
             if (cld0 != cld1) {
               L.fdl(k2) = L.fdl(k2) + (cld0 - cld1) * L.fsdl(k2);
               for (int l1 = 0; l1 <= l - 1; ++l1) {
@@ -1365,7 +1376,7 @@ void Column::radclwmx(const CamCall& c) {
     }
     // RC:5175-5288: upward fluxes, region by region from the bottom
     for (int irgn = nmxrgn; irgn >= 1; --irgn) {
-      for (int iimx = 1; iimx <= ncolmx[irgn]; ++iimx) {
+      for (int iimx = 1; iimx <= ncolmx(irgn); ++iimx) {
         int k1 = L.kx2(irgn) + 1;
         double emx0;
         int km1;
@@ -1379,7 +1390,7 @@ void Column::radclwmx(const CamCall& c) {
             emx0 = (L.ful(k1) - L.fsul(k1)) / ((L.fclt4(km1) + L.s(k2, k3) - tmp) - L.fsul(k1));
             if (emx0 >= 0.0 && emx0 <= 1.0) break;
           }
-          km1 = std::max(km1, L.kx2(irgn));
+          km1 = detail::i_max(km1, L.kx2(irgn));
         } else {
           emx0 = 1.0;
           km1 = k1 - 1;
@@ -1404,7 +1415,7 @@ void Column::radclwmx(const CamCall& c) {
           const int k2 = k;
           const int k3 = k2 + 1;
           for (int l = 1; l <= nxsk + 1; ++l) {
-            const double cld1 = L.cldp(L.ksort(l)) * double(std::min(1, nxsk + 1 - l));
+            const double cld1 = L.cldp(L.ksort(l)) * double(detail::i_min(1, nxsk + 1 - l));
             if (cld0 != cld1) {
               L.ful(k2) = L.ful(k2) + (cld0 - cld1) * L.fsul(k2);
               for (int l1 = 0; l1 <= l - 1; ++l1) {
