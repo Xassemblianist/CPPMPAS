@@ -29,6 +29,10 @@ void driver_pbl_mynn(int itimestep, PblPools& mp, const PhysicsVars& vp, int its
   // init_pbl (PB:744-747) fills bl_mynn_common before any driver_pbl: mynn_const from mynn_init_pbl()
   if (!(mp.mynn_const.cp > 0.) || !(mp.mynn_const.grav > 0.) || !(mp.mynn_const.r_d > 0.))
     throw Error("driver_pbl: bl_mynn without init_pbl (mynn_const is not mynn_init_pbl()'s)");
+  // nc, nifa and nwfa come together (mp_thompson_aerosols, the package mp_thompson_aers_in): RGCPTHA
+  const bool aers = mp.f_nc && mp.f_nifa && mp.f_nwfa;
+  if (!aers && (mp.f_nc || mp.f_nifa || mp.f_nwfa))
+    throw Error("driver_pbl: bl_mynn with only a part of nc, nifa and nwfa has no verified port");
   {  // the pool arrays of bl_mynn (Registry package bl_mynn_in and sfclayer): all set
     const void* need[] = {mp.xland.p, mp.hfx.p, mp.qfx.p, mp.ust.p, mp.wspd.p, mp.znt.p, mp.hpbl.p, mp.kzh.p,
                           mp.kzm.p, mp.kzq.p, mp.kpbl.p, mp.rthratenlw.p, mp.rthratensw.p, mp.rublten.p, mp.rvblten.p,
@@ -45,8 +49,9 @@ void driver_pbl_mynn(int itimestep, PblPools& mp, const PhysicsVars& vp, int its
   }
   if (!mp.f_qc || !mp.f_qi || !mp.f_qs || !mp.f_ni)
     throw Error("driver_pbl: bl_mynn without qc, qi, qs or ni (f_qc / f_qi / f_qs / f_ni = .false.) has no verified port");
-  if (mp.f_nc || mp.f_nifa || mp.f_nwfa || mp.f_qoz || mp.f_nbca)
-    throw Error("driver_pbl: bl_mynn with nc, nifa, nwfa (mp_thompson_aerosols), qoz or nbca has no verified port");
+  if (mp.f_qoz || mp.f_nbca) throw Error("driver_pbl: bl_mynn with qoz or nbca has no verified port");
+  if (aers && (!mp.rncblten.p || !mp.rnifablten.p || !mp.rnwfablten.p))
+    throw Error("driver_pbl: bl_mynn with nc, nifa and nwfa needs rncblten, rnifablten and rnwfablten");
   const int kts = 1, kte = mp.nVertLevels;
   if (kte > mynn::kMaxLevels) throw Error("driver_pbl: bl_mynn with more than mynn::kMaxLevels levels");
   if (kte < 4) throw Error("driver_pbl: bl_mynn with fewer than 4 levels");
@@ -326,7 +331,14 @@ void driver_pbl_mynn(int itimestep, PblPools& mp, const PhysicsVars& vp, int its
     parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {
       for (int k = kts; k <= kte; ++k) m.rniblten(k, i) = rniblten_p(i, k);
     });
-  // PB:701-711 (f_nc .and. f_nifa .and. f_nwfa): refused above
+  if (m.f_nc && m.f_nifa && m.f_nwfa)  // PB:705-718
+    parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {
+      for (int k = kts; k <= kte; ++k) {
+        m.rncblten(k, i) = rncblten_p(i, k);
+        m.rnifablten(k, i) = rnifablten_p(i, k);
+        m.rnwfablten(k, i) = rnwfablten_p(i, k);
+      }
+    });
   if (m.diag_kbl_plume.p)  // the column check's copy of the plume diagnostics (not in MPAS), a launch as the above
     parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {
       m.diag_kbl_plume(i) = kbl_plume_p[I(i)];

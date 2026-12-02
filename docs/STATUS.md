@@ -81,6 +81,12 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   `aer_opt = 3` (`gt_aod`, `calc_aerosol_rrtmg_sw`, `src/physics/ra_rrtmg_sw_aerosols.hpp`). Against
   `mpas842-dbl-rgtha-001`: steps 0 through 10 (220 variables), the 24 h forecast (16 files, 2121 variables) and the
   restart run from the 12:00 checkpoint (9 files, 1162 variables).
+- **RGCPTHA (aerosol-aware Thompson with `convection_permitting`).** RGCP24 with `config_microp_scheme =
+  'mp_thompson_aerosols'`: RGTHA's microphysics, scalars and shortwave aerosol optics, and the MYNN PBL's mixing of
+  `nc`, `nifa` and `nwfa` (the qnc, qnwfa and qnifa solvers of `mynn_tendencies` with their mass flux,
+  `src/physics/bl_mynn.hpp`; the copies of `MPAS_to_physics`, `pbl_to_MPAS` and `physics_get_tend`). Grell-Freitas
+  does not read the aerosols. Against `mpas842-dbl-rgcptha-001`: steps 0 through 10 (@STEPVARS@ variables), the 24 h
+  forecast (19 files, @FVARS@ variables) and the restart run from the 12:10 checkpoint (7 files, @RVARS@ variables).
 - **RGRE, RGCPRE (the microphysics' effective radii).** `config_microp_re = true`: the microphysics computes
   `re_cloud`, `re_ice` and `re_snow` (WSM6's `mp_wsm6_effectRad_run`, `src/physics/module_mp_wsm6.cpp`; Thompson's
   `calc_effectRad`, `src/physics/mp_thompson.hpp`) and RRTMG LW and SW use them instead of their own radii, with the
@@ -191,7 +197,7 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   that is not a positive whole number of steps after the start, a stop time in a run without `--streams`, and a
   `restart_timestamp` file in any form other than the one MPAS writes. With `mesoscale_reference`, the RGSST switches, RGOV intervals and RGOFF switches are each accepted
   only as a complete set, one set at a time. RGKF, RGNMP, RGCFT, RGSFC, RGTDK and RGTHA each change one scheme
-  in that suite, `config_microp_re = true` (RGRE; with `convection_permitting`, RGCPRE and its restart RGCPRRE), the
+  in that suite (RGTHA's change with `convection_permitting` too: RGCPTHA, not with an override set or the soundings), `config_microp_re = true` (RGRE; with `convection_permitting`, RGCPRE and its restart RGCPRRE), the
   CAM radiation (`cam_lw` with `cam_sw`, RGCAM) and `config_oml1d = true` (RGOML,
   `mesoscale_reference` only) are single changes too.
   The port refuses combinations of these changes with one another or with the RGSST, RGOV or RGOFF sets.

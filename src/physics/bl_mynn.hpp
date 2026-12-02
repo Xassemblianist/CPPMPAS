@@ -17,8 +17,9 @@
 // other than 2 (BS:2649-2772, erf), bl_mynn_stfunc 0 (BM:831-837), bl_mynn_topdown (topdown_cloudrad), bl_mynn_edmf
 // off and bl_mynn_edmf_mom / _tke / _dd on (DMP_mf's momentum and TKE plumes, ddmf_jpl), bl_mynn_mixqt,
 // bl_mynn_cloudmix off, bl_mynn_mixscalars off, bl_mynn_tkebudget, bl_mynn_tkeadvect, bl_mynn_output, spp_pbl > 0,
-// icloud_bl > 0, and the number concentrations of the aerosol-aware Thompson scheme (flag_qnc / qnwfa / qnifa /
-// qnbca) and ozone (flag_qoz).
+// icloud_bl > 0, the black-carbon aerosols (flag_qnbca) and ozone (flag_qoz). The number concentrations of the
+// aerosol-aware Thompson scheme (flag_qnc / qnwfa / qnifa: nc, nwfa, nifa) are mixed as MPAS mixes them
+// (mynn_tendencies BS:3653-3772, 3915-3924, 4018-4035; their mass flux in dmp_mf; BM:1097-1116).
 //
 // Reference object code (bin/atmosphere_model sha256 524a1cf4...): bl_mynn.F90, bl_mynn_subroutines.F90 and
 // mynn_shared.F90 compiled standalone with the reference flags (gfortran 14.2 -O3 -ffree-line-length-none
@@ -56,9 +57,9 @@ inline constexpr int KM = kMaxLevels + 3;   // 1-based levels 1..kte+1
 inline constexpr int NUP = 8;               // BS:4718
 // A column's bytes in the GPU's work buffer (core/column_work.hpp): the level arrays of every routine below
 // (BlMynnKernel 116, mym_length 1, mym_initialize 13, mym_turbulence 6, tridiag2 2, mym_predict 14,
-// mym_condensation 6, mynn_tendencies 16, dmp_mf 9 and its 15 plume arrays of NUP + 1), a bound of any call path.
+// mym_condensation 6, mynn_tendencies 19, dmp_mf 9 and its 15 plume arrays of NUP + 1), a bound of any call path.
 inline constexpr std::size_t kWorkBytes =
-    column_bytes<real>(KM) * (116 + 1 + 13 + 6 + 2 + 14 + 6 + 16 + 9) + column_bytes<real>(KM * (NUP + 1)) * 15;
+    column_bytes<real>(KM) * (116 + 1 + 13 + 6 + 2 + 14 + 6 + 19 + 9) + column_bytes<real>(KM * (NUP + 1)) * 15;
 
 CPPMPAS_HD inline real fmx(real a, real b) { return sel_gt(a, b); }  // MAX(a, b): maxsd, a the destination
 CPPMPAS_HD inline real fmn(real a, real b) { return sel_lt(a, b); }  // MIN(a, b): minsd
@@ -795,8 +796,9 @@ CPPMPAS_HD inline void moisture_check(const Const& C, int kte, real delt, const 
   }
 }
 
-// BS:2987-4092 for bl_mynn_mixqt = .false., bl_mynn_cloudmix = .true., FLAG_QNC = FLAG_QNWFA = FLAG_QNIFA =
-// FLAG_QNBCA = FLAG_OZONE = .false. (checked by the caller); the mass-flux terms of the solvers as in the source
+// BS:2987-4092 for bl_mynn_mixqt = .false., bl_mynn_cloudmix = .true., FLAG_QNBCA = FLAG_OZONE = .false. (checked by
+// the caller), FLAG_QNC, FLAG_QNWFA and FLAG_QNIFA as passed (mp_thompson_aerosols' nc, nwfa and nifa); the mass-flux
+// terms of the solvers as in the source
 struct TendIn {
   const real *dz, *rho, *u, *v, *th, *tk, *qv, *qc, *qi, *qs, *qnc, *qni, *p, *exner;
   const real *sqv, *sqc, *sqi, *sqs;
@@ -807,6 +809,7 @@ struct TendIn {
   const real *sub_thl, *sub_sqv, *sub_u, *sub_v, *det_thl, *det_sqv, *det_sqc, *det_u, *det_v;
   real delt, psfc, ust, flt, flq, flqv, flqc, wspd, uoce, voce;
   bool FLAG_QC, FLAG_QI, FLAG_QNI, FLAG_QS, bl_mynn_edmf_mom, bl_mynn_mixscalars;
+  bool FLAG_QNC, FLAG_QNWFA, FLAG_QNIFA;
 };
 struct TendOut {
   real *thl, *sqw;  // inout (thl is updated)
@@ -829,6 +832,9 @@ CPPMPAS_HD inline void mynn_tendencies(const Const& C, int kte, const TendIn& I,
   CPPMPAS_COLUMN_ARRAY(real, sqi2, KM)
   CPPMPAS_COLUMN_ARRAY(real, sqs2, KM)
   CPPMPAS_COLUMN_ARRAY(real, qni2, KM)
+  CPPMPAS_COLUMN_ARRAY(real, qnc2, KM)
+  CPPMPAS_COLUMN_ARRAY(real, qnwfa2, KM)
+  CPPMPAS_COLUMN_ARRAY(real, qnifa2, KM)
   CPPMPAS_COLUMN_ARRAY(real, rhoinv, KM)
   CPPMPAS_COLUMN_ARRAY(real, a, KM)
   CPPMPAS_COLUMN_ARRAY(real, b, KM)
@@ -1075,7 +1081,84 @@ CPPMPAS_HD inline void mynn_tendencies(const Const& C, int kte, const TendIn& I,
   } else {
     for (int k = kts; k <= kte; ++k) qni2[k] = I.qni[k];
   }
-  // qnc, qnwfa, qnifa, qnbca (BS:3653-3814) and ozone (BS:3819-3851): their flags are .false.
+  // qnc, qnwfa and qnifa (BS:3653-3772; bl_mynn_cloudmix = .true.): qni's solver with their own number
+  // concentration and mass flux. b(kts) adds khdz(k) + khdz(k+1) for qnwfa / qnifa and khdz(k+1) + khdz(k) for qnc
+  // (as written): the same sum. qnbca (BS:3777-3814) and ozone (BS:3819-3851): their flags are .false.
+  // qnc (BS:3653-3688)
+  if (I.FLAG_QNC && I.bl_mynn_mixscalars) {
+    {
+      const int k = kts;
+      a[k] = -dtz[k] * khdz[k] * rhoinv[k];
+      b[k] = 1. + dtz[k] * (khdz[k + 1] + khdz[k]) * rhoinv[k] - 0.5 * dtz[k] * rhoinv[k] * s_aw[k + 1] * nonloc;
+      c[k] = -dtz[k] * khdz[k + 1] * rhoinv[k] - 0.5 * dtz[k] * rhoinv[k] * s_aw[k + 1] * nonloc;
+      d[k] = I.qnc[k] - dtz[k] * rhoinv[k] * I.s_awqnc[k + 1] * nonloc;
+    }
+    for (int k = kts + 1; k <= kte - 1; ++k) {
+      a[k] = -dtz[k] * khdz[k] * rhoinv[k] + 0.5 * dtz[k] * rhoinv[k] * s_aw[k] * nonloc;
+      b[k] = 1. + dtz[k] * (khdz[k] + khdz[k + 1]) * rhoinv[k] +
+             0.5 * dtz[k] * rhoinv[k] * (s_aw[k] - s_aw[k + 1]) * nonloc;
+      c[k] = -dtz[k] * khdz[k + 1] * rhoinv[k] - 0.5 * dtz[k] * rhoinv[k] * s_aw[k + 1] * nonloc;
+      d[k] = I.qnc[k] + dtz[k] * rhoinv[k] * (I.s_awqnc[k] - I.s_awqnc[k + 1]) * nonloc;
+    }
+    a[kte] = 0.;
+    b[kte] = 1.;
+    c[kte] = 0.;
+    d[kte] = I.qnc[kte];
+    tridiag2(kte, a, b, c, d, x, cppmpas_cw_);
+    for (int k = kts; k <= kte; ++k) qnc2[k] = x[k];
+  } else {
+    for (int k = kts; k <= kte; ++k) qnc2[k] = I.qnc[k];
+  }
+  // qnwfa (BS:3693-3730)
+  if (I.FLAG_QNWFA && I.bl_mynn_mixscalars) {
+    {
+      const int k = kts;
+      a[k] = -dtz[k] * khdz[k] * rhoinv[k];
+      b[k] = 1. + dtz[k] * (khdz[k + 1] + khdz[k]) * rhoinv[k] - 0.5 * dtz[k] * rhoinv[k] * s_aw[k + 1] * nonloc;
+      c[k] = -dtz[k] * khdz[k + 1] * rhoinv[k] - 0.5 * dtz[k] * rhoinv[k] * s_aw[k + 1] * nonloc;
+      d[k] = I.qnwfa[k] - dtz[k] * rhoinv[k] * I.s_awqnwfa[k + 1] * nonloc;
+    }
+    for (int k = kts + 1; k <= kte - 1; ++k) {
+      a[k] = -dtz[k] * khdz[k] * rhoinv[k] + 0.5 * dtz[k] * rhoinv[k] * s_aw[k] * nonloc;
+      b[k] = 1. + dtz[k] * (khdz[k] + khdz[k + 1]) * rhoinv[k] +
+             0.5 * dtz[k] * rhoinv[k] * (s_aw[k] - s_aw[k + 1]) * nonloc;
+      c[k] = -dtz[k] * khdz[k + 1] * rhoinv[k] - 0.5 * dtz[k] * rhoinv[k] * s_aw[k + 1] * nonloc;
+      d[k] = I.qnwfa[k] + dtz[k] * rhoinv[k] * (I.s_awqnwfa[k] - I.s_awqnwfa[k + 1]) * nonloc;
+    }
+    a[kte] = 0.;
+    b[kte] = 1.;
+    c[kte] = 0.;
+    d[kte] = I.qnwfa[kte];
+    tridiag2(kte, a, b, c, d, x, cppmpas_cw_);
+    for (int k = kts; k <= kte; ++k) qnwfa2[k] = x[k];
+  } else {
+    for (int k = kts; k <= kte; ++k) qnwfa2[k] = I.qnwfa[k];
+  }
+  // qnifa (BS:3735-3772)
+  if (I.FLAG_QNIFA && I.bl_mynn_mixscalars) {
+    {
+      const int k = kts;
+      a[k] = -dtz[k] * khdz[k] * rhoinv[k];
+      b[k] = 1. + dtz[k] * (khdz[k + 1] + khdz[k]) * rhoinv[k] - 0.5 * dtz[k] * rhoinv[k] * s_aw[k + 1] * nonloc;
+      c[k] = -dtz[k] * khdz[k + 1] * rhoinv[k] - 0.5 * dtz[k] * rhoinv[k] * s_aw[k + 1] * nonloc;
+      d[k] = I.qnifa[k] - dtz[k] * rhoinv[k] * I.s_awqnifa[k + 1] * nonloc;
+    }
+    for (int k = kts + 1; k <= kte - 1; ++k) {
+      a[k] = -dtz[k] * khdz[k] * rhoinv[k] + 0.5 * dtz[k] * rhoinv[k] * s_aw[k] * nonloc;
+      b[k] = 1. + dtz[k] * (khdz[k] + khdz[k + 1]) * rhoinv[k] +
+             0.5 * dtz[k] * rhoinv[k] * (s_aw[k] - s_aw[k + 1]) * nonloc;
+      c[k] = -dtz[k] * khdz[k + 1] * rhoinv[k] - 0.5 * dtz[k] * rhoinv[k] * s_aw[k + 1] * nonloc;
+      d[k] = I.qnifa[k] + dtz[k] * rhoinv[k] * (I.s_awqnifa[k] - I.s_awqnifa[k + 1]) * nonloc;
+    }
+    a[kte] = 0.;
+    b[kte] = 1.;
+    c[kte] = 0.;
+    d[kte] = I.qnifa[kte];
+    tridiag2(kte, a, b, c, d, x, cppmpas_cw_);
+    for (int k = kts; k <= kte; ++k) qnifa2[k] = x[k];
+  } else {
+    for (int k = kts; k <= kte; ++k) qnifa2[k] = I.qnifa[k];
+  }
   for (int k = kts; k <= kte; ++k) O.dozone[k] = 0.0;
 
   for (int k = kts; k <= kte; ++k) O.dqv[k] = (sqv2[k] - I.sqv[k]) / delt;  // BS:3891
@@ -1085,7 +1168,11 @@ CPPMPAS_HD inline void mynn_tendencies(const Const& C, int kte, const TendIn& I,
   } else {
     for (int k = kts; k <= kte; ++k) O.dqc[k] = 0.;
   }
-  for (int k = kts; k <= kte; ++k) O.dqnc[k] = 0.;  // FLAG_QNC = .false.
+  if (I.FLAG_QNC && I.bl_mynn_mixscalars) {  // BS:3915-3924
+    for (int k = kts; k <= kte; ++k) O.dqnc[k] = (qnc2[k] - I.qnc[k]) / delt;
+  } else {
+    for (int k = kts; k <= kte; ++k) O.dqnc[k] = 0.;
+  }
   if (I.FLAG_QI) {
     for (int k = kts; k <= kte; ++k) O.dqi[k] = (sqi2[k] - I.sqi[k]) / delt;
   } else {
@@ -1107,11 +1194,18 @@ CPPMPAS_HD inline void mynn_tendencies(const Const& C, int kte, const TendIn& I,
   } else {
     for (int k = kts; k <= kte; ++k) O.dth[k] = (thl[k] + C.xlvcp / I.exner[k] * sqc2[k] - I.th[k]) / delt;
   }
-  for (int k = kts; k <= kte; ++k) {  // BS:4018-4048 (flags .false.)
-    O.dqnwfa[k] = 0.;
-    O.dqnifa[k] = 0.;
-    O.dqnbca[k] = 0.;
+  if (I.FLAG_QNWFA && I.FLAG_QNIFA && I.bl_mynn_mixscalars) {  // BS:4018-4035
+    for (int k = kts; k <= kte; ++k) {
+      O.dqnwfa[k] = (qnwfa2[k] - I.qnwfa[k]) / delt;
+      O.dqnifa[k] = (qnifa2[k] - I.qnifa[k]) / delt;
+    }
+  } else {
+    for (int k = kts; k <= kte; ++k) {
+      O.dqnwfa[k] = 0.;
+      O.dqnifa[k] = 0.;
+    }
   }
+  for (int k = kts; k <= kte; ++k) O.dqnbca[k] = 0.;  // BS:4040-4048 (FLAG_QNBCA = .false.)
 }
 
 // BS:4316-4340
@@ -2214,7 +2308,7 @@ struct BlMynnKernel {
                 s_awqc1, s_awu1, s_awv1, s_awqnc1, s_awqni1, s_awqnwfa1, s_awqnifa1, s_awqnbca1, sd_aw1, sd_awthl1,
                 sd_awqt1, sd_awqv1, sd_awqc1, sd_awu1, sd_awv1, sub_thl1, sub_sqv1, sub_u, sub_v, det_thl1,
                 det_sqv1, det_sqc, det_u, det_v, delt, ps1, ust1, flt, flq, flqv, flqc, wspd1, uoce1, voce1, f_qc,
-                f_qi, f_ni, f_qs, o.edmf_mom == 1, o.mixscalars == 1};
+                f_qi, f_ni, f_qs, o.edmf_mom == 1, o.mixscalars == 1, f_nc, f_nwfa, f_nifa};
       TendOut to{thl, sqw, du1, dv1, dth1, dqv1, dqc1, dqi1, dqs1, dqni1, dqnc1, dqnwfa1, dqnifa1, dqnbca1, dqozone1};
       mynn_tendencies(c, kte, ti, to, cppmpas_cw_);
     }
@@ -2314,13 +2408,19 @@ struct BlMynnKernel {
         const real rq = sqx * (1. + sqv_n[k]);
         rqs_hv[k] = (rq - qs_hv[k]) / delt;
       }
-    // ---- MB:599-660: the tendencies back (f_nc, f_nifa, f_nwfa: refused by the caller) ----
+    // ---- MB:599-690: the tendencies back. nc, nifa and nwfa (mp_thompson_aerosols): rncblten_hv, rnifablten_hv and
+    // rnwfablten_hv are bl_mynn_run's dqnc1, dqnifa1 and dqnwfa1 with bl_mynn_cloudmix and bl_mynn_mixscalars (BM:
+    // 1097-1116), 0 otherwise (MB:520-532, BM:454-457); bl_mynn_post_run converts none of them (BO:96-151) ----
+    const bool mixn = o.cloudmix == 1 && o.mixscalars == 1;
     for (int k = kts; k <= kte; ++k) {
       rqvblten(i, k) = rqv_hv[k];
       if (f_qc) rqcblten(i, k) = rqc_hv[k];
       if (f_qi) rqiblten(i, k) = rqi_hv[k];
       if (f_qs) rqsblten(i, k) = rqs_hv[k];
+      if (f_nc) rncblten(i, k) = mixn ? dqnc1[k] : 0.;
       if (f_ni) rniblten(i, k) = rni_hv[k];
+      if (f_nifa) rnifablten(i, k) = mixn ? dqnifa1[k] : 0.;
+      if (f_nwfa) rnwfablten(i, k) = mixn ? dqnwfa1[k] : 0.;
     }
   }
 };

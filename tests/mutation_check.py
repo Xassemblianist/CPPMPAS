@@ -2545,6 +2545,33 @@ MUTATIONS += [
      "  return (sizeof(Column) + 7) / 8 * 8 + counted.ar_.used() - 8;", ["cam_column"]),
 ]
 
+# --- the aerosol-aware Thompson with convection_permitting (RGCPTHA, mpas842-dbl-rgcptha-001): MYNN's mixing of nc,
+# nifa and nwfa and its copies (tests/mynn_column's mp_thompson_aerosols cases), the acceptance and its refusals
+MUTATIONS += [
+    # MPAS_to_physics without the nc / nifa / nwfa copies of PI:413-421 (they stay 0 for MYNN)
+    (PIF, "      if (aers3)\n        for (int k = kts; k <= kte; ++k) {", "      if (false)\n        for (int k = kts; k <= kte; ++k) {",
+     ["mynn_column"]),
+    # the qnwfa solver without the mass-flux term of its interior levels (BS:3709)
+    (MYK, "      d[k] = I.qnwfa[k] + dtz[k] * rhoinv[k] * (I.s_awqnwfa[k] - I.s_awqnwfa[k + 1]) * nonloc;",
+     "      d[k] = I.qnwfa[k];", ["mynn_column"]),
+    # rnifablten not taken from bl_mynn_run's dqnifa1 (BM:1107-1111)
+    (MYK, "      if (f_nifa) rnifablten(i, k) = mixn ? dqnifa1[k] : 0.;", "      if (f_nifa) rnifablten(i, k) = 0.;",
+     ["mynn_column"]),
+    # pbl_to_MPAS without rnwfablten (PB:705-718)
+    (PBD, "        m.rnwfablten(k, i) = rnwfablten_p(i, k);\n", "", ["mynn_column"]),
+    # physics_get_tend without the nc tendency of MYNN (TD:414-422)
+    (PTD, "          tend_scalars(m.index_nc, k, i) = tend_scalars(m.index_nc, k, i) + m.rncblten(k, i) * mass(k, i);\n",
+     "", ["mynn_column"]),
+    # convection_permitting with mp_thompson_aerosols refused again
+    (CTL, '  if (c.config_microp_scheme != "mp_thompson_aerosols")\n    want(c.config_microp_scheme',
+     '  if (cp || c.config_microp_scheme != "mp_thompson_aerosols")\n    want(c.config_microp_scheme', ["unit_namelist"]),
+    # RGCPTHA with the soundings accepted (RGCPSND and RGCPTHA are each verified alone)
+    (CTL, '  if (tha && cp && c.config_sounding_interval != "none")', "  if (false)", ["unit_namelist"]),
+    # driver_pbl with a part of nc, nifa and nwfa accepted
+    (PBD, "  if (!aers && (mp.f_nc || mp.f_nifa || mp.f_nwfa))", "  if (false)", ["mynn_column"]),
+]
+
+
 def ctest(build, regex):
     """CTest on the tests the regex selects, one at a time (-j 1 overrides CTEST_PARALLEL_LEVEL)"""
     # without CTEST_OUTPUT_ON_FAILURE: a failing test's own output could hold a line that reads as another test's status

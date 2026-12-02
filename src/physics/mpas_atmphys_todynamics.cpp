@@ -47,8 +47,11 @@ void physics_get_tend(GetTendPools& mp, int rk_step, int dynamics_substep, FView
   const std::string& cu = mp.convection_scheme;
   if (pbl != "off" && pbl != "bl_ysu" && pbl != "bl_mynn")
     throw Error("physics_get_tend: config_pbl_scheme = '" + pbl + "' has no verified port");
-  if (pbl == "bl_mynn" && mp.microp_scheme == "mp_thompson_aerosols")  // TD:414-422
-    throw Error("physics_get_tend: bl_mynn with mp_thompson_aerosols (nc / nifa / nwfa tendencies) has no verified port");
+  const bool mynn_aers = pbl == "bl_mynn" && mp.microp_scheme == "mp_thompson_aerosols";  // TD:414-422
+  if (mynn_aers && (mp.index_nc <= 0 || mp.index_nifa <= 0 || mp.index_nwfa <= 0))
+    throw Error("physics_get_tend: bl_mynn with mp_thompson_aerosols needs the scalars nc, nifa and nwfa (TD:414-422)");
+  if (mynn_aers && (!mp.rncblten.p || !mp.rnifablten.p || !mp.rnwfablten.p))
+    throw Error("physics_get_tend: bl_mynn's rncblten / rnifablten / rnwfablten (tend_physics, bl_mynn_in) are not set");
   if (pbl == "bl_mynn" && (mp.index_qs <= 0 || mp.index_ni <= 0))  // -1: an inactive constituent
     throw Error("physics_get_tend: bl_mynn needs the scalars qs and ni (TD:409-410)");
   if (pbl == "bl_mynn" && (!mp.rqsblten.p || !mp.rniblten.p))
@@ -106,6 +109,14 @@ void physics_get_tend(GetTendPools& mp, int rk_step, int dynamics_substep, FView
         for (int k = 1; k <= nV; ++k) {
           tend_scalars(m.index_qs, k, i) = tend_scalars(m.index_qs, k, i) + m.rqsblten(k, i) * mass(k, i);
           tend_scalars(m.index_ni, k, i) = tend_scalars(m.index_ni, k, i) + m.rniblten(k, i) * mass(k, i);
+        }
+      });
+    if (mynn_aers)  // TD:414-422
+      parallel_for(1, nCellsSolve, [=] CPPMPAS_LAMBDA(int i) {
+        for (int k = 1; k <= nV; ++k) {
+          tend_scalars(m.index_nc, k, i) = tend_scalars(m.index_nc, k, i) + m.rncblten(k, i) * mass(k, i);
+          tend_scalars(m.index_nifa, k, i) = tend_scalars(m.index_nifa, k, i) + m.rnifablten(k, i) * mass(k, i);
+          tend_scalars(m.index_nwfa, k, i) = tend_scalars(m.index_nwfa, k, i) + m.rnwfablten(k, i) * mass(k, i);
         }
       });
   }

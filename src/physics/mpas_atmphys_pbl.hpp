@@ -16,11 +16,12 @@
 // scalar pow@plt), initflag (PB:820-821: 1 at the first step of a run that is not a restart), mynn_bl_driver
 // (physics_wrf/module_bl_mynn.F with bl_mynn_pre / bl_mynn_post and MMM-physics bl_mynn_run: physics/bl_mynn.hpp,
 // one thread per column) and pbl_to_MPAS (PB:532-724 with its bl_mynn branch PB:627-706: kzq from kzh_p, rqsblten,
-// rniblten under f_ni). tke_pbl goes to tkepbl_p and back unchanged (mynn_bl_driver does not take it); delta and
+// rniblten under f_ni; rncblten, rnifablten, rnwfablten under f_nc .and. f_nifa .and. f_nwfa). tke_pbl goes to tkepbl_p and back unchanged (mynn_bl_driver does not take it); delta and
 // wstar are YSU's. init_pbl (PB:727-754) is mynn_init_pbl: bl_mynn_init with mpas_atmphys_constants. Refused: the
 // config_mynn_* values without a verified port (mynn::Options::refused), f_qc / f_qi / f_qs / f_ni = .false. (MPAS
-// has qc, qi, qs and ni with bl_mynn: Registry.xml packages bl_mynn_in), f_nc / f_nifa / f_nwfa (the
-// aerosol-aware Thompson scheme), f_qoz and f_nbca (not in the Registry), more than mynn::kMaxLevels levels.
+// has qc, qi, qs and ni with bl_mynn: Registry.xml packages bl_mynn_in), a part of f_nc / f_nifa / f_nwfa (the
+// aerosol-aware Thompson scheme has all three), f_qoz and f_nbca (not in the Registry), more than mynn::kMaxLevels
+// levels.
 //
 // Reference object code (bin/atmosphere_model, sha256 524a1cf4...): driver_pbl and pbl_from_mpas.isra.0 (pbl_to_MPAS
 // is inlined) have no FMA, no ymm register and no libmvec call; their one libm call is MYNN's dx_p pow (PB:452).
@@ -63,6 +64,7 @@ struct PblArrays {
   FView<real> el_pbl, cov, qke, qke_adv, qsq, tsq, tke_pbl, sh3d, sm3d, cldfrac_bl, qc_bl, qi_bl, edmf_a, edmf_ent,
       edmf_qc, edmf_qt, edmf_thl, edmf_w, sub_thl, sub_qv, det_thl, det_qv, dqke, qbuoy, qdiss, qshear, qwt;
   FView<real> rqsblten, rniblten;
+  FView<real> rncblten, rnifablten, rnwfablten;  // tend_physics, bl_mynn_in: PB:705-718 (mp_thompson_aerosols)
   // not pool arrays: when set, driver_pbl copies mpas_atmphys_vars' kbl_plume_p, maxwidthbl_p, maxmfbl_p and
   // zbl_plume_p (allocate_pbl's, written by mynn_bl_driver, never read by MPAS) there, for the column check
   FView<int> diag_kbl_plume;

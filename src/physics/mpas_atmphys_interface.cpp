@@ -43,8 +43,8 @@ void MPAS_to_physics(const ToPhysicsPools& mp, PhysicsVars& vp, int its, int ite
   if (aero && (mp.index_nifa <= 0 || mp.index_nwfa <= 0 || !vp.nwfa_p.data()))
     throw Error("MPAS_to_physics: mp_thompson_aerosols needs nifa, nwfa and allocate_forall_physics");
   if (mp.pbl_scheme == "bl_mynn") {  // PI:377-425
-    if (mp.f_nc && mp.f_nifa && mp.f_nwfa)  // PI:400-421 (mp_thompson_aerosols)
-      throw Error("MPAS_to_physics: bl_mynn with nc, nifa and nwfa (mp_thompson_aerosols) has no verified port");
+    if (mp.f_nc && mp.f_nifa && mp.f_nwfa && (mp.index_nc <= 0 || mp.index_nifa <= 0 || mp.index_nwfa <= 0))
+      throw Error("MPAS_to_physics: bl_mynn with nc, nifa and nwfa needs index_nc, index_nifa and index_nwfa (PI:408-410)");
     if (mp.f_ni && mp.index_ni <= 0) throw Error("MPAS_to_physics: bl_mynn needs index_ni (PI:394)");
     if (!vp.ni_p.data()) throw Error("MPAS_to_physics: allocate_forall_physics was not called for bl_mynn");
   }
@@ -94,7 +94,7 @@ void MPAS_to_physics(const ToPhysicsPools& mp, PhysicsVars& vp, int its, int ite
   }
 
   if (mp.pbl_scheme == "bl_mynn") {  // PI:377-425
-    const bool f_ni = mp.f_ni;
+    const bool f_ni = mp.f_ni, aers3 = mp.f_nc && mp.f_nifa && mp.f_nwfa;
     // PI:397 in the reference object code (mpas_atmphys_interface.o, the gfortran 14.2 -O3 build): the i loop is
     // vectorised when ite - its >= 17 (it holds 18 or more cells; the run-time alias check between ni_p and scalars
     // always passes, they are distinct arrays): pairs of i from its with maxpd, ni the destination (fmax0); for an
@@ -112,6 +112,15 @@ void MPAS_to_physics(const ToPhysicsPools& mp, PhysicsVars& vp, int its, int ite
       if (f_ni)  // PI:388-398
         for (int k = kts; k <= kte; ++k)
           v.ni_p(i, k) = (tail_src && i == ite) ? fmax0_src(m.scalars(m.index_ni, k, i)) : fmax0(m.scalars(m.index_ni, k, i));
+      // PI:402-421 (mp_thompson_aerosols). In the reference object code the i loop is vectorised (maxpd, nc / nifa /
+      // nwfa the destination) with its odd last i a scalar maxsd that has the value as the destination too, and the
+      // scalar loop (no vectorisation) the same: fmax0 for every cell
+      if (aers3)
+        for (int k = kts; k <= kte; ++k) {
+          v.nc_p(i, k) = fmax0(m.scalars(m.index_nc, k, i));
+          v.nifa_p(i, k) = fmax0(m.scalars(m.index_nifa, k, i));
+          v.nwfa_p(i, k) = fmax0(m.scalars(m.index_nwfa, k, i));
+        }
     });
   }
 

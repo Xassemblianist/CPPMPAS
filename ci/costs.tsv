@@ -149,3 +149,8 @@ dycore_run_RGIAU_streams	800
 dycore_run_RGIAU_restart	600
 dycore_RGIAU_streams_all	100
 dycore_RGIAU_restart_all	60
+dycore_run_RGCPTHA	200
+dycore_run_long_RGCPTHA_forecast	3600
+dycore_run_long_RGCPTHA_restart	2400
+dycore_RGCPTHA_forecast_all	60
+dycore_RGCPTHA_restart_all	30

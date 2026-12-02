@@ -441,6 +441,9 @@ void canonical_physics(std::map<std::string, std::string>& out, const std::strin
     std::vector<std::string> tha(9, "suite");
     tha[kMp] = "mp_thompson_aerosols";
     verified.push_back({"mesoscale_reference with mp_thompson_aerosols (RGTHA)", "mesoscale_reference", tha});
+    // convection_permitting with the same change (RGCPTHA): MYNN mixes nc, nifa and nwfa
+    // (mpas_atmphys_todynamics.F:414-422), Grell-Freitas does not read them
+    verified.push_back({"convection_permitting with mp_thompson_aerosols (RGCPTHA)", "convection_permitting", tha});
   }
   // mesoscale_reference with the original MM5 surface layer (RGSFC): config_sfclayer_scheme = 'sf_monin_obukhov', every
   // other selector the suite's (the same sfclayer package, mpas_atmphys_driver_sfclayer.F:823-824, 890-949)

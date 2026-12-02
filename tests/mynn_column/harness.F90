@@ -2,7 +2,8 @@
 ! Column driver of MPAS's own MYNN PBL, physics interface and physics tendencies (build_ref.sh): reads the pool arrays
 ! from in.bin (records, tests/mynn_column/columns.py; the surface-layer outputs MYNN reads are inputs there), sets the
 ! module variables physics_run_init and init_physics_flags set (one rank, one thread: its..ite = 1..nCellsSolve,
-! kts..kte = 1..nVertLevels; mp_thompson's scalars with bl_mynn's ni), calls init_pbl once and per step what
+! kts..kte = 1..nVertLevels; mp_thompson's scalars with bl_mynn's ni, or mp_thompson_aerosols' with nc, nifa, nwfa
+! when in.bin has the record "aers"), calls init_pbl once and per step what
 ! physics_driver (mpas_atmphys_driver.F:202-330) and the dynamics call for the PBL: allocate_forall_physics,
 ! MPAS_to_physics, allocate / driver / deallocate_pbl, then physics_get_tend with rk_step 1 and 2, and writes the
 ! snapshots of columns.py to out.bin. Compiled without -fconvert=big-endian (native-endian files).
@@ -65,6 +66,14 @@ contains
       end if
     end do
   end subroutine
+  logical function rec_present(name)
+    character(len=*), intent(in) :: name
+    integer :: r
+    rec_present = .false.
+    do r = 1, nrec
+      if (trim(recs(r)%name) == name) rec_present = .true.
+    end do
+  end function
   integer function rec_index(name)
     character(len=*), intent(in) :: name
     do rec_index = 1, nrec
@@ -92,7 +101,7 @@ contains
     integer, intent(in) :: u
     integer :: r
     do r = 1, nrec
-      if (trim(recs(r)%name) == 'hdr' .or. trim(recs(r)%name) == 'dtl') cycle
+      if (trim(recs(r)%name) == 'hdr' .or. trim(recs(r)%name) == 'dtl' .or. trim(recs(r)%name) == 'aers') cycle
       if (recs(r)%kind == 0) then
         write(u) recs(r)%name, recs(r)%kind, recs(r)%nd, recs(r)%dims, recs(r)%r
       else
@@ -137,7 +146,9 @@ program mynn_column_ref
   character(len=512) :: fin, fout
   integer :: hdr(12), nC, nCt, nEs, nE, nV, nsteps, step, rk
   integer, target :: d_nCells, d_nEdges, d_nCellsSolve, d_nEdgesSolve
-  integer, target :: iqv = 1, iqc = 2, iqr = 3, iqi = 4, iqs = 5, iqg = 6, ini = 7, inr = 8, inone = -1
+  integer, target :: iqv = 1, iqc = 2, iqr = 3, iqi = 4, iqs = 5, iqg = 6, ini = 7, inr = 8
+  integer, target :: inc = -1, inifa = -1, inwfa = -1
+  logical :: aers
   real(kind=RKIND), target :: len_disp, mynn_closure = 2.5
   logical, target :: do_restart = .false., do_dacycling = .false., mynn_tkeadvect = .false.
   integer, target :: mynn_tkebudget = 0, mynn_cloudpdf = 2, mynn_mixlength = 2, mynn_stfunc = 1, mynn_topdown = 0, &
@@ -167,6 +178,11 @@ program mynn_column_ref
   mynn_scaleaware = hdr(11)
   mynn_dheat_opt = hdr(12)
   len_disp = recs(rec_index('dtl'))%r(2)
+  ! mp_thompson_aerosols (columns.py aers): nc, nifa, nwfa after nr (Registry.xml:1733-1743)
+  aers = rec_present('aers')
+  if (aers) then
+    microp = 'mp_thompson_aerosols'; inc = 9; inifa = 10; inwfa = 11
+  end if
 
   d_nCells = nCt; d_nEdges = nE; d_nCellsSolve = nC; d_nEdgesSolve = nEs
   call reg_i0('nCells', d_nCells); call reg_i0('nEdges', d_nEdges)
@@ -174,7 +190,7 @@ program mynn_column_ref
   call reg_i0('index_qv', iqv); call reg_i0('index_qc', iqc); call reg_i0('index_qr', iqr)
   call reg_i0('index_qi', iqi); call reg_i0('index_qs', iqs); call reg_i0('index_qg', iqg)
   call reg_i0('index_ni', ini); call reg_i0('index_nr', inr)
-  call reg_i0('index_nc', inone); call reg_i0('index_nifa', inone); call reg_i0('index_nwfa', inone)
+  call reg_i0('index_nc', inc); call reg_i0('index_nifa', inifa); call reg_i0('index_nwfa', inwfa)
   call reg_cc('config_microp_scheme', microp); call reg_cc('config_pbl_scheme', pbl)
   call reg_cc('config_convection_scheme', convection)
   call reg_cc('config_radt_lw_scheme', radt_lw); call reg_cc('config_radt_sw_scheme', radt_sw)
@@ -195,13 +211,13 @@ program mynn_column_ref
   block%domain => domain
 
   ! physics_run_init (mpas_atmphys_manager.F:540-544, 661-669) and init_physics_flags (mpas_atmphys_init.F:484-535)
-  nVertLevels = nV; num_scalars = 8
+  nVertLevels = nV; num_scalars = merge(11, 8, aers)
   ims = 1; ime = nC; jms = 1; jme = 1; kms = 1; kme = nV + 1
   ids = ims; ide = ime + 1; jds = jms; jde = jme + 1; kds = kms; kde = kme
   its = ims; ite = ime; jts = jms; jte = jme; kts = kms; kte = kme - 1
   dt_pbl = recs(rec_index('dtl'))%r(1)
   f_qc = .true.; f_qr = .true.; f_qi = .true.; f_qs = .true.; f_qg = .true.; f_qoz = .false.
-  f_nc = .false.; f_ni = .true.; f_nifa = .false.; f_nwfa = .false.; f_nbca = .false.
+  f_nc = aers; f_ni = .true.; f_nifa = aers; f_nwfa = aers; f_nbca = .false.
 
   call init_pbl(configs)
 
