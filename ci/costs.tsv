@@ -109,6 +109,11 @@ dycore_run_RGRE_streams	1500
 dycore_run_RGRE_restart	800
 dycore_RGRE_streams_all	150
 dycore_RGRE_restart_all	100
+dycore_run_RGCAM	100
+dycore_run_RGCAM_streams	1500
+dycore_run_RGCAM_restart	800
+dycore_RGCAM_streams_all	160
+dycore_RGCAM_restart_all	100
 dycore_run_RGCPRE	150
 dycore_run_long_RGCPRE	3000
 dycore_RGCPRE_all	45

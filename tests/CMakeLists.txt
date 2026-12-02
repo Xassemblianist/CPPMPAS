@@ -1274,7 +1274,7 @@ cppmpas_rg_override(RGRE mpas842-dbl-rgre-001 2068 1128)
 # history every 3 h), the restart written at 12:00 and 24:00 and the restart run from 12:00 to 24:00: the CAM
 # absorptivities are recomputed at the restart (not in the restart stream). CAM_ABS_DATA.DBL and CAM_AEROPT_DATA.DBL
 # come from the build's tables (--tables).
-# (the RGCAM tests are added with the reference: tests/CMakeLists.txt RGCAM_TESTS)
+cppmpas_rg_override(RGCAM mpas842-dbl-rgcam-001 2464 1128 HISTORY_3H)
 
 # RGCPRE (mpas842-dbl-rgcpre-001, cppmpas-data ci/rgcpre): RGCP24 with config_microp_re = true: Thompson's
 # calc_effectRad (physics/mp_thompson.hpp) after each substep and the radii in RRTMG. Steps 0-10 of the steps run and
@@ -2292,6 +2292,14 @@ foreach(phase streams restart)
     ${REF_RGTHA}/${dir} ${W}/gpu_dycore_RGTHA_${phase} ${W}/gpu_dycore_RGTHA_${phase}.json ${nfiles} ${nvars})
   cppmpas_gpu_props(gpu_dycore_RGTHA_${phase}_all FIXTURES_REQUIRED gpu_dycore_RGTHA_${phase} LABELS long)
 endforeach()
+# The CUDA build refuses the CAM radiation (phase 1 runs it on the CPU only: physics/mpas_atmphys_control.hpp
+# check_physics_supported_device) before any field is read or any kernel runs
+set(REF_RGCAM ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgcam-001/RGCAM)
+add_test(NAME gpu_err_cam COMMAND ${GPU} -- ${PY} ${T}/expect_error.py
+  "config_radt_lw_scheme = 'cam_lw' / config_radt_sw_scheme = 'cam_sw' run on the CPU only" ${GEXE} run
+  ${REF_RGCAM}/init/x1.10242.init.nc ${W}/gpu_err_cam --namelist ${REF_RGCAM}/steps/namelist.atmosphere --steps 1
+  --scalars qv,qc,qr,qi,qs,qg --tables ${CPPMPAS_MPAS_TABLES} --rrtmg ${CPPMPAS_CPPWRF_RRTMG})
+cppmpas_gpu_props(gpu_err_cam)
 # RGRE and RGCPRE on the GPU (the effective radii: WSM6's in its column kernel, Thompson's calc_effectRad in the
 # column work buffer, RRTMG's inflg = iceflg = 5 paths): steps 0-10 against the reference and against the CPU build's,
 # and (label long) RGRE's 24 h forecast and restart run and RGCPRE's 24 h forecast, every file at tolerance 0
