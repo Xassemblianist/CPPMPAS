@@ -2514,7 +2514,7 @@ MUTATIONS += [
     (DRV, "  maxvar2d = par::comm().max_real(maxvar2d);", "", ["mpi_physics_check_var2d"]),
     # the pool reader expects the block's cell count in the file
     (R, '      if (d == "nCells") return m.nCellsFile();', '      if (d == "nCells") return m.nCells;',
-     ["mpi_dycore_run_RGP2"]),
+     ["mpi_dycore_RGP2_mpas_compare"]),
     # the isobaric diagnostics without the pressure_p exchange (the 3-hourly diagnostics of the 24 h forecast)
     (ISO, "  halo_exchange(m, d.pressure_p, Element::Cell, {1, 2});\n  const auto height", "  const auto height",
      ["mpi_dycore_RG24P2_all"]),
