@@ -2573,6 +2573,37 @@ MUTATIONS += [
      "    if (false) throw Error(\"run: config_apply_lbcs = true with \" + name", ["unit_lbc"]),
 ]
 
+# --- the LES models (SCLES, SCTKE: mpas842-dbl-scles-001, sctke-001; core_atmosphere/atm_dissipation_models.cpp):
+# the refusals of check_les_supported, the tke scalar of the les package, Kessler's rainnc on a restart, and three
+# LES statements the step files kill
+LES = "src/core_atmosphere/atm_dissipation_models.cpp"
+MUTATIONS += [
+    # an LES model accepted with config_mix_full = true
+    (LES, "  if (x.mix_full) no(", "  if (false) no(", ["unit_dycore", "err_les_mix_full"]),
+    # 3d_smagorinsky accepted with config_les_surface = 'specified'
+    (LES, "c.model == LES_MODEL_3D_SMAGORINSKY && c.surface == LES_SURFACE_NONE && !x.mix_scalars;",
+     "c.model == LES_MODEL_3D_SMAGORINSKY && c.surface != LES_SURFACE_VARYING && !x.mix_scalars;",
+     ["unit_dycore"]),
+    # config_les_surface = 'varying' accepted
+    (LES, "  if (c.surface != LES_SURFACE_NONE && c.surface != LES_SURFACE_SPECIFIED)\n    no(",
+     "  if (c.surface == LES_INVALID_OPT)\n    no(", ["unit_dycore"]),
+    # an LES model accepted without Kessler
+    (LES, '  if (x.physics_suite != "none" || !x.kessler)', '  if (x.physics_suite != "none")', ["unit_dycore"]),
+    # the les package's tke not among the active scalars
+    (NL, '  if (c.config_les_model != "none") v.push_back("tke");', "", ["unit_namelist"]),
+    # Kessler's rainnc not read from the checkpoint on a restart (killed by the restart runs' 01:00 output)
+    (X, '        read_registry_field(NcFile::open_read(a.pos[0]), in.mesh, "rainnc", f.mp.rainnc);', "        ;",
+     ["dycore_restart_SC_all"]),
+    # tau_12_factor = 0 with an LES model (DM:686-687: twice the divergence gradient in the 2nd-order u mixing)
+    ("src/core_atmosphere/atm_dissipation.cpp", "LES_MODEL_NONE) ? 1.0 : 0.0;  // DM:686-687",
+     "LES_MODEL_NONE) ? 0.0 : 0.0;  // DM:686-687", ["dycore_SCLES_steps_all_10"]),
+    # the tke dissipation with tke**1 (DM:430)
+    (LES, "libm::pow(tke, 1.5) / diss_length;", "libm::pow(tke, 1.0) / diss_length;", ["dycore_SCTKE_steps_all_10"]),
+    # the specified surface moisture flux left out of qv's lower boundary (DM:1583)
+    (LES, "if (flux_bc && iScalar == index_qv) turb_vflux[1] = moisture_flux;",
+     "if (flux_bc && iScalar == index_qv) turb_vflux[1] = 0.0;", ["dycore_SCTKE_steps_all_10"]),
+]
+
 def ctest(build, regex):
     """CTest on the tests the regex selects, one at a time (-j 1 overrides CTEST_PARALLEL_LEVEL)"""
     # without CTEST_OUTPUT_ON_FAILURE: a failing test's own output could hold a line that reads as another test's status

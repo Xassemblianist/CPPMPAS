@@ -68,7 +68,7 @@ void u_dissipation_3d(const Mesh& m, const DissipationArgs& a, const FArray<real
                       const FArray<real>& u, const FArray<real>& divergence,
                       const FArray<real>& vorticity, const FArray<real>& rho_edge, FArray<real>& tend_u_euler) {
   const int nVertLevels = m.nVertLevels;
-  const real tau_12_factor = 0.0;  // DM:686-687, les_model_opt = LES_MODEL_NONE
+  const real tau_12_factor = (a.les != nullptr && a.les->model != LES_MODEL_NONE) ? 1.0 : 0.0;  // DM:686-687
   parallel_for(1, m.nEdges, [=, m = view(m), eddy_visc_horz = view(eddy_visc_horz), delsq_u = view(delsq_u),
                              divergence = view(divergence), vorticity = view(vorticity), rho_edge = view(rho_edge),
                              tend_u_euler = view(tend_u_euler)] CPPMPAS_LAMBDA(int iEdge) {  // DM:690-724
@@ -129,11 +129,9 @@ void u_dissipation_3d(const Mesh& m, const DissipationArgs& a, const FArray<real
       }
     });
   }
-  if (a.v_mom_eddy_visc2 > 0.0) {  // DM:816
-    if (!a.config_mix_full) {  // DM:848-882
-      u_vertical_mixing_perturbation(m, a, u, rho_edge, tend_u_euler);
-      return;
-    }
+  if (a.v_mom_eddy_visc2 > 0.0 && !a.config_mix_full)  // DM:816, 848-882
+    u_vertical_mixing_perturbation(m, a, u, rho_edge, tend_u_euler);
+  if (a.v_mom_eddy_visc2 > 0.0 && a.config_mix_full) {  // DM:816-846
     parallel_for(1, m.nEdgesSolve(), [=, m = view(m), u = view(u), rho_edge = view(rho_edge),
                                       tend_u_euler = view(tend_u_euler)] CPPMPAS_LAMBDA(int iEdge) {  // DM:823-844 (edgeSolveStart..edgeSolveEnd)
       const int cell1 = m.cellsOnEdge(1, iEdge);
@@ -154,6 +152,8 @@ void u_dissipation_3d(const Mesh& m, const DissipationArgs& a, const FArray<real
       }
     });
   }  // v_mom_eddy_visc2 <= 0: no vertical mixing (JW)
+  if (a.les != nullptr && a.les->model != LES_MODEL_NONE)  // DM:888-940
+    u_dissipation_les(m, *a.les, u, rho_edge, tend_u_euler);
 }
 
 void w_dissipation_3d(const Mesh& m, const DissipationArgs& a, FArray<real>& delsq_w, const FArray<real>& w,
@@ -208,6 +208,8 @@ void w_dissipation_3d(const Mesh& m, const DissipationArgs& a, FArray<real>& del
       }
     });
   }  // v_mom_eddy_visc2 <= 0: no vertical mixing (JW)
+  if (a.les != nullptr && a.les->model != LES_MODEL_NONE)  // DM:1121-1147
+    w_dissipation_les(m, *a.les, w, rho_zz, tend_w_euler);
 }
 
 void scalar_dissipation_3d_les(const Mesh& m, const DissipationArgs& a, FArray<real>& delsq_theta,
@@ -253,11 +255,12 @@ void scalar_dissipation_3d_les(const Mesh& m, const DissipationArgs& a, FArray<r
       }
     });
   }
-  if (a.v_theta_eddy_visc2 > 0.0) {  // DM:1414
-    if (!a.config_mix_full) {  // DM:1442-1466
-      theta_vertical_mixing_perturbation(m, a, theta_m, rho_zz, tend_theta_euler);
-      return;
-    }
+  // DM:1334-1409: the horizontal mixing of every scalar (config_mix_scalars, dynamics_substep 1)
+  if (a.les != nullptr && a.les->mix_scalars && a.les->dynamics_substep == 1)
+    scalar_mixing_horizontal(m, *a.les, a.prandtl_inv, a.h_theta_eddy_visc4, rho_edge, eddy_visc_horz, delsq_theta);
+  if (a.v_theta_eddy_visc2 > 0.0 && !a.config_mix_full)  // DM:1414, 1442-1466
+    theta_vertical_mixing_perturbation(m, a, theta_m, rho_zz, tend_theta_euler);
+  if (a.v_theta_eddy_visc2 > 0.0 && a.config_mix_full) {  // DM:1414-1440
     parallel_for(1, m.nCellsSolve(), [=, m = view(m), theta_m = view(theta_m), rho_zz = view(rho_zz),
                                       tend_theta_euler = view(tend_theta_euler)] CPPMPAS_LAMBDA(int iCell) {  // DM:1421-1438 (cellSolveStart..cellSolveEnd)
       for (int k = 2; k <= nVertLevels - 1; ++k) {
@@ -276,6 +279,8 @@ void scalar_dissipation_3d_les(const Mesh& m, const DissipationArgs& a, FArray<r
       }
     });
   }  // v_theta_eddy_visc2 <= 0: no vertical mixing (JW)
+  if (a.les != nullptr && a.les->model != LES_MODEL_NONE)  // DM:1472-1599
+    scalar_dissipation_les(m, *a.les, a.prandtl_inv, theta_m, rho_zz, tend_theta_euler);
 }
 
 }  // namespace cppmpas

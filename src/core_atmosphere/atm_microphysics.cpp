@@ -62,8 +62,9 @@ void check_microphysics_supported(const std::string& namelist_path, const Mesh& 
     no("config_physics_suite = '" + option(namelist_path, "config_physics_suite") + "'");
   if (mp != "mp_kessler" && mp != "off" && mp != "suite") no("config_microp_scheme = '" + mp + "'");
   if (option(namelist_path, "config_bucket_update") != "none") no("config_bucket_update (l_acrain, DRV:625)");
-  // a restart of the Kessler path (i_rainnc, rainnc from the restart file, INIT:262-273) is not verified
-  if (mp == "mp_kessler" && option(namelist_path, "config_do_restart") != "false") no("config_do_restart = true with Kessler");
+  // a restart of the Kessler path (SC, SCLES, SCTKE restarted from the forecast's checkpoint): rainnc from the restart
+  // stream (read by tools/cppmpas.cpp), i_rainnc kept (INIT:268-273); with config_bucket_update = 'none' nothing reads
+  // i_rainnc, rainncv is zeroed before each use (DRV:530-541) and tend_sfc_pressure is set before it is read (PI:956)
   if (m.nVertLevels < 3) no("nVertLevels < 3 (the surface pressure of PI:950-964)");
 }
 
@@ -82,7 +83,8 @@ void microphysics_init(const std::string& namelist_path, const Mesh& m, real dt,
   mp.dt_dyn = dt;               // MGR:707
   mp.dt_microp = mp.dt_dyn;     // MGR:708 (n_microp = 1: not Thompson, MGR:710-716)
   const auto i_rainnc = mp.i_rainnc.view();
-  parallel_for(1, m.nCellsSolve(), [=] CPPMPAS_LAMBDA(int iCell) { i_rainnc(iCell) = 0; });  // INIT:268-273
+  if (option(namelist_path, "config_do_restart") == "false")  // INIT:268-273
+    parallel_for(1, m.nCellsSolve(), [=] CPPMPAS_LAMBDA(int iCell) { i_rainnc(iCell) = 0; });
   const real config_microphysics_top = std::strtod(option(namelist_path, "config_microphysics_top").c_str(), nullptr);
   mp.mp_top_level = 0;  // INIT:276-282
   real layer_height = 0.5 / m.rdzw(1);

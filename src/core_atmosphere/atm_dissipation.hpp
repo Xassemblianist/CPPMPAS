@@ -5,9 +5,12 @@
 // les_model_opt = none; the eddy viscosity of smagorinsky_2d (JW) or 2d_fixed (MW, set in atm_compute_dyn_tend);
 // 2nd-order horizontal mixing with eddy_visc_horz; the 4th-order filters when h_mom_eddy_visc4 / h_theta_eddy_visc4
 // > 0 (JW, from smagorinsky_2d); vertical mixing of the full state (config_mix_full = .true.) when v_*_eddy_visc2 > 0
-// (MW), none when v_*_eddy_visc2 = 0 (JW); no scalar mixing. Any other branch is an Error (atm_dycore.hpp
-// check_dycore_supported refuses the configurations first).
+// (MW), none when v_*_eddy_visc2 = 0 (JW); no scalar mixing. With an LES model (SCLES, SCTKE) the LES parts of
+// atm_dissipation_models.hpp (DissipationArgs::les): tau_12_factor = 1 (DM:686-687), the vertical turbulent fluxes and
+// the scalar mixing of config_mix_scalars. Any other branch is an Error (atm_dycore.hpp check_dycore_supported refuses
+// the configurations first).
 #include "core/mesh.hpp"
+#include "core_atmosphere/atm_dissipation_models.hpp"
 
 namespace cppmpas {
 
@@ -17,6 +20,8 @@ struct DissipationArgs {
   real h_mom_eddy_visc4 = 0, v_mom_eddy_visc2 = 0;
   real h_theta_eddy_visc4 = 0, v_theta_eddy_visc2 = 0, prandtl_inv = 1;
   const State* state_init = nullptr;  // u_init, v_init, t_init of the perturbation mixing (config_mix_full = .false.)
+  // config_les_model other than 'none': the LES parts of the three routines (atm_dissipation_models.hpp)
+  const LesDissipation* les = nullptr;
 };
 
 // DM:119-204, called at TI:6348-6352 for config_horiz_mixing = '2d_smagorinsky': kdiff (eddy_visc_horz) of every

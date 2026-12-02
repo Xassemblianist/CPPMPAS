@@ -90,6 +90,7 @@
 #include "io/mpas_restart.hpp"
 #include "io/mpas_streams.hpp"
 #include "io/mpas_writer.hpp"
+#include "io/netcdf_file.hpp"
 #include "io/registry.hpp"
 #include "physics/mpas_atmphys_driver.hpp"
 #include "core_atmosphere/diagnostics/mpas_atm_diagnostics.hpp"
@@ -528,6 +529,10 @@ int run(int argc, char** argv) {
       };
     } else {
       microphysics_init(a.namelist, in.mesh, dcfg.config_dt, f.mp);  // mpas_atm_core.F:565-597 (SC: Kessler)
+      // a restart: the restart stream's rainnc (diag_physics, package mp_kessler_in; Registry.xml:714, 2616-2618),
+      // the accumulation Kessler continues
+      if (cfg.config_do_restart && f.mp.active)
+        read_registry_field(NcFile::open_read(a.pos[0]), in.mesh, "rainnc", f.mp.rainnc);
     }
     for (const auto& l : log) std::cerr << "MPAS log: " << l << "\n";
     log.clear();
@@ -539,6 +544,7 @@ int run(int argc, char** argv) {
     // the dycore's arrays of the diag / tend / tend_physics pools (Registry names)
     in.held = {{"ru_p", &f.ru_p}, {"rw_p", &f.rw_p}, {"rt_diabatic_tend", &f.rt_diabatic_tend},
                {"rthdynten", &f.rthdynten}, {"rtheta_pp", &f.rtheta_pp}, {"rho_pp", &f.rho_pp}};
+    if (!physics && f.mp.active) in.held["rainnc"] = &f.mp.rainnc;  // Kessler's (atm_microphysics.hpp)
     for (const auto& w : a.write_fields) (void)field_ref(in, w);  // a field without a port: refused before the run
     // --streams: MPAS's output streams (io/mpas_streams.hpp) written as atm_core_run writes them
     // (mpas_atm_core.F:625-919), with the namelist options as global attributes (mpas_subdriver.F:532-557)

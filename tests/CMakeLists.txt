@@ -175,7 +175,8 @@ set(CPPMPAS_MESH_NAMELIST_CASES RG120/steps RG120/forecast RGV48/steps RGV48/for
   RGTHA/steps RGTHA/forecast RGTHA/restart RGRE/steps RGRE/forecast RGRE/restart RGCPRE/steps RGCPRE/forecast
   RGCAM/steps RGCAM/forecast RGCAM/restart
   RGOML/steps RGOML/forecast RGOML/restart
-  RGIAU/steps RGIAU/forecast RGIAU/restart)
+  RGIAU/steps RGIAU/forecast RGIAU/restart
+  SCLES/steps SCLES/forecast SCLES_restart SCTKE/steps SCTKE/forecast SCTKE_restart SC_restart)
 set(CPPMPAS_MESH_NAMELISTS)
 foreach(c IN LISTS CPPMPAS_MESH_NAMELIST_CASES)
   list(APPEND CPPMPAS_MESH_NAMELISTS "'${CMAKE_SOURCE_DIR}/tests/namelists/${c}/namelist.atmosphere'")
@@ -1772,6 +1773,109 @@ add_test(NAME dycore_RGCP120_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS
 set_tests_properties(dycore_RGCP120_all PROPERTIES FIXTURES_REQUIRED dycore_long_RGCP120 LABELS long)
 
 # ---------------------------------------------------------------------------------------------------------------
+# The LES models (core_atmosphere/atm_dissipation_models.hpp) on the supercell: SCLES (mpas842-dbl-scles-001,
+# config_les_model = '3d_smagorinsky') and SCTKE (mpas842-dbl-sctke-001, 'prognostic_1.5_order' with
+# config_les_surface = 'specified', the surface fluxes and config_mix_scalars = true); cppmpas-data ci/scles. SC's
+# package, init and runs with the les package's tke after qv, qc, qr. For each: the namelists against their copies in
+# tests/namelists (namelist_table_current reads the copies); steps 0-10 per step and field, through
+# tools/mpas_compare.py and in one test (_steps_all); (label long) 601 steps as SC's: output.nc record 1 (00:30, after
+# step 600) and the checkpoint restart.0000-01-01_00.30.03.nc (after step 601), per field and all at once (_all), tke
+# and Kessler's rainnc included; and the restart run from that checkpoint (tests/namelists/<case>_restart: the forecast
+# namelist started at 00:30:03, config_do_restart = true), whose 599 steps end at output.nc record 2 (01:00): the tke
+# and rainnc of the checkpoint go through the restart reader, every field of the record the port holds is compared.
+# SC's own restart (tests/namelists/SC_restart, the Kessler restart without LES) the same way against sc-002's output.
+set(LES_SCALARS qv,qc,qr,tke)
+set(DYCORE_LES_FIELDS ${DYCORE_SC_FIELDS} tke)
+set(DYCORE_LES_RESTART_FIELDS ${DYCORE_SC_RESTART_FIELDS} tke rainnc)
+set(DYCORE_LES_OUTPUT_FIELDS ${DYCORE_SC_OUTPUT_FIELDS} tke rainnc)
+set(DYCORE_LES_LONG_FIELDS ${DYCORE_LES_RESTART_FIELDS} ${DYCORE_LES_OUTPUT_FIELDS})
+list(REMOVE_DUPLICATES DYCORE_LES_LONG_FIELDS)
+string(REPLACE ";" "," DYCORE_LES_LONG_LIST "${DYCORE_LES_LONG_FIELDS}")
+string(REPLACE ";" "," DYCORE_LES_FIELD_LIST "${DYCORE_LES_FIELDS}")
+string(REPLACE ";" "," DYCORE_LES_RESTART_LIST "${DYCORE_LES_RESTART_FIELDS}")
+string(REPLACE ";" "," DYCORE_LES_OUTPUT_LIST "${DYCORE_LES_OUTPUT_FIELDS}")
+foreach(case SCLES SCTKE)
+  string(TOLOWER ${case} tag)
+  set(REF_${case} ${CPPMPAS_REFS_DIR}/mpas842-dbl-${tag}-001/${case})
+  set(REF ${REF_${case}})
+  set(NML_RST ${CMAKE_SOURCE_DIR}/tests/namelists/${case}_restart/namelist.atmosphere)
+  add_test(NAME namelist_copy_${case} COMMAND ${CMAKE_COMMAND} -E env sh -c
+    "cmp '${CMAKE_SOURCE_DIR}/tests/namelists/${case}/steps/namelist.atmosphere' '${REF}/steps/namelist.atmosphere' && cmp '${CMAKE_SOURCE_DIR}/tests/namelists/${case}/forecast/namelist.atmosphere' '${REF}/forecast/namelist.atmosphere'")
+  # the restart namelist is the forecast's with the checkpoint's start, the rest of the hour and config_do_restart
+  add_test(NAME namelist_restart_${case} COMMAND ${CMAKE_COMMAND} -E env sh -c
+    "sed -e \"s/'0000-01-01_00:00:00'/'0000-01-01_00:30:03'/\" -e \"s/'0_01:00:00'/'0_00:29:57'/\" -e 's/config_do_restart = false/config_do_restart = true/' '${REF}/forecast/namelist.atmosphere' | cmp - '${NML_RST}'")
+  add_test(NAME dycore_run_${case} COMMAND ${CMAKE_COMMAND} -E env sh -c
+    "rm -rf '${W}/dycore_${case}' && mkdir -p '${W}/dycore_${case}' && '${EXE}' run '${REF}/init/supercell_init.nc' '${W}/dycore_${case}' --namelist '${REF}/steps/namelist.atmosphere' --scalars ${LES_SCALARS} --steps 10")
+  set_tests_properties(dycore_run_${case} PROPERTIES FIXTURES_SETUP dycore_${case} TIMEOUT 900)
+  set(step 0)
+  foreach(stamp IN LISTS DYCORE_SC_STAMPS)
+    foreach(f IN LISTS DYCORE_LES_FIELDS)
+      add_test(NAME dycore_${case}_step${step}_${f} COMMAND ${PY} ${T}/compare_arrays.py
+        ${REF}/steps/step.0000-01-01_${stamp}.nc ${W}/dycore_${case}/step.0000-01-01_${stamp}.nc ${f})
+      set_tests_properties(dycore_${case}_step${step}_${f} PROPERTIES FIXTURES_REQUIRED dycore_${case})
+    endforeach()
+    add_test(NAME dycore_${case}_steps_all_${step} COMMAND ${PY} ${T}/compare_arrays.py
+      ${REF}/steps/step.0000-01-01_${stamp}.nc ${W}/dycore_${case}/step.0000-01-01_${stamp}.nc ${DYCORE_LES_FIELD_LIST})
+    set_tests_properties(dycore_${case}_steps_all_${step} PROPERTIES FIXTURES_REQUIRED dycore_${case})
+    math(EXPR step "${step} + 1")
+  endforeach()
+  # 11 step files of 13 variables (xtime, Time, u, w, rho_zz, theta_m, rho, theta, pressure_p, qv, qc, qr, tke)
+  add_test(NAME dycore_${case}_mpas_compare COMMAND ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE} ${REF}/steps
+    ${W}/dycore_${case} ${W}/dycore_${case}_compare.json 143)
+  set_tests_properties(dycore_${case}_mpas_compare PROPERTIES FIXTURES_REQUIRED dycore_${case})
+  add_test(NAME dycore_run_long_${case} COMMAND ${CMAKE_COMMAND} -E env sh -c
+    "rm -rf '${W}/dycore_long_${case}' && mkdir -p '${W}/dycore_long_${case}' && '${EXE}' run '${REF}/init/supercell_init.nc' '${W}/dycore_long_${case}' --namelist '${REF}/steps/namelist.atmosphere' --scalars ${LES_SCALARS} --steps 601 --every 0 --write-at 600,601 --write-fields ${DYCORE_LES_LONG_LIST}")
+  set_tests_properties(dycore_run_long_${case} PROPERTIES FIXTURES_SETUP dycore_long_${case} LABELS long TIMEOUT 7200)
+  foreach(f IN LISTS DYCORE_LES_RESTART_FIELDS)
+    add_test(NAME dycore_${case}_restart_${f} COMMAND ${PY} ${T}/compare_arrays.py
+      ${REF}/forecast/restart.0000-01-01_00.30.03.nc ${W}/dycore_long_${case}/state.0000-01-01_00.30.03.nc ${f})
+    set_tests_properties(dycore_${case}_restart_${f} PROPERTIES FIXTURES_REQUIRED dycore_long_${case} LABELS long)
+  endforeach()
+  foreach(f IN LISTS DYCORE_LES_OUTPUT_FIELDS)
+    add_test(NAME dycore_${case}_output30_${f} COMMAND ${PY} ${T}/compare_arrays.py ${REF}/forecast/output.nc
+      ${W}/dycore_long_${case}/state.0000-01-01_00.30.00.nc ${f} --record 1)
+    set_tests_properties(dycore_${case}_output30_${f} PROPERTIES FIXTURES_REQUIRED dycore_long_${case} LABELS long)
+  endforeach()
+  add_test(NAME dycore_${case}_all COMMAND ${CMAKE_COMMAND} -E env sh -c
+    "${Python3_EXECUTABLE} -I '${T}/compare_arrays.py' '${REF}/forecast/restart.0000-01-01_00.30.03.nc' '${W}/dycore_long_${case}/state.0000-01-01_00.30.03.nc' ${DYCORE_LES_RESTART_LIST} && ${Python3_EXECUTABLE} -I '${T}/compare_arrays.py' '${REF}/forecast/output.nc' '${W}/dycore_long_${case}/state.0000-01-01_00.30.00.nc' ${DYCORE_LES_OUTPUT_LIST} --record 1")
+  set_tests_properties(dycore_${case}_all PROPERTIES FIXTURES_REQUIRED dycore_long_${case} LABELS long)
+  add_test(NAME dycore_restart_run_long_${case} COMMAND ${CMAKE_COMMAND} -E env sh -c
+    "rm -rf '${W}/dycore_restart_long_${case}' && mkdir -p '${W}/dycore_restart_long_${case}' && '${EXE}' run '${REF}/forecast/restart.0000-01-01_00.30.03.nc' '${W}/dycore_restart_long_${case}' --namelist '${NML_RST}' --scalars ${LES_SCALARS} --steps 599 --every 0 --write-at 599 --write-fields ${DYCORE_LES_OUTPUT_LIST}")
+  set_tests_properties(dycore_restart_run_long_${case} PROPERTIES FIXTURES_SETUP dycore_restart_long_${case} LABELS long TIMEOUT 7200)
+  foreach(f IN LISTS DYCORE_LES_OUTPUT_FIELDS)
+    add_test(NAME dycore_restart_${case}_output60_${f} COMMAND ${PY} ${T}/compare_arrays.py ${REF}/forecast/output.nc
+      ${W}/dycore_restart_long_${case}/state.0000-01-01_01.00.00.nc ${f} --record 2)
+    set_tests_properties(dycore_restart_${case}_output60_${f} PROPERTIES FIXTURES_REQUIRED dycore_restart_long_${case} LABELS long)
+  endforeach()
+  add_test(NAME dycore_restart_${case}_all COMMAND ${PY} ${T}/compare_arrays.py ${REF}/forecast/output.nc
+    ${W}/dycore_restart_long_${case}/state.0000-01-01_01.00.00.nc ${DYCORE_LES_OUTPUT_LIST} --record 2)
+  set_tests_properties(dycore_restart_${case}_all PROPERTIES FIXTURES_REQUIRED dycore_restart_long_${case} LABELS long)
+endforeach()
+# the SC restart (Kessler's rainnc from the checkpoint), against sc-002's output.nc record 2 (01:00)
+set(NML_RST_SC ${CMAKE_SOURCE_DIR}/tests/namelists/SC_restart/namelist.atmosphere)
+set(DYCORE_SC_RST_OUTPUT_FIELDS ${DYCORE_SC_OUTPUT_FIELDS} rainnc)
+string(REPLACE ";" "," DYCORE_SC_RST_OUTPUT_LIST "${DYCORE_SC_RST_OUTPUT_FIELDS}")
+add_test(NAME dycore_restart_run_long_SC COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/dycore_restart_long_SC' && mkdir -p '${W}/dycore_restart_long_SC' && '${EXE}' run '${RST_SC}' '${W}/dycore_restart_long_SC' --namelist '${NML_RST_SC}' --scalars qv,qc,qr --steps 599 --every 0 --write-at 599 --write-fields ${DYCORE_SC_RST_OUTPUT_LIST}")
+set_tests_properties(dycore_restart_run_long_SC PROPERTIES FIXTURES_SETUP dycore_restart_long_SC LABELS long TIMEOUT 7200)
+add_test(NAME dycore_restart_SC_all COMMAND ${PY} ${T}/compare_arrays.py ${OUT_SC}
+  ${W}/dycore_restart_long_SC/state.0000-01-01_01.00.00.nc ${DYCORE_SC_RST_OUTPUT_LIST} --record 2)
+set_tests_properties(dycore_restart_SC_all PROPERTIES FIXTURES_REQUIRED dycore_restart_long_SC LABELS long)
+add_test(NAME namelist_restart_SC COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "sed -e \"s/'0000-01-01_00:00:00'/'0000-01-01_00:30:03'/\" -e \"s/'0_01:00:00'/'0_00:29:57'/\" -e 's/config_do_restart = false/config_do_restart = true/' '${REF_SC}/forecast/namelist.atmosphere' | cmp - '${NML_RST_SC}'")
+# the LES refusals at the command line (before any file is written): config_les_surface = 'varying' (the surface
+# layer's ustm, hfx, qfx), and SCLES's model with SCTKE's surface option
+function(cppmpas_les_error name text sed)
+  add_test(NAME err_les_${name} COMMAND ${PY} ${T}/expect_error.py "${text}" sh -c
+    "mkdir -p '${W}/les_${name}' && sed ${sed} '${CMAKE_SOURCE_DIR}/tests/namelists/SCTKE/steps/namelist.atmosphere' > '${W}/les_${name}/namelist.atmosphere' && '${EXE}' run '${REF_SC}/init/supercell_init.nc' '${W}/les_${name}' --namelist '${W}/les_${name}/namelist.atmosphere' --scalars ${LES_SCALARS} --steps 1")
+  set_tests_properties(err_les_${name} PROPERTIES FIXTURES_REQUIRED inputs)
+endfunction()
+cppmpas_les_error(varying "config_les_surface = 'varying' has no verified port" "-e s/'specified'/'varying'/")
+cppmpas_les_error(combination "(verified: '3d_smagorinsky' with 'none' and false"
+  "-e s/'prognostic_1.5_order'/'3d_smagorinsky'/")
+cppmpas_les_error(mix_full "with config_mix_full = true has no verified port" "-e s/mix_full.=.false/mix_full=.true./")
+
+# ---------------------------------------------------------------------------------------------------------------
 # GPU proof: the CUDA build of the same sources (cppmpas_gpu, CMake option CPPMPAS_ENABLE_CUDA; every parallel_for a
 # kernel on the GPU, core/backend.hpp) against the same references at tolerance 0, and against the CPU build's own
 # output (cppmpas, the tests above). Not all of cppmpas_gpu runs on the device: physics_core_init (init_dirs_forphys,
@@ -2131,6 +2235,45 @@ foreach(f IN LISTS DYCORE_SC_OUTPUT_FIELDS)
   add_test(NAME gpu_dycore_SC_output30_${f} COMMAND ${GPU} -- ${PY} ${T}/compare_arrays.py ${OUT_SC}
     ${W}/gpu_dycore_long_SC/state.0000-01-01_00.30.00.nc ${f} --record 1)
   cppmpas_gpu_props(gpu_dycore_SC_output30_${f} FIXTURES_REQUIRED gpu_dycore_long_SC LABELS long)
+endforeach()
+
+# SCLES and SCTKE on the GPU (calculate_n2, les_models and the LES parts of the dissipation routines as kernels,
+# core_atmosphere/atm_dissipation_models.cpp): steps 0-10 against MPAS per step and field and against the CPU build's
+# step files; (label long) the 601-step run's checkpoint and 00:30 output and the restart run's 01:00 output, as the
+# CPU tests above
+foreach(case SCLES SCTKE)
+  set(REF ${REF_${case}})
+  add_test(NAME gpu_dycore_run_${case} COMMAND ${GPU} --clean ${W}/gpu_dycore_${case} -- ${CMAKE_COMMAND} -E env sh -c
+    "rm -rf '${W}/gpu_dycore_${case}' && mkdir -p '${W}/gpu_dycore_${case}' && '${GEXE}' run '${REF}/init/supercell_init.nc' '${W}/gpu_dycore_${case}' --namelist '${REF}/steps/namelist.atmosphere' --scalars ${LES_SCALARS} --steps 10")
+  cppmpas_gpu_props(gpu_dycore_run_${case} FIXTURES_SETUP gpu_dycore_${case})
+  set_tests_properties(gpu_dycore_run_${case} PROPERTIES TIMEOUT 900)
+  set(step 0)
+  foreach(stamp IN LISTS DYCORE_SC_STAMPS)
+    add_test(NAME gpu_dycore_${case}_steps_all_${step} COMMAND ${GPU} -- ${PY} ${T}/compare_arrays.py
+      ${REF}/steps/step.0000-01-01_${stamp}.nc ${W}/gpu_dycore_${case}/step.0000-01-01_${stamp}.nc ${DYCORE_LES_FIELD_LIST})
+    cppmpas_gpu_props(gpu_dycore_${case}_steps_all_${step} FIXTURES_REQUIRED gpu_dycore_${case})
+    math(EXPR step "${step} + 1")
+  endforeach()
+  add_test(NAME gpu_dycore_${case}_mpas_compare COMMAND ${GPU} -- ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE}
+    ${REF}/steps ${W}/gpu_dycore_${case} ${W}/gpu_dycore_${case}_compare.json 143)
+  cppmpas_gpu_props(gpu_dycore_${case}_mpas_compare FIXTURES_REQUIRED gpu_dycore_${case})
+  add_test(NAME gpu_dycore_${case}_vs_cpu COMMAND ${GPU} -- ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE}
+    ${W}/dycore_${case} ${W}/gpu_dycore_${case} ${W}/gpu_dycore_${case}_vs_cpu.json 143)
+  cppmpas_gpu_props(gpu_dycore_${case}_vs_cpu FIXTURES_REQUIRED "gpu_dycore_${case};dycore_${case}")
+  add_test(NAME gpu_dycore_run_long_${case} COMMAND ${GPU} --clean ${W}/gpu_dycore_long_${case} -- ${CMAKE_COMMAND} -E env sh -c
+    "rm -rf '${W}/gpu_dycore_long_${case}' && mkdir -p '${W}/gpu_dycore_long_${case}' && '${GEXE}' run '${REF}/init/supercell_init.nc' '${W}/gpu_dycore_long_${case}' --namelist '${REF}/steps/namelist.atmosphere' --scalars ${LES_SCALARS} --steps 601 --every 0 --write-at 600,601 --write-fields ${DYCORE_LES_LONG_LIST}")
+  cppmpas_gpu_props(gpu_dycore_run_long_${case} FIXTURES_SETUP gpu_dycore_long_${case} LABELS long)
+  set_tests_properties(gpu_dycore_run_long_${case} PROPERTIES TIMEOUT 3600)
+  add_test(NAME gpu_dycore_${case}_all COMMAND ${GPU} -- ${CMAKE_COMMAND} -E env sh -c
+    "${Python3_EXECUTABLE} -I '${T}/compare_arrays.py' '${REF}/forecast/restart.0000-01-01_00.30.03.nc' '${W}/gpu_dycore_long_${case}/state.0000-01-01_00.30.03.nc' ${DYCORE_LES_RESTART_LIST} && ${Python3_EXECUTABLE} -I '${T}/compare_arrays.py' '${REF}/forecast/output.nc' '${W}/gpu_dycore_long_${case}/state.0000-01-01_00.30.00.nc' ${DYCORE_LES_OUTPUT_LIST} --record 1")
+  cppmpas_gpu_props(gpu_dycore_${case}_all FIXTURES_REQUIRED gpu_dycore_long_${case} LABELS long)
+  add_test(NAME gpu_dycore_restart_run_long_${case} COMMAND ${GPU} --clean ${W}/gpu_dycore_restart_long_${case} -- ${CMAKE_COMMAND} -E env sh -c
+    "rm -rf '${W}/gpu_dycore_restart_long_${case}' && mkdir -p '${W}/gpu_dycore_restart_long_${case}' && '${GEXE}' run '${REF}/forecast/restart.0000-01-01_00.30.03.nc' '${W}/gpu_dycore_restart_long_${case}' --namelist '${CMAKE_SOURCE_DIR}/tests/namelists/${case}_restart/namelist.atmosphere' --scalars ${LES_SCALARS} --steps 599 --every 0 --write-at 599 --write-fields ${DYCORE_LES_OUTPUT_LIST}")
+  cppmpas_gpu_props(gpu_dycore_restart_run_long_${case} FIXTURES_SETUP gpu_dycore_restart_long_${case} LABELS long)
+  set_tests_properties(gpu_dycore_restart_run_long_${case} PROPERTIES TIMEOUT 3600)
+  add_test(NAME gpu_dycore_restart_${case}_all COMMAND ${GPU} -- ${PY} ${T}/compare_arrays.py ${REF}/forecast/output.nc
+    ${W}/gpu_dycore_restart_long_${case}/state.0000-01-01_01.00.00.nc ${DYCORE_LES_OUTPUT_LIST} --record 2)
+  cppmpas_gpu_props(gpu_dycore_restart_${case}_all FIXTURES_REQUIRED gpu_dycore_restart_long_${case} LABELS long)
 endforeach()
 
 # RG with the mesoscale_reference physics on the GPU (the physics drivers and schemes and the radiation as kernels; the

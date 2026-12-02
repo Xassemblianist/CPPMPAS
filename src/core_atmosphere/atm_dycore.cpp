@@ -118,6 +118,7 @@ DycoreConfig read_dycore_config(const std::string& namelist_path, const InitConf
   c.config_gwdo_scheme = get("config_gwdo_scheme");
   c.config_oml1d = l("config_oml1d");
   c.config_calendar_type = get("config_calendar_type");
+  c.les = read_les_config(namelist_path);  // TI:5909-5913, 6068-6069
   return c;
 }
 
@@ -132,11 +133,9 @@ void check_dycore_supported(const DycoreConfig& c, const Mesh& m, const State& s
   if (c.config_positive_definite) no("config_positive_definite = true");
   if (c.config_horiz_mixing != "2d_fixed" && c.config_horiz_mixing != "2d_smagorinsky")  // TI:6346, 6354
     no("config_horiz_mixing = '" + c.config_horiz_mixing + "'");
-  if (c.config_les_model != "none") no("config_les_model = '" + c.config_les_model + "'");
   // == 0 tests also refuse a NaN, which the Fortran > 0 tests would let through untested
   if (!(c.config_mpas_cam_coef == 0.0)) no("config_mpas_cam_coef != 0 (TI:6390)");
   if (c.config_rayleigh_damp_u) no("config_rayleigh_damp_u = true (TI:6608)");
-  if (c.config_mix_scalars) no("config_mix_scalars = true (DM:1334)");
   if (!(c.config_h_mom_eddy_visc4 == 0.0)) no("config_h_mom_eddy_visc4 != 0 (DM:728, 1073)");
   if (!(c.config_h_theta_eddy_visc4 == 0.0)) no("config_h_theta_eddy_visc4 != 0 (DM:1306)");
   if (!(c.config_apvm_upwinding > 0.0)) no("config_apvm_upwinding <= 0 (TI:7372 not taken)");
@@ -163,6 +162,9 @@ void check_dycore_supported(const DycoreConfig& c, const Mesh& m, const State& s
   const bool suite = c.config_physics_suite == "mesoscale_reference" || cp;
   if (c.config_physics_suite != "none" && !suite) no("config_physics_suite = '" + c.config_physics_suite + "'");
   const bool kessler = !suite && c.config_microp_scheme == "mp_kessler";  // TI:2806 (SC, atm_microphysics.cpp)
+  // the LES models (atm_dissipation_models.hpp check_les_supported), config_mix_scalars with them
+  check_les_supported(c.les, LesContext{c.config_mix_scalars, c.config_mix_full, c.config_split_dynamics_transport,
+                                        kessler, c.config_physics_suite});
   if (suite) {
     for (const std::string* x : {&c.config_microp_scheme, &c.config_pbl_scheme, &c.config_radt_lw_scheme,
                                  &c.config_radt_sw_scheme, &c.config_sfclayer_scheme})
@@ -206,14 +208,16 @@ void check_dycore_supported(const DycoreConfig& c, const Mesh& m, const State& s
   // convection_permitting: Thompson's and MYNN's number concentrations ni, nr (array_group "number") follow the moist
   // group (Registry.xml:1725-1736); mesoscale_reference with mp_thompson_aerosols (RGTHA): ni, nr, nc, nifa, nwfa
   const bool tha = suite && !cp && c.config_microp_scheme == "mp_thompson_aerosols";
-  const std::vector<std::string> want = cp      ? std::vector<std::string>{"qv", "qc", "qr", "qi", "qs", "qg", "ni", "nr"}
+  std::vector<std::string> want = cp      ? std::vector<std::string>{"qv", "qc", "qr", "qi", "qs", "qg", "ni", "nr"}
                                         : tha   ? std::vector<std::string>{"qv", "qc", "qr", "qi", "qs", "qg", "ni", "nr",
                                                                          "nc", "nifa", "nwfa"}
                                         : suite ? std::vector<std::string>{"qv", "qc", "qr", "qi", "qs", "qg"}
                                         : kessler ? std::vector<std::string>{"qv", "qc", "qr"}
                                                   : std::vector<std::string>{"qv"};
+  if (c.les.model != LES_MODEL_NONE) want.push_back("tke");  // the 'les' package (Registry.xml:1745-1747), group turbulence
   if (s.scalar_names != want)
-    no(cp ? "scalars other than qv, qc, qr, qi, qs, qg, ni, nr with convection_permitting"
+    no(c.les.model != LES_MODEL_NONE ? std::string("scalars other than qv, qc, qr, tke with Kessler and an LES model") :
+       cp ? "scalars other than qv, qc, qr, qi, qs, qg, ni, nr with convection_permitting"
           : tha ? "scalars other than qv, qc, qr, qi, qs, qg, ni, nr, nc, nifa, nwfa with mp_thompson_aerosols"
           : suite ? "scalars other than qv, qc, qr, qi, qs, qg with mesoscale_reference"
           : kessler ? "scalars other than qv, qc, qr with Kessler" : "scalars other than qv alone");
@@ -610,8 +614,15 @@ void atm_compute_dyn_tend(const DycoreConfig& cfg, const Mesh& m, const State& s
 
   if (rk_step == 1) {  // :6329-6410
     parallel_for_levels(1, m.nEdges, nVertLevels, [=] CPPMPAS_LAMBDA(int iEdge, int k) { tend_u_euler(k, iEdge) = 0.0; });
-    if (cfg.config_les_model != "none") throw Error("atm_compute_dyn_tend: LES models (TI:6371-6388) are not ported");
-    if (cfg.config_horiz_mixing == "2d_smagorinsky") {  // :6346-6352 (v: the diagnostics of the last rk_step 3)
+    if (cfg.les.model != LES_MODEL_NONE) {  // :6371-6388 (atm_dissipation_models.hpp)
+      // dynamics_substep = 1: check_les_supported refuses the split transport, the only way to more substeps
+      les_allocate(m, s.scalar_names, f.les);
+      les_eddy_viscosities(m, cfg.les, f.les, 1, cfg.config_smagorinsky_coef, cfg.config_len_disp, invDt,
+                           cfg.config_visc4_2dsmag, f.index_qv, f.theta_m2, d.exner, d.pressure_base,
+                           d.pressure_p, f.qtot, f.u2, d.v, d.uReconstructZonal, d.uReconstructMeridional, f.w2,
+                           f.rho_zz2, f.scalars2, f.tend_scalars, f.eddy_visc_horz, h_mom_eddy_visc4,
+                           h_theta_eddy_visc4);
+    } else if (cfg.config_horiz_mixing == "2d_smagorinsky") {  // :6346-6352 (v: the diagnostics of the last rk_step 3)
       smagorinsky_2d(m, f.eddy_visc_horz, f.u2, d.v, cfg.config_smagorinsky_coef, cfg.config_len_disp, invDt,
                      cfg.config_visc4_2dsmag, h_mom_eddy_visc4, h_theta_eddy_visc4);
     } else if (cfg.config_horiz_mixing == "2d_fixed") {  // :6354-6367
@@ -700,6 +711,24 @@ void atm_compute_dyn_tend(const DycoreConfig& cfg, const Mesh& m, const State& s
   da.v_theta_eddy_visc2 = v_theta_eddy_visc2;
   da.prandtl_inv = prandtl_inv;
   da.state_init = &s;  // u_init, v_init, t_init (config_mix_full = .false., DM:850-882, 1442-1466)
+  LesDissipation les;  // the LES parts of the dissipation routines (TI:6595-6596, 6737, 6894-6898)
+  if (cfg.les.model != LES_MODEL_NONE) {
+    les.model = cfg.les.model;
+    les.surface = cfg.les.surface;
+    les.config_surface_drag_coefficient = cfg.les.config_surface_drag_coefficient;
+    les.config_surface_heat_flux = cfg.les.config_surface_heat_flux;
+    les.config_surface_moisture_flux = cfg.les.config_surface_moisture_flux;
+    les.mix_scalars = cfg.config_mix_scalars;
+    les.dynamics_substep = 1;  // as above
+    les.index_qv = f.index_qv;
+    les.les = &f.les;
+    les.v = &d.v;
+    les.divergence = &d.divergence;
+    les.rho_zz = &f.rho_zz2;
+    les.scalars = &f.scalars2;
+    les.tend_scalars = &f.tend_scalars;
+    da.les = &les;
+  }
   if (rk_step == 1)  // :6582-6601
     u_dissipation_3d(m, da, f.eddy_visc_horz, f.delsq_u, f.delsq_vorticity, f.delsq_divergence, f.u2, d.divergence,
                      d.vorticity, d.rho_edge, f.tend_u_euler);

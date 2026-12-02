@@ -65,6 +65,13 @@
 //   namelists/RGIAU/steps/namelist.atmosphere
 //   namelists/RGIAU/forecast/namelist.atmosphere
 //   namelists/RGIAU/restart/namelist.atmosphere
+//   namelists/SCLES/steps/namelist.atmosphere
+//   namelists/SCLES/forecast/namelist.atmosphere
+//   tests/namelists/SCLES_restart/namelist.atmosphere
+//   namelists/SCTKE/steps/namelist.atmosphere
+//   namelists/SCTKE/forecast/namelist.atmosphere
+//   tests/namelists/SCTKE_restart/namelist.atmosphere
+//   tests/namelists/SC_restart/namelist.atmosphere
 // Do not edit by hand. Columns: record, option, type, Registry default, accepted values (normalised, one
 // per line: reals as the shortest round-trip decimal, logicals true / false; "*": any value that
 // src/core/namelist.cpp free_option_error accepts).
@@ -85,14 +92,14 @@ CPPMPAS_NML_OPTION("nhyd_model", "config_h_theta_eddy_visc2", "real", "0.0", "10
 CPPMPAS_NML_OPTION("nhyd_model", "config_h_theta_eddy_visc4", "real", "0.0", "0.0")
 CPPMPAS_NML_OPTION("nhyd_model", "config_v_theta_eddy_visc2", "real", "0.0", "10.0\n500.0\n0.0")
 CPPMPAS_NML_OPTION("nhyd_model", "config_horiz_mixing", "character", "2d_smagorinsky", "2d_fixed\n2d_smagorinsky")
-CPPMPAS_NML_OPTION("nhyd_model", "config_les_model", "character", "none", "none")
-CPPMPAS_NML_OPTION("nhyd_model", "config_les_surface", "character", "none", "none")
-CPPMPAS_NML_OPTION("nhyd_model", "config_surface_heat_flux", "real", "0.0", "0.0")
-CPPMPAS_NML_OPTION("nhyd_model", "config_surface_moisture_flux", "real", "0.0", "0.0")
-CPPMPAS_NML_OPTION("nhyd_model", "config_surface_drag_coefficient", "real", "0.0", "0.0")
+CPPMPAS_NML_OPTION("nhyd_model", "config_les_model", "character", "none", "none\n3d_smagorinsky\nprognostic_1.5_order")
+CPPMPAS_NML_OPTION("nhyd_model", "config_les_surface", "character", "none", "none\nspecified")
+CPPMPAS_NML_OPTION("nhyd_model", "config_surface_heat_flux", "real", "0.0", "0.0\n0.1")
+CPPMPAS_NML_OPTION("nhyd_model", "config_surface_moisture_flux", "real", "0.0", "0.0\n0.0001")
+CPPMPAS_NML_OPTION("nhyd_model", "config_surface_drag_coefficient", "real", "0.0", "0.0\n0.0013")
 CPPMPAS_NML_OPTION("nhyd_model", "config_len_disp", "real", "0.0", "*")
 CPPMPAS_NML_OPTION("nhyd_model", "config_visc4_2dsmag", "real", "0.05", "0.05")
-CPPMPAS_NML_OPTION("nhyd_model", "config_mix_scalars", "logical", "false", "false")
+CPPMPAS_NML_OPTION("nhyd_model", "config_mix_scalars", "logical", "false", "false\ntrue")
 CPPMPAS_NML_OPTION("nhyd_model", "config_del4u_div_factor", "real", "10.0", "10.0")
 CPPMPAS_NML_OPTION("nhyd_model", "config_w_adv_order", "integer", "3", "3")
 CPPMPAS_NML_OPTION("nhyd_model", "config_theta_adv_order", "integer", "3", "3")

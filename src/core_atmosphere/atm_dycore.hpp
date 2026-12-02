@@ -10,12 +10,13 @@
 // Ported and verified (MW: mpas842-dbl-mw-001, planar, steps 1-10 and 300 / 301 / 600; JW: mpas842-dbl-jw-001,
 // x1.40962 sphere, steps 1-10): SRK3 of order 2, coupled dynamics-transport (config_split_dynamics_transport =
 // false), no scalar advection, horizontal mixing 2d_fixed (MW) or 2d_smagorinsky with the 4th-order filters it
-// switches on (JW), vertical mixing of the full state (MW) or none (JW, v_*_eddy_visc2 = 0), no LES, no Rayleigh
+// switches on (JW), vertical mixing of the full state (MW) or none (JW, v_*_eddy_visc2 = 0), no Rayleigh
 // damping of u, no CAM top filter, physics suite 'none', no LBCs, no IAU, fEdge = 0 (MW) or u_init = v_init = 0 (JW),
 // an even nVertLevels >= 4. Supercell (SC, mpas842-dbl-sc-001 steps 1-10, 600, 601) adds: coupled monotonic scalar
 // transport of qv, qc, qr (atm_advance_scalars.hpp), vertical mixing of the perturbation from the initial state
 // (config_mix_full = .false., atm_dissipation_perturbation.cpp) and Kessler microphysics at the end of the step
-// (atm_microphysics.hpp). A limited-area run (config_apply_lbcs, RGL: mpas842-dbl-rgl-001) adds the regional
+// (atm_microphysics.hpp); with an LES model (SCLES, SCTKE: mpas842-dbl-scles-001, sctke-001) the tke scalar and
+// the LES dissipation models (atm_dissipation_models.hpp). A limited-area run (config_apply_lbcs, RGL: mpas842-dbl-rgl-001) adds the regional
 // branches of atm_srk3 and its routines (bdyMask*, specZoneMask*, TI:2300-2351, 2442-2485, 2592-2609, 2688-2717,
 // 2828-2878, 3620, 3992-4103, 4492, 4764-4930, 5541, 5654, 5771, 7836-8504) and the boundary module
 // (atm_boundaries.hpp). The incremental analysis update (config_IAU_option = 'on', RGIAU: mpas842-dbl-rgiau-001) adds
@@ -29,6 +30,7 @@
 #include "core/mpas_timekeeping.hpp"
 #include "core/namelist.hpp"
 #include "core_atmosphere/atm_boundaries.hpp"
+#include "core_atmosphere/atm_dissipation_models.hpp"
 #include "core_atmosphere/atm_microphysics.hpp"
 #include "core_atmosphere/atm_solve_diagnostics.hpp"
 
@@ -74,6 +76,7 @@ struct DycoreConfig {
   std::string config_lsm_scheme, config_sfclayer_scheme, config_gwdo_scheme;
   bool config_oml1d = false;
   std::string config_calendar_type;
+  LesConfig les;  // config_les_model, config_les_surface, the surface fluxes (Registry.xml:149-172)
 };
 DycoreConfig read_dycore_config(const std::string& namelist_path, const InitConfig& init_cfg);
 
@@ -104,6 +107,7 @@ struct DycoreFields {
   SolveDiagWork sdw;
   int moist_start = 1, moist_end = 1, index_qv = 1;
   MicrophysicsFields mp;  // the Kessler path (atm_microphysics.hpp); inactive unless microphysics_init set it
+  LesFields les;  // config_les_model other than 'none' (atm_dissipation_models.hpp), allocated at the first LES step
   // config_apply_lbcs: the 'lbc' pool (core_atmosphere/atm_boundaries.hpp), set by the caller, and the clock time of
   // the step (MPAS_NOW in atm_srk3: the start of the step), seconds after the clock start; the driving values of
   // mpas_atm_get_bdy_tend / mpas_atm_get_bdy_state (TI:78-88, allocated per use in MPAS: kept here)

@@ -158,3 +158,10 @@ dycore_run_RGIAU_streams	800
 dycore_run_RGIAU_restart	600
 dycore_RGIAU_streams_all	100
 dycore_RGIAU_restart_all	60
+dycore_run_SCLES	70
+dycore_run_SCTKE	75
+dycore_run_long_SCLES	3300
+dycore_run_long_SCTKE	3500
+dycore_restart_run_long_SCLES	3300
+dycore_restart_run_long_SCTKE	3500
+dycore_restart_run_long_SC	3000
