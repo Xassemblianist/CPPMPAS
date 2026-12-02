@@ -1105,6 +1105,23 @@ endforeach()
 add_test(NAME dycore_RGL_streams_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
   ${REF_RGL}/forecast ${W}/dycore_RGL_streams ${W}/dycore_RGL_streams.json 15 1772)
 set_tests_properties(dycore_RGL_streams_all PROPERTIES FIXTURES_REQUIRED dycore_RGL_streams)
+# The physics of a limited-area run (check_lbc_physics_supported): mesoscale_reference (RGL) and convection_permitting
+# (RGCPL), each with its own schemes; no physics and a scheme override (here RGKF's Kain-Fritsch, which
+# check_physics_supported accepts on a global mesh) are refused before the run, on RGL's input.
+foreach(kind none kf)
+  if(kind STREQUAL "none")
+    set(edit "s/config_physics_suite = 'mesoscale_reference'/config_physics_suite = 'none'/")
+    set(sc qv)
+    set(text "config_apply_lbcs = true with config_physics_suite = 'none' has no verified port")
+  else()
+    set(edit "s/config_physics_suite = 'mesoscale_reference'/&\\n    config_convection_scheme = 'cu_kain_fritsch'/")
+    set(sc qv,qc,qr,qi,qs,qg)
+    set(text "config_apply_lbcs = true with config_convection_scheme = 'cu_kain_fritsch' has no verified port")
+  endif()
+  add_test(NAME err_lbc_physics_${kind} COMMAND ${CMAKE_COMMAND} -E env sh -c
+    "mkdir -p '${W}' && sed \"${edit}\" '${REF_RGL}/steps/namelist.atmosphere' > '${W}/err_lbc_physics_${kind}.nml' && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"${text}\" '${EXE}' run '${REF_RGL}/init/rgl.init.nc' '${W}/err_lbc_physics_${kind}' --namelist '${W}/err_lbc_physics_${kind}.nml' --lbc-streams '${REF_RGL}/steps/streams.atmosphere' --lbc-dir '${REF_RGL}/lbc' --scalars ${sc} --steps 1 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
+  set_tests_properties(err_lbc_physics_${kind} PROPERTIES FIXTURES_REQUIRED inputs)
+endforeach()
 
 # RGLR (mpas842-dbl-rglr-001, cppmpas-data ci/rglr): the restart of a limited-area forecast between two boundary
 # records. RGL's package with the restart every 9 h: its 24 h forecast (RGL's, plus the checkpoints at 09:00 and
@@ -1151,6 +1168,63 @@ foreach(phase streams restart)
   add_test(NAME dycore_RGLR_${phase}_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
     ${REF_RGLR}/${dir} ${W}/dycore_RGLR_${phase} ${W}/dycore_RGLR_${phase}.json ${nfiles} ${nvars})
   set_tests_properties(dycore_RGLR_${phase}_all PROPERTIES FIXTURES_REQUIRED dycore_RGLR_${phase} LABELS long)
+endforeach()
+
+# RGCPL (mpas842-dbl-rgcpl-001, cppmpas-data ci/rgcpl): RGL with config_physics_suite = 'convection_permitting'
+# (Thompson, MYNN, Grell-Freitas) and the trial's Thompson tables: the same region, init and lbc files (case 9 writes
+# lbc_qv, lbc_qc, lbc_qr only; the lbc_in stream warns about lbc_qi, lbc_qs, lbc_qg, lbc_ni and lbc_nr, which stay 0).
+# Steps 0-10 and the 24 h forecast with MPAS's generated default streams (label long).
+set(REF_RGCPL ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgcpl-001/RGCPL)
+add_test(NAME namelist_copy_RGCPL COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "cmp '${CMAKE_SOURCE_DIR}/tests/namelists/RGCPL/steps/namelist.atmosphere' '${REF_RGCPL}/steps/namelist.atmosphere' && cmp '${CMAKE_SOURCE_DIR}/tests/namelists/RGCPL/forecast/namelist.atmosphere' '${REF_RGCPL}/forecast/namelist.atmosphere'")
+add_test(NAME dycore_run_RGCPL COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/dycore_RGCPL' && mkdir -p '${W}/dycore_RGCPL' && '${EXE}' run '${REF_RGCPL}/init/rgl.init.nc' '${W}/dycore_RGCPL' --namelist '${REF_RGCPL}/steps/namelist.atmosphere' --lbc-streams '${REF_RGCPL}/steps/streams.atmosphere' --lbc-dir '${REF_RGCPL}/lbc' --scalars ${RGCP_SCALARS} --steps 10 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' --thompson '${REF_RGCPL}/tables'")
+set_tests_properties(dycore_run_RGCPL PROPERTIES FIXTURES_SETUP dycore_RGCPL TIMEOUT 3600)
+add_test(NAME dycore_RGCPL_steps COMMAND ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE} ${REF_RGCPL}/steps
+  ${W}/dycore_RGCPL ${W}/dycore_RGCPL_compare.json 187)
+set_tests_properties(dycore_RGCPL_steps PROPERTIES FIXTURES_REQUIRED dycore_RGCPL)
+add_test(NAME dycore_run_RGCPL_streams COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/dycore_RGCPL_streams' && mkdir -p '${W}/dycore_RGCPL_streams' && '${EXE}' run '${REF_RGCPL}/init/rgl.init.nc' '${W}/dycore_RGCPL_streams' --namelist '${REF_RGCPL}/forecast/namelist.atmosphere' --streams '${REF_RGCPL}/forecast/streams.atmosphere' --lbc-dir '${REF_RGCPL}/lbc' --scalars ${RGCP_SCALARS} --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' --thompson '${REF_RGCPL}/tables'")
+set_tests_properties(dycore_run_RGCPL_streams PROPERTIES FIXTURES_SETUP dycore_RGCPL_streams TIMEOUT 3600 LABELS long)
+foreach(file IN LISTS RGL_FILES)
+  add_test(NAME dycore_RGCPL_streams_${file} COMMAND ${PY} ${CPPMPAS_MPAS_COMPARE}
+    ${REF_RGCPL}/forecast/${file}.nc ${W}/dycore_RGCPL_streams/${file}.nc)
+  set_tests_properties(dycore_RGCPL_streams_${file} PROPERTIES FIXTURES_REQUIRED dycore_RGCPL_streams LABELS long)
+endforeach()
+add_test(NAME dycore_RGCPL_streams_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+  ${REF_RGCPL}/forecast ${W}/dycore_RGCPL_streams ${W}/dycore_RGCPL_streams.json 15 1823)
+set_tests_properties(dycore_RGCPL_streams_all PROPERTIES FIXTURES_REQUIRED dycore_RGCPL_streams LABELS long)
+
+# RGCPLR (mpas842-dbl-rgcplr-001, cppmpas-data ci/rgcpl): RGLR with RGCPL's change: RGCPL's 24 h forecast with the
+# restart every 9 h, then the restart run from the 09:00 checkpoint to 24:00 with the lbc_in stream's reference_time at
+# the forecast's start (as RGLR's). No steps phase (RGCPL's). The files are RGLR's (label long).
+set(REF_RGCPLR ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgcplr-001/RGCPLR)
+add_test(NAME namelist_copy_RGCPLR COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "cmp '${CMAKE_SOURCE_DIR}/tests/namelists/RGCPLR/forecast/namelist.atmosphere' '${REF_RGCPLR}/forecast/namelist.atmosphere' && cmp '${CMAKE_SOURCE_DIR}/tests/namelists/RGCPLR/restart/namelist.atmosphere' '${REF_RGCPLR}/restart/namelist.atmosphere'")
+foreach(phase streams restart)
+  if(phase STREQUAL "streams")
+    set(input ${REF_RGCPLR}/init/rgl.init.nc)
+    set(dir forecast)
+    set(files ${RGLR_FFILES})
+    set(nvars 2160)
+  else()
+    set(input ${REF_RGCPLR}/forecast/restart.2026-10-12_09.00.00.nc)
+    set(dir restart)
+    set(files ${RGLR_RFILES})
+    set(nvars 1387)
+  endif()
+  add_test(NAME dycore_run_RGCPLR_${phase} COMMAND ${CMAKE_COMMAND} -E env sh -c
+    "rm -rf '${W}/dycore_RGCPLR_${phase}' && mkdir -p '${W}/dycore_RGCPLR_${phase}' && '${EXE}' run '${input}' '${W}/dycore_RGCPLR_${phase}' --namelist '${REF_RGCPLR}/${dir}/namelist.atmosphere' --streams '${REF_RGCPLR}/${dir}/streams.atmosphere' --lbc-dir '${REF_RGCPLR}/lbc' --scalars ${RGCP_SCALARS} --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' --thompson '${REF_RGCPLR}/tables'")
+  set_tests_properties(dycore_run_RGCPLR_${phase} PROPERTIES FIXTURES_SETUP dycore_RGCPLR_${phase} TIMEOUT 3600 LABELS long)
+  foreach(file IN LISTS files)
+    add_test(NAME dycore_RGCPLR_${phase}_${file} COMMAND ${PY} ${CPPMPAS_MPAS_COMPARE}
+      ${REF_RGCPLR}/${dir}/${file}.nc ${W}/dycore_RGCPLR_${phase}/${file}.nc)
+    set_tests_properties(dycore_RGCPLR_${phase}_${file} PROPERTIES FIXTURES_REQUIRED dycore_RGCPLR_${phase} LABELS long)
+  endforeach()
+  list(LENGTH files nfiles)
+  add_test(NAME dycore_RGCPLR_${phase}_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+    ${REF_RGCPLR}/${dir} ${W}/dycore_RGCPLR_${phase} ${W}/dycore_RGCPLR_${phase}.json ${nfiles} ${nvars})
+  set_tests_properties(dycore_RGCPLR_${phase}_all PROPERTIES FIXTURES_REQUIRED dycore_RGCPLR_${phase} LABELS long)
 endforeach()
 
 # RGSST (mpas842-dbl-rgsst-001, cppmpas-data ci/rgsst): the SST and sea-ice update, the diurnal SST cycle and the
@@ -2158,6 +2232,34 @@ add_test(NAME gpu_dycore_RGLR_restart_vs_cpu COMMAND ${GPU} -- ${PY} ${T}/stream
   ${W}/dycore_RGLR_restart ${W}/gpu_dycore_RGLR_restart ${W}/gpu_dycore_RGLR_restart_vs_cpu.json 11 1336)
 cppmpas_gpu_props(gpu_dycore_RGLR_restart_vs_cpu FIXTURES_REQUIRED "gpu_dycore_RGLR_restart;dycore_RGLR_restart"
   LABELS long)
+# RGCPL and RGCPLR on the GPU (label long): the forecast of dycore_run_RGCPL_streams and the restart run of
+# dycore_run_RGCPLR_restart with cppmpas_gpu (the convection_permitting physics on the limited-area mesh; no device code
+# of their own), against the references and the CPU build's files
+foreach(run RGCPL_streams RGCPLR_restart)
+  if(run STREQUAL "RGCPL_streams")
+    set(ref ${REF_RGCPL})
+    set(input ${REF_RGCPL}/init/rgl.init.nc)
+    set(dir forecast)
+    set(nfiles 15)
+    set(nvars 1823)
+  else()
+    set(ref ${REF_RGCPLR})
+    set(input ${REF_RGCPLR}/forecast/restart.2026-10-12_09.00.00.nc)
+    set(dir restart)
+    set(nfiles 11)
+    set(nvars 1387)
+  endif()
+  add_test(NAME gpu_dycore_run_${run} COMMAND ${GPU} --clean ${W}/gpu_dycore_${run} -- ${CMAKE_COMMAND} -E env sh -c
+    "rm -rf '${W}/gpu_dycore_${run}' && mkdir -p '${W}/gpu_dycore_${run}' && '${GEXE}' run '${input}' '${W}/gpu_dycore_${run}' --namelist '${ref}/${dir}/namelist.atmosphere' --streams '${ref}/${dir}/streams.atmosphere' --lbc-dir '${ref}/lbc' --scalars ${RGCP_SCALARS} --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' --thompson '${ref}/tables'")
+  cppmpas_gpu_props(gpu_dycore_run_${run} FIXTURES_SETUP gpu_dycore_${run} LABELS long)
+  set_tests_properties(gpu_dycore_run_${run} PROPERTIES TIMEOUT 3600)
+  add_test(NAME gpu_dycore_${run}_all COMMAND ${GPU} -- ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+    ${ref}/${dir} ${W}/gpu_dycore_${run} ${W}/gpu_dycore_${run}.json ${nfiles} ${nvars})
+  cppmpas_gpu_props(gpu_dycore_${run}_all FIXTURES_REQUIRED gpu_dycore_${run} LABELS long)
+  add_test(NAME gpu_dycore_${run}_vs_cpu COMMAND ${GPU} -- ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+    ${W}/dycore_${run} ${W}/gpu_dycore_${run} ${W}/gpu_dycore_${run}_vs_cpu.json ${nfiles} ${nvars})
+  cppmpas_gpu_props(gpu_dycore_${run}_vs_cpu FIXTURES_REQUIRED "gpu_dycore_${run};dycore_${run}" LABELS long)
+endforeach()
 # RGKF on the GPU (Kain-Fritsch's column kernel, one thread per column with its arrays in the column work buffer,
 # the launch's columns interleaved):
 # the steps run against mpas842-dbl-rgkf-001 and the CPU build's, the 24 h forecast and the restart run from 12:00

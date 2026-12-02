@@ -50,6 +50,15 @@ dycore_run_RGLR_streams	500
 dycore_run_RGLR_restart	350
 dycore_RGLR_streams_all	40
 dycore_RGLR_restart_all	30
+dycore_run_RGCPL	90
+dycore_run_RGCPL_streams	800
+dycore_RGCPL_streams_all	40
+dycore_run_RGCPLR_streams	800
+dycore_run_RGCPLR_restart	550
+dycore_RGCPLR_streams_all	40
+dycore_RGCPLR_restart_all	30
+err_lbc_physics_none	10
+err_lbc_physics_kf	10
 dycore_run_RGDT	2400
 dycore_run_RG_explicit	150
 dycore_run_long_RGDEF	6000

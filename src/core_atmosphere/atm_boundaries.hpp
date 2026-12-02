@@ -20,6 +20,7 @@
 // (mpas_atm_core.F:735-781). A restart between two boundary records needs reference_time at a record time (RGLR: the
 // forecast's start), else MPAS looks for a file at the restart time.
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "core/mesh.hpp"
@@ -54,11 +55,26 @@ struct LbcFields {
 void setup_lbc_stream(LbcFields& lbc, const std::string& streams_path, const std::string& start, long long dt_s,
                       bool do_restart);
 
-// The limited-area restart is proven with RGL's options (RGLR, mpas842-dbl-rglr-001: the mesoscale_reference suite);
-// a restart with config_apply_lbcs and another suite (or none) has no verified port.
+// The limited-area restart is proven with RGL's options (RGLR, mpas842-dbl-rglr-001: the mesoscale_reference suite)
+// and with RGCPL's (RGCPLR, mpas842-dbl-rgcplr-001: convection_permitting); a restart with config_apply_lbcs and no
+// physics ('none') has no verified port.
 void check_lbc_restart_supported(bool do_restart, const std::string& physics_suite);
 
 // seconds_between, the clock's date arithmetic: core/mpas_timekeeping.hpp
+// The physics of a limited-area run (forecast or restart): config_physics_suite 'mesoscale_reference' (RGL,
+// mpas842-dbl-rgl-001; RGLR) or 'convection_permitting' (RGCPL, mpas842-dbl-rgcpl-001; RGCPLR), each with the
+// suite's own schemes (mpas_atmphys_control.F:157-178; schemes: the nine scheme options as physics_namelist_check
+// resolved them, name and value) and so the suite's scalars (scalar_names, the state's constituents: the lbc_scalars of
+// the lbc_in stream, Registry.xml:2149-2198, are the same list in the same order for these two). 'none' and any scheme
+// override have no verified limited-area port.
+void check_lbc_physics_supported(const std::string& physics_suite,
+                                 const std::vector<std::pair<std::string, std::string>>& schemes,
+                                 const std::vector<std::string>& scalar_names);
+
+// The options outside the suite's schemes that change a limited-area run (config_oml1d, config_microp_re, RGSST's
+// surface updates, RGOV's cadences and buckets): RGL, RGLR, RGCPL and RGCPLR verify none of them, so each one set
+// (name, true when it differs from the suite's default) is refused
+void check_lbc_options_supported(const std::vector<std::pair<std::string, bool>>& changed);
 
 // The lbc_in input alarm at the step start now_s (seconds after the clock start), as atm_core_run checks it
 // (mpas_atm_core.F:735-781) after mpas_adjust_alarm_to_reference_time: it rings at the start (its previous ring time

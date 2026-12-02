@@ -166,8 +166,7 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   the `lbc_in` records again, timed from the stream's `reference_time` (RGLR: the forecast's start), so the first
   read is the 06:00 record and the first step's the 12:00 one. The CPU build matches `mpas842-dbl-rglr-001` in the
   24 h forecast (16 files, 2068 variables) and the restart run (11 files, 1336 variables); MPAS's own restart run
-  equals its forecast there (`continuity.txt`). A limited-area restart is accepted with `mesoscale_reference` only;
-  `reference_time` is accepted on the `lbc_in` stream only, at or before the start, a whole number of time steps
+  equals its forecast there (`continuity.txt`). `reference_time` is accepted on the `lbc_in` stream only, at or before the start, a whole number of time steps
   before it, and on a cold start only at the start. CTest also defines CUDA comparisons of the restart run.
 - **The clock in a leap year (RGLY).** RG's package from 2024-02-28 18 UTC: the forecast ends by `config_stop_time`
   (`config_run_duration = 'none'`) at 2024-02-29 18 UTC, and the restart run takes its start time from the forecast's
@@ -176,6 +175,14 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   physics' julian day after February 29). Every date computation goes through one gregorian calendar
   (`src/core/mpas_timekeeping.cpp`). Both runs match `mpas842-dbl-rgly-001` in every file and variable (forecast
   19 files, 2,168 variables; restart run 15 files, 1,752 variables) on the CPU; CTest also defines CUDA comparisons.
+- **RGCPL, RGCPLR (limited area with `convection_permitting`).** RGL and RGLR with Thompson, MYNN and Grell-Freitas
+  and the trial's Thompson tables, on RGL's lbc files (init_atmosphere writes `lbc_qv`, `lbc_qc` and `lbc_qr`; the
+  boundary values of qi, qs, qg, ni and nr stay 0, with MPAS's warning). The CPU build matches steps 0 through 10
+  (187 variables) against `mpas842-dbl-rgcpl-001`; CTest compares the 24 h forecast (15 files, 1823 variables) and
+  RGCPLR's forecast (16 files, 2160 variables) and restart run from 09:00 (11 files, 1387 variables) against
+  `mpas842-dbl-rgcplr-001`, and defines CUDA comparisons of RGCPL's forecast and RGCPLR's restart run. A limited-area
+  run (cold start or restart) is accepted with `mesoscale_reference` or `convection_permitting` and the suite's own
+  schemes only; no physics (`'none'`) and every scheme override are refused.
 - **MPAS's own default configuration (RGDEF, RGDT; both builds).** `cppmpas run` takes the namelist.atmosphere and
   streams that MPAS's `namelist_gen` and `streams_gen` generate (dt 720 s, `config_len_disp` from the mesh, 6 h
   history, 3 h diagnostics, the daily restart) on the x1.40962 mesh, changed only in the start time and a 24 h run,

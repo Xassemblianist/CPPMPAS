@@ -415,6 +415,29 @@ int run(int argc, char** argv) {
     if (cfg.config_apply_lbcs) {
       // a restart re-reads the boundary records at the restart time (core_atmosphere/atm_boundaries.hpp)
       check_lbc_restart_supported(cfg.config_do_restart, pr.cfg.config_physics_suite);
+      check_lbc_physics_supported(pr.cfg.config_physics_suite,
+                                  {{"config_microp_scheme", pr.cfg.config_microp_scheme},
+                                   {"config_convection_scheme", pr.cfg.config_convection_scheme},
+                                   {"config_pbl_scheme", pr.cfg.config_pbl_scheme},
+                                   {"config_gwdo_scheme", pr.cfg.config_gwdo_scheme},
+                                   {"config_radt_lw_scheme", pr.cfg.config_radt_lw_scheme},
+                                   {"config_radt_sw_scheme", pr.cfg.config_radt_sw_scheme},
+                                   {"config_radt_cld_scheme", pr.cfg.config_radt_cld_scheme},
+                                   {"config_sfclayer_scheme", pr.cfg.config_sfclayer_scheme},
+                                   {"config_lsm_scheme", pr.cfg.config_lsm_scheme}},
+                                  in.state.scalar_names);
+      check_lbc_options_supported({{"config_oml1d = true", pr.cfg.config_oml1d},
+                                   {"config_microp_re = true", pr.cfg.config_microp_re},
+                                   {"config_sst_update = true", pr.cfg.config_sst_update},
+                                   {"config_sstdiurn_update = true", pr.cfg.config_sstdiurn_update},
+                                   {"config_deepsoiltemp_update = true", pr.cfg.config_deepsoiltemp_update},
+                                   {"config_radtlw_interval /= '00:30:00'", pr.cfg.config_radtlw_interval != "00:30:00"},
+                                   {"config_radtsw_interval /= '00:30:00'", pr.cfg.config_radtsw_interval != "00:30:00"},
+                                   {"config_bucket_update /= 'none'", pr.cfg.config_bucket_update != "none"},
+                                   {"config_conv_interval /= 'none'", pr.cfg.config_conv_interval != "none"},
+                                   {"config_pbl_interval /= 'none'", pr.cfg.config_pbl_interval != "none"},
+                                   {"config_sfc_albedo = false", !pr.cfg.config_sfc_albedo},
+                                   {"config_sfc_snowalbedo = false", !pr.cfg.config_sfc_snowalbedo}});
       const std::string& ls = !a.streams.empty() ? a.streams : a.lbc_streams;
       if (!a.streams.empty() && !a.lbc_streams.empty()) throw Error("run: --lbc-streams goes without --streams");
       if (ls.empty()) throw Error("run: config_apply_lbcs = true needs the lbc_in stream (--streams or --lbc-streams)");
