@@ -523,7 +523,7 @@ endforeach()
 # options accepted on one rank that no N-rank run covers, refused on several ranks (phys::check_physics_supported_on_ranks)
 # with the namelists of their one-rank references (tests/namelists): the config_mynn_* options (RGMYL), the cloud overlap
 # (RGOVLX), config_microphysics_top (RGMPT), config_n_microp (RGNMIC), the greenness cadence (RGGRN), RGCPTHA and the
-# config_noahmp_iopt_* options (RGNMA) and config_urban_physics (RGURB) on 4
+# config_noahmp_iopt_* options (RGNMA) on 4
 # ranks (RGP4's init and partition: the run is refused before the init file is read); an LES model (SCLES) and SC's
 # Kessler restart on 2 ranks (SCP2's)
 set(ref ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgp4-001/RGP4)
@@ -535,8 +535,7 @@ foreach(item
     "rgnmic|RGNMIC|config_n_microp = 3|qv,qc,qr,qi,qs,qg"
     "rggrn|RGGRN|config_greeness_update = '05:00:00'|qv,qc,qr,qi,qs,qg"
     "rgcptha|RGCPTHA|config_microp_scheme = 'mp_thompson_aerosols'|qv,qc,qr,qi,qs,qg,ni,nr,nc,nifa,nwfa"
-    "rgnma|RGNMA|config_noahmp_iopt_dveg = 1|qv,qc,qr,qi,qs,qg"
-    "rgurb|RGURB|config_urban_physics = true|qv,qc,qr,qi,qs,qg")
+    "rgnma|RGNMA|config_noahmp_iopt_dveg = 1|qv,qc,qr,qi,qs,qg")
   string(REPLACE "|" ";" item "${item}")
   list(GET item 0 name)
   list(GET item 1 case)
@@ -547,6 +546,12 @@ foreach(item
     "${MPIRUN} 4 '${MPI_EXE}' run '${ref}/init/x1.10242.init.nc' '${W}/x_dir' --namelist '${NML}/${case}/steps/namelist.atmosphere' --scalars ${scalars} --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' --steps 1 --partition '${ref}/${MPI_RG_PART}' || exit 1")
   set_tests_properties(mpi_err_${name} PROPERTIES LABELS mpi PROCESSORS 4 FIXTURES_REQUIRED work_dir)
 endforeach()
+# config_urban_physics = true (RGURB's namelist, its x1.40962 partition prefix turned into x1.10242's for RGP4's init and
+# partition) on 4 ranks: RGURB has a one-rank run only
+add_test(NAME mpi_err_rgurb COMMAND ${CMAKE_COMMAND} -E env ${MPI_ENV} ${PY} ${T}/expect_error.py
+  "physics: config_urban_physics = true on 4 ranks has no verified port" sh -c
+  "mkdir -p '${W}/mpi_err_rgurb' && sed \"s/'x1.40962.graph.info.part.'/'x1.10242.graph.info.part.'/\" '${NML}/RGURB/steps/namelist.atmosphere' > '${W}/mpi_err_rgurb/namelist.atmosphere' && grep -q \"'x1.10242.graph.info.part.'\" '${W}/mpi_err_rgurb/namelist.atmosphere' && ${MPIRUN} 4 '${MPI_EXE}' run '${ref}/init/x1.10242.init.nc' '${W}/x_dir' --namelist '${W}/mpi_err_rgurb/namelist.atmosphere' --scalars qv,qc,qr,qi,qs,qg --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' --steps 1 --partition '${ref}/${MPI_RG_PART}' || exit 1")
+set_tests_properties(mpi_err_rgurb PROPERTIES LABELS mpi PROCESSORS 4 FIXTURES_REQUIRED work_dir)
 # RGKFSND's soundings (RGKF's namelist with RGSND's interval) on 4 ranks: a one-rank run only (RGSNDP4 and RGCPSNDP4
 # verify the soundings on 4 ranks with each suite's own schemes)
 add_test(NAME mpi_err_rgkfsnd COMMAND ${CMAKE_COMMAND} -E env ${MPI_ENV} ${PY} ${T}/expect_error.py
