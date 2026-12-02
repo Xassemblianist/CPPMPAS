@@ -65,9 +65,9 @@
 // in its run directory, mpas_block_decomp.F:107-124), exchanges the halos where atm_srk3 and atm_core_init do, and
 // rank 0 writes every file with the owned elements of all ranks (io/mpas_writer.hpp). Ported on several ranks: run of
 // the dycore (physics suite 'none', SC's Kessler microphysics) from an init file, with the step files and --write-at;
-// the physics suite mesoscale_reference with RG's options (phys::check_physics_supported_on_ranks: the physics on the
-// owned cells, the exchange groups 'physics:blten' and 'physics:cuten', the reductions of
-// physics_compatibility_check), from an init file or a restart file, with --streams. The limited-area LBCs, a restart
+// the physics suites with RG's and RGCP's options (phys::check_physics_supported_on_ranks: the physics on the owned
+// cells, the exchange groups 'physics:blten' and 'physics:cuten', the reductions of physics_compatibility_check), from
+// an init file or (RG) a restart file, with --streams. The limited-area LBCs, a restart
 // without the physics suite and every other command are errors.
 // dump writes every array as MPAS holds it in memory on one rank: local order, local 1-based indices, the garbage
 // element included (dimensions <dim>_mem); compare with MPAS memory dumps after nothing more than a type change.
@@ -372,8 +372,9 @@ int run(int argc, char** argv) {
         throw Error("run on " + std::to_string(par::size()) + " ranks: " + what +
                     " is not ported on several ranks (one rank only)");
       };
-      // the physics suite on several ranks: RG's configuration (phys::check_physics_supported_on_ranks), with its
-      // restart and --streams; the dycore runs (suite 'none') from an init file with the step files only
+      // the physics suite on several ranks: RG's and RGCP's configurations
+      // (phys::check_physics_supported_on_ranks), with RG's restart and --streams; the dycore runs (suite 'none')
+      // from an init file with the step files only
       if (cfg.config_do_restart && suite == "none") refuse("a restart (config_do_restart = true) without the physics suite");
       if (cfg.config_apply_lbcs) refuse("a limited-area run (config_apply_lbcs = true)");
       if (suite == "none" && !a.streams.empty()) refuse("--streams without the physics suite");

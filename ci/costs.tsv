@@ -158,3 +158,5 @@ mpi_dycore_RG24P4_all	200
 mpi_dycore_RGR24P2_restart_all	150
 mpi_dycore_RGR24P4_restart_all	150
 mpi_physics_check_var2d	60
+mpi_dycore_run_RGCPP4	200
+mpi_dycore_run_RGCPP4_streams	200

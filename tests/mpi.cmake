@@ -210,13 +210,45 @@ foreach(n 2 4)
     LABELS "mpi;long")
 endforeach()
 
+# RGCP, the convection_permitting physics (Thompson, Grell-Freitas, MYNN), on 4 ranks (mpas842-dbl-rgcpp4-001: RGCP's
+# steps and forecast on 4 ranks, its Thompson tables built on one rank): the steps (187 variables) and the forecast
+# with --streams (5 files, 749 variables), as RGP<N>'s
+set(MPI_RGCP_ARGS --scalars qv,qc,qr,qi,qs,qg,ni,nr --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}')
+string(REPLACE ";" " " MPI_RGCP_ARGS "${MPI_RGCP_ARGS}")
+set(id RGCPP4)
+set(ref ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgcpp4-001/${id})
+set(part ${ref}/package/x1.10242.graph.info.part.4)
+set(out ${W}/mpi_dycore_${id})
+add_test(NAME mpi_dycore_run_${id} COMMAND ${CMAKE_COMMAND} -E env ${MPI_ENV} sh -c
+  "rm -rf '${out}' && mkdir -p '${out}' && ${MPIRUN} 4 '${MPI_EXE}' run '${ref}/init/x1.10242.init.nc' '${out}' --namelist '${ref}/steps/namelist.atmosphere' ${MPI_RGCP_ARGS} --thompson '${ref}/tables' --steps 10 --partition '${part}'")
+set_tests_properties(mpi_dycore_run_${id} PROPERTIES FIXTURES_SETUP mpi_dycore_${id} LABELS mpi PROCESSORS 4
+  TIMEOUT 1800)
+add_test(NAME mpi_dycore_${id}_mpas_compare COMMAND ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE}
+  ${ref}/steps ${out} ${W}/mpi_dycore_${id}_compare.json 187)
+set_tests_properties(mpi_dycore_${id}_mpas_compare PROPERTIES FIXTURES_REQUIRED mpi_dycore_${id} LABELS mpi)
+set(sout ${W}/mpi_dycore_${id}_streams)
+add_test(NAME mpi_dycore_run_${id}_streams COMMAND ${CMAKE_COMMAND} -E env ${MPI_ENV} sh -c
+  "rm -rf '${sout}' && mkdir -p '${sout}' && ${MPIRUN} 4 '${MPI_EXE}' run '${ref}/init/x1.10242.init.nc' '${sout}' --namelist '${ref}/forecast/namelist.atmosphere' --streams '${ref}/forecast/streams.atmosphere' ${MPI_RGCP_ARGS} --thompson '${ref}/tables' --every 0 --partition '${part}'")
+set_tests_properties(mpi_dycore_run_${id}_streams PROPERTIES FIXTURES_SETUP mpi_dycore_${id}_streams LABELS mpi
+  PROCESSORS 4 TIMEOUT 1800)
+foreach(file IN LISTS MPI_RG_STREAM_FILES)
+  add_test(NAME mpi_dycore_${id}_streams_${file} COMMAND ${PY} ${CPPMPAS_MPAS_COMPARE} ${ref}/forecast/${file}.nc
+    ${sout}/${file}.nc)
+  set_tests_properties(mpi_dycore_${id}_streams_${file} PROPERTIES FIXTURES_REQUIRED mpi_dycore_${id}_streams
+    LABELS mpi)
+endforeach()
+add_test(NAME mpi_dycore_${id}_streams_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+  ${ref}/forecast ${sout} ${W}/mpi_dycore_${id}_streams.json 5 749)
+set_tests_properties(mpi_dycore_${id}_streams_all PROPERTIES FIXTURES_REQUIRED mpi_dycore_${id}_streams LABELS mpi)
+
 # the physics configurations not verified on several ranks are refused before anything is written (2 ranks, RGP2's
-# init and partition): convection_permitting (RGCPOV's namelist), RGOV's cadences, a scheme change (RGKF's
-# cu_kain_fritsch); and the dycore runs' --streams (MW's forecast streams)
+# init and partition): RGCPOV's convection_permitting with RGOV's cadences, RGOV's cadences, a scheme change (RGKF's
+# cu_kain_fritsch), convection_permitting with a restart (RGCP's 01:10 checkpoint, RGCPR's restart namelist); and the
+# dycore runs' --streams (MW's forecast streams)
 set(MPI_REF_RGP2 ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgp2-001/RGP2)
 set(MPI_RGP2_RUN run ${MPI_REF_RGP2}/init/x1.10242.init.nc ${W}/x_dir --tables ${CPPMPAS_MPAS_TABLES} --rrtmg
   ${CPPMPAS_CPPWRF_RRTMG} --partition ${MPI_REF_RGP2}/package/x1.10242.graph.info.part.2 --steps 1)
-cppmpas_mpi_error_test(cp "config_physics_suite = 'convection_permitting' on 2 ranks has no verified port"
+cppmpas_mpi_error_test(cp "RGOV's cadences on 2 ranks has no verified port"
   ${MPI_RGP2_RUN} --namelist ${CMAKE_SOURCE_DIR}/tests/namelists/RGCPOV/steps/namelist.atmosphere
   --scalars qv,qc,qr,qi,qs,qg,ni,nr)
 cppmpas_mpi_error_test(rgov "RGOV's cadences on 2 ranks has no verified port"
@@ -225,6 +257,12 @@ cppmpas_mpi_error_test(rgov "RGOV's cadences on 2 ranks has no verified port"
 cppmpas_mpi_error_test(rgkf "config_convection_scheme = 'cu_kain_fritsch' on 2 ranks has no verified port"
   ${MPI_RGP2_RUN} --namelist ${CMAKE_SOURCE_DIR}/tests/namelists/RGKF/steps/namelist.atmosphere
   --scalars qv,qc,qr,qi,qs,qg)
+# (RGCPR's restart namelist started at RGCPP4's checkpoint time, 01:10)
+set(MPI_CP_RESTART ${W}/mpi_cp_restart)
+add_test(NAME mpi_err_cp_restart COMMAND ${CMAKE_COMMAND} -E env ${MPI_ENV} ${PY} ${T}/expect_error.py
+  "a restart with convection_permitting on 2 ranks has no verified port" sh -c
+  "mkdir -p '${MPI_CP_RESTART}' && sed 's/2026-10-12_12:10:00/2026-10-12_01:10:00/' '${CMAKE_SOURCE_DIR}/tests/namelists/RGCPR_restart/namelist.atmosphere' > '${MPI_CP_RESTART}/namelist.atmosphere' && ${MPIRUN} 2 '${MPI_EXE}' run '${CPPMPAS_REFS_DIR}/mpas842-dbl-rgcpp4-001/RGCPP4/forecast/restart.2026-10-12_01.10.00.nc' '${W}/x_dir' --namelist '${MPI_CP_RESTART}/namelist.atmosphere' --scalars qv,qc,qr,qi,qs,qg,ni,nr --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' --partition '${MPI_REF_RGP2}/package/x1.10242.graph.info.part.2' --steps 1 || exit 1")
+set_tests_properties(mpi_err_cp_restart PROPERTIES LABELS mpi PROCESSORS 2 FIXTURES_REQUIRED work_dir)
 cppmpas_mpi_error_test(streams_dycore "--streams without the physics suite is not ported on several ranks" run
   ${MPI_REF_MWP2}/init/mtn_wave_init.nc ${W}/x_dir --namelist ${MPI_REF_MWP2}/forecast/namelist.atmosphere --streams
   ${MPI_REF_MWP2}/forecast/streams.atmosphere --partition ${MPI_REF_MWP2}/package/mtn_wave.graph.info.part.2)

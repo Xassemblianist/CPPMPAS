@@ -2496,9 +2496,8 @@ MUTATIONS += [
 # reader's file dimensions, the isobaric diagnostics' pressure_p exchange (MPI tests: mutated commits on GitHub)
 RGP = ["mpi_dycore_RGP2_mpas_compare", "mpi_dycore_RGP4_mpas_compare"]
 MUTATIONS += [
-    # convection_permitting accepted on several ranks
-    (CT, '  if (c.config_physics_suite != "mesoscale_reference")\n    no("config_physics_suite', '  if (false)\n    no("config_physics_suite',
-     ["mpi_err_cp"]),
+    # convection_permitting with a restart accepted on several ranks
+    (CT, '  if (cp && c.config_do_restart) no(', "  if (false) no(", ["mpi_err_cp_restart"]),
     # RGOV's cadences accepted on several ranks
     (CT, '    no("RGOV\'s cadences");', "    ;", ["mpi_err_rgov"]),
     # a convection scheme other than RG's accepted on several ranks
