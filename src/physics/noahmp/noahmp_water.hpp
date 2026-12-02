@@ -1603,6 +1603,30 @@ CPPMPAS_HD inline void RunoffSurfaceTopModelEqui(NoahmpType& noahmp) {
 }
 
 // ============================================================================
+// RunoffSurfaceTopModelMmfMod.F90 (OptRunoffSurface == 5; MPAS's revision and WRF's are the same). CPPMPAS runs it
+// over the subsurface schemes other than 5 (the MMF groundwater MPAS never initialises): WaterTableDepth is theirs
+// ============================================================================
+CPPMPAS_HD inline void RunoffSurfaceTopModelMMF(NoahmpType& noahmp) {
+  const real& SoilSfcInflowMean = noahmp.water.flux.SoilSfcInflowMean;
+  real&       RunoffDecayFac    = noahmp.water.param.RunoffDecayFac;
+  const real& SoilSfcSatFracMax = noahmp.water.param.SoilSfcSatFracMax;
+  const auto& SoilImpervFrac    = noahmp.water.state.SoilImpervFrac;
+  const real& WaterTableDepth   = noahmp.water.state.WaterTableDepth;
+  real&       SoilSaturateFrac  = noahmp.water.state.SoilSaturateFrac;
+  real&       RunoffSurface     = noahmp.water.flux.RunoffSurface;
+  real&       InfilRateSfc      = noahmp.water.flux.InfilRateSfc;
+
+  RunoffDecayFac   = real(6.0);
+  SoilSaturateFrac = SoilSfcSatFracMax * rexp(real(-0.5) * RunoffDecayFac *
+                                              sel_max(real(-2.0) - WaterTableDepth, real(0.0)));
+
+  if (SoilSfcInflowMean > real(0.0)) {
+    RunoffSurface = SoilSfcInflowMean * ((real(1.0) - SoilImpervFrac(1)) * SoilSaturateFrac + SoilImpervFrac(1));
+    InfilRateSfc  = SoilSfcInflowMean - RunoffSurface;
+  }
+}
+
+// ============================================================================
 // RunoffSurfaceBatsMod.F90 (OptRunoffSurface == 4)
 // ============================================================================
 CPPMPAS_HD inline void RunoffSurfaceBATS(NoahmpType& noahmp) {
@@ -2336,9 +2360,11 @@ CPPMPAS_HD inline void SoilWaterMain(NoahmpType& noahmp) {
   if (OptRunoffSurface == 2) RunoffSurfaceTopModelEqui(noahmp);
   if (OptRunoffSurface == 3) RunoffSurfaceFreeDrain(noahmp, SoilTimeStep);
   if (OptRunoffSurface == 4) RunoffSurfaceBATS(noahmp);
+  if (OptRunoffSurface == 5) RunoffSurfaceTopModelMMF(noahmp);
   if (OptRunoffSurface == 6) RunoffSurfaceVIC(noahmp, SoilTimeStep);
   if (OptRunoffSurface == 7) RunoffSurfaceXinAnJiang(noahmp, SoilTimeStep);
-  // OptRunoffSurface 5 (MMF) and 8 (dynamic VIC) are rejected (validate_noahmp_options)
+  // OptRunoffSurface 8 (dynamic VIC) is rejected (CPPWRF: validate_noahmp_options; CPPMPAS: noahmp_options_refused);
+  // 5 is CPPMPAS's only (CPPWRF refuses it: WRF's MMF needs wrfinput's groundwater fields)
 
   // special treatment for wetland points (WRF: no flag control, every point)
   if (OptWetlandModel > 0) RunoffSurfaceWetland(noahmp);
