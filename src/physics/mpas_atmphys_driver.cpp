@@ -217,6 +217,7 @@ NoahmpPools noahmp_pools(const PhysicsRun& r, const Mesh& m, const State& s, con
   }
   if (q.convection) q.raincv = p.v("raincv");
   q.iopt = c.noahmp;
+  q.sf_urban_physics = c.config_urban_physics ? 1 : 0;  // LI:281-286
   if (q.iopt.soil > 1) {  // LI:309-320
     q.soilcl1 = cv(p.R("soilcl1"));
     q.soilcl2 = cv(p.R("soilcl2"));

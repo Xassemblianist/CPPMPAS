@@ -79,5 +79,7 @@ ActivePackages physics_packages(const PhysicsConfig& c);
 void check_physics_supported(const PhysicsConfig& c);
 // The config_noahmp_iopt_* values of a Noah-MP run that have no verified port (why), or ""
 std::string noahmp_options_refused(const NoahmpIopt& o);
+// true when every config_noahmp_iopt_* option has its Registry default
+bool noahmp_iopt_defaults(const NoahmpIopt& o);
 
 }  // namespace cppmpas::phys

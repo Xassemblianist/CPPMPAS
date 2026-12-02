@@ -185,7 +185,8 @@ set(CPPMPAS_MESH_NAMELIST_CASES RG120/steps RG120/forecast RGV48/steps RGV48/for
   RGNMA/steps RGNMA/forecast RGNMA/restart RGNMB/steps RGNMB/forecast RGNMB/restart
   RGNMC/steps RGNMC/forecast RGNMC/restart RGNMD/steps RGNMD/forecast RGNMD/restart
   RGNME/steps RGNME/forecast RGNME/restart RGNMF/steps RGNMF/forecast RGNMF/restart
-  RGNMG/steps RGNMG/forecast RGNMG/restart RGNMH/steps RGNMH/forecast RGNMH/restart)
+  RGNMG/steps RGNMG/forecast RGNMG/restart RGNMH/steps RGNMH/forecast RGNMH/restart
+  RGURB/steps RGURB/forecast RGURB/restart)
 set(CPPMPAS_MESH_NAMELISTS)
 foreach(c IN LISTS CPPMPAS_MESH_NAMELIST_CASES)
   list(APPEND CPPMPAS_MESH_NAMELISTS "'${CMAKE_SOURCE_DIR}/tests/namelists/${c}/namelist.atmosphere'")
@@ -1304,7 +1305,13 @@ set_tests_properties(dycore_RGSST_restart_all PROPERTIES FIXTURES_REQUIRED dycor
 # the label long. Optional: SCALARS <list> (the run's --scalars, default qv,qc,qr,qi,qs,qg), THOMPSON (--thompson with
 # the reference run's own Thompson tables, <ref>/tables), STEPVARS <n> (the variables of steps 0-10, default 165).
 function(cppmpas_rg_override case tag fvars rvars)
-  cmake_parse_arguments(O "THOMPSON;HISTORY_3H" "SCALARS;STEPVARS" "" ${ARGN})
+  cmake_parse_arguments(O "THOMPSON;HISTORY_3H" "SCALARS;STEPVARS;INIT;TIMEOUT" "" ${ARGN})
+  if(NOT O_INIT)  # the init file of the reference's init/ (RGURB: x1.40962's)
+    set(O_INIT x1.10242.init.nc)
+  endif()
+  if(NOT O_TIMEOUT)
+    set(O_TIMEOUT 7200)
+  endif()
   if(NOT O_SCALARS)
     set(O_SCALARS qv,qc,qr,qi,qs,qg)
   endif()
@@ -1321,7 +1328,7 @@ function(cppmpas_rg_override case tag fvars rvars)
     string(APPEND opts " --thompson '${ref}/tables'")
   endif()
   add_test(NAME dycore_run_${case} COMMAND ${CMAKE_COMMAND} -E env sh -c
-    "rm -rf '${W}/dycore_${case}' && mkdir -p '${W}/dycore_${case}' && ${run} '${ref}/init/x1.10242.init.nc' '${W}/dycore_${case}' --namelist '${ref}/steps/namelist.atmosphere' --steps 10 ${opts}")
+    "rm -rf '${W}/dycore_${case}' && mkdir -p '${W}/dycore_${case}' && ${run} '${ref}/init/${O_INIT}' '${W}/dycore_${case}' --namelist '${ref}/steps/namelist.atmosphere' --steps 10 ${opts}")
   set_tests_properties(dycore_run_${case} PROPERTIES FIXTURES_SETUP dycore_${case} TIMEOUT 3600)
   add_test(NAME dycore_${case}_steps COMMAND ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE} ${ref}/steps
     ${W}/dycore_${case} ${W}/dycore_${case}_compare.json ${O_STEPVARS})
@@ -1344,7 +1351,7 @@ function(cppmpas_rg_override case tag fvars rvars)
   endforeach()
   foreach(phase streams restart)
     if(phase STREQUAL "streams")
-      set(input ${ref}/init/x1.10242.init.nc)
+      set(input ${ref}/init/${O_INIT})
       set(dir forecast)
       set(files ${ffiles})
       set(nvars ${fvars})
@@ -1356,7 +1363,7 @@ function(cppmpas_rg_override case tag fvars rvars)
     endif()
     add_test(NAME dycore_run_${case}_${phase} COMMAND ${CMAKE_COMMAND} -E env sh -c
       "rm -rf '${W}/dycore_${case}_${phase}' && mkdir -p '${W}/dycore_${case}_${phase}' && ${run} '${input}' '${W}/dycore_${case}_${phase}' --namelist '${ref}/${dir}/namelist.atmosphere' --streams '${ref}/${dir}/streams.atmosphere' --every 0 ${opts}")
-    set_tests_properties(dycore_run_${case}_${phase} PROPERTIES FIXTURES_SETUP dycore_${case}_${phase} TIMEOUT 7200
+    set_tests_properties(dycore_run_${case}_${phase} PROPERTIES FIXTURES_SETUP dycore_${case}_${phase} TIMEOUT ${O_TIMEOUT}
       LABELS long)
     foreach(file IN LISTS files)
       add_test(NAME dycore_${case}_${phase}_${file} COMMAND ${PY} ${CPPMPAS_MPAS_COMPARE}
@@ -1424,6 +1431,11 @@ set_tests_properties(dycore_RGKF_restart_all PROPERTIES FIXTURES_REQUIRED dycore
 # RGNMP (mpas842-dbl-rgnmp-001, cppmpas-data ci/rgnmp): mesoscale_reference with config_lsm_scheme = 'sf_noahmp' (the
 # Registry defaults of the config_noahmp_iopt_* options) on RGOV's set-up (physics/mpas_atmphys_driver_lsm_noahmp.hpp)
 cppmpas_rg_override(RGNMP mpas842-dbl-rgnmp-001 2198 1193)
+# RGURB (mpas842-dbl-rgurb-001, cppmpas-data ci/rgurb): RGNMP's change with config_urban_physics = true on x1.40962
+# (RGDEF's package, RG120's init; six urban cells): Noah-MP's urban cells with NATURAL's vegetation tables and the
+# vegetated initial state (physics/mpas_atmphys_driver_lsm_noahmp.hpp); steps 0-10, the 24 h forecast and the restart
+# run from 12:00, every file
+cppmpas_rg_override(RGURB mpas842-dbl-rgurb-001 2198 1193 INIT x1.40962.init.nc TIMEOUT 14400)
 # RGNMA ... RGNMH (cppmpas-data ci/rgnm/README.md; two cases per release: mpas842-dbl-rgnmab-001 holds RGNMA and RGNMB,
 # rgnmcd-001 RGNMC and RGNMD, rgnmef-001 RGNME and RGNMF, rgnmgh-001 RGNMG and RGNMH): RGNMP's set-up with the other
 # config_noahmp_iopt_* values MPAS runs, several per case (every dveg 1-9, crs 2, btr 2-3, runsrf 1-7, runsub 1-4 and
@@ -2535,7 +2547,10 @@ cppmpas_gpu_props(gpu_dycore_RGKF_restart_all FIXTURES_REQUIRED gpu_dycore_RGKF_
 # the forecast and the restart run against the reference (label long)
 # Optional: SCALARS <list> (default qv,qc,qr,qi,qs,qg), THOMPSON (--thompson <ref>/tables), STEPVARS <n> (default 165)
 function(cppmpas_gpu_rg_case case ref steps_extra run_extra restart nf nv nrf nrv)
-  cmake_parse_arguments(O "THOMPSON" "SCALARS;STEPVARS" "" ${ARGN})
+  cmake_parse_arguments(O "THOMPSON" "SCALARS;STEPVARS;INIT" "" ${ARGN})
+  if(NOT O_INIT)
+    set(O_INIT x1.10242.init.nc)
+  endif()
   if(NOT O_SCALARS)
     set(O_SCALARS qv,qc,qr,qi,qs,qg)
   endif()
@@ -2548,7 +2563,7 @@ function(cppmpas_gpu_rg_case case ref steps_extra run_extra restart nf nv nrf nr
   endif()
   set(d ${W}/gpu_dycore_${case})
   add_test(NAME gpu_dycore_run_${case} COMMAND ${GPU} --clean ${d} -- ${CMAKE_COMMAND} -E env sh -c
-    "rm -rf '${d}' && mkdir -p '${d}' && '${GEXE}' run '${ref}/init/x1.10242.init.nc' '${d}' --namelist '${ref}/steps/namelist.atmosphere' ${steps_extra} --steps 10 ${o}")
+    "rm -rf '${d}' && mkdir -p '${d}' && '${GEXE}' run '${ref}/init/${O_INIT}' '${d}' --namelist '${ref}/steps/namelist.atmosphere' ${steps_extra} --steps 10 ${o}")
   cppmpas_gpu_props(gpu_dycore_run_${case} FIXTURES_SETUP gpu_dycore_${case})
   add_test(NAME gpu_dycore_${case}_steps COMMAND ${GPU} -- ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE} ${ref}/steps
     ${d} ${d}_compare.json ${O_STEPVARS})
@@ -2558,7 +2573,7 @@ function(cppmpas_gpu_rg_case case ref steps_extra run_extra restart nf nv nrf nr
   cppmpas_gpu_props(gpu_dycore_${case}_vs_cpu FIXTURES_REQUIRED "gpu_dycore_${case};dycore_${case}")
   foreach(phase streams restart)
     if(phase STREQUAL "streams")
-      set(input ${ref}/init/x1.10242.init.nc)
+      set(input ${ref}/init/${O_INIT})
       set(dir forecast)
       set(n ${nf})
       set(v ${nv})
@@ -2582,6 +2597,9 @@ cppmpas_gpu_rg_case(RGSST ${REF_RGSST}
   restart.2026-10-13_00.00.00.nc 28 3336 17 1960)
 cppmpas_gpu_rg_case(RGOV ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgov-001/RGOV "" "" restart.2026-10-12_12.00.00.nc 16 2068 9 1128)
 cppmpas_gpu_rg_case(RGOFF ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgoff-001/RGOFF "" "" restart.2026-10-12_12.00.00.nc 16 2022 9 1101)
+# RGURB on the GPU: the Noah-MP column and init kernels with sf_urban_physics = 1 (NoahmpPools::sf_urban_physics)
+cppmpas_gpu_rg_case(RGURB ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgurb-001/RGURB "" "" restart.2026-10-12_12.00.00.nc 16 2198 9 1193
+  INIT x1.40962.init.nc)
 # RGIAU on the GPU: atm_add_tend_anal_incr's three kernels (core_atmosphere/atm_iau.cpp) on the device; the increments
 # read on the host into managed memory; the links of iau_links_RGIAU
 list(LENGTH RGIAU_FORECAST_FILES _nf)

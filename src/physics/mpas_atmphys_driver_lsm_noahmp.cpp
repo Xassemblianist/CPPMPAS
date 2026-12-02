@@ -23,12 +23,6 @@ namespace pc = physics_constants;
 
 namespace {
 
-// The namelist options of noahmp_read_namelist (LI:144-214) are NoahmpPools::iopt (check_physics_supported accepts
-// the verified values only); sf_urban_physics is 0 (LI:268-269: config_urban_physics = false)
-struct NoahmpOpts {
-  static constexpr int sf_urban_physics = 0;
-};
-
 // NINT of a REAL(8) to the default integer: the reference calls lround (ConfigVarInTransfer, CI:117-120)
 CPPMPAS_HD inline int nint_lround(real x) {
 #if defined(__CUDA_ARCH__)
@@ -298,7 +292,7 @@ void init_lsm_noahmp(bool config_do_restart, const std::string& mminlu, const st
     zwtxy = (25.0 + 2.0) - waxy / 1000 / 0.2;
     const bool urbanpt_flag = (ivgtyp == tb.isurban) || (ivgtyp > tb.urbtype_beg);  // IM:139-143
     real xsaixy, lfmassxy, stmassxy, rtmassxy, woodxy, stblcpxy, fastcpxy, grainxy, gddxy;
-    if ((ivgtyp == tb.isbarren) || (ivgtyp == tb.isice) || ((NoahmpOpts::sf_urban_physics == 0) && urbanpt_flag) ||
+    if ((ivgtyp == tb.isbarren) || (ivgtyp == tb.isice) || ((P.sf_urban_physics == 0) && urbanpt_flag) ||
         (ivgtyp == tb.iswater)) {  // IM:145-160 (cropcat = 0: NoahmpIO only)
       lai = 0.0;
       xsaixy = 0.0;
@@ -447,7 +441,7 @@ void init_lsm_noahmp(bool config_do_restart, const std::string& mminlu, const st
 void driver_lsm_noahmp(int itimestep, int year, int month, int day, real curr_julday, real xice_threshold,
                        NoahmpPools& p, NoahmpIoState& io, int its, int ite) {
   (void)month;
-  (void)day;  // jmonth, jday: the urban irrigation only (DM:186-197, sf_urban_physics = 0)
+  (void)day;  // jmonth, jday: the urban irrigation only (DM:186-197; iri_urban is never 1, see the header)
   StepScalars s;
   s.itimestep = itimestep;  // DL:120-130 (soiltstep = 0)
   s.julian = curr_julday;
@@ -650,7 +644,7 @@ void driver_lsm_noahmp(int itimestep, int year, int month, int day, real curr_ju
       for (int iz = -nsnow + 1; iz <= nsoil; ++iz) dom.DepthSnowSoilLayer(iz) = P.zsnsoxy(iz + nsnow, i);
       if ((P.ivgtyp(i) == tb.isurban) || (P.ivgtyp(i) > tb.urbtype_beg)) {  // CI:130-139
         dom.FlagUrban = true;
-        if (NoahmpOpts::sf_urban_physics == 0) {
+        if (P.sf_urban_physics == 0) {
           dom.VegType = tb.isurban;
         } else {
           dom.VegType = tb.natural;
@@ -958,7 +952,8 @@ void driver_lsm_noahmp(int itimestep, int year, int month, int day, real curr_ju
       bp.TurnoverCoeffRootVeg = tb.rtovrc[vt];
       bp.WoodRespCoeff = tb.rswoodc[vt];
 
-      // DM:186-197: the urban irrigation needs sf_urban_physics > 0
+      // DM:186-197: the urban irrigation needs sf_urban_physics > 0 and iri_urban == 1; MPAS never sets iri_urban
+      // (it stays 0: see the header), so it does not run
       if (dom.VegType == dom.IndexIcePoint) {  // DM:200-207
         dom.IndicatorIceSfc = -1;  // land-ice point
         frc.TemperatureSoilBottom = sel_min(frc.TemperatureSoilBottom, real(263.15));
