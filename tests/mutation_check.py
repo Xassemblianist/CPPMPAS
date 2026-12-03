@@ -2493,7 +2493,7 @@ MUTATIONS += [
     (UGW, "      m.dusfc_ls(i) = dsfc_p(i, 1);", "      m.dusfc_ls(i) = dsfc_p(i, 2);", ["dycore_RGNGW_forecast_all"]),
     # the ugwp_oro_data_in stream refused by the stream setup again
     ("src/io/mpas_streams.cpp", '((s.name == "ugwp_oro_data_in" && s.packages == "ugwp_orog_stream") ||',
-     '((s.name == "ugwp_oro_data_in_" && s.packages == "ugwp_orog_stream") ||', ["dycore_run_long_RGUGWP_forecast"]),
+     '((s.name == "ugwp_oro_data_in_" && s.packages == "ugwp_orog_stream") ||', ["dycore_RGUGWP_forecast_all"]),
     # the namelist's value table accepts another config_knob_ugwp_tauamp (the run's first refusal of it)
     ("src/core/namelist_table.inc", 'CPPMPAS_NML_OPTION("physics", "config_knob_ugwp_tauamp", "real", "0.00013", "0.00013")',
      'CPPMPAS_NML_OPTION("physics", "config_knob_ugwp_tauamp", "real", "0.00013", "0.00013\\n0.0002")', ["err_ugwp_tauamp"]),
