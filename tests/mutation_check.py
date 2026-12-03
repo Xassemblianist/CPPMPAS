@@ -9,7 +9,8 @@ usage: mutation_check.py <source dir> <build dir> [first | i,j,...]   (index of 
 
 CTest runs one test at a time (-j 1, whatever CTEST_PARALLEL_LEVEL says): tests that share a scratch file must not race in
 the check of the unmutated source. A test that times out or is skipped does not kill a mutant. After the last mutant
-the source is rebuilt and every test that killed one must pass again, else no kill of the run is trusted.
+the source is rebuilt and every test that killed one must pass again, else no kill of the run is trusted. A retired
+mutant (RETIRED: the check it broke is gone) keeps its index and is skipped with its reason.
 """
 import os
 import re
@@ -3045,7 +3046,11 @@ def main():
     if len(sys.argv) not in (3, 4):
         raise SystemExit(__doc__)
     src, build = Path(sys.argv[1]), Path(sys.argv[2])
-    chosen = [MUTATIONS[i] for i in parse_selection(sys.argv[3] if len(sys.argv) > 3 else "0", len(MUTATIONS))]
+    sel = parse_selection(sys.argv[3] if len(sys.argv) > 3 else "0", len(MUTATIONS))
+    for i in sel:
+        if i in RETIRED:
+            print(f"RETIRED {i}: {RETIRED[i]}")
+    chosen = [MUTATIONS[i] for i in sel if i not in RETIRED]
     covered, bad = set(), []
     for path, _, new, tests in chosen:
         if not tests:
@@ -3103,6 +3108,96 @@ def main():
         print("PROBLEM", b)
     print(f"{len(covered)} tests killed by at least one mutant")
     return 1 if bad else 0
+
+
+# --- the 1.0 milestone sweep of 1d7b5d7 (catalog maintenance): stale mutants retargeted to the code that replaced
+# their fragment (same index, same intent), and retired ones whose check is gone (the configuration is accepted now,
+# or a later mutant targets the replacement); mutation_check.py skips a retired index and says why
+TK = "src/core/mpas_timekeeping.cpp"
+MUTATIONS[67] = ("tests/compare/test_mpas_compare.py",
+                 '        code, _ = run(self.ref, self.cand(), "--vars", "nonexistent")\n        self.assertEqual(code, 2)',
+                 '        code, _ = run(self.ref, self.cand(), "--vars", "nonexistent")\n        self.assertIn(code, (0, 1, 2))',
+                 ["compare_mutants"])
+# the start time's form and range checks (atm_start_time_stamp, now on the clock's time stamp, ef3f691)
+MUTATIONS[89] = (A, "  if (!std::regex_match(stamp, canonical))", "  if (false)", ["unit_init_guards"])
+MUTATIONS[190] = (A, "  if (!is_time_stamp(stamp))", "  if (false)", ["unit_init_guards"])
+# the convection schemes of active_scalars (cu_tiedtke and cu_kain_fritsch added)
+MUTATIONS[277] = (NL, '  if (cu != "off" && cu != "cu_ntiedtke" && cu != "cu_tiedtke" && cu != "cu_grell_freitas" && cu != "cu_kain_fritsch")\n    throw',
+                  "  if (false)\n    throw", ["unit_namelist"])
+# add_seconds and its calendar moved to core/mpas_timekeeping.cpp (ef3f691)
+MUTATIONS[410] = (TK, "    if (want == '0' ? !(ts[i] >= '0' && ts[i] <= '9') : ts[i] != want) return false;",
+                  "    if (want == '0' ? false : ts[i] != want) return false;", ["unit_dycore"])
+MUTATIONS[411] = (TK, "  if (seconds > 9999LL * 366 * 86400) throw", "  if (false) throw", ["unit_dycore"])
+MUTATIONS[412] = (TK, '  if (Y > 9999) throw Error("add_seconds:', '  if (false) throw Error("add_seconds:', ["unit_dycore"])
+MUTATIONS[471] = (TK, "    if (++D > days_in_month(Y, M)) {", "    if (++D >= days_in_month(Y, M)) {", ["unit_dycore"])
+MUTATIONS[1001] = (TK, "  if (m <= 2) --y;", "  ;", ["unit_lbc"])
+# the refusal of the variable-resolution mesh scaling, now only with an odd nCells (7d6d0e7)
+MUTATIONS[428] = (DY, "  if (c.config_h_ScaleWithMesh && m.nCells % 2 != 0 && m.meshDensity(m.nCells) != 1.0)\n    no(",
+                  "  if (false)\n    no(", ["unit_dycore"])
+# the scalar advance of the non-split transport, now in its own timer scope before the LBC halo exchange (daf0fee)
+MUTATIONS[515] = (DY, "          advance_scalars(cfg, m, s, f, rk_step, rk_timestep);\n        }\n        if (cfg.config_apply_lbcs) halo_exchange(m, f.scalars2",
+                  "          (void)rk_timestep;\n        }\n        if (cfg.config_apply_lbcs) halo_exchange(m, f.scalars2",
+                  ["dycore_SC_step1_qv"])
+# the perturbation vertical mixing without the early return (d76cbb5)
+MUTATIONS[523] = (DS, "    u_vertical_mixing_perturbation(m, a, u, rho_edge, tend_u_euler);\n", "    ;\n",
+                  ["dycore_SC_step10_u", "dycore_SC_restart_u"])
+MUTATIONS[524] = (DS, "    theta_vertical_mixing_perturbation(m, a, theta_m, rho_zz, tend_theta_euler);\n", "    ;\n",
+                  ["dycore_SC_step1_theta_m"])
+# the device selections sel_min / sel_max / sel_gt (d3f791c)
+MUTATIONS[557] = ("src/physics/module_ra_rrtmg.cpp", "    r = r + (rliqocean - r) * sel_min(1.0, sel_max(0.0, snowh * 10.));",
+                  "    r = r + (rliqocean - r) * sel_min(1.0, sel_max(0.0, snowh * 1.));", ["radiation_column"])
+MUTATIONS[562] = ("src/physics/mpas_atmphys_radiation.cpp", "        const real arg = sel_max(-6.9, -alpha0 * qcld / denom);",
+                  "        const real arg = sel_max(-6.8, -alpha0 * qcld / denom);", ["radiation_column"])
+MUTATIONS[615] = (MC, "  const real X = sel_gt(xt, -80.);\n  real ESI", "  const real X = sel_gt(xt, -60.);\n  real ESI", ["wsm6_column"])
+# Noah's 2-m humidity (the Noah-MP branch has the same line, 0d4bc4d)
+MUTATIONS[572] = (LSMD, "  parallel_for(1, p.nCellsSolve, [=] CPPMPAS_LAMBDA(int i) {\n    const real rho = p.surface_pressure(i) / (pc::R_d * p.skintemp(i));\n    if (p.cqs2(i) < 1.e-5) {",
+                  "  parallel_for(1, p.nCellsSolve, [=] CPPMPAS_LAMBDA(int i) {\n    const real rho = p.surface_pressure(i) / (pc::R_d * p.skintemp(i));\n    if (p.cqs2(i) < 1.e-6) {",
+                  ["noah_column"])
+# the step files' resolved schemes (the map moved out of the attribute loop, d3913db)
+MUTATIONS[670] = (X, '          {"config_microp_scheme", &pr.cfg.config_microp_scheme},',
+                  '          {"config_microp_scheme_", &pr.cfg.config_microp_scheme},', ["dycore_RG_streams_history.2026-10-12_00.00.00"])
+# Grell-Freitas's dx (Kain-Fritsch's driver has the same line, CV:763-783)
+MUTATIONS[705] = ("src/physics/mpas_atmphys_convection.cpp",
+                  "    dx_p(i) = m.config_len_disp / libm::pow(m.meshDensity(i), 0.25);  // scalar pow@plt (header)\n    area_p(i) = m.areaCell(i);\n    ht_p(i)",
+                  "    dx_p(i) = m.config_len_disp / libm::mvec_pow(m.meshDensity(i), 0.25);  // scalar pow@plt (header)\n    area_p(i) = m.areaCell(i);\n    ht_p(i)",
+                  ["gf_column"])
+# qv_init kept (the Noah-MP soil composition joined the exception, 0d4bc4d)
+MUTATIONS[851] = ("src/io/mpas_reader.cpp",
+                  '    if ((rv.var_struct == "mesh" && n != "qv_init" && !noahmp_mesh) || rv.var_struct == "state") continue;',
+                  '    if ((rv.var_struct == "mesh" && !noahmp_mesh) || rv.var_struct == "state") continue;', ["dycore_RGR_qvinit"])
+# config_run_duration's check (config_output_interval's has the same line)
+MUTATIONS[898] = (NL, '    if (s <= 0) return "not a positive duration";', '    if (s < 0) return "not a positive duration";',
+                  ["namelist_free"])
+RETIRED = {
+    12: "the reader's bdyMask* refusal is gone: limited-area meshes are read (651493c, RGL)",
+    96: "mpas_atm_setup_bdy_masks' refusal is gone: it is ported (651493c, RGL)",
+    97: "mpas_initialize_vectors' boundary-edge refusal is gone (651493c, RGL)",
+    194: "the config_apply_lbcs refusal is gone: limited-area runs are ported (651493c, RGL)",
+    195: "the meshDensity /= 1 refusal became the odd-nCells rule (7d6d0e7), mutant 875",
+    276: "active_scalars' LES refusal is gone: the LES models are ported (d76cbb5, SCLES / SCTKE)",
+    425: "config_oml1d is accepted with mesoscale_reference (43e2ab3, RGOML); its refusal elsewhere is mutant 1029",
+    431: "the dycore's boundary-cell refusal is gone (651493c, RGL)",
+    432: "the dycore's boundary-edge refusal is gone (651493c, RGL)",
+    470: "the leap-year rule moved to is_leap_year (ef3f691), mutant 1002",
+    675: "config_run_duration is a free option (495ecde): the value table has no list of durations",
+    865: "the convection_permitting restart is accepted (9668423, RGCPR)",
+    874: "config_run_duration is a free option (495ecde): the value table has no list of durations",
+    883: "the LBC read time moved to lbc_read_time (511f224), mutant 988",
+    884: "the LBC alarm moved to lbc_alarm_ringing (511f224), mutant 989",
+    927: "Kain-Fritsch's and Noah-MP's rule now covers every single scheme change (f2cdd1d), mutants 953 and 959",
+    979: "the convection_permitting restart with config_microp_re is accepted (10dfa65, RGCPRRE)",
+    997: "check_lbc_restart_supported accepts convection_permitting too (abe3b15), mutant 1045",
+    998: "check_lbc_restart_supported accepts convection_permitting too (abe3b15), mutant 1046",
+    1020: "CAM with convection_permitting is accepted (9eeae18, RGCPCAM); the new flag is mutant 1102",
+    1021: "the CUDA build's CAM refusal is gone: CAM runs on the device (60d07f0)",
+    1090: "a restart without the physics suite is accepted on several ranks (27b9342, MWP2 / MWP4 restarts)",
+    1092: "the convection_permitting restart is accepted on several ranks (2876456)",
+    1093: "RGOV's cadences are accepted on several ranks (27b9342)",
+    1094: "the convection scheme overrides are accepted on several ranks (27b9342)",
+    1095: "--streams without the physics suite is accepted on several ranks (27b9342)",
+    1103: "the soundings with convection_permitting are accepted on several ranks (27b9342, RGCPSNDP4)",
+    1131: "the soundings' single-change refusal became check_soundings_configuration, mutants 1142 and 1148",
+}
 
 
 if __name__ == "__main__":
