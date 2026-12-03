@@ -3029,6 +3029,34 @@ MUTATIONS += [
      '', ["unit_namelist"]),
 ]
 
+# --- the PBL / surface-layer pairs no suite runs (RGCPYSU, RGCPYSO, RGMYNN; cppmpas-data ci/rgpbl/README.md): each
+# alone, with the sfclayer package, and only the pairs MPAS ties (mpas_atmphys_control.F:292-310)
+MUTATIONS += [
+    # a pair with another scheme change accepted
+    (CTL, '      no("another scheme change" + w);', "      ;", ["unit_namelist"]),
+    # a pair with config_microp_re accepted
+    (CTL, '    if (c.config_microp_re) no("config_microp_re = true" + w);\n    if (c.config_oml1d) no(std::string(',
+     '    if (c.config_oml1d) no(std::string(', ["unit_namelist"]),
+    # a pair with a cloud overlap, config_microphysics_top, config_n_microp or greenness change accepted
+    (CTL, '      no("a cloud overlap, config_microphysics_top, config_n_microp or config_greeness_update change" + w);\n    if (c.config_do_DAcycling)',
+     '      ;\n    if (c.config_do_DAcycling)', ["unit_namelist"]),
+    # bl_mynn with mesoscale_reference and the sfclayer package off accepted
+    (CTL, '    if (c.config_sfclayer_scheme_namelist == "off")\n      no("config_sfclayer_scheme = \'off\' with config_pbl_scheme = \'bl_mynn\'',
+     '    if (false)\n      no("config_sfclayer_scheme = \'off\' with config_pbl_scheme = \'bl_mynn\'', ["unit_namelist"]),
+    # bl_ysu with convection_permitting and another surface layer than an MM5 one accepted
+    (CTL, '    if (c.config_sfclayer_scheme != "sf_monin_obukhov")\n      want(c.config_sfclayer_scheme, "config_sfclayer_scheme", "sf_monin_obukhov_rev");',
+     '    if (false)\n      want(c.config_sfclayer_scheme, "config_sfclayer_scheme", "sf_monin_obukhov_rev");', ["unit_namelist"]),
+    # the dycore's scheme check: bl_ysu spelled out with mesoscale_reference accepted
+    ("src/core_atmosphere/atm_dycore.cpp", '          !(x == &c.config_pbl_scheme && *x == (cp ? "bl_ysu" : "bl_mynn")) &&',
+     '          !(x == &c.config_pbl_scheme && (*x == "bl_ysu" || *x == "bl_mynn")) &&', ["unit_dycore"]),
+    # the dycore's scalars: RGMYNN's ni left out
+    ("src/core_atmosphere/atm_dycore.cpp", '  const bool mynn_mr = suite && !cp && c.config_pbl_scheme == "bl_mynn";',
+     '  const bool mynn_mr = false;', ["unit_dycore"]),
+    # convection_permitting with bl_ysu and sf_monin_obukhov left out of canonical_physics
+    ("src/core/namelist.cpp", '    verified.push_back({"convection_permitting with bl_ysu and sf_monin_obukhov (RGCPYSO)", "convection_permitting", yso});',
+     "", ["namelist_free"]),
+]
+
 def ctest(build, regex):
     """CTest on the tests the regex selects, one at a time (-j 1 overrides CTEST_PARALLEL_LEVEL)"""
     # without CTEST_OUTPUT_ON_FAILURE: a failing test's own output could hold a line that reads as another test's status

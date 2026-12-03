@@ -174,6 +174,9 @@ void check_dycore_supported(const DycoreConfig& c, const Mesh& m, const State& s
     for (const std::string* x : {&c.config_microp_scheme, &c.config_pbl_scheme, &c.config_radt_lw_scheme,
                                  &c.config_radt_sw_scheme, &c.config_sfclayer_scheme})
       if (*x != "suite" && !(x == &c.config_sfclayer_scheme && !cp && *x == "sf_monin_obukhov") &&  // RGSFC
+          !(x == &c.config_pbl_scheme && *x == (cp ? "bl_ysu" : "bl_mynn")) &&  // RGCPYSU, RGCPYSO; RGMYNN
+          !(x == &c.config_sfclayer_scheme && cp && c.config_pbl_scheme == "bl_ysu" &&
+            (*x == "sf_monin_obukhov_rev" || *x == "sf_monin_obukhov")) &&  // RGCPYSU, RGCPYSO
           !(x == &c.config_microp_scheme && *x == "mp_thompson_aerosols") &&                        // RGTHA, RGCPTHA
           !(x == &c.config_radt_lw_scheme && *x == "cam_lw") &&                                     // RGCAM, RGCPCAM
           !(x == &c.config_radt_sw_scheme && *x == "cam_sw"))
@@ -222,10 +225,14 @@ void check_dycore_supported(const DycoreConfig& c, const Mesh& m, const State& s
   if (c.config_number_of_sub_steps < 2) no("config_number_of_sub_steps < 2");
   // convection_permitting: Thompson's and MYNN's number concentrations ni, nr (array_group "number") follow the moist
   // group (Registry.xml:1725-1736); either suite with mp_thompson_aerosols (RGTHA, RGCPTHA): ni, nr, nc, nifa, nwfa
+  // mesoscale_reference with bl_mynn (RGMYNN): WSM6's scalars and MYNN's ni (the package bl_mynn_in, Registry.xml:
+  // 1725-1727)
   const bool tha = suite && c.config_microp_scheme == "mp_thompson_aerosols";
+  const bool mynn_mr = suite && !cp && c.config_pbl_scheme == "bl_mynn";
   std::vector<std::string> want = tha     ? std::vector<std::string>{"qv", "qc", "qr", "qi", "qs", "qg", "ni", "nr",
                                                                          "nc", "nifa", "nwfa"}
                                         : cp    ? std::vector<std::string>{"qv", "qc", "qr", "qi", "qs", "qg", "ni", "nr"}
+                                        : mynn_mr ? std::vector<std::string>{"qv", "qc", "qr", "qi", "qs", "qg", "ni"}
                                         : suite ? std::vector<std::string>{"qv", "qc", "qr", "qi", "qs", "qg"}
                                         : kessler ? std::vector<std::string>{"qv", "qc", "qr"}
                                                   : std::vector<std::string>{"qv"};
@@ -234,6 +241,7 @@ void check_dycore_supported(const DycoreConfig& c, const Mesh& m, const State& s
     no(c.les.model != LES_MODEL_NONE ? std::string("scalars other than qv, qc, qr, tke with Kessler and an LES model") :
        tha  ? "scalars other than qv, qc, qr, qi, qs, qg, ni, nr, nc, nifa, nwfa with mp_thompson_aerosols"
        : cp ? "scalars other than qv, qc, qr, qi, qs, qg, ni, nr with convection_permitting"
+       : mynn_mr ? "scalars other than qv, qc, qr, qi, qs, qg, ni with mesoscale_reference and bl_mynn"
           : suite ? "scalars other than qv, qc, qr, qi, qs, qg with mesoscale_reference"
           : kessler ? "scalars other than qv, qc, qr with Kessler" : "scalars other than qv alone");
   if (s.scalar_names.size() > 1 && !c.config_scalar_advection) no("moist scalars without scalar advection");

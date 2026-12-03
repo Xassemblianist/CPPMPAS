@@ -1100,6 +1100,121 @@ int main(int argc, char** argv) {
         expect(refuses_cp(q, "config_urban_physics = true with convection_permitting"),
                "check_physics_supported refuses config_urban_physics with convection_permitting and sf_noahmp");
       }
+      {  // the PBL / surface-layer pairs no suite runs (RGCPYSU, RGCPYSO, RGMYNN; cppmpas-data ci/rgpbl/README.md), each
+         // alone and with its restart; not with another scheme change, an override set, config_microp_re, the
+         // soundings, OML, the IAU, a MYNN option, config_ysu_pblmix, a single-option change or DA cycling
+        auto accepts_quiet = [&](const phys::PhysicsConfig& x) {
+          try {
+            phys::check_physics_supported(x);
+          } catch (const Error&) {
+            return false;
+          }
+          return true;
+        };
+        phys::PhysicsConfig ysu = p, yso = p, mynn = p;
+        ysu.config_pbl_scheme = yso.config_pbl_scheme = "bl_ysu";
+        ysu.config_sfclayer_scheme = ysu.config_sfclayer_scheme_namelist = "sf_monin_obukhov_rev";
+        yso.config_sfclayer_scheme = yso.config_sfclayer_scheme_namelist = "sf_monin_obukhov";
+        mynn.config_physics_suite = "mesoscale_reference";
+        mynn.config_microp_scheme = "mp_wsm6";
+        mynn.config_convection_scheme = "cu_ntiedtke";
+        mynn.config_pbl_scheme = "bl_mynn";
+        mynn.config_sfclayer_scheme = "sf_mynn";
+        mynn.config_sfclayer_scheme_namelist = "suite";
+        const phys::PhysicsConfig pairs[] = {ysu, yso, mynn};
+        const char* w[] = {" with convection_permitting and config_pbl_scheme = 'bl_ysu'",
+                           " with convection_permitting and config_pbl_scheme = 'bl_ysu'",
+                           " with mesoscale_reference and config_pbl_scheme = 'bl_mynn'"};
+        bool ok = true, others = true;
+        auto other = [&](bool good, int s, const char* what) {
+          if (!good) std::printf("  pair %d accepted or refused otherwise with %s\n", s, what);
+          others = good && others;
+        };
+        for (int s = 0; s < 3; ++s) {
+          q = pairs[s];
+          q.config_do_restart = false;
+          ok = accepts(q) && ok;
+          q.config_do_restart = true;
+          ok = accepts(q) && ok;
+          q = pairs[s];
+          q.config_convection_scheme = "cu_kain_fritsch";
+          other(!accepts_quiet(q), s, "config_convection_scheme = 'cu_kain_fritsch'");
+          q = pairs[s];
+          q.config_lsm_scheme = "sf_noahmp";
+          other(!accepts_quiet(q), s, "config_lsm_scheme = 'sf_noahmp'");
+          q = pairs[s];
+          q.config_radt_cld_scheme = "cld_fraction_thompson";
+          other(!accepts_quiet(q), s, "config_radt_cld_scheme = 'cld_fraction_thompson'");
+          q = pairs[s];
+          q.config_microp_scheme = "mp_thompson_aerosols";
+          other(!accepts_quiet(q), s, "config_microp_scheme = 'mp_thompson_aerosols'");
+          q = pairs[s];
+          q.config_radt_lw_scheme = "cam_lw";
+          q.config_radt_sw_scheme = "cam_sw";
+          q.camdim1 = 4;
+          q.config_camrad_abs_update = "06:00:00";
+          other(refuses_cp(q, std::string("another scheme change") + w[s]), s, "cam_lw / cam_sw");
+          q = pairs[s];
+          q.config_gwdo_scheme = "off";
+          other(!accepts_quiet(q), s, "config_gwdo_scheme = 'off'");
+          q = pairs[s];
+          q.config_sst_update = q.config_sstdiurn_update = q.config_deepsoiltemp_update = true;
+          other(refuses_cp(q, std::string("config_sst_update = true") + w[s]), s, "the three surface updates");
+          q = pairs[s];
+          q.config_microp_re = true;
+          other(refuses_cp(q, std::string("config_microp_re = true") + w[s]), s, "config_microp_re = true");
+          q = pairs[s];
+          q.config_sounding_interval = "01:00:00";
+          other(!accepts_quiet(q), s, "config_sounding_interval = '01:00:00'");
+          q = pairs[s];
+          q.config_oml1d = true;
+          other(!accepts_quiet(q), s, "config_oml1d = true");
+          q = pairs[s];
+          q.config_IAU_option = "on";
+          other(!accepts_quiet(q), s, "config_IAU_option = 'on'");
+          q = pairs[s];
+          q.config_mynn_tkeadvect = true;
+          other(!accepts_quiet(q), s, "config_mynn_tkeadvect = true");
+          q = pairs[s];
+          q.config_ysu_pblmix = true;
+          other(refuses_cp(q, std::string("config_ysu_pblmix = true") + w[s]), s, "config_ysu_pblmix = true");
+          q = pairs[s];
+          q.config_radt_cld_overlap = "random";
+          other(refuses_cp(q, std::string("a cloud overlap, config_microphysics_top, config_n_microp or "
+                                           "config_greeness_update change") + w[s]),
+                s, "config_radt_cld_overlap = 'random'");
+          q = pairs[s];
+          q.config_do_DAcycling = true;
+          other(!accepts_quiet(q), s, "config_do_DAcycling = true");
+        }
+        expect(ok, "check_physics_supported accepts RGCPYSU's, RGCPYSO's and RGMYNN's PBL and surface layer and their "
+                   "restarts");
+        expect(others, "check_physics_supported refuses a PBL / surface-layer pair with another change");
+        q = mynn;
+        q.config_mynn_closure = 3.0;
+        expect(refuses_cp(q, "the MYNN option config_mynn_closure = 3"),
+               "check_physics_supported refuses a MYNN option with mesoscale_reference and bl_mynn");
+        q = mynn;
+        q.config_sfclayer_scheme_namelist = "off";
+        expect(refuses_cp(q, "sf_mynn without the sfclayer package"),
+               "check_physics_supported refuses bl_mynn with mesoscale_reference and the sfclayer package off");
+        q = ysu;
+        q.config_sfclayer_scheme = "sf_mynn";
+        expect(refuses_cp(q, "config_sfclayer_scheme = 'sf_mynn' (convection_permitting: 'sf_monin_obukhov_rev')"),
+               "check_physics_supported refuses bl_ysu with sf_mynn with convection_permitting");
+        q = mynn;
+        q.config_sfclayer_scheme = "sf_monin_obukhov_rev";
+        expect(refuses_cp(q, "config_sfclayer_scheme = 'sf_monin_obukhov_rev' (mesoscale_reference: 'sf_mynn')"),
+               "check_physics_supported refuses bl_mynn without sf_mynn with mesoscale_reference");
+        q = p;
+        q.config_pbl_scheme = "bl_ysu";
+        q.config_sfclayer_scheme = "sf_mynn";
+        expect(!accepts_quiet(q), "check_physics_supported refuses bl_ysu with convection_permitting's sf_mynn");
+        q = p;
+        q.config_pbl_scheme = "off";
+        expect(refuses_cp(q, "config_pbl_scheme = 'off' (convection_permitting: 'bl_mynn')"),
+               "check_physics_supported refuses the PBL off with convection_permitting");
+      }
       {  // check_physics_supported_on_ranks: options accepted on one rank without an N-rank run are refused on several
         auto refuses_n = [&](const phys::PhysicsConfig& x, const std::string& text) {
           try {
@@ -1230,6 +1345,19 @@ int main(int argc, char** argv) {
           }
           expect(all, "check_physics_supported_on_ranks refuses the single scheme changes of convection_permitting on "
                       "several ranks");
+        }
+        {  // RGCPYSU, RGCPYSO, RGMYNN: one-rank runs only
+          q = rgcp;
+          q.config_pbl_scheme = "bl_ysu";
+          q.config_sfclayer_scheme = "sf_monin_obukhov_rev";
+          bool all = refuses_n(q, "config_pbl_scheme = 'bl_ysu'") && accepts_n(q, 1);
+          q.config_sfclayer_scheme = "sf_monin_obukhov";
+          all = refuses_n(q, "config_pbl_scheme = 'bl_ysu'") && all;
+          q = rg;
+          q.config_pbl_scheme = "bl_mynn";
+          q.config_sfclayer_scheme = "sf_mynn";
+          all = refuses_n(q, "config_pbl_scheme = 'bl_mynn'") && accepts_n(q, 1) && all;
+          expect(all, "check_physics_supported_on_ranks refuses the PBL / surface-layer pairs on several ranks");
         }
         // without the physics suite: MW / JW / SC and MW's restart accepted; an LES model and SC's Kessler restart not
         phys::PhysicsConfig dy;

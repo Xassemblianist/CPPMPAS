@@ -190,6 +190,27 @@ CASES = [
      {"config_radt_lw_scheme": "cam_lw", "config_radt_sw_scheme": "cam_sw", "config_physics_suite": "convection_permitting"}),
     ("cp_cam_lw_only", physics("convection_permitting", radt_lw="cam_lw"),
      ("refused", "config_radt_lw_scheme = cam_lw, config_radt_sw_scheme = rrtmg_sw")),
+    # the PBL / surface-layer pairs no suite runs (RGCPYSU, RGCPYSO, RGMYNN): convection_permitting with bl_ysu and an MM5
+    # surface layer, mesoscale_reference with bl_mynn (sf_mynn whatever the selector says, with the sfclayer package on)
+    ("cp_ysu_rev", physics("convection_permitting", pbl="bl_ysu", sfclayer="sf_monin_obukhov_rev"),
+     {"config_pbl_scheme": "bl_ysu", "config_sfclayer_scheme": "sf_monin_obukhov_rev",
+      "config_physics_suite": "convection_permitting"}),
+    ("cp_ysu_mm5", physics("convection_permitting", pbl="bl_ysu", sfclayer="sf_monin_obukhov"),
+     {"config_pbl_scheme": "bl_ysu", "config_sfclayer_scheme": "sf_monin_obukhov",
+      "config_physics_suite": "convection_permitting"}),
+    ("cp_ysu_sf_mynn", physics("convection_permitting", pbl="bl_ysu"),
+     ("refused", "config_pbl_scheme = bl_ysu, config_gwdo_scheme = bl_ysu_gwdo")),
+    ("cp_ysu_rev_kf", physics("convection_permitting", pbl="bl_ysu", sfclayer="sf_monin_obukhov_rev",
+                              convection="cu_kain_fritsch"),
+     ("refused", "config_convection_scheme = cu_kain_fritsch, config_pbl_scheme = bl_ysu")),
+    ("mr_mynn", physics("mesoscale_reference", pbl="bl_mynn"),
+     {"config_pbl_scheme": "bl_mynn", "config_sfclayer_scheme": "suite"}),
+    ("mr_mynn_sfclayer_mm5", physics("mesoscale_reference", pbl="bl_mynn", sfclayer="sf_monin_obukhov"),
+     ("same as", physics("mesoscale_reference", pbl="bl_mynn"))),
+    ("mr_mynn_sfclayer_off", physics("mesoscale_reference", pbl="bl_mynn", sfclayer="off"),
+     ("refused", "config_sfclayer_scheme = sf_mynn, config_lsm_scheme = sf_noah (sfclayer package off)")),
+    ("mr_mynn_noahmp", physics("mesoscale_reference", pbl="bl_mynn", lsm="sf_noahmp"),
+     ("refused", "config_pbl_scheme = bl_mynn, config_gwdo_scheme = bl_ysu_gwdo")),
 ]
 
 

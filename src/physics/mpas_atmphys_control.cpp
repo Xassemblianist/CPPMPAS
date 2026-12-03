@@ -507,7 +507,15 @@ void check_physics_supported(const PhysicsConfig& c) {
                         (cp && c.config_convection_scheme == "cu_ntiedtke");
   if (!cu_other)
     want_or_off(c.config_convection_scheme, "config_convection_scheme", cp ? "cu_grell_freitas" : "cu_ntiedtke", "off");
-  want(c.config_pbl_scheme, "config_pbl_scheme", cp ? "bl_mynn" : "bl_ysu");
+  // the PBL / surface-layer pairs no suite runs (cppmpas-data ci/rgpbl/README.md; MPAS ties the surface layer to the
+  // PBL, mpas_atmphys_control.F:292-310): convection_permitting with the YSU PBL and the revised (RGCPYSU,
+  // mpas842-dbl-rgcpysu-001) or the original (RGCPYSO, mpas842-dbl-rgcpyso-001) MM5 surface layer, and
+  // mesoscale_reference with the MYNN PBL, which takes the MYNN surface layer (RGMYNN, mpas842-dbl-rgmynn-001; the
+  // package bl_mynn_in adds ni to WSM6's scalars, Registry.xml:1725-1727), each with its restart from the 12:10
+  // checkpoint. Grell-Freitas reads YSU's kpbl, rthblten, rqvblten and the MM5 layer's hfx / qfx, the New Tiedtke
+  // MYNN's and the MYNN layer's (mpas_atmphys_driver_convection.F:695-725, 803-846). Each pair alone (below)
+  const bool ysu_cp = cp && c.config_pbl_scheme == "bl_ysu", mynn_mr = !cp && c.config_pbl_scheme == "bl_mynn";
+  if (!ysu_cp && !mynn_mr) want(c.config_pbl_scheme, "config_pbl_scheme", cp ? "bl_mynn" : "bl_ysu");
   // mesoscale_reference with the NOAA-GSL UGWP drag (RGUGWP, RGNGW; physics/mpas_atmphys_driver_ugwp.cpp)
   if (cp || c.config_gwdo_scheme != "bl_ugwp_gwdo")
     want_or_off(c.config_gwdo_scheme, "config_gwdo_scheme", "bl_ysu_gwdo", "off");
@@ -525,8 +533,16 @@ void check_physics_supported(const PhysicsConfig& c) {
   if (c.config_radt_cld_scheme != "cld_fraction_thompson")
     want_or_off(c.config_radt_cld_scheme, "config_radt_cld_scheme", "cld_fraction", "cld_incidence");
   // mesoscale_reference with the original MM5 surface layer: RGSFC (physics/sf_sfclay.hpp)
-  if (cp || c.config_sfclayer_scheme != "sf_monin_obukhov")
+  if (ysu_cp) {  // RGCPYSU, RGCPYSO (physics_namelist_check stops on any other surface layer with YSU, CT:300-307)
+    if (c.config_sfclayer_scheme != "sf_monin_obukhov")
+      want(c.config_sfclayer_scheme, "config_sfclayer_scheme", "sf_monin_obukhov_rev");
+  } else if (mynn_mr) {  // RGMYNN: sf_mynn whatever the namelist says (CT:298-299), with the sfclayer package on
+    want(c.config_sfclayer_scheme, "config_sfclayer_scheme", "sf_mynn");
+    if (c.config_sfclayer_scheme_namelist == "off")
+      no("config_sfclayer_scheme = 'off' with config_pbl_scheme = 'bl_mynn' (sf_mynn without the sfclayer package)");
+  } else if (cp || c.config_sfclayer_scheme != "sf_monin_obukhov") {
     want(c.config_sfclayer_scheme, "config_sfclayer_scheme", cp ? "sf_mynn" : "sf_monin_obukhov_rev");
+  }
   // mesoscale_reference with config_lsm_scheme = 'sf_noahmp' (RGNMP, mpas842-dbl-rgnmp-001): Noah-MP with the
   // Registry defaults of the config_noahmp_iopt_* options (physics/mpas_atmphys_driver_lsm_noahmp.hpp) and the
   // other values of RGNMA ... RGNMH (noahmp_options_refused); convection_permitting with it: RGCPNMP
@@ -656,7 +672,9 @@ void check_physics_supported(const PhysicsConfig& c) {
   }
   const bool cft = c.config_radt_cld_scheme == "cld_fraction_thompson";
   if (cft && (nmp || kf)) no("config_radt_cld_scheme = 'cld_fraction_thompson' with another single change");
-  const bool sfc = c.config_sfclayer_scheme == "sf_monin_obukhov";
+  // (mesoscale_reference's RGSFC; with convection_permitting the original MM5 layer comes only with YSU, RGCPYSO, whose
+  // own check is below)
+  const bool sfc = !cp && c.config_sfclayer_scheme == "sf_monin_obukhov";
   if (sfc && (nmp || kf || cft)) no("config_sfclayer_scheme = 'sf_monin_obukhov' with another single change");
   if (tha && (nmp || kf || tdk || cft || sfc))
     no("config_microp_scheme = 'mp_thompson_aerosols' with another single change");
@@ -708,6 +726,30 @@ void check_physics_supported(const PhysicsConfig& c) {
       if (!mynn_changes(c).empty()) no("the MYNN option " + mynn_changes(c)[0] + w);
       if (nmp && !noahmp_iopt_defaults(c.noahmp)) no("a config_noahmp_iopt_* value other than the Registry default" + w);
     }
+  }
+  // the PBL / surface-layer pairs (RGCPYSU, RGCPYSO, RGMYNN), each alone: the suite's other schemes and RGCP24's or
+  // RG24's options. Not with another scheme change, an override set, config_microp_re, OML, the IAU, the soundings, a
+  // config_mynn_* option, config_ysu_pblmix = true (overrides: read only with YSU, mpas_atmphys_driver_pbl.F:381-393),
+  // the cloud overlap, config_microphysics_top, config_n_microp, the greenness cadence or DA cycling (no run verifies them)
+  if (ysu_cp || mynn_mr) {
+    const std::string w = ysu_cp ? " with convection_permitting and config_pbl_scheme = 'bl_ysu'"
+                                 : " with mesoscale_reference and config_pbl_scheme = 'bl_mynn'";
+    if (c.config_microp_scheme != (cp ? "mp_thompson" : "mp_wsm6") ||
+        c.config_convection_scheme != (cp ? "cu_grell_freitas" : "cu_ntiedtke") ||
+        c.config_gwdo_scheme != "bl_ysu_gwdo" || c.config_radt_lw_scheme != "rrtmg_lw" ||
+        c.config_radt_sw_scheme != "rrtmg_sw" || c.config_radt_cld_scheme != "cld_fraction" ||
+        c.config_lsm_scheme != "sf_noah")
+      no("another scheme change" + w);
+    overrides(w);  // the sets of RGSST, RGOV and RGOFF (config_ysu_pblmix included)
+    if (c.config_microp_re) no("config_microp_re = true" + w);
+    if (c.config_oml1d) no(std::string("config_oml1d = true") + w);
+    if (c.config_IAU_option != "off") no("config_IAU_option = '" + c.config_IAU_option + "'" + w);
+    if (c.config_sounding_interval != "none") no("config_sounding_interval = '" + c.config_sounding_interval + "'" + w);
+    if (!mynn_changes(c).empty()) no("the MYNN option " + mynn_changes(c)[0] + w);
+    if (c.config_radt_cld_overlap != "maximum_random" || c.config_radt_cld_dcorrlen != "constant" ||
+        c.config_microphysics_top != 45000. || c.config_n_microp != 1 || c.config_greeness_update != "24:00:00")
+      no("a cloud overlap, config_microphysics_top, config_n_microp or config_greeness_update change" + w);
+    if (c.config_do_DAcycling) no("config_do_DAcycling = true" + w);
   }
   // the CAM radiation (cam_lw with cam_sw): proven as the single change to mesoscale_reference with RG24's set-up
   // (RGCAM, mpas842-dbl-rgcam-001, with its restart from 12:00), with Registry's camdim1 = 4 and
