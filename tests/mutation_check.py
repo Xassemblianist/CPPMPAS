@@ -2474,7 +2474,7 @@ MUTATIONS += [
      ["unit_namelist", "err_ugwp_ngw_no_diags"]),
     # another config_knob_ugwp_tauamp accepted
     (CT, '    if (c.config_knob_ugwp_tauamp != 0.13e-3) no("config_knob_ugwp_tauamp /= 0.13e-3");', "",
-     ["unit_namelist", "err_ugwp_tauamp"]),
+     ["unit_namelist"]),
     # bl_ugwp_gwdo with other schemes and options than RG24's accepted
     (CT, '    if (ugwp && (c.config_microp_scheme != "mp_wsm6" ||', '    if (false && (c.config_microp_scheme != "mp_wsm6" ||',
      ["unit_namelist"]),
@@ -2494,6 +2494,9 @@ MUTATIONS += [
     # the ugwp_oro_data_in stream refused by the stream setup again
     ("src/io/mpas_streams.cpp", '((s.name == "ugwp_oro_data_in" && s.packages == "ugwp_orog_stream") ||',
      '((s.name == "ugwp_oro_data_in_" && s.packages == "ugwp_orog_stream") ||', ["dycore_run_long_RGUGWP_forecast"]),
+    # the namelist's value table accepts another config_knob_ugwp_tauamp (the run's first refusal of it)
+    ("src/core/namelist_table.inc", 'CPPMPAS_NML_OPTION("physics", "config_knob_ugwp_tauamp", "real", "0.00013", "0.00013")',
+     'CPPMPAS_NML_OPTION("physics", "config_knob_ugwp_tauamp", "real", "0.00013", "0.00013\\n0.0002")', ["err_ugwp_tauamp"]),
 ]
 
 def ctest(build, regex):

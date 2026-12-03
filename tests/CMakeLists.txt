@@ -2756,7 +2756,9 @@ cppmpas_ugwp_error(ngw_no_diags "bl_ugwp_gwdo with config_ngw_scheme = true and 
   "s/config_ugwp_diags = true/config_ugwp_diags = false/" "--ugwp-oro-dir '${REF_RGNGW}/init' --ugwp-ngw-dir '${REF_RGNGW}/package'")
 cppmpas_ugwp_error(diags_no_ngw "bl_ugwp_gwdo with config_ngw_scheme = false and config_ugwp_diags = true"
   "s/config_ngw_scheme = true/config_ngw_scheme = false/" "--ugwp-oro-dir '${REF_RGNGW}/init'")
-cppmpas_ugwp_error(tauamp "config_knob_ugwp_tauamp /= 0.13e-3"
+# (the namelist's value table, namelist_table.inc, refuses another config_knob_ugwp_tauamp before
+# check_physics_supported does; unit_namelist covers the latter)
+cppmpas_ugwp_error(tauamp "config_knob_ugwp_tauamp = 0.2e-3 has no verified port"
   "s/config_ugwp_diags = true/config_ugwp_diags = true\\n    config_knob_ugwp_tauamp = 0.2e-3/" "--ugwp-oro-dir '${REF_RGNGW}/init' --ugwp-ngw-dir '${REF_RGNGW}/package'")
 cppmpas_ugwp_error(kain_fritsch "which has no verified port (verified: the schemes of"
   "s/config_ngw_scheme = true/config_ngw_scheme = true\\n    config_convection_scheme = 'cu_kain_fritsch'/" "--ugwp-oro-dir '${REF_RGNGW}/init' --ugwp-ngw-dir '${REF_RGNGW}/package'")
