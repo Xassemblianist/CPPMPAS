@@ -3114,10 +3114,11 @@ def main():
 # their fragment (same index, same intent), and retired ones whose check is gone (the configuration is accepted now,
 # or a later mutant targets the replacement); mutation_check.py skips a retired index and says why
 TK = "src/core/mpas_timekeeping.cpp"
-MUTATIONS[67] = ("tests/compare/test_mpas_compare.py",
-                 '        code, _ = run(self.ref, self.cand(), "--vars", "nonexistent")\n        self.assertEqual(code, 2)',
-                 '        code, _ = run(self.ref, self.cand(), "--vars", "nonexistent")\n        self.assertIn(code, (0, 1, 2))',
-                 ["compare_mutants"])
+# the refusal of a result-changing flag in CMAKE_CXX_FLAGS_RELEASE: the old mutant (CMAKE_CXX_FLAGS_RELEASE set to
+# -O3 after the check) is equivalent since cppmpas_check_fp_variables runs before project() (CMakeLists.txt:76, 78,
+# ahead of the set() it inserted at :110): the match of the check itself is mutated instead
+MUTATIONS[64] = ("CMakeLists.txt", '  if(" ${flags} " MATCHES "${_cppmpas_fp_bad}")', "  if(FALSE)",
+                 ["cmake_rejects_Ofast", "cmake_rejects_ffast-math"])
 # the start time's form and range checks (atm_start_time_stamp, now on the clock's time stamp, ef3f691)
 MUTATIONS[89] = (A, "  if (!std::regex_match(stamp, canonical))", "  if (false)", ["unit_init_guards"])
 MUTATIONS[190] = (A, "  if (!is_time_stamp(stamp))", "  if (false)", ["unit_init_guards"])
@@ -3169,6 +3170,9 @@ MUTATIONS[851] = ("src/io/mpas_reader.cpp",
 MUTATIONS[898] = (NL, '    if (s <= 0) return "not a positive duration";', '    if (s < 0) return "not a positive duration";',
                   ["namelist_free"])
 RETIRED = {
+    67: ("equivalent: with the assertion of test_selected_variable_absent_is_error weakened, compare_mutants still kills "
+         "every mutant of mpas_compare.py ('selection error dropped' fails test_empty_name_is_error: the empty name of "
+         "'u,,w' is a missing selection too)"),
     12: "the reader's bdyMask* refusal is gone: limited-area meshes are read (651493c, RGL)",
     96: "mpas_atm_setup_bdy_masks' refusal is gone: it is ported (651493c, RGL)",
     97: "mpas_initialize_vectors' boundary-edge refusal is gone (651493c, RGL)",
