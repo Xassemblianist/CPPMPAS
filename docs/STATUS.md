@@ -352,6 +352,8 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   CAM radiation (`cam_lw` with `cam_sw`, RGCAM), `config_oml1d = true` (RGOML,
   `mesoscale_reference` only) and the cloud overlap, `config_microphysics_top`, `config_n_microp` and
   `config_greeness_update` values of RGOVL*, RGMPT, RGNMIC and RGGRN are single changes too.
+  UGWP (`bl_ugwp_gwdo`, RGUGWP; with the NGW and its diagnostics, RGNGW) is one more: with RG24's options only, not
+  with any other single change or option above, `convection_permitting`, a limited-area mesh or several ranks.
   The port refuses combinations of these changes with one another or with the RGSST, RGOV or RGOFF sets.
   Both real-data suites require microphysics, PBL, longwave and shortwave radiation, the land surface and
   the surface layer. With `convection_permitting` the same three sets are accepted the same way (RGCPSST,

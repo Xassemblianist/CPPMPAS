@@ -198,6 +198,13 @@ int main(int argc, char** argv) {
     expect(throws_with([&] { check_lbc_physics_supported("convection_permitting", mr, wsm6); },
                        "config_microp_scheme = 'mp_wsm6'"),
            "convection_permitting with mesoscale_reference's schemes is refused");
+    {  // RGUGWP's and RGNGW's bl_ugwp_gwdo: verified on the global mesh only
+      Schemes u = mr;
+      u[3].second = "bl_ugwp_gwdo";
+      expect(throws_with([&] { check_lbc_physics_supported("mesoscale_reference", u, wsm6); },
+                         "config_gwdo_scheme = 'bl_ugwp_gwdo'"),
+             "a limited-area run with the UGWP drag is refused");
+    }
     expect(runs([&] { check_lbc_options_supported({{"config_oml1d = true", false}, {"config_microp_re = true", false}}); }),
            "a limited-area run with the suite's defaults is accepted");
     expect(throws_with([&] { check_lbc_options_supported({{"config_oml1d = true", true}}); },

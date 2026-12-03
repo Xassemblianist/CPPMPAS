@@ -3012,6 +3012,23 @@ MUTATIONS += [
      'CPPMPAS_NML_OPTION("physics", "config_knob_ugwp_tauamp", "real", "0.00013", "0.00013\\n0.0002")', ["err_ugwp_tauamp"]),
 ]
 
+# --- UGWP merged into main: bl_ugwp_gwdo refused with the single changes main accepts beside RG24's options
+# (mpas_atmphys_control.cpp check_physics_supported)
+MUTATIONS += [
+    # the CAM radiation accepted with bl_ugwp_gwdo
+    (CT, '      if (c.config_radt_lw_scheme != "rrtmg_lw" || c.config_radt_sw_scheme != "rrtmg_sw")\n        no("config_radt_lw_scheme',
+     '      if (false)\n        no("config_radt_lw_scheme', ["unit_namelist"]),
+    # the IAU accepted with bl_ugwp_gwdo
+    (CT, '      if (c.config_IAU_option != "off") no("config_IAU_option = \'" + c.config_IAU_option + "\'" + w);\n      if (c.config_radt_cld_overlap',
+     '      if (c.config_radt_cld_overlap', ["unit_namelist"]),
+    # the cloud overlap, config_microphysics_top, config_n_microp and greenness changes accepted with bl_ugwp_gwdo
+    (CT, '      if (c.config_radt_cld_overlap != "maximum_random" || c.config_radt_cld_dcorrlen != "constant" ||\n          c.config_microphysics_top != 45000. ||',
+     '      if (false) if (c.config_radt_cld_overlap != "maximum_random" || c.config_radt_cld_dcorrlen != "constant" ||\n          c.config_microphysics_top != 45000. ||', ["unit_namelist"]),
+    # the config_mynn_* options accepted with bl_ugwp_gwdo
+    (CT, '      if (const std::vector<std::string> v = mynn_changes(c); !v.empty()) no("the MYNN option " + v[0] + w);',
+     '', ["unit_namelist"]),
+]
+
 def ctest(build, regex):
     """CTest on the tests the regex selects, one at a time (-j 1 overrides CTEST_PARALLEL_LEVEL)"""
     # without CTEST_OUTPUT_ON_FAILURE: a failing test's own output could hold a line that reads as another test's status

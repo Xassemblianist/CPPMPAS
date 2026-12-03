@@ -436,6 +436,52 @@ int main(int argc, char** argv) {
         x.config_gwdo_scheme = "bl_ugwp_gwdo";
         expect(refuses_cp(x, "config_gwdo_scheme = 'bl_ugwp_gwdo' (convection_permitting: 'bl_ysu_gwdo')"),
                "check_physics_supported refuses bl_ugwp_gwdo with convection_permitting");
+        // the other single changes and options, each verified without UGWP only
+        const std::string w = " with config_gwdo_scheme = 'bl_ugwp_gwdo' has no verified port";
+        x = u;
+        x.config_radt_lw_scheme = "cam_lw";
+        x.config_radt_sw_scheme = "cam_sw";
+        expect(refuses_cp(x, "config_radt_lw_scheme = 'cam_lw', config_radt_sw_scheme = 'cam_sw'" + w),
+               "check_physics_supported refuses bl_ugwp_gwdo with the CAM radiation (RGCAM)");
+        x = u;
+        x.config_IAU_option = "on";
+        expect(refuses_cp(x, "config_IAU_option = 'on'" + w), "check_physics_supported refuses bl_ugwp_gwdo with the IAU (RGIAU)");
+        {
+          bool all = true;
+          for (int s = 0; s < 6; ++s) {  // RGOVLX, RGOVLEL, RGMPT, RGNMIC, RGGRN (and its restart)
+            x = u;
+            x.config_do_restart = s == 5;
+            if (s == 0) x.config_radt_cld_overlap = "exponential_random";
+            if (s == 1) x.config_radt_cld_overlap = "exponential", x.config_radt_cld_dcorrlen = "latitude_varying";
+            if (s == 2) x.config_microphysics_top = 15000.;
+            if (s == 3) x.config_n_microp = 3;
+            if (s >= 4) x.config_greeness_update = "05:00:00";
+            all = refuses_cp(x, "config_n_microp or config_greeness_update change" + w) && all;
+          }
+          expect(all, "check_physics_supported refuses bl_ugwp_gwdo with RGOVL*'s, RGMPT's, RGNMIC's and RGGRN's options");
+        }
+        x = u;
+        x.config_mynn_closure = 3.0;
+        expect(refuses_cp(x, "the MYNN option config_mynn_closure = 3.0" + w),
+               "check_physics_supported refuses bl_ugwp_gwdo with a config_mynn_* option (RGMYL)");
+        // refused before these: urban physics (Noah-MP), mp_thompson_aerosols (RGTHA, the GOCART init RGTHAG), OML,
+        // config_microp_re, the soundings, RGOV's and RGOFF's sets
+        {
+          bool all = true;
+          for (int s = 0; s < 6; ++s) {
+            x = u;
+            if (s == 0) x.config_lsm_scheme = "sf_noahmp", x.config_urban_physics = true;
+            if (s == 1) x.config_microp_scheme = "mp_thompson_aerosols";
+            if (s == 2) x.config_oml1d = true;
+            if (s == 3) x.config_microp_re = true;
+            if (s == 4) x.config_sounding_interval = "01:00:00";
+            if (s == 5)
+              x.config_radtlw_interval = x.config_radtsw_interval = "01:00:00", x.config_bucket_update = "00:50:00",
+              x.config_conv_interval = x.config_pbl_interval = "00:20:00";
+            all = refuses_cp(x, "another scheme or option than RG24's") && all;
+          }
+          expect(all, "check_physics_supported refuses bl_ugwp_gwdo with urban, RGTHA, OML, microp_re, soundings, RGOV");
+        }
       }
       phys::PhysicsConfig q = p;
       q.config_bucket_update = "00:50:00";
@@ -1118,6 +1164,11 @@ int main(int argc, char** argv) {
         q.config_urban_physics = true;
         expect(refuses_n(q, "config_urban_physics = true") && accepts_n(q, 1),
                "check_physics_supported_on_ranks refuses RGURB's config_urban_physics = true on several ranks");
+        // RGUGWP's and RGNGW's bl_ugwp_gwdo (one rank only)
+        q = rg;
+        q.config_gwdo_scheme = "bl_ugwp_gwdo";
+        expect(refuses_n(q, "config_gwdo_scheme = 'bl_ugwp_gwdo'") && accepts_n(q, 1),
+               "check_physics_supported_on_ranks refuses RGUGWP's bl_ugwp_gwdo on several ranks");
         // the config_noahmp_iopt_* options other than the Registry defaults (RGNMA ... RGNMH: one rank only), with
         // Noah-MP or not; RGNMP's defaults accepted
         q = rg;

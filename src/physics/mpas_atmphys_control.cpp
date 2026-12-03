@@ -599,6 +599,23 @@ void check_physics_supported(const PhysicsConfig& c) {
                  c.config_radtlw_interval != "00:30:00" || c.config_radtsw_interval != "00:30:00" ||
                  !c.config_sfc_albedo || !c.config_sfc_snowalbedo || c.config_ysu_pblmix || c.config_do_DAcycling))
       no("bl_ugwp_gwdo with another scheme or option than RG24's (RGUGWP, RGNGW)");
+    // the single changes main accepts beside RG24's schemes and options, each verified without UGWP only: the CAM
+    // radiation (RGCAM), the IAU (RGIAU), the cloud overlap and decorrelation length (RGOVL*), config_microphysics_top
+    // (RGMPT), config_n_microp (RGNMIC), the greenness cadence (RGGRN) and the config_mynn_* options (RGMYL .. RGMYT).
+    // (Noah-MP, and so urban physics, the GOCART init's mp_thompson_aerosols, OML, config_microp_re, the soundings and
+    // the override sets are refused above; convection_permitting by want_or_off; a limited-area mesh by
+    // check_lbc_physics_supported; several ranks by check_physics_supported_on_ranks)
+    if (ugwp) {
+      const std::string w = " with config_gwdo_scheme = 'bl_ugwp_gwdo'";
+      if (c.config_radt_lw_scheme != "rrtmg_lw" || c.config_radt_sw_scheme != "rrtmg_sw")
+        no("config_radt_lw_scheme = '" + c.config_radt_lw_scheme + "', config_radt_sw_scheme = '" +
+           c.config_radt_sw_scheme + "'" + w);
+      if (c.config_IAU_option != "off") no("config_IAU_option = '" + c.config_IAU_option + "'" + w);
+      if (c.config_radt_cld_overlap != "maximum_random" || c.config_radt_cld_dcorrlen != "constant" ||
+          c.config_microphysics_top != 45000. || c.config_n_microp != 1 || c.config_greeness_update != "24:00:00")
+        no("a cloud overlap, config_microphysics_top, config_n_microp or config_greeness_update change" + w);
+      if (const std::vector<std::string> v = mynn_changes(c); !v.empty()) no("the MYNN option " + v[0] + w);
+    }
   }
   // config_urban_physics = true: MPAS reads it only in Noah-MP's init (mpas_atmphys_lsm_noahmpinit.F:281-286; no urban
   // canopy model runs, physics/mpas_atmphys_driver_lsm_noahmp.hpp). Proven by RGURB (mpas842-dbl-rgurb-001, RGNMP's
