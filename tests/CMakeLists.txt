@@ -287,6 +287,17 @@ set_tests_properties(unit_soundings PROPERTIES FIXTURES_REQUIRED work_dir)
 add_test(NAME err_sounding_no_physics COMMAND ${CMAKE_COMMAND} -E env sh -c
   "rm -rf '${W}/err_sounding_no_physics' && mkdir -p '${W}/err_sounding_no_physics' && cp '${REF_MW}/forecast/namelist.atmosphere' '${W}/err_sounding_no_physics/' && printf \"&soundings\\n    config_sounding_interval = '01:00:00'\\n/\\n\" >> '${W}/err_sounding_no_physics/namelist.atmosphere' && ${Python3_EXECUTABLE} -I '${T}/expect_error.py' \"config_sounding_interval = '01:00:00' without the physics suite has no verified port\" '${EXE}' run '${INIT_MW}' '${W}/err_sounding_no_physics' --namelist '${W}/err_sounding_no_physics/namelist.atmosphere' --scalars qv --steps 1 --every 0")
 
+# without the physics suite: a physics option off MW's, JW's and SC's values (config_o3climatology = true, the Registry
+# default that MPAS's idealized namelists set false), and MW's dycore options with JW's config_zd (no reference's set)
+foreach(e "o3;s/config_o3climatology = false/config_o3climatology = true/;config_o3climatology = true other than MW's, JW's and SC's value with config_physics_suite = 'none' has no verified port"
+          "dycore_set;s/config_zd = 10500.0/config_zd = 22000.0/;this combination of the dycore options")
+  list(GET e 0 name)
+  list(GET e 1 sed)
+  list(GET e 2 text)
+  add_test(NAME err_none_${name} COMMAND ${CMAKE_COMMAND} -E env sh -c
+    "rm -rf '${W}/err_none_${name}' && mkdir -p '${W}/err_none_${name}' && sed '${sed}' '${REF_MW}/forecast/namelist.atmosphere' > '${W}/err_none_${name}/namelist.atmosphere' && ! cmp -s '${REF_MW}/forecast/namelist.atmosphere' '${W}/err_none_${name}/namelist.atmosphere' && ${Python3_EXECUTABLE} -I '${T}/expect_error.py' \"${text}\" '${EXE}' run '${INIT_MW}' '${W}/err_none_${name}' --namelist '${W}/err_none_${name}/namelist.atmosphere' --scalars qv --steps 1 --every 0")
+endforeach()
+
 add_executable(test_namelist test_namelist.cpp)
 target_link_libraries(test_namelist PRIVATE cppmpas)
 add_test(NAME unit_namelist COMMAND ${CMAKE_COMMAND} -E env sh -c
@@ -2164,6 +2175,9 @@ cppmpas_les_error(varying "config_les_surface = 'varying' has no verified port" 
 cppmpas_les_error(combination "(verified: '3d_smagorinsky' with 'none' and false"
   "-e s/'prognostic_1.5_order'/'3d_smagorinsky'/")
 cppmpas_les_error(mix_full "with config_mix_full = true has no verified port" "-e s/mix_full.=.false/mix_full=.true./")
+# SCTKE's surface without its heat flux (the fluxes are SCTKE's values only)
+cppmpas_les_error(flux "(verified: SCLES's 0, 0, 0; SCTKE's 0.1, 0.0001, 0.0013) has no verified port"
+  "-e s/config_surface_heat_flux.=.0.1$/config_surface_heat_flux=0.0/")
 
 # ---------------------------------------------------------------------------------------------------------------
 # GPU proof: the CUDA build of the same sources (cppmpas_gpu, CMake option CPPMPAS_ENABLE_CUDA; every parallel_for a

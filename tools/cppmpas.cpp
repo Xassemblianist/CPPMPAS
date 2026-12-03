@@ -444,6 +444,8 @@ int run(int argc, char** argv) {
         throw Error("run: config_sounding_interval = '" + pr.cfg.config_sounding_interval +
                     "' with config_apply_lbcs = true has no verified port");
     }
+    // without the physics suite: the physics options it leaves unread at MW's, JW's and SC's values only
+    if (!physics) phys::check_physics_supported(pr.cfg);
     if (physics) {
       if (a.tables.empty() || a.rrtmg.empty()) throw Error("run: the physics suite needs --tables and --rrtmg");
       phys::check_physics_supported(pr.cfg);

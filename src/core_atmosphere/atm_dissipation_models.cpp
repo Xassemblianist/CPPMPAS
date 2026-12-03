@@ -88,6 +88,10 @@ void check_les_supported(const LesConfig& c, const LesContext& x) {
     // the surface options are read only by the LES branches (DM:914, 1523); the scalar mixing of
     // config_mix_scalars without an LES model (DM:1334-1409 alone) has no reference
     if (x.mix_scalars) no("config_mix_scalars = true with config_les_model = 'none' (DM:1334)");
+    // which every reference without an LES model has at the Registry defaults (MPAS ignores them there)
+    if (c.surface != LES_SURFACE_NONE || c.config_surface_heat_flux != 0.0 || c.config_surface_moisture_flux != 0.0 ||
+        c.config_surface_drag_coefficient != 0.0)
+      no("config_les_surface or a config_surface_* value other than its default with config_les_model = 'none'");
     return;
   }
   // the verified configurations (cppmpas-data SCLES and SCTKE: the supercell with Kessler and no physics suite)
@@ -110,6 +114,18 @@ void check_les_supported(const LesConfig& c, const LesContext& x) {
   // dynamics_substep > 1 (split transport, TI:2178): les_models' other branch (DM:440) and no scalar mixing (DM:1334)
   if (x.split_dynamics_transport)
     no("config_les_model = '" + c.config_les_model + "' with config_split_dynamics_transport = true");
+  // the surface values: SCLES's 3d_smagorinsky with 'none' reads none of them and has the defaults; SCTKE's
+  // 'specified' surface runs with its heat flux 0.1, moisture flux 0.0001 and drag coefficient 0.0013 (TI:5965-5981,
+  // DM:918-923, 1532-1535); other values (0 included) have no run that verifies them
+  const real heat = c.config_surface_heat_flux, moist = c.config_surface_moisture_flux,
+             drag = c.config_surface_drag_coefficient;
+  const bool surface_values =
+      smag_set ? heat == 0.0 && moist == 0.0 && drag == 0.0 : heat == 0.1 && moist == 0.0001 && drag == 0.0013;
+  if (!surface_values)
+    no("config_les_model = '" + c.config_les_model + "' with config_surface_heat_flux = " +
+       std::to_string(c.config_surface_heat_flux) + ", config_surface_moisture_flux = " +
+       std::to_string(c.config_surface_moisture_flux) + " and config_surface_drag_coefficient = " +
+       std::to_string(c.config_surface_drag_coefficient) + " (verified: SCLES's 0, 0, 0; SCTKE's 0.1, 0.0001, 0.0013)");
 }
 
 void les_allocate(const Mesh& m, const std::vector<std::string>& scalar_names, LesFields& les) {

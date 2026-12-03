@@ -62,6 +62,28 @@ CPPMPAS_HD inline real sign1(real x) { return std::copysign(1.0, x); }
 
 }  // namespace
 
+// The dycore options whose values differ between the references (the namelist table accepts each value of each one),
+// and the whole set each reference runs with (effective_namelist's spellings). Every physics reference (RG, RGCP and
+// their cases) runs RG's set, the Registry defaults (Registry.xml:99-312, 417); MW, JW and SC (with SCLES and SCTKE)
+// have their own. A value of one set with the others of another (e.g. MW's 2d_fixed mixing
+// with a physics suite, or JW's damping with MW's mixing) has no run that verifies it.
+const char* const kDycoreSetOptions[] = {
+    "config_split_dynamics_transport", "config_number_of_sub_steps", "config_dynamics_split_steps",
+    "config_h_mom_eddy_visc2",         "config_v_mom_eddy_visc2",    "config_h_theta_eddy_visc2",
+    "config_v_theta_eddy_visc2",       "config_horiz_mixing",        "config_scalar_advection",
+    "config_monotonic",                "config_coef_3rd_order",      "config_mix_full",
+    "config_epssm",                    "config_h_scalewithmesh",     "config_zd",
+    "config_xnutr",                    "config_print_global_minmax_sca"};
+const std::vector<std::pair<std::string, std::vector<std::string>>> kDycoreSets = {
+    {"RG", {"true", "4", "3", "0.0", "0.0", "0.0", "0.0", "2d_smagorinsky", "true", "true", "0.25", "true", "0.0",
+            "true", "22000.0", "0.2", "false"}},
+    {"MW", {"false", "6", "1", "10.0", "10.0", "10.0", "10.0", "2d_fixed", "false", "true", "0.25", "true", "0.1",
+            "false", "10500.0", "0.1", "false"}},
+    {"JW", {"false", "6", "1", "0.0", "0.0", "0.0", "0.0", "2d_smagorinsky", "false", "false", "1.0", "true", "0.1",
+            "true", "22000.0", "0.0", "false"}},
+    {"SC", {"false", "6", "1", "500.0", "500.0", "500.0", "500.0", "2d_fixed", "true", "true", "0.25", "false", "0.1",
+            "false", "20000.0", "0.0", "true"}}};
+
 // ---------------------------------------------------------------------------------------------------------------
 DycoreConfig read_dycore_config(const std::string& namelist_path, const InitConfig& init_cfg) {
   const auto kv = effective_namelist(namelist_path);
@@ -123,6 +145,13 @@ DycoreConfig read_dycore_config(const std::string& namelist_path, const InitConf
                              get("config_radt_cld_dcorrlen") != "constant" || r("config_microphysics_top") != 45000. ||
                              i("config_n_microp") != 1 || get("config_greeness_update") != "24:00:00";
   c.config_calendar_type = get("config_calendar_type");
+  c.config_do_restart = init_cfg.config_do_restart;
+  {
+    std::vector<std::string> v;
+    for (const char* k : kDycoreSetOptions) v.push_back(get(k));
+    for (const auto& [name, values] : kDycoreSets)
+      if (v == values) c.dycore_option_set = name;
+  }
   c.les = read_les_config(namelist_path);  // TI:5909-5913, 6068-6069
   return c;
 }
@@ -261,6 +290,20 @@ void check_dycore_supported(const DycoreConfig& c, const Mesh& m, const State& s
   // mesh_scaling_unverified), which no reference has
   if (c.config_h_ScaleWithMesh && m.nCells % 2 != 0 && m.meshDensity(m.nCells) != 1.0)
     no("config_h_ScaleWithMesh = true with an odd nCells and meshDensity(nCells) other than 1");
+  // the dycore options as a whole set of one reference (kDycoreSets): RG's with a physics suite; without it MW's or
+  // JW's (no microphysics) or SC's (Kessler, with or without SCLES's and SCTKE's LES models). JW has no restart run
+  // that reads its checkpoint (only the checkpoint's fields are compared, after its forecast)
+  {
+    const std::string& set = c.dycore_option_set;
+    const std::string want = suite ? "RG" : kessler ? "SC" : set == "JW" ? "JW" : "MW";
+    if (set != want)
+      no("this combination of the dycore options (config_split_dynamics_transport ... "
+         "config_print_global_minmax_sca: " +
+         (set.empty() ? std::string("no reference's set") : set + "'s set") + ") with config_physics_suite = '" +
+         c.config_physics_suite + "'" + (suite ? "" : kessler ? " and Kessler" : " and no microphysics") +
+         " (verified: RG's set with a physics suite, MW's or JW's without microphysics, SC's with Kessler)");
+    if (set == "JW" && c.config_do_restart) no("config_do_restart = true with JW's dycore options");
+  }
   check_mesh_density_on_ranks(m);
 }
 

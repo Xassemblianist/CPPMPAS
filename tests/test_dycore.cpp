@@ -11,7 +11,9 @@
 // usage: test_dycore <MW init file> <MW namelist.atmosphere> <scratch dir>
 #include <cmath>
 #include <cstdio>
+#include <fstream>
 #include <functional>
+#include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
@@ -84,6 +86,34 @@ int main(int argc, char** argv) {
     check_dycore_supported(mw, in.mesh, in.state);
   } catch (const Error& e) {
     expect(false, std::string("MW configuration refused: ") + e.what());
+  }
+  {  // the dycore option set read_dycore_config finds: MW's namelist "MW"; the Registry defaults (every physics
+     // reference's dycore options) "RG"; MW's with JW's damping (config_zd = 22000) none; JW's set accepted (a cold
+     // start)
+    expect(mw.dycore_option_set == "MW", "read_dycore_config: MW's dycore option set");
+    expect(read_dycore_config("", read_init_config("")).dycore_option_set == "RG",
+           "read_dycore_config: the Registry defaults are RG's dycore option set");
+    std::ifstream in_nml(argv[2]);
+    std::stringstream ss;
+    ss << in_nml.rdbuf();
+    std::string t = ss.str();
+    const std::size_t at = t.find("config_zd = 10500.0");
+    expect(at != std::string::npos, "test setup: MW's config_zd");
+    if (at != std::string::npos) {
+      t.replace(at, std::string("config_zd = 10500.0").size(), "config_zd = 22000.0");
+      const std::string path = std::string(argv[3]) + "/test_dycore_zd.nml";
+      std::ofstream(path) << t;
+      expect(read_dycore_config(path, read_init_config(path)).dycore_option_set.empty(),
+             "read_dycore_config: MW's options with JW's config_zd are no reference's set");
+      std::remove(path.c_str());
+    }
+    DycoreConfig jw = mw;
+    jw.dycore_option_set = "JW";
+    try {
+      check_dycore_supported(jw, in.mesh, in.state);
+    } catch (const Error& e) {
+      expect(false, std::string("JW's dycore option set refused: ") + e.what());
+    }
   }
 
   struct Case {
@@ -158,6 +188,43 @@ int main(int argc, char** argv) {
          set_les(c, "3d_smagorinsky");
          c.config_microp_scheme = "mp_kessler";
          c.config_mix_full = false;
+       }},
+      // the LES surface options: at their defaults without an LES model, SCLES's and SCTKE's values with them
+      {"config_les_surface or a config_surface_* value other than its default with config_les_model = 'none'",
+       [](DycoreConfig& c) { set_les(c, "none", "specified"); }},
+      {"config_les_surface or a config_surface_* value other than its default with config_les_model = 'none'",
+       [](DycoreConfig& c) { c.les.config_surface_heat_flux = 0.1; }},
+      {"(verified: SCLES's 0, 0, 0; SCTKE's 0.1, 0.0001, 0.0013)", [](DycoreConfig& c) {
+         set_les(c, "prognostic_1.5_order", "specified");  // SCTKE's set with the fluxes 0
+         c.config_microp_scheme = "mp_kessler";
+         c.config_mix_scalars = true;
+         c.config_mix_full = false;
+       }},
+      {"(verified: SCLES's 0, 0, 0; SCTKE's 0.1, 0.0001, 0.0013)", [](DycoreConfig& c) {
+         set_les(c, "prognostic_1.5_order", "specified");  // SCTKE's set without its drag coefficient
+         c.les.config_surface_heat_flux = 0.1;
+         c.les.config_surface_moisture_flux = 0.0001;
+         c.config_microp_scheme = "mp_kessler";
+         c.config_mix_scalars = true;
+         c.config_mix_full = false;
+       }},
+      {"(verified: SCLES's 0, 0, 0; SCTKE's 0.1, 0.0001, 0.0013)", [](DycoreConfig& c) {
+         set_les(c, "3d_smagorinsky");  // SCLES's set with a surface value it does not read
+         c.les.config_surface_drag_coefficient = 0.0013;
+         c.config_microp_scheme = "mp_kessler";
+         c.config_mix_full = false;
+       }},
+      // the dycore options as one reference's whole set (atm_dycore.cpp kDycoreSets): MW's or JW's without
+      // microphysics, SC's with Kessler, RG's with a physics suite; JW's without a restart run
+      {"this combination of the dycore options (config_split_dynamics_transport ... config_print_global_minmax_sca: "
+       "no reference's set) with config_physics_suite = 'none' and no microphysics",
+       [](DycoreConfig& c) { c.dycore_option_set = ""; }},
+      {"RG's set) with config_physics_suite = 'none'", [](DycoreConfig& c) { c.dycore_option_set = "RG"; }},
+      {"SC's set) with config_physics_suite = 'none' and no microphysics",
+       [](DycoreConfig& c) { c.dycore_option_set = "SC"; }},
+      {"config_do_restart = true with JW's dycore options", [](DycoreConfig& c) {
+         c.dycore_option_set = "JW";
+         c.config_do_restart = true;
        }},
       {"config_mpas_cam_coef != 0", [](DycoreConfig& c) { c.config_mpas_cam_coef = 0.2; }},
       {"config_mpas_cam_coef != 0", [](DycoreConfig& c) { c.config_mpas_cam_coef = std::nan(""); }},
@@ -355,6 +422,10 @@ int main(int argc, char** argv) {
     expect(throws_with([&] { check_dycore_supported(k, in.mesh, s); }, "moist scalars without scalar advection"),
            "refuses moist scalars without transport");
     k.config_scalar_advection = true;
+    expect(throws_with([&] { check_dycore_supported(k, in.mesh, s); }, "MW's set) with config_physics_suite = 'none' "
+                                                                       "and Kessler"),
+           "refuses Kessler with MW's dycore options (SC's only)");
+    k.dycore_option_set = "SC";  // the changed fields above stand for SC's options
     try {
       check_dycore_supported(k, in.mesh, s);
     } catch (const Error& e) {
