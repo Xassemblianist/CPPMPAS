@@ -187,7 +187,8 @@ void check_dycore_supported(const DycoreConfig& c, const Mesh& m, const State& s
       if (*x != "suite" && *x != "off" &&
           !(x == &c.config_convection_scheme && (*x == "cu_kain_fritsch" || *x == "cu_tiedtke")) &&  // RGKF, RGTDK, RGCPKF, RGCPTDK
           !(x == &c.config_convection_scheme && cp && *x == "cu_ntiedtke") &&                       // RGCPNTK
-          !(x == &c.config_radt_cld_scheme && *x == "cld_fraction_thompson"))  // RGCFT, RGCPCFT
+          !(x == &c.config_radt_cld_scheme && *x == "cld_fraction_thompson") &&  // RGCFT, RGCPCFT
+          !(x == &c.config_gwdo_scheme && !cp && *x == "bl_ugwp_gwdo"))  // RGUGWP, RGNGW
         no("a scheme other than 'suite' with config_physics_suite = '" + c.config_physics_suite + "'");
   } else {
     // mpas_atmphys_control.F:180-190: with the suite 'none', 'suite' is 'off'

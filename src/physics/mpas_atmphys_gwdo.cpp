@@ -15,6 +15,10 @@ namespace cppmpas::phys {
 void driver_gwdo(int itimestep, GwdoPools& mp, const PhysicsVars& vp, int its, int ite) {
   using namespace physics_constants;
   (void)itimestep;  // gwdo's itimestep argument is not used by bl_gwdo_run
+  if (mp.gwdo_scheme == "bl_ugwp_gwdo") {  // GD:779-822
+    driver_gwdo_ugwp(itimestep, mp, vp, its, ite);
+    return;
+  }
   if (mp.gwdo_scheme != "bl_ysu_gwdo")
     throw Error("driver_gwdo: config_gwdo_scheme = '" + mp.gwdo_scheme + "' has no verified port");
   if (mp.config_ngw_scheme) throw Error("driver_gwdo: config_ngw_scheme = true has no verified port");

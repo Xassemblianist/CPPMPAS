@@ -177,6 +177,8 @@ set(CPPMPAS_SOURCES
   src/physics/mp_thompson_init.cpp
   src/physics/mpas_atmphys_convection.cpp
   src/physics/mpas_atmphys_gwdo.cpp
+  src/physics/mpas_atmphys_driver_ugwp.cpp
+  src/physics/ugwp_ngw.cpp
   src/physics/mpas_atmphys_interface.cpp
   src/physics/mpas_atmphys_pbl.cpp
   src/physics/mpas_atmphys_driver_oml.cpp

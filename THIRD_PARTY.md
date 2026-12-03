@@ -17,6 +17,7 @@ copies of CPPMPAS's own code under section 7.
 | --- | --- | --- |
 | MPAS-Atmosphere v8.4.2 and MPAS framework | Ports under `src/core_atmosphere/`, `src/operators/`, and parts of `src/core/`, `src/io/` and `src/physics/`. The two generated files `src/core/namelist_table.inc` and `src/io/registry_atm_table.inc` include MPAS Registry material. | LANS/UCAR BSD-style terms, including U.S. Government rights, modification marking, notice retention and no endorsement without permission. See the full notice below and the [bundled MPAS license](licenses/MPAS-LICENSE.txt). [MPAS v8.4.2 license](https://github.com/MPAS-Dev/MPAS-Model/blob/v8.4.2/LICENSE). |
 | NCAR MMM-physics | The reference pin is `a4baf7f` (`ci/data.tsv:11`). Ports include GWDO, MYNN PBL and surface layer, YSU, New Tiedtke, WSM6, radar and revised MM5 surface-layer code under `src/physics/`. | BSD-3-Clause, Copyright (c) 2022, National Center for Atmospheric Research. See the [MMM-physics license](licenses/MMM-PHYSICS-LICENSE.txt) and the notice below. The gamma calculation in `mp_radar.hpp` also has Numerical Recipes ancestry. [MMM-physics license](https://github.com/NCAR/MMM-physics/blob/main/LICENSE). |
+| NOAA-GSL UGWP ([NOAA-GSL/UGWP](https://github.com/NOAA-GSL/UGWP), tag `MPAS_20241223` = `c1c893e`, the pin of MPAS v8.4.2's `Externals.cfg`; `ugwp-c1c893e.tar.gz` of the reference build) | `src/physics/bl_ugwp.hpp` (`bl_ugwp.F`) and `src/physics/ugwp_ngw.{hpp,cpp}` (`bl_ugwpv1_ngw.F`, `cires_ugwpv1_initialize.F`, `cires_ugwpv1_module.F`, `cires_ugwpv1_solv2.F`, `cires_ugwpv1_triggers.F`, `cires_tauamf_data.F`): the UGWP orographic and non-stationary gravity wave drag that MPAS-Atmosphere v8.4.2 builds from it, ported to C++ by CPPMPAS (statement-by-statement translation; see the notice below). | Apache-2.0, Copyright 2026, NOAA, UCAR/NCAR CU/CIRES. The pinned tag predates the licence file, which the copyright holders added upstream in [4108d49](https://github.com/NOAA-GSL/UGWP/commit/4108d491470c2576a7c1e97cc6a38bf454590193) (2026-11-04, now `LICENSE.md`) for the repository. See the [Apache License 2.0](licenses/Apache-2.0.txt). |
 | Weather Research and Forecasting model (WRF) physics | MPAS v8.4.2 `physics_wrf` modules and WRF-lineage ports carried over from CPPWRF. The ports under `src/physics/` include Kessler (`mp_kessler.hpp`), Noah land, ice and drivers (`sf_noah.hpp`, `sf_noah_ice.hpp`, `module_sf_noahdrv_kernels.hpp`), WRF-lineage physics wrappers, Grell–Freitas (`cu_gf.hpp`, `module_cu_gf.*`), WRF-v4.1.4-based Thompson (`mp_thompson.hpp`, `mp_thompson_init.*`), Kain–Fritsch (`cu_kf.hpp`, `cu_kf_tables.*`, `module_cu_kfeta.*`), original Tiedtke (`cu_tiedtke.hpp`, `module_cu_tiedtke.*`), Thompson cloud fraction (`mp_thompson_cldfra3.hpp`), the original MM5 surface layer (`sf_sfclay.hpp`), and RRTMG shortwave aerosol optics (`ra_rrtmg_sw_aerosols.hpp`, `ra_rrtmg_sw_aerosols_tables.inc`). See the Kessler, Noah, Thompson, Grell–Freitas, Kain–Fritsch and original Tiedtke rows of [SHARED_WITH_CPPWRF.md](SHARED_WITH_CPPWRF.md). | NCAR/UCAR's [WRF Public Domain Notice](licenses/WRF-LICENSE.txt) and disclaimer below. Separately licensed code has its own terms, including AER RRTMG and Numerical Recipes. Separate CAM terms for the exact `getfactors` port are not checked. [UCAR WRF Public Domain Notice](https://www2.mmm.ucar.edu/wrf/site/access_code/public_domain_notice.html). |
 | Shared CPPWRF code | `SHARED_WITH_CPPWRF.md` records the source commits, shared owner-written GPU/build helpers and physics kernels. | The owner-written portions follow CPPMPAS's project license here. The license of each upstream portion follows its entry in this document. |
 | GNU C Library `libm` and `libmvec` | GNU C Library 2.41 and Debian 13 x86-64 builds. `src/core/{glibc_math.hpp,glibc_math_tables.hpp,libm.hpp,libmvec_x86.hpp,libmvec_tables.hpp}` contain modified source or machine-code translations, extracted tables and C++ wrappers. `libmvec_tables.hpp` also includes reciprocal outputs measured on an Intel Core i7-10750H. | LGPL-2.1-or-later for the covered GNU C Library portions. Retain the original notices and mark the changes and dates. Include a copy of the [LGPL](licenses/LGPL-2.1.txt), glibc's applicable notices, corresponding source and any materials needed for the applicable relinking or replacement route when distributing covered binaries. The embedded CPU/GPU math is subject to these terms. [glibc 2.41 LGPL text](https://github.com/bminor/glibc/blob/glibc-2.41/COPYING.LIB), [glibc 2.41 third-party notices](https://github.com/bminor/glibc/blob/glibc-2.41/LICENSES), [LGPL 2.1 §§1–6](https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html). |
@@ -31,7 +32,7 @@ George H. Bryan, NCAR Mesoscale and Microscale Meteorology Division, authored th
 
 - NCAR's Schaer mountain-wave, supercell and Jablonowski–Williamson baroclinic-wave inputs are fetched for tests. The tracked MW restart namelist adapts the NCAR forecast namelist. The tracked RGR restart namelist comes from `mpas842-dbl-rgr-001`. The redistribution terms for the case archives and the underlying RGR configuration are not checked. [NCAR idealized test cases](https://www2.mmm.ucar.edu/projects/mpas/site/downloads/idealized.html).
 - `docs/REFERENCES.md`, `ci/data.tsv` and `tools/colab/drive_manifest.tsv` identify reference releases, runtime tables and their checksums. The separate input and build releases include MPAS source, MPAS-Data tables, Thompson and AER RRTMG coefficients, and mesh and forcing inputs. The hashes, filenames and links do not establish redistribution rights. Check each provider's terms before redistributing a table, archive or reference output. [MPAS-Data](https://github.com/MPAS-Dev/MPAS-Data).
-- The reference build also has a NOAA-GSL UGWP dependency. The CPPMPAS test stub at `tests/cu_gwdo_column/stubs.F90:256–417` copies declarations and comments from the MPAS wrapper. The license for any separate NOAA material in those declarations or in distributed upstream archives is not checked. [NOAA-GSL UGWP](https://github.com/NOAA-GSL/UGWP).
+- The reference build also has the NOAA-GSL UGWP dependency (Apache-2.0, see the source components above). The CPPMPAS test stub at `tests/cu_gwdo_column/stubs.F90:256–417` copies declarations and comments from the MPAS wrapper. [NOAA-GSL UGWP](https://github.com/NOAA-GSL/UGWP).
 - CPPMPAS uses an externally installed NetCDF-C library. Builds can also use an OpenMP runtime and the NVIDIA CUDA Toolkit. These retain their own terms. A distributed CI image or binary bundle can include Debian package contents, additional runtime libraries or a separately built glibc-derived test preload. Include the applicable notices and fulfill any source or redistribution terms for what the bundle actually contains. [NetCDF-C copyright](https://docs.unidata.ucar.edu/netcdf-c/current/copyright.html), [GCC Runtime Library Exception](https://gcc.gnu.org/runtime-library-exception.html), [NVIDIA CUDA Toolkit terms](https://docs.nvidia.com/cuda/eula/contents.html).
 
 ## License and attribution texts
@@ -79,6 +80,28 @@ ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
+
+### NOAA-GSL UGWP
+
+```text
+Copyright 2026, NOAA, UCAR/NCAR CU/CIRES
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+```
+
+Modifications (Apache-2.0 section 4(b)): the UGWP source of tag `MPAS_20241223` (`c1c893e`) was ported to C++ by
+CPPMPAS in `src/physics/bl_ugwp.hpp` and `src/physics/ugwp_ngw.{hpp,cpp}`; each file states this in its header. The
+upstream repository has no NOTICE file.
 
 ### NCAR MMM-physics
 

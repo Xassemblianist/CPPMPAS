@@ -70,6 +70,7 @@ At `b4a43b8`, the CPU and CUDA builds both match each case, except the MPI row, 
 | YSU planetary boundary layer | `bl_ysu` | RG24 (`mpas842-dbl-rg24-001`) |
 | MYNN planetary boundary layer | `bl_mynn` | RGCP24 (`mpas842-dbl-rgcp24-001`) |
 | YSU gravity-wave drag | `bl_ysu_gwdo` | RG24 (`mpas842-dbl-rg24-001`), RGCP24 (`mpas842-dbl-rgcp24-001`) |
+| NOAA-GSL UGWP gravity-wave drag | `bl_ugwp_gwdo` (orographic mesoscale, blocking, small-scale and form drag); with `config_ngw_scheme` and `config_ugwp_diags` together, the non-stationary drag and the `diag_ugwp` stream. `mesoscale_reference` only | RGUGWP (`mpas842-dbl-rgugwp-001`), RGNGW (`mpas842-dbl-rgngw-001`) |
 | RRTMG longwave radiation | `rrtmg_lw` | RG24 (`mpas842-dbl-rg24-001`), RGCP24 (`mpas842-dbl-rgcp24-001`) |
 | RRTMG shortwave radiation | `rrtmg_sw` | RG24 (`mpas842-dbl-rg24-001`), RGCP24 (`mpas842-dbl-rgcp24-001`) |
 | CAM longwave and shortwave radiation | `cam_lw` with `cam_sw` | RGCAM (`mpas842-dbl-rgcam-001`) |

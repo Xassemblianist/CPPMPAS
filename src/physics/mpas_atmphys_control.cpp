@@ -71,6 +71,7 @@ PhysicsConfig read_physics_config(const std::string& namelist_path, const InitCo
   c.config_radt_cld_dcorrlen = get("config_radt_cld_dcorrlen");
   c.config_ngw_scheme = l("config_ngw_scheme");
   c.config_ugwp_diags = l("config_ugwp_diags");
+  c.config_knob_ugwp_tauamp = r("config_knob_ugwp_tauamp");
   c.config_oml1d = l("config_oml1d");
   c.config_oml_hml0 = r("config_oml_hml0");
   c.config_oml_gamma = r("config_oml_gamma");
@@ -240,8 +241,13 @@ ActivePackages physics_packages(const PhysicsConfig& c) {
   // mpas_atm_core_interface.F:145-155: iau with config_IAU_option /= 'off' (core_atmosphere/atm_iau.hpp)
   if (c.config_IAU_option != "off") p.on.insert("iau");
   // mpas_atm_core_interface.F:156-255: limited_area, jedi_da off; no_invariant_stream (no invariant stream with
-  // input_interval initial_only in the run's streams); the UGWP streams with bl_ugwp_gwdo only (refused)
+  // input_interval initial_only in the run's streams)
   p.on.insert("no_invariant_stream");
+  // mpas_atm_core_interface.F:224-257: ugwp_orog_stream with config_gwdo_scheme = 'bl_ugwp_gwdo', ugwp_ngw_stream =
+  // config_ngw_scheme, ugwp_diags_stream = config_ugwp_diags
+  if (c.config_gwdo_scheme == "bl_ugwp_gwdo") p.on.insert("ugwp_orog_stream");
+  if (c.config_ngw_scheme) p.on.insert("ugwp_ngw_stream");
+  if (c.config_ugwp_diags) p.on.insert("ugwp_diags_stream");
   return p;
 }
 
@@ -502,7 +508,9 @@ void check_physics_supported(const PhysicsConfig& c) {
   if (!cu_other)
     want_or_off(c.config_convection_scheme, "config_convection_scheme", cp ? "cu_grell_freitas" : "cu_ntiedtke", "off");
   want(c.config_pbl_scheme, "config_pbl_scheme", cp ? "bl_mynn" : "bl_ysu");
-  want_or_off(c.config_gwdo_scheme, "config_gwdo_scheme", "bl_ysu_gwdo", "off");
+  // mesoscale_reference with the NOAA-GSL UGWP drag (RGUGWP, RGNGW; physics/mpas_atmphys_driver_ugwp.cpp)
+  if (cp || c.config_gwdo_scheme != "bl_ugwp_gwdo")
+    want_or_off(c.config_gwdo_scheme, "config_gwdo_scheme", "bl_ysu_gwdo", "off");
   // mesoscale_reference with the CAM longwave and shortwave radiation together: RGCAM (physics/mpas_atmphys_radiation_cam.hpp);
   // convection_permitting with them: RGCPCAM (mpas842-dbl-rgcpcam-001, with its restart from 12:00; CAM reads Thompson's
   // qc, qi, qs and qg through the same f_q* flags as WSM6's, mpas_atmphys_driver_radiation_lw.F:925-928)
@@ -570,7 +578,28 @@ void check_physics_supported(const PhysicsConfig& c) {
       no("config_oml1d = true with another single change");
     if (c.config_sounding_interval != "none") no("config_oml1d = true with config_sounding_interval set");
   }
-  if (c.config_ngw_scheme) no("config_ngw_scheme = true");
+  // UGWP (mesoscale_reference): the orographic drag alone (RGUGWP, mpas842-dbl-rgugwp-001) and with both the
+  // non-stationary drag and the diagnostics (RGNGW, mpas842-dbl-rgngw-001), each with RG24's options only (its
+  // restart included), config_knob_ugwp_tauamp at its default
+  {
+    const bool ugwp = c.config_gwdo_scheme == "bl_ugwp_gwdo";
+    if (c.config_ngw_scheme && !ugwp) no("config_ngw_scheme = true without config_gwdo_scheme = 'bl_ugwp_gwdo'");
+    if (c.config_ugwp_diags && !ugwp) no("config_ugwp_diags = true without config_gwdo_scheme = 'bl_ugwp_gwdo'");
+    if (ugwp && c.config_ngw_scheme != c.config_ugwp_diags)
+      no(std::string("bl_ugwp_gwdo with config_ngw_scheme = ") + (c.config_ngw_scheme ? "true" : "false") +
+         " and config_ugwp_diags = " + (c.config_ugwp_diags ? "true" : "false") +
+         " (verified: both false, RGUGWP; both true, RGNGW)");
+    if (c.config_knob_ugwp_tauamp != 0.13e-3) no("config_knob_ugwp_tauamp /= 0.13e-3");
+    if (ugwp && (c.config_microp_scheme != "mp_wsm6" || c.config_convection_scheme != "cu_ntiedtke" ||
+                 c.config_radt_cld_scheme != "cld_fraction" || c.config_lsm_scheme != "sf_noah" ||
+                 c.config_sfclayer_scheme != "sf_monin_obukhov_rev" || c.config_oml1d || c.config_sst_update ||
+                 c.config_sstdiurn_update || c.config_deepsoiltemp_update || c.config_microp_re ||
+                 c.config_sounding_interval != "none" || c.config_conv_interval != "none" ||
+                 c.config_pbl_interval != "none" || c.config_bucket_update != "none" ||
+                 c.config_radtlw_interval != "00:30:00" || c.config_radtsw_interval != "00:30:00" ||
+                 !c.config_sfc_albedo || !c.config_sfc_snowalbedo || c.config_ysu_pblmix || c.config_do_DAcycling))
+      no("bl_ugwp_gwdo with another scheme or option than RG24's (RGUGWP, RGNGW)");
+  }
   // config_urban_physics = true: MPAS reads it only in Noah-MP's init (mpas_atmphys_lsm_noahmpinit.F:281-286; no urban
   // canopy model runs, physics/mpas_atmphys_driver_lsm_noahmp.hpp). Proven by RGURB (mpas842-dbl-rgurb-001, RGNMP's
   // change with the Registry defaults of config_noahmp_iopt_* on x1.40962, which has urban cells; its restart from

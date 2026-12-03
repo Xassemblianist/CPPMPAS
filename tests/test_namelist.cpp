@@ -389,6 +389,54 @@ int main(int argc, char** argv) {
         expect(refuses_cp(snd, "with config_do_restart = true"),
                "check_physics_supported refuses the soundings in a restart run");
       }
+      {  // UGWP (RGUGWP, mpas842-dbl-rgugwp-001; RGNGW, mpas842-dbl-rgngw-001): mesoscale_reference with
+         // config_gwdo_scheme = 'bl_ugwp_gwdo', the NGW and the diagnostics both off or both on, also restarted
+        phys::PhysicsConfig u = p;
+        u.config_physics_suite = "mesoscale_reference";
+        u.config_microp_scheme = "mp_wsm6";
+        u.config_convection_scheme = "cu_ntiedtke";
+        u.config_pbl_scheme = "bl_ysu";
+        u.config_sfclayer_scheme = "sf_monin_obukhov_rev";
+        u.config_gwdo_scheme = "bl_ugwp_gwdo";
+        expect(accepts_cp(u), "check_physics_supported accepts RGUGWP's bl_ugwp_gwdo");
+        u.config_do_restart = true;
+        expect(accepts_cp(u), "check_physics_supported accepts RGUGWP's restart");
+        u.config_ngw_scheme = u.config_ugwp_diags = true;
+        expect(accepts_cp(u), "check_physics_supported accepts RGNGW's restart");
+        u.config_do_restart = false;
+        expect(accepts_cp(u), "check_physics_supported accepts RGNGW's bl_ugwp_gwdo with the NGW and the diagnostics");
+        phys::PhysicsConfig x = u;
+        x.config_ugwp_diags = false;
+        expect(refuses_cp(x, "config_ngw_scheme = true and config_ugwp_diags = false"),
+               "check_physics_supported refuses the NGW without the UGWP diagnostics");
+        x = u;
+        x.config_ngw_scheme = false;
+        expect(refuses_cp(x, "config_ngw_scheme = false and config_ugwp_diags = true"),
+               "check_physics_supported refuses the UGWP diagnostics without the NGW");
+        x = u;
+        x.config_knob_ugwp_tauamp = 0.2e-3;
+        expect(refuses_cp(x, "config_knob_ugwp_tauamp /= 0.13e-3"),
+               "check_physics_supported refuses another config_knob_ugwp_tauamp");
+        x = u;
+        x.config_gwdo_scheme = "bl_ysu_gwdo";
+        expect(refuses_cp(x, "config_ngw_scheme = true without config_gwdo_scheme = 'bl_ugwp_gwdo'"),
+               "check_physics_supported refuses the NGW with YSU's GWDO");
+        x.config_ngw_scheme = false;
+        expect(refuses_cp(x, "config_ugwp_diags = true without config_gwdo_scheme = 'bl_ugwp_gwdo'"),
+               "check_physics_supported refuses the UGWP diagnostics with YSU's GWDO");
+        x = u;
+        x.config_convection_scheme = "cu_kain_fritsch";
+        expect(refuses_cp(x, "another scheme or option than RG24's"),
+               "check_physics_supported refuses bl_ugwp_gwdo with Kain-Fritsch");
+        x = u;
+        x.config_sst_update = x.config_sstdiurn_update = x.config_deepsoiltemp_update = true;
+        expect(refuses_cp(x, "another scheme or option than RG24's"),
+               "check_physics_supported refuses bl_ugwp_gwdo with RGSST's surface updates");
+        x = p;
+        x.config_gwdo_scheme = "bl_ugwp_gwdo";
+        expect(refuses_cp(x, "config_gwdo_scheme = 'bl_ugwp_gwdo' (convection_permitting: 'bl_ysu_gwdo')"),
+               "check_physics_supported refuses bl_ugwp_gwdo with convection_permitting");
+      }
       phys::PhysicsConfig q = p;
       q.config_bucket_update = "00:50:00";
       expect(refuses_cp(q, "a part of RGOV's cadences"),

@@ -2976,6 +2976,42 @@ MUTATIONS += [
     ("src/core_atmosphere/atm_dycore.cpp", "  if (c.config_urban_physics && !suite) no(", "  if (false) no(", ["unit_dycore"]),
 ]
 
+# --- UGWP (RGUGWP, mpas842-dbl-rgugwp-001; RGNGW, mpas842-dbl-rgngw-001): the refusals of the NGW without the
+# diagnostics, of another config_knob_ugwp_tauamp and of other options than RG24's (mpas_atmphys_control.cpp); the
+# orographic drag (bl_ugwp.hpp), the NGW (ugwp_ngw.hpp, mpas_atmphys_driver_ugwp.cpp), the diagnostics and the
+# ugwp_oro_data_in stream (mpas_streams.cpp)
+UGW = "src/physics/mpas_atmphys_driver_ugwp.cpp"
+MUTATIONS += [
+    # the NGW without the diagnostics (and the diagnostics without the NGW) accepted
+    (CT, "    if (ugwp && c.config_ngw_scheme != c.config_ugwp_diags)", "    if (false)",
+     ["unit_namelist", "err_ugwp_ngw_no_diags"]),
+    # another config_knob_ugwp_tauamp accepted
+    (CT, '    if (c.config_knob_ugwp_tauamp != 0.13e-3) no("config_knob_ugwp_tauamp /= 0.13e-3");', "",
+     ["unit_namelist"]),
+    # bl_ugwp_gwdo with other schemes and options than RG24's accepted
+    (CT, '    if (ugwp && (c.config_microp_scheme != "mp_wsm6" ||', '    if (false && (c.config_microp_scheme != "mp_wsm6" ||',
+     ["unit_namelist"]),
+    # the form drag's e-folding cut-off (UG:770) ten times higher
+    ("src/physics/bl_ugwp.hpp", "        if (za[k] / H_efold > T(4.)) break;", "        if (za[k] / H_efold > T(40.)) break;",
+     ["dycore_RGUGWP_steps", "dycore_RGUGWP_forecast_all"]),
+    # the zgrow of CS:288-333 from the scalar exp on every level (no 2-lane libmvec exp)
+    ("src/physics/ugwp_ngw.hpp",
+     "    const double zgrow = vector_lane(jk - km1, nloop) ? libm::mvec_exp(zmetk) : libm::exp(zmetk);\n    const double ritur = bn2[jk] / shr2;\n    const double kamp",
+     "    const double zgrow = libm::exp(zmetk);\n    const double ritur = bn2[jk] / shr2;\n    const double kamp",
+     ["dycore_RGNGW_steps", "dycore_RGNGW_forecast_all"]),
+    # the NGW's heating not added to rthblten (NG:222-224)
+    (UGW, "        rthblten_p(i, k) = rthblten_p(i, k) + c.pdtdt[k] / c.prslk[k];", "        rthblten_p(i, k) = rthblten_p(i, k);",
+     ["dycore_RGNGW_steps", "dycore_RGNGW_forecast_all"]),
+    # dusfc_ls written from dvsfc_ls's slot (the diag_ugwp stream)
+    (UGW, "      m.dusfc_ls(i) = dsfc_p(i, 1);", "      m.dusfc_ls(i) = dsfc_p(i, 2);", ["dycore_RGNGW_forecast_all"]),
+    # the ugwp_oro_data_in stream refused by the stream setup again
+    ("src/io/mpas_streams.cpp", '((s.name == "ugwp_oro_data_in" && s.packages == "ugwp_orog_stream") ||',
+     '((s.name == "ugwp_oro_data_in_" && s.packages == "ugwp_orog_stream") ||', ["dycore_RGUGWP_forecast_all"]),
+    # the namelist's value table accepts another config_knob_ugwp_tauamp (the run's first refusal of it)
+    ("src/core/namelist_table.inc", 'CPPMPAS_NML_OPTION("physics", "config_knob_ugwp_tauamp", "real", "0.00013", "0.00013")',
+     'CPPMPAS_NML_OPTION("physics", "config_knob_ugwp_tauamp", "real", "0.00013", "0.00013\\n0.0002")', ["err_ugwp_tauamp"]),
+]
+
 def ctest(build, regex):
     """CTest on the tests the regex selects, one at a time (-j 1 overrides CTEST_PARALLEL_LEVEL)"""
     # without CTEST_OUTPUT_ON_FAILURE: a failing test's own output could hold a line that reads as another test's status

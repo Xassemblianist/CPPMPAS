@@ -190,7 +190,8 @@ set(CPPMPAS_MESH_NAMELIST_CASES RG120/steps RG120/forecast RGV48/steps RGV48/for
   RGNMC/steps RGNMC/forecast RGNMC/restart RGNMD/steps RGNMD/forecast RGNMD/restart
   RGNME/steps RGNME/forecast RGNME/restart RGNMF/steps RGNMF/forecast RGNMF/restart
   RGNMG/steps RGNMG/forecast RGNMG/restart RGNMH/steps RGNMH/forecast RGNMH/restart
-  RGURB/steps RGURB/forecast RGURB/restart)
+  RGURB/steps RGURB/forecast RGURB/restart
+  RGUGWP/steps RGUGWP/forecast RGUGWP/restart RGNGW/steps RGNGW/forecast RGNGW/restart)
 set(CPPMPAS_MESH_NAMELISTS)
 foreach(c IN LISTS CPPMPAS_MESH_NAMELIST_CASES)
   list(APPEND CPPMPAS_MESH_NAMELISTS "'${CMAKE_SOURCE_DIR}/tests/namelists/${c}/namelist.atmosphere'")
@@ -3659,6 +3660,116 @@ target_link_libraries(test_mynn_column PRIVATE cppmpas)
 add_test(NAME mynn_column COMMAND ${T}/mynn_column/run_check.sh ${CPPMPAS_MPAS_SRC} ${CPPMPAS_MMM_PHYSICS}
   ${W}/mynn_column $<TARGET_FILE:test_mynn_column>)
 set_tests_properties(mynn_column PROPERTIES FIXTURES_REQUIRED work_dir)
+
+# ---------------------------------------------------------------------------------------------------------------
+# RGUGWP and RGNGW (mpas842-dbl-rgugwp-001, mpas842-dbl-rgngw-001; cppmpas-data ci/rgugwp; label "long" for the
+# forecasts): RG24 with the NOAA-GSL UGWP drag, config_gwdo_scheme = 'bl_ugwp_gwdo' (physics/bl_ugwp.hpp,
+# physics/mpas_atmphys_driver_ugwp.cpp), RGNGW also with config_ngw_scheme = true (physics/ugwp_ngw.hpp) and
+# config_ugwp_diags = true (the diag_ugwp stream every 6 h). The init's x1.10242.ugwp_oro_data.nc (init_atmosphere
+# with config_native_gwd_gsl_static = true on NCAR's topo_ugwp data) is read from the reference's init/ directory
+# (--ugwp-oro-dir), NCAR's ugwp_limb_tau.nc from its package/ (--ugwp-ngw-dir). The tests: steps 0-10 (the
+# reference's steps streams file names the UGWP streams' files: --ugwp-streams), the 24 h forecast (history and
+# diagnostics every 3 h, the 12:10 checkpoint; RGNGW's diag_ugwp at 00, 06, 12, 18 and 24 h) and the restart run from
+# 12:10 to 24:00 (history and diagnostics at 15:10, 18:10, 21:10, the checkpoint at 24:00; RGNGW's diag_ugwp at
+# 12:10 and 18:10: its alarm is anchored at the restart time and, unlike history and diagnostics, not reset at the
+# start, mpas_atm_core.F:666-673), every file and `_all`; GPU tests of the forecast and restart.
+set(RGUGWP_COUNTS 165 2168 920)  # step variables, forecast variables (19 files), restart variables (7 files)
+set(RGNGW_COUNTS 165 2278 964)  # (24 files, 9 files: the diag_ugwp files)
+foreach(c RGUGWP RGNGW)
+  string(TOLOWER ${c} lc)
+  set(ref ${CPPMPAS_REFS_DIR}/mpas842-dbl-${lc}-001/${c})
+  set(nml ${CMAKE_SOURCE_DIR}/tests/namelists/${c})
+  list(GET ${c}_COUNTS 0 svars)
+  list(GET ${c}_COUNTS 1 fvars)
+  list(GET ${c}_COUNTS 2 rvars)
+  set(ugwp "--ugwp-oro-dir '${ref}/init'")
+  set(ffiles ${RG24_STREAM_FILES})
+  set(rfiles ${RGR24_STREAM_FILES})
+  if(c STREQUAL "RGNGW")
+    string(APPEND ugwp " --ugwp-ngw-dir '${ref}/package'")
+    foreach(stamp 2026-10-12_00 2026-10-12_06 2026-10-12_12 2026-10-12_18 2026-10-13_00)
+      list(APPEND ffiles diag_ugwp.${stamp}.00.00)
+    endforeach()
+    list(APPEND rfiles diag_ugwp.2026-10-12_12.10.00 diag_ugwp.2026-10-12_18.10.00)
+  endif()
+  set(opts "--scalars qv,qc,qr,qi,qs,qg --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' ${ugwp}")
+  add_test(NAME namelist_copy_${c} COMMAND ${CMAKE_COMMAND} -E env sh -c
+    "cmp '${nml}/steps/namelist.atmosphere' '${ref}/steps/namelist.atmosphere' && cmp '${nml}/forecast/namelist.atmosphere' '${ref}/forecast/namelist.atmosphere' && cmp '${nml}/restart/namelist.atmosphere' '${ref}/restart/namelist.atmosphere'")
+  add_test(NAME dycore_run_${c} COMMAND ${CMAKE_COMMAND} -E env sh -c
+    "rm -rf '${W}/dycore_${c}' && mkdir -p '${W}/dycore_${c}' && '${EXE}' run '${ref}/init/x1.10242.init.nc' '${W}/dycore_${c}' --namelist '${ref}/steps/namelist.atmosphere' --ugwp-streams '${ref}/steps/streams.atmosphere' --steps 10 ${opts}")
+  set_tests_properties(dycore_run_${c} PROPERTIES FIXTURES_SETUP dycore_${c} TIMEOUT 3600)
+  add_test(NAME dycore_${c}_steps COMMAND ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE} ${ref}/steps
+    ${W}/dycore_${c} ${W}/dycore_${c}_compare.json ${svars})
+  set_tests_properties(dycore_${c}_steps PROPERTIES FIXTURES_REQUIRED dycore_${c})
+  foreach(phase forecast restart)
+    if(phase STREQUAL "forecast")
+      set(input ${ref}/init/x1.10242.init.nc)
+      set(files ${ffiles})
+      set(nvars ${fvars})
+    else()
+      set(input ${ref}/forecast/restart.2026-10-12_12.10.00.nc)
+      set(files ${rfiles})
+      set(nvars ${rvars})
+    endif()
+    list(LENGTH files nfiles)
+    foreach(dev cpu gpu)
+      if(dev STREQUAL "cpu")
+        set(p "")
+        set(cmd "")
+        set(x "${EXE}")
+      else()
+        set(p gpu_)
+        set(cmd ${GPU} --clean ${W}/gpu_dycore_long_${c}_${phase} --)
+        set(x "${GEXE}")
+      endif()
+      add_test(NAME ${p}dycore_run_long_${c}_${phase} COMMAND ${cmd} ${CMAKE_COMMAND} -E env sh -c
+        "rm -rf '${W}/${p}dycore_long_${c}_${phase}' && mkdir -p '${W}/${p}dycore_long_${c}_${phase}' && '${x}' run '${input}' '${W}/${p}dycore_long_${c}_${phase}' --namelist '${ref}/${phase}/namelist.atmosphere' --streams '${ref}/${phase}/streams.atmosphere' --every 0 ${opts}")
+      if(dev STREQUAL "cpu")
+        set_tests_properties(dycore_run_long_${c}_${phase} PROPERTIES FIXTURES_SETUP dycore_long_${c}_${phase}
+          TIMEOUT 7200 LABELS long)
+        foreach(file IN LISTS files)
+          add_test(NAME dycore_${c}_${phase}_${file} COMMAND ${PY} ${CPPMPAS_MPAS_COMPARE}
+            ${ref}/${phase}/${file}.nc ${W}/dycore_long_${c}_${phase}/${file}.nc)
+          set_tests_properties(dycore_${c}_${phase}_${file} PROPERTIES FIXTURES_REQUIRED dycore_long_${c}_${phase}
+            LABELS long)
+        endforeach()
+        add_test(NAME dycore_${c}_${phase}_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+          ${ref}/${phase} ${W}/dycore_long_${c}_${phase} ${W}/dycore_long_${c}_${phase}.json ${nfiles} ${nvars})
+        set_tests_properties(dycore_${c}_${phase}_all PROPERTIES FIXTURES_REQUIRED dycore_long_${c}_${phase}
+          LABELS long)
+      else()
+        cppmpas_gpu_props(gpu_dycore_run_long_${c}_${phase} FIXTURES_SETUP gpu_dycore_long_${c}_${phase} LABELS long)
+        set_tests_properties(gpu_dycore_run_long_${c}_${phase} PROPERTIES TIMEOUT 7200)
+        add_test(NAME gpu_dycore_${c}_${phase}_all COMMAND ${GPU} -- ${PY} ${T}/streams_compare.py
+          ${CPPMPAS_MPAS_COMPARE} ${ref}/${phase} ${W}/gpu_dycore_long_${c}_${phase}
+          ${W}/gpu_dycore_long_${c}_${phase}.json ${nfiles} ${nvars})
+        cppmpas_gpu_props(gpu_dycore_${c}_${phase}_all FIXTURES_REQUIRED gpu_dycore_long_${c}_${phase} LABELS long)
+      endif()
+    endforeach()
+  endforeach()
+endforeach()
+# UGWP's refusals at the start of a run (one step, RGNGW's forecast namelist changed by sed): the non-stationary drag
+# without the diagnostics and the diagnostics without it (no reference), another config_knob_ugwp_tauamp, UGWP with
+# another scheme than mesoscale_reference's (Kain-Fritsch), the NGW without bl_ugwp_gwdo, and a run without the
+# orographic statistics' file
+set(REF_RGNGW ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgngw-001/RGNGW)
+function(cppmpas_ugwp_error name text sed_expr extra)
+  add_test(NAME err_ugwp_${name} COMMAND ${CMAKE_COMMAND} -E env sh -c
+    "rm -rf '${W}/err_ugwp_${name}' && mkdir -p '${W}/err_ugwp_${name}/out' && sed -e \"${sed_expr}\" '${REF_RGNGW}/forecast/namelist.atmosphere' > '${W}/err_ugwp_${name}/namelist.atmosphere' && ${Python3_EXECUTABLE} -I '${T}/expect_error.py' \"${text}\" '${EXE}' run '${REF_RGNGW}/init/x1.10242.init.nc' '${W}/err_ugwp_${name}/out' --namelist '${W}/err_ugwp_${name}/namelist.atmosphere' --scalars qv,qc,qr,qi,qs,qg --steps 1 --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' --ugwp-streams '${REF_RGNGW}/steps/streams.atmosphere' ${extra}")
+endfunction()
+cppmpas_ugwp_error(ngw_no_diags "bl_ugwp_gwdo with config_ngw_scheme = true and config_ugwp_diags = false"
+  "s/config_ugwp_diags = true/config_ugwp_diags = false/" "--ugwp-oro-dir '${REF_RGNGW}/init' --ugwp-ngw-dir '${REF_RGNGW}/package'")
+cppmpas_ugwp_error(diags_no_ngw "bl_ugwp_gwdo with config_ngw_scheme = false and config_ugwp_diags = true"
+  "s/config_ngw_scheme = true/config_ngw_scheme = false/" "--ugwp-oro-dir '${REF_RGNGW}/init'")
+# (the namelist's value table, namelist_table.inc, refuses another config_knob_ugwp_tauamp before
+# check_physics_supported does; unit_namelist covers the latter)
+cppmpas_ugwp_error(tauamp "config_knob_ugwp_tauamp = 0.2e-3 has no verified port"
+  "s/config_ugwp_diags = true/config_ugwp_diags = true\\n    config_knob_ugwp_tauamp = 0.2e-3/" "--ugwp-oro-dir '${REF_RGNGW}/init' --ugwp-ngw-dir '${REF_RGNGW}/package'")
+cppmpas_ugwp_error(kain_fritsch "which has no verified port (verified: the schemes of"
+  "s/config_ngw_scheme = true/config_ngw_scheme = true\\n    config_convection_scheme = 'cu_kain_fritsch'/" "--ugwp-oro-dir '${REF_RGNGW}/init' --ugwp-ngw-dir '${REF_RGNGW}/package'")
+cppmpas_ugwp_error(ngw_without_ugwp "config_ngw_scheme = true without config_gwdo_scheme = 'bl_ugwp_gwdo'"
+  "s/config_gwdo_scheme = 'bl_ugwp_gwdo'/config_gwdo_scheme = 'bl_ysu_gwdo'/" "")
+cppmpas_ugwp_error(no_oro_file "x1.10242.ugwp_oro_data.nc" "s/x/x/" "--ugwp-ngw-dir '${REF_RGNGW}/package'")
 
 # runs on several ranks (CMake option CPPMPAS_MPI)
 include(${CMAKE_CURRENT_SOURCE_DIR}/mpi.cmake)

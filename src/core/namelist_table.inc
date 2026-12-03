@@ -154,6 +154,12 @@
 //   namelists/RGURB/steps/namelist.atmosphere
 //   namelists/RGURB/forecast/namelist.atmosphere
 //   namelists/RGURB/restart/namelist.atmosphere
+//   namelists/RGUGWP/steps/namelist.atmosphere
+//   namelists/RGUGWP/forecast/namelist.atmosphere
+//   namelists/RGUGWP/restart/namelist.atmosphere
+//   namelists/RGNGW/steps/namelist.atmosphere
+//   namelists/RGNGW/forecast/namelist.atmosphere
+//   namelists/RGNGW/restart/namelist.atmosphere
 // Do not edit by hand. Columns: record, option, type, Registry default, accepted values (normalised, one
 // per line: reals as the shortest round-trip decimal, logicals true / false; "*": any value that
 // src/core/namelist.cpp free_option_error accepts).
@@ -262,10 +268,10 @@ CPPMPAS_NML_OPTION("physics", "config_microp_scheme", "character", "suite", "sui
 CPPMPAS_NML_OPTION("physics", "config_convection_scheme", "character", "suite", "suite\noff\ncu_kain_fritsch\ncu_tiedtke\ncu_ntiedtke\ncu_grell_freitas")
 CPPMPAS_NML_OPTION("physics", "config_lsm_scheme", "character", "suite", "suite\nsf_noahmp\noff\nsf_noah")
 CPPMPAS_NML_OPTION("physics", "config_pbl_scheme", "character", "suite", "suite\noff\nbl_ysu\nbl_mynn")
-CPPMPAS_NML_OPTION("physics", "config_gwdo_scheme", "character", "suite", "suite\noff\nbl_ysu_gwdo")
-CPPMPAS_NML_OPTION("physics", "config_ngw_scheme", "logical", "false", "false")
+CPPMPAS_NML_OPTION("physics", "config_gwdo_scheme", "character", "suite", "suite\noff\nbl_ugwp_gwdo\nbl_ysu_gwdo")
+CPPMPAS_NML_OPTION("physics", "config_ngw_scheme", "logical", "false", "false\ntrue")
 CPPMPAS_NML_OPTION("physics", "config_knob_ugwp_tauamp", "real", "0.00013", "0.00013")
-CPPMPAS_NML_OPTION("physics", "config_ugwp_diags", "logical", "false", "false")
+CPPMPAS_NML_OPTION("physics", "config_ugwp_diags", "logical", "false", "false\ntrue")
 CPPMPAS_NML_OPTION("physics", "config_radt_cld_scheme", "character", "suite", "suite\noff\ncld_fraction_thompson\ncld_fraction\ncld_incidence")
 CPPMPAS_NML_OPTION("physics", "config_radt_lw_scheme", "character", "suite", "suite\ncam_lw\noff\nrrtmg_lw")
 CPPMPAS_NML_OPTION("physics", "config_radt_sw_scheme", "character", "suite", "suite\ncam_sw\noff\nrrtmg_sw")

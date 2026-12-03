@@ -300,7 +300,12 @@ StreamManager make_stream_manager(const std::vector<StreamSpec>& specs, const Ac
       const bool initial = s.input_interval == "initial_only" || s.input_interval == "none";
       // the periodic 'surface' stream: read by read_surface_stream (make_surface_stream checks it)
       const bool surface = surface_input && s.name == "surface" && !s.immutable && !initial;
-      if (!surface && (!initial || (s.name != "input" && s.name != "restart" && s.input_interval != "none")))
+      // the UGWP streams ugwp_oro_data_in and ugwp_ngw_in: read once by physics_init (mpas_atmphys_init.F:454-472;
+      // physics/mpas_atmphys_driver_ugwp.cpp ugwp_physics_init)
+      const bool ugwp = s.immutable && s.input_interval == "initial_only" &&
+                        ((s.name == "ugwp_oro_data_in" && s.packages == "ugwp_orog_stream") ||
+                         (s.name == "ugwp_ngw_in" && s.packages == "ugwp_ngw_stream"));
+      if (!surface && !ugwp && (!initial || (s.name != "input" && s.name != "restart" && s.input_interval != "none")))
         throw Error("streams: input stream '" + s.name + "' with input_interval '" + s.input_interval +
                     "' has no verified port");
     }

@@ -423,3 +423,13 @@ dycore_run_RGCPCAM_streams	3600
 dycore_run_RGCPCAM_restart	2400
 dycore_RGCPCAM_streams_all	60
 dycore_RGCPCAM_restart_all	30
+dycore_run_RGUGWP	90
+dycore_run_long_RGUGWP_forecast	1700
+dycore_run_long_RGUGWP_restart	900
+dycore_RGUGWP_forecast_all	200
+dycore_RGUGWP_restart_all	100
+dycore_run_RGNGW	100
+dycore_run_long_RGNGW_forecast	2000
+dycore_run_long_RGNGW_restart	1000
+dycore_RGNGW_forecast_all	220
+dycore_RGNGW_restart_all	110
