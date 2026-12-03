@@ -38,7 +38,7 @@ on:
                default: ""}
       bundle_sha256: {description: "SHA-256 of the bundle", default: ""}
       tag: {description: "a name for the run (ci_submit.sh finds the run by it)", default: ""}
-      max_parallel: {description: "test jobs at once (at most 10)", default: "10"}
+      max_parallel: {description: "test jobs at once (at most 20)", default: "20"}
       cache_salt: {description: "appended to every cache key (empty: the normal keys)", default: ""}
       cases: {description: "a Python regular expression: only the tests (of the labels) whose name it matches (re.search), with the fixture setups they need; empty: all",
               default: ""}
@@ -168,7 +168,7 @@ jobs:
       fail-fast: false
       # the account's runners are shared: one run takes at most 10 at once, so two runs fit the project's 20
       # (fewer when other jobs of the project run: input max_parallel)
-      max-parallel: ${{ fromJSON(inputs.max_parallel || '10') > 10 && 10 || fromJSON(inputs.max_parallel || '10') }}
+      max-parallel: ${{ fromJSON(inputs.max_parallel || '20') > 20 && 20 || fromJSON(inputs.max_parallel || '20') }}
       matrix: ${{ fromJSON(needs.build.outputs.matrix) }}
     name: test ${{ matrix.name }}
     steps:

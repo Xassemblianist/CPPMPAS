@@ -16,8 +16,8 @@
 # bundle has already failed). --workflow-ref: the branch whose cpu_suite.yml runs (default main). The commit under
 # test brings everything else: its ci/ (the image, the build, the plan with ci/data.tsv and ci/costs.tsv, the data
 # checks, the test runner, the summary), so a new reference release in ci/data.tsv or a planner change is tested
-# without being on main. --max-parallel: test jobs at once (default 10, at most 10; fewer when other jobs of the
-# project run: its share is 20 runners). --cache-salt: appended to every cache key of the run, so that nothing
+# without being on main. --max-parallel: test jobs at once (default 20, at most 20; fewer when other jobs of the
+# project run: its share is about 20 runners; CPPWRF runs its full CIs elsewhere). --cache-salt: appended to every cache key of the run, so that nothing
 # restores (a run that must not need the cache); afterwards delete the entries it saved: `gh cache delete <key>
 # -R Xassemblianist/CPPMPAS` for every key of `gh cache list -R Xassemblianist/CPPMPAS --key cpu-suite-` with S in it.
 # --cases: a Python regular expression; only the tests of --labels whose name it matches (re.search), with the
@@ -27,7 +27,7 @@ set -euo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 GH_REPO_SRC=${CPPMPAS_CI_REPO:-Xassemblianist/CPPMPAS}
 DATA=Xassemblianist/cppmpas-data
-CASES= COMMIT=HEAD LABELS=all WAIT=1 HOURS=3 OUT= WREF=main MAXP=10 SALT=
+CASES= COMMIT=HEAD LABELS=all WAIT=1 HOURS=3 OUT= WREF=main MAXP=20 SALT=
 while [ $# -gt 0 ]; do
   case $1 in
     --labels) LABELS=$2; shift 2 ;; --no-wait) WAIT=0; shift ;; --hours) HOURS=$2; shift 2 ;;
@@ -38,7 +38,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 case $LABELS in all|short|long) ;; *) echo "[ci_submit] --labels: all, short or long"; exit 2 ;; esac
-[[ $MAXP =~ ^[0-9]+$ ]] && [ "$MAXP" -ge 1 ] && [ "$MAXP" -le 10 ] || { echo "[ci_submit] --max-parallel: 1 to 10"; exit 2; }
+[[ $MAXP =~ ^[0-9]+$ ]] && [ "$MAXP" -ge 1 ] && [ "$MAXP" -le 20 ] || { echo "[ci_submit] --max-parallel: 1 to 20"; exit 2; }
 [[ $SALT =~ ^[A-Za-z0-9._]*$ ]] || { echo "[ci_submit] --cache-salt: letters, digits, . and _"; exit 2; }
 SHA=$(git -C "$REPO" rev-parse --verify "$COMMIT^{commit}")
 git -C "$REPO" fetch -q origin main 2> /dev/null || echo "[ci_submit] note: git fetch origin failed; origin/main as known locally"
@@ -115,7 +115,10 @@ while :; do  # every minute: the run's status, and the jobs that ended
     [ -n "$BUNDLE" ] && [ "$build" != fetched ] || { cleanup; echo "[ci_submit] not waiting for the suite: $URL"; exit 0; }
   fi
   [ $((SECONDS - t0)) -lt $((HOURS * 3600)) ] || { echo "[ci_submit] still running after $HOURS h: $URL"; exit 1; }
-  sleep 60 & wait $!  # (a signal interrupts the wait at once, so the trap deletes the bundle at once)
+  # every minute for the first 15 minutes (the build job fetches the bundle), then every 5 minutes: the GitHub API
+  # limit (5000 requests an hour) is shared by every worker of both projects
+  [ $((SECONDS - t0)) -lt 900 ] && pause=60 || pause=300
+  sleep $pause & wait $!  # (a signal interrupts the wait at once, so the trap deletes the bundle at once)
 done
 cleanup
 OUT=${OUT:-${TMPDIR:-/tmp}/cppmpas-ci/$RUN}
