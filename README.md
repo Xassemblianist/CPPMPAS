@@ -19,8 +19,8 @@ CPPWRF v1.6.0 passed 567 CPU suite checks (519 FP64 and 48 FP32). [CPPWRF verifi
   The reference uses gfortran 14.2 with `-O3 -fdefault-real-8 -fdefault-double-8` on Debian 13 (glibc 2.41).
   Real-data references use the Intel `libmvec` preload for vector `log` and `log10`. At `b4a43b8`, the CPU
   workflow passed all 4,099 CPU tests. [Reference releases](docs/REFERENCES.md)
-- **MPI.** `cppmpas_mpi` runs the CPU build on several ranks (up to 9). Its references are MPAS's own runs on 2 and
-  4 ranks, matched at tolerance 0.
+- **MPI.** `cppmpas_mpi` runs the CPU build on several ranks. The verified runs use 2 and 4 ranks and match MPAS's
+  own runs on the same number of ranks at tolerance 0; up to 9 ranks are accepted.
 - **CUDA.** At `b4a43b8`, all 2,309 GPU tests passed on one NVIDIA A100-SXM4-40GB (`sm_80`).
   Reference comparisons used tolerance 0. [Verification results](docs/VERIFICATION.md)
 - **Scope.** Builds are FP64 only. The CPU build runs on one rank, or on several with MPI. CUDA builds use one
