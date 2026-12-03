@@ -92,7 +92,7 @@ struct Options {
     if (mixscalars != 0 && mixscalars != 1) return "config_mynn_mixscalars not 0 or 1";
     if (cloudmix != 0 && cloudmix != 1) return "config_mynn_mixclouds not 0 or 1";
     if (mixqt != 0 && mixqt != 1) return "config_mynn_mixqt not 0 or 1";
-    if (closure != 2.5 && closure != 3.0) return "config_mynn_closure not 2.5 or 3.0";
+    if (closure != 2.0 && closure != 2.5 && closure != 3.0) return "config_mynn_closure not 2.0, 2.5 or 3.0";
     if (icloud_bl != 0) return "icloud_bl /= 0";
     if (spp_pbl != 0) return "spp_pbl /= 0";
     return nullptr;

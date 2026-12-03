@@ -56,8 +56,8 @@ CASES = [
      "namelist option config_xnutr = 0.15 has no verified port"),
     ("epssm_minimum", sub(r"    config_zd = 10500.0\n", "    config_zd = 10500.0\n    config_epssm_minimum = 0.2\n"),
      "namelist option config_epssm_minimum = 0.2 has no verified port"),
-    ("physics_option", sub(r"config_physics_suite = 'none'", "config_physics_suite = 'none'\n    config_mynn_closure = 2.0"),
-     "namelist option config_mynn_closure = 2.0 has no verified port"),
+    ("physics_option", sub(r"config_physics_suite = 'none'", "config_physics_suite = 'none'\n    config_mynn_closure = 2.6"),
+     "namelist option config_mynn_closure = 2.6 has no verified port"),
     # refused forms
     ("unknown_key", add("damping", "config_not_an_option = 1"),
      "config_not_an_option is not an option of the namelist record &damping"),

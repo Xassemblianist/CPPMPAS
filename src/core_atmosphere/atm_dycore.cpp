@@ -174,12 +174,14 @@ void check_dycore_supported(const DycoreConfig& c, const Mesh& m, const State& s
     for (const std::string* x : {&c.config_microp_scheme, &c.config_pbl_scheme, &c.config_radt_lw_scheme,
                                  &c.config_radt_sw_scheme, &c.config_sfclayer_scheme})
       if (*x != "suite" && !(x == &c.config_sfclayer_scheme && !cp && *x == "sf_monin_obukhov") &&  // RGSFC
+          !((x == &c.config_microp_scheme || x == &c.config_radt_lw_scheme) && *x == "off") &&  // RGXMP, RGXLW, RGCPX*
           !(x == &c.config_microp_scheme && *x == "mp_thompson_aerosols") &&                        // RGTHA, RGCPTHA
           !(x == &c.config_radt_lw_scheme && *x == "cam_lw") &&                                     // RGCAM, RGCPCAM
           !(x == &c.config_radt_sw_scheme && *x == "cam_sw"))
         no("a scheme other than 'suite' with config_physics_suite = '" + c.config_physics_suite + "'");
     // either suite with the Noah-MP land surface (RGNMP, RGCPNMP): physics/mpas_atmphys_control.hpp
-    if (c.config_lsm_scheme != "suite" && c.config_lsm_scheme != "sf_noahmp")
+    // and with the land surface off (RGXLSM, RGCPXLSM)
+    if (c.config_lsm_scheme != "suite" && c.config_lsm_scheme != "sf_noahmp" && c.config_lsm_scheme != "off")
       no("a scheme other than 'suite' with config_physics_suite = '" + c.config_physics_suite + "'");
     // either suite with the convection, the GWDO or the cloud fraction 'off' (the canonical spelling of namelist.cpp
     // canonical_physics; RGOFF, RGCPOFF): physics/mpas_atmphys_control.hpp check_physics_supported
@@ -223,7 +225,13 @@ void check_dycore_supported(const DycoreConfig& c, const Mesh& m, const State& s
   // convection_permitting: Thompson's and MYNN's number concentrations ni, nr (array_group "number") follow the moist
   // group (Registry.xml:1725-1736); either suite with mp_thompson_aerosols (RGTHA, RGCPTHA): ni, nr, nc, nifa, nwfa
   const bool tha = suite && c.config_microp_scheme == "mp_thompson_aerosols";
-  std::vector<std::string> want = tha     ? std::vector<std::string>{"qv", "qc", "qr", "qi", "qs", "qg", "ni", "nr",
+  // either suite with the microphysics off (RGXMP, RGCPXMP): the scalars of the PBL's and the convection's packages,
+  // bl_ysu_in / cu_ntiedtke_in qc, qi; bl_mynn_in qc, qi, qs, ni (Registry.xml:1702-1743, core/namelist.cpp
+  // active_scalars)
+  const bool xmp = suite && c.config_microp_scheme == "off";
+  std::vector<std::string> want = xmp     ? (cp ? std::vector<std::string>{"qv", "qc", "qi", "qs", "ni"}
+                                                : std::vector<std::string>{"qv", "qc", "qi"})
+                                  : tha     ? std::vector<std::string>{"qv", "qc", "qr", "qi", "qs", "qg", "ni", "nr",
                                                                          "nc", "nifa", "nwfa"}
                                         : cp    ? std::vector<std::string>{"qv", "qc", "qr", "qi", "qs", "qg", "ni", "nr"}
                                         : suite ? std::vector<std::string>{"qv", "qc", "qr", "qi", "qs", "qg"}
@@ -232,7 +240,9 @@ void check_dycore_supported(const DycoreConfig& c, const Mesh& m, const State& s
   if (c.les.model != LES_MODEL_NONE) want.push_back("tke");  // the 'les' package (Registry.xml:1745-1747), group turbulence
   if (s.scalar_names != want)
     no(c.les.model != LES_MODEL_NONE ? std::string("scalars other than qv, qc, qr, tke with Kessler and an LES model") :
-       tha  ? "scalars other than qv, qc, qr, qi, qs, qg, ni, nr, nc, nifa, nwfa with mp_thompson_aerosols"
+       xmp  ? (cp ? "scalars other than qv, qc, qi, qs, ni with convection_permitting and the microphysics off"
+                  : "scalars other than qv, qc, qi with mesoscale_reference and the microphysics off")
+       : tha  ? "scalars other than qv, qc, qr, qi, qs, qg, ni, nr, nc, nifa, nwfa with mp_thompson_aerosols"
        : cp ? "scalars other than qv, qc, qr, qi, qs, qg, ni, nr with convection_permitting"
           : suite ? "scalars other than qv, qc, qr, qi, qs, qg with mesoscale_reference"
           : kessler ? "scalars other than qv, qc, qr with Kessler" : "scalars other than qv alone");

@@ -191,7 +191,9 @@ set(CPPMPAS_MESH_NAMELIST_CASES RG120/steps RG120/forecast RGV48/steps RGV48/for
   RGNME/steps RGNME/forecast RGNME/restart RGNMF/steps RGNMF/forecast RGNMF/restart
   RGNMG/steps RGNMG/forecast RGNMG/restart RGNMH/steps RGNMH/forecast RGNMH/restart
   RGURB/steps RGURB/forecast RGURB/restart
-  RGUGWP/steps RGUGWP/forecast RGUGWP/restart RGNGW/steps RGNGW/forecast RGNGW/restart)
+  RGUGWP/steps RGUGWP/forecast RGUGWP/restart RGNGW/steps RGNGW/forecast RGNGW/restart
+  RGXLW/steps RGXLW/forecast RGXMP/steps RGXMP/forecast RGXLSM/steps RGXLSM/forecast RGMY2/steps RGMY2/forecast
+  RGCPXLW/steps RGCPXLW/forecast RGCPXMP/steps RGCPXMP/forecast RGCPXLSM/steps RGCPXLSM/forecast)
 set(CPPMPAS_MESH_NAMELISTS)
 foreach(c IN LISTS CPPMPAS_MESH_NAMELIST_CASES)
   list(APPEND CPPMPAS_MESH_NAMELISTS "'${CMAKE_SOURCE_DIR}/tests/namelists/${c}/namelist.atmosphere'")
@@ -1672,9 +1674,10 @@ set_tests_properties(dycore_RGCPRRE_restart_all PROPERTIES FIXTURES_REQUIRED dyc
 # RGMYP: cloudpdf 0, scaleaware 0, dheat_opt 0, mixscalars 0; RGMYM: mixlength 0, stfunc 0; RGMYB: cloudpdf 1,
 # mixlength 1, topdown, edmf_mom, edmf_tke, edmf_output, mixqt, the TKE budget; RGMYC: edmf 0, mixclouds 0 (RGMYD,
 # edmf_dd, is refused: DDMF_JPL reads an unset value in MPAS, physics/bl_mynn.hpp ddmf_jpl); RGMYT: tkeadvect, with the restart run from 03:10 to 06:00 (history, diagnostics and the checkpoint at
-# 06:00). The Thompson tables are each reference trial's; the namelist copies in tests/namelists/<case> are the
+# 06:00); RGMY2: closure 2.0 (mpas842-dbl-rgmy2-001; MPAS takes 2.5's branches). The Thompson tables are each
+# reference trial's; the namelist copies in tests/namelists/<case> are the
 # references'.
-set(RGMY_CASES RGMYL RGMYP RGMYM RGMYB RGMYC RGMYT)
+set(RGMY_CASES RGMYL RGMYP RGMYM RGMYB RGMYC RGMYT RGMY2)
 set(RGMY_FORECAST_FILES restart.2026-10-12_03.10.00)
 foreach(stamp 2026-10-12_00.00.00 2026-10-12_03.00.00 2026-10-12_06.00.00)
   list(APPEND RGMY_FORECAST_FILES history.${stamp} diag.${stamp})
@@ -3770,6 +3773,91 @@ cppmpas_ugwp_error(kain_fritsch "which has no verified port (verified: the schem
 cppmpas_ugwp_error(ngw_without_ugwp "config_ngw_scheme = true without config_gwdo_scheme = 'bl_ugwp_gwdo'"
   "s/config_gwdo_scheme = 'bl_ugwp_gwdo'/config_gwdo_scheme = 'bl_ysu_gwdo'/" "")
 cppmpas_ugwp_error(no_oro_file "x1.10242.ugwp_oro_data.nc" "s/x/x/" "--ugwp-ngw-dir '${REF_RGNGW}/package'")
+
+# One scheme switched off with either suite (cppmpas-data ci/rgoffsw; physics/mpas_atmphys_control.cpp
+# check_physics_supported): the longwave radiation (RGXLW, RGCPXLW), the microphysics (RGXMP, RGCPXMP: the scalars of the
+# PBL's and the convection's packages only) and the land surface (RGXLSM, RGCPXLSM), each on RG24's or RGCP24's package
+# with steps 0-10 and (label long) a 6 h forecast (7 files: history and diagnostics at 00, 03 and 06 h, the restart at
+# 03:10); every file and variable of the reference's forecast/; the namelists in tests/namelists/<case> are the
+# reference's. GPU: the same runs on the GPU build against the reference and the CPU build's (no new kernel: the scheme
+# gates of the physics driver)
+function(cppmpas_rg_xoff case tag scalars stepvars fvars)
+  cmake_parse_arguments(O "THOMPSON" "" "" ${ARGN})
+  set(ref ${CPPMPAS_REFS_DIR}/${tag}/${case})
+  set(nml ${CMAKE_SOURCE_DIR}/tests/namelists/${case})
+  set(o "--scalars ${scalars} --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
+  if(O_THOMPSON)
+    string(APPEND o " --thompson '${ref}/tables'")
+  endif()
+  add_test(NAME namelist_copy_${case} COMMAND ${CMAKE_COMMAND} -E env sh -c
+    "cmp '${nml}/steps/namelist.atmosphere' '${ref}/steps/namelist.atmosphere' && cmp '${nml}/forecast/namelist.atmosphere' '${ref}/forecast/namelist.atmosphere'")
+  foreach(gpu "" "gpu_")
+    set(d ${W}/${gpu}dycore_${case})
+    set(dl ${W}/${gpu}dycore_long_${case}_forecast)
+    if(gpu)
+      set(exe "${GEXE}")
+      set(pre ${GPU} --clean ${d} --)
+      set(lpre ${GPU} --clean ${dl} --)
+      set(cpre ${GPU} --)
+    else()
+      set(exe "${EXE}")
+      set(pre)
+      set(lpre)
+      set(cpre)
+    endif()
+    add_test(NAME ${gpu}dycore_run_${case} COMMAND ${pre} ${CMAKE_COMMAND} -E env sh -c
+      "rm -rf '${d}' && mkdir -p '${d}' && '${exe}' run '${ref}/init/x1.10242.init.nc' '${d}' --namelist '${ref}/steps/namelist.atmosphere' --steps 10 ${o}")
+    add_test(NAME ${gpu}dycore_${case}_steps COMMAND ${cpre} ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE}
+      ${ref}/steps ${d} ${d}_compare.json ${stepvars})
+    add_test(NAME ${gpu}dycore_run_long_${case}_forecast COMMAND ${lpre} ${CMAKE_COMMAND} -E env sh -c
+      "rm -rf '${dl}' && mkdir -p '${dl}' && '${exe}' run '${ref}/init/x1.10242.init.nc' '${dl}' --namelist '${ref}/forecast/namelist.atmosphere' --streams '${ref}/forecast/streams.atmosphere' --every 0 ${o}")
+    add_test(NAME ${gpu}dycore_${case}_forecast_all COMMAND ${cpre} ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+      ${ref}/forecast ${dl} ${dl}.json 7 ${fvars})
+    if(gpu)
+      cppmpas_gpu_props(gpu_dycore_run_${case} FIXTURES_SETUP gpu_dycore_${case})
+      set_tests_properties(gpu_dycore_run_${case} PROPERTIES TIMEOUT 3600)
+      cppmpas_gpu_props(gpu_dycore_${case}_steps FIXTURES_REQUIRED gpu_dycore_${case})
+      add_test(NAME gpu_dycore_${case}_vs_cpu COMMAND ${GPU} -- ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE}
+        ${W}/dycore_${case} ${d} ${d}_vs_cpu.json ${stepvars})
+      cppmpas_gpu_props(gpu_dycore_${case}_vs_cpu FIXTURES_REQUIRED "gpu_dycore_${case};dycore_${case}")
+      cppmpas_gpu_props(gpu_dycore_run_long_${case}_forecast FIXTURES_SETUP gpu_dycore_long_${case}_forecast LABELS long)
+      set_tests_properties(gpu_dycore_run_long_${case}_forecast PROPERTIES TIMEOUT 7200)
+      cppmpas_gpu_props(gpu_dycore_${case}_forecast_all FIXTURES_REQUIRED gpu_dycore_long_${case}_forecast LABELS long)
+      add_test(NAME gpu_dycore_${case}_forecast_vs_cpu COMMAND ${GPU} -- ${PY} ${T}/streams_compare.py
+        ${CPPMPAS_MPAS_COMPARE} ${W}/dycore_long_${case}_forecast ${dl} ${dl}_vs_cpu.json 7 ${fvars})
+      cppmpas_gpu_props(gpu_dycore_${case}_forecast_vs_cpu FIXTURES_REQUIRED
+        "gpu_dycore_long_${case}_forecast;dycore_long_${case}_forecast" LABELS long)
+    else()
+      set_tests_properties(dycore_run_${case} PROPERTIES FIXTURES_SETUP dycore_${case} TIMEOUT 3600)
+      set_tests_properties(dycore_${case}_steps PROPERTIES FIXTURES_REQUIRED dycore_${case})
+      set_tests_properties(dycore_run_long_${case}_forecast PROPERTIES FIXTURES_SETUP dycore_long_${case}_forecast
+        TIMEOUT 7200 LABELS long)
+      set_tests_properties(dycore_${case}_forecast_all PROPERTIES FIXTURES_REQUIRED dycore_long_${case}_forecast
+        LABELS long)
+    endif()
+  endforeach()
+endfunction()
+cppmpas_rg_xoff(RGXLW mpas842-dbl-rgxlw-001 qv,qc,qr,qi,qs,qg 165 920)
+cppmpas_rg_xoff(RGXMP mpas842-dbl-rgxmp-001 qv,qc,qi 132 870)
+cppmpas_rg_xoff(RGXLSM mpas842-dbl-rgxlsm-001 qv,qc,qr,qi,qs,qg 165 920)
+cppmpas_rg_xoff(RGCPXLW mpas842-dbl-rgcpxlw-001 ${RGCP_SCALARS} 187 967 THOMPSON)
+cppmpas_rg_xoff(RGCPXMP mpas842-dbl-rgcpxmp-001 qv,qc,qi,qs,ni 154 913)
+cppmpas_rg_xoff(RGCPXLSM mpas842-dbl-rgcpxlsm-001 ${RGCP_SCALARS} 187 967 THOMPSON)
+# their refusals on a limited-area mesh (check_lbc_physics_supported), before the run, on RGL's input
+foreach(kind lw mp)
+  if(kind STREQUAL "lw")
+    set(edit "s/config_physics_suite = 'mesoscale_reference'/&\\n    config_radt_lw_scheme = 'off'/")
+    set(sc qv,qc,qr,qi,qs,qg)
+    set(text "config_apply_lbcs = true with config_radt_lw_scheme = 'off' has no verified port")
+  else()
+    set(edit "s/config_physics_suite = 'mesoscale_reference'/&\\n    config_microp_scheme = 'off'/")
+    set(sc qv,qc,qi)
+    set(text "config_apply_lbcs = true with config_microp_scheme = 'off' has no verified port")
+  endif()
+  add_test(NAME err_lbc_physics_${kind}off COMMAND ${CMAKE_COMMAND} -E env sh -c
+    "mkdir -p '${W}' && sed \"${edit}\" '${REF_RGL}/steps/namelist.atmosphere' > '${W}/err_lbc_physics_${kind}off.nml' && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"${text}\" '${EXE}' run '${REF_RGL}/init/rgl.init.nc' '${W}/err_lbc_physics_${kind}off' --namelist '${W}/err_lbc_physics_${kind}off.nml' --lbc-streams '${REF_RGL}/steps/streams.atmosphere' --lbc-dir '${REF_RGL}/lbc' --scalars ${sc} --steps 1 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
+  set_tests_properties(err_lbc_physics_${kind}off PROPERTIES FIXTURES_REQUIRED inputs)
+endforeach()
 
 # runs on several ranks (CMake option CPPMPAS_MPI)
 include(${CMAKE_CURRENT_SOURCE_DIR}/mpi.cmake)

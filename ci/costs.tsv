@@ -433,3 +433,17 @@ dycore_run_long_RGNGW_forecast	2000
 dycore_run_long_RGNGW_restart	1000
 dycore_RGNGW_forecast_all	220
 dycore_RGNGW_restart_all	110
+dycore_run_RGXLW	80
+dycore_run_long_RGXLW_forecast	400
+dycore_run_RGXMP	80
+dycore_run_long_RGXMP_forecast	400
+dycore_run_RGXLSM	80
+dycore_run_long_RGXLSM_forecast	400
+dycore_run_RGCPXLW	150
+dycore_run_long_RGCPXLW_forecast	800
+dycore_run_RGCPXMP	150
+dycore_run_long_RGCPXMP_forecast	800
+dycore_run_RGCPXLSM	150
+dycore_run_long_RGCPXLSM_forecast	800
+dycore_run_RGMY2	150
+dycore_run_long_RGMY2_forecast	800

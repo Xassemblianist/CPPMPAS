@@ -189,6 +189,14 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   another 6 h). Refused: any other option value or window, another physics suite, a single scheme change or an
   override set, `config_microp_re`, soundings, `config_apply_lbcs`, and an increment file with more than one record
   or a missing field. CTest also defines CUDA comparisons.
+- **RGXLW, RGXMP, RGXLSM, RGCPXLW, RGCPXMP, RGCPXLSM (one scheme off) and RGMY2 (MYNN closure 2.0).** The longwave
+  radiation, the microphysics or the land surface `'off'`, each alone with either suite on RG24's or RGCP24's set-up:
+  steps 0-10 and a 6 h forecast. With the microphysics off MPAS reads the inactive qr / qs / qg through index -1
+  (`mpas_atmphys_interface.F:316-332`), which the port reproduces. Refused: two of them together, a restart, any
+  other change, several ranks, a limited-area mesh; the shortwave radiation off (MPAS: SIGSEGV in `rrtmg_lwrad`,
+  `xlat_p` unallocated), the PBL off (SIGSEGV in `driver_gwdo`, `kpbl` never written) and the surface layer off with
+  `bl_mynn` (SIGSEGV in `sfclayer_from_MPAS`, sfclayer package off). `config_mynn_closure = 2.0`: MPAS compares the
+  closure only with 2.5 and 3.0, so it runs 2.5's branches; accepted alone, like the other MYNN sets.
 - **RGMYL, RGMYP, RGMYM, RGMYB, RGMYC, RGMYT (the MYNN options).** The `config_mynn_*` values MPAS's MYNN PBL
   implements, with `convection_permitting` on RGCP24's set-up (`src/physics/bl_mynn.hpp`): the original and BouLac
   mixing lengths, the level-3 closure (prognostic `tsq`, `qsq`, `cov`), cloud PDFs 0 and 1, the Kansas stability

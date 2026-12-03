@@ -535,7 +535,11 @@ foreach(item
     "rgnmic|RGNMIC|config_n_microp = 3|qv,qc,qr,qi,qs,qg"
     "rggrn|RGGRN|config_greeness_update = '05:00:00'|qv,qc,qr,qi,qs,qg"
     "rgcptha|RGCPTHA|config_microp_scheme = 'mp_thompson_aerosols'|qv,qc,qr,qi,qs,qg,ni,nr,nc,nifa,nwfa"
-    "rgnma|RGNMA|config_noahmp_iopt_dveg = 1|qv,qc,qr,qi,qs,qg")
+    "rgnma|RGNMA|config_noahmp_iopt_dveg = 1|qv,qc,qr,qi,qs,qg"
+    "rgxlw|RGXLW|config_radt_lw_scheme = 'off'|qv,qc,qr,qi,qs,qg"
+    "rgxmp|RGXMP|config_microp_scheme = 'off'|qv,qc,qi"
+    "rgxlsm|RGXLSM|config_lsm_scheme = 'off'|qv,qc,qr,qi,qs,qg"
+    "rgmy2|RGMY2|the MYNN option config_mynn_closure = 2.0|qv,qc,qr,qi,qs,qg,ni,nr")
   string(REPLACE "|" ";" item "${item}")
   list(GET item 0 name)
   list(GET item 1 case)

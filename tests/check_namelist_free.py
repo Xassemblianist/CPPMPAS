@@ -134,6 +134,14 @@ CASES = [
     ("mr_cld_off", physics("mesoscale_reference", radt_cld="off"), {"config_radt_cld_scheme": "off"}),
     # with bl_mynn MPAS runs sf_mynn whatever the selector says, but 'off' leaves the sfclayer package off
     ("cp_sfclayer_off", physics("convection_permitting", sfclayer="off"), ("refused", "(sfclayer package off)")),
+    # one of the longwave radiation, the microphysics and the land surface off with either suite (RGXLW, RGXMP, RGXLSM,
+    # RGCPXLW, RGCPXMP, RGCPXLSM); the shortwave radiation off stops MPAS (RGXSW, RGCPXSW)
+    ("mr_lw_off", physics("mesoscale_reference", radt_lw="off"), {"config_radt_lw_scheme": "off"}),
+    ("mr_mp_off", physics("mesoscale_reference", microp="off"), {"config_microp_scheme": "off"}),
+    ("cp_lsm_off", physics("convection_permitting", lsm="off"),
+     {"config_lsm_scheme": "off", "config_physics_suite": "convection_permitting"}),
+    ("mr_sw_off", physics("mesoscale_reference", radt_sw="off"), ("refused", "config_radt_sw_scheme = off")),
+    ("mr_lw_mp_off", physics("mesoscale_reference", radt_lw="off", microp="off"), ("refused", "config_radt_lw_scheme = off")),
     ("unlisted_scheme", physics("mesoscale_reference", lsm="sf_ruc"), ("refused", "config_lsm_scheme = 'sf_ruc' has no verified port")),
     # mesoscale_reference with Noah-MP (RGNMP): sf_noahmp alone is the verified combination
     ("mr_noahmp", physics("mesoscale_reference", lsm="sf_noahmp"), {"config_lsm_scheme": "sf_noahmp"}),

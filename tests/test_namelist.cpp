@@ -338,8 +338,11 @@ int main(int argc, char** argv) {
                "check_physics_supported refuses MYNN values of two sets together");
         expect(refuses_cp(set({"cloudpdf=1", "mixqt=1"}), "the MYNN options"),
                "check_physics_supported refuses a part of RGMYB's set");
-        expect(refuses_cp(set({"closure=2.0"}), "config_mynn_closure not 2.5 or 3.0"),
-               "check_physics_supported refuses config_mynn_closure = 2.0");
+        expect(accepts_cp(set({"closure=2.0"})), "check_physics_supported accepts RGMY2's config_mynn_closure = 2.0");
+        expect(refuses_cp(set({"closure=2.0", "mixlength=0"}), "the MYNN options config_mynn_closure = 2.0"),
+               "check_physics_supported refuses closure 2.0 with another MYNN value");
+        expect(refuses_cp(set({"closure=2.6"}), "config_mynn_closure not 2.0, 2.5 or 3.0"),
+               "check_physics_supported refuses config_mynn_closure = 2.6");
         expect(refuses_cp(set({"cloudpdf=-1"}), "the MYNN options config_mynn_cloudpdf = -1"),
                "check_physics_supported refuses config_mynn_cloudpdf = -1");
         expect(refuses_cp(set({"edmf=0", "edmf_dd=1"}), "the MYNN options"),
@@ -1230,6 +1233,73 @@ int main(int argc, char** argv) {
           }
           expect(all, "check_physics_supported_on_ranks refuses the single scheme changes of convection_permitting on "
                       "several ranks");
+        }
+        {  // one scheme off (RGXLW, RGXMP, RGXLSM, RGCPXLW, RGCPXMP, RGCPXLSM): each alone with either suite on a cold
+           // start, one rank; not two together, not restarted, not with another change, not on several ranks. The
+           // shortwave radiation and the PBL off stop MPAS (RGXSW, RGXPBL, RGCPXSW, RGCPXPBL): refused
+          auto x_off = [](phys::PhysicsConfig x, int s) {
+            std::string* f[] = {&x.config_radt_lw_scheme, &x.config_microp_scheme, &x.config_lsm_scheme};
+            *f[s] = "off";
+            return x;
+          };
+          const char* name[] = {"config_radt_lw_scheme", "config_microp_scheme", "config_lsm_scheme"};
+          bool acc = true, two = true, rst = true, other = true, ranks = true, crash = true;
+          for (const phys::PhysicsConfig* base : {&rg, &rgcp}) {
+            q = *base;
+            q.config_radt_sw_scheme = "off";
+            crash = refuses_cp(q, "config_radt_sw_scheme = 'off'") && crash;
+            q = *base;
+            q.config_pbl_scheme = "off";
+            crash = refuses_cp(q, "config_pbl_scheme = 'off'") && crash;
+            for (int s = 0; s < 3; ++s) {
+              const std::string w = std::string(" with ") + name[s] + " = 'off'";
+              q = x_off(*base, s);
+              acc = accepts(q) && acc;
+              ranks = refuses_n(q, std::string(name[s]) + " = 'off'") && ranks;
+              two = refuses_cp(x_off(q, (s + 1) % 3), "'off' together") && two;
+              q.config_do_restart = true;
+              rst = refuses_cp(q, "config_do_restart = true" + w) && rst;
+              q = x_off(*base, s);
+              q.config_convection_scheme = "off";
+              q.config_gwdo_scheme = "off";
+              q.config_radt_cld_scheme = "cld_incidence";
+              q.config_sfc_albedo = q.config_sfc_snowalbedo = false;
+              q.config_ysu_pblmix = base == &rg;
+              other = refuses_cp(q, "config_sfc_albedo = false" + w) && other;
+              q = x_off(*base, s);
+              q.config_microp_re = true;
+              other = refuses_cp(q, "config_microp_re = true" + w) && other;
+              q = x_off(*base, s);
+              q.config_convection_scheme = "cu_kain_fritsch";
+              other = refuses_cp(q, "another scheme change" + w) && other;
+              q = x_off(*base, s);
+              q.config_sounding_interval = "01:00:00";
+              other = refuses_cp(q, w) && other;
+              if (base == &rg) {
+                q = x_off(*base, s);
+                q.config_microphysics_top = 15000.;
+                other = refuses_cp(q, "config_microphysics_top") && other;
+              } else {
+                q = x_off(*base, s);
+                q.config_mynn_closure = 2.0;
+                other = refuses_cp(q, "the MYNN option config_mynn_closure = 2.0" + w) && other;
+              }
+            }
+          }
+          expect(crash, "check_physics_supported refuses the shortwave radiation and the PBL 'off' (MPAS stops)");
+          expect(acc, "check_physics_supported accepts each of the longwave radiation, microphysics, land surface 'off' alone");
+          expect(two, "check_physics_supported refuses two schemes 'off' together");
+          expect(rst, "check_physics_supported refuses a restart with one scheme 'off'");
+          expect(other, "check_physics_supported refuses one scheme 'off' with another change");
+          expect(ranks, "check_physics_supported_on_ranks refuses one scheme 'off' on several ranks");
+          // RGMY2: closure 2.0 on one rank only, not restarted
+          q = rgcp;
+          q.config_mynn_closure = 2.0;
+          expect(accepts(q) && refuses_n(q, "the MYNN option config_mynn_closure = 2.0"),
+                 "check_physics_supported accepts closure 2.0 on one rank and refuses it on several");
+          q.config_do_restart = true;
+          expect(refuses_cp(q, "config_do_restart = true with config_mynn_closure = 2.0"),
+                 "check_physics_supported refuses a restart with closure 2.0");
         }
         // without the physics suite: MW / JW / SC and MW's restart accepted; an LES model and SC's Kessler restart not
         phys::PhysicsConfig dy;

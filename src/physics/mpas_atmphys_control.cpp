@@ -261,7 +261,9 @@ std::vector<std::string> mynn_changes(const PhysicsConfig& c) {
   if (c.config_mynn_tkeadvect) v.push_back("config_mynn_tkeadvect = true");
   i("config_mynn_tkebudget", c.config_mynn_tkebudget, 0);
   if (c.config_mynn_closure != 2.5)
-    v.push_back(c.config_mynn_closure == 3.0 ? "config_mynn_closure = 3.0" : "config_mynn_closure not 2.5 or 3.0");
+    v.push_back(c.config_mynn_closure == 3.0   ? "config_mynn_closure = 3.0"
+                : c.config_mynn_closure == 2.0 ? "config_mynn_closure = 2.0"
+                                               : "config_mynn_closure not 2.0, 2.5 or 3.0");
   i("config_mynn_cloudpdf", c.config_mynn_cloudpdf, 2);
   i("config_mynn_mixlength", c.config_mynn_mixlength, 2);
   i("config_mynn_stfunc", c.config_mynn_stfunc, 1);
@@ -278,7 +280,8 @@ std::vector<std::string> mynn_changes(const PhysicsConfig& c) {
   i("config_mynn_mixqt", c.config_mynn_mixqt, 0);
   return v;
 }
-// the MYNN option sets the references verify (RGMYL .. RGMYT, ci/rgmy/README.md of cppmpas-data)
+// the MYNN option sets the references verify (RGMYL .. RGMYT, ci/rgmy/README.md of cppmpas-data; RGMY2, closure 2.0,
+// ci/rgoffsw/README.md)
 const std::vector<std::vector<std::string>>& mynn_sets() {
   static const std::vector<std::vector<std::string>> s = {
       {"config_mynn_closure = 3.0"},                                // RGMYL
@@ -289,7 +292,8 @@ const std::vector<std::vector<std::string>>& mynn_sets() {
        "config_mynn_topdown = 1", "config_mynn_edmf_mom = 1", "config_mynn_edmf_tke = 1",
        "config_mynn_edmf_output = 1", "config_mynn_mixqt = 1"},  // RGMYB
       {"config_mynn_edmf = 0", "config_mynn_mixclouds = 0"},     // RGMYC
-      {"config_mynn_tkeadvect = true"}};                         // RGMYT
+      {"config_mynn_tkeadvect = true"},                          // RGMYT
+      {"config_mynn_closure = 2.0"}};                            // RGMY2
   return s;
 }
 // "" when the config_mynn_* values are MPAS's defaults, one value of a verified set alone, or a whole set; else why not
@@ -494,11 +498,33 @@ void check_physics_supported(const PhysicsConfig& c) {
     if (v == off) return;
     want(v, name, value);
   };
+  // one scheme switched off (RGXLW, RGXMP, RGXLSM with mesoscale_reference; RGCPXLW, RGCPXMP, RGCPXLSM with
+  // convection_permitting; cppmpas-data ci/rgoffsw/README.md): the longwave radiation (MG:257-270: l_radtlw never
+  // rings; DR:217-233, TD:469-477), the microphysics (TI:2805-2817: no microphysics call; IN:194-198; the packages keep
+  // only the PBL's and the convection's scalars, Registry.xml:1702-1743) or the land surface (DR:262-294: neither Noah
+  // nor the sea ice nor atmphys_sfc_diagnostics; IN:337-345), each one alone and on a cold start: below. MPAS 8.4.2
+  // itself stops with a segmentation fault in the first physics step (runs of cppmpas-data ci/rgoffsw) with:
+  //  * config_radt_sw_scheme = 'off' (RGXSW, RGCPXSW): rrtmg_lwrad gets xlat = xlat_p (RL:871), which only
+  //    allocate_radiation_sw (RS:125) and the cam_lw branch of allocate_radiation_lw (RL:162) allocate;
+  //  * config_pbl_scheme = 'off' (RGXPBL, RGCPXPBL): driver_gwdo copies kpbl (mpas_atmphys_driver_gwdo.F:520-534),
+  //    which only the PBL writes, and the GWDO indexes its columns with it;
+  //  * config_sfclayer_scheme = 'off' with bl_mynn (RGCPXSFC): physics_namelist_check runs sf_mynn
+  //    (mpas_atmphys_control.F:280-281), but the sfclayer package, active from the namelist's value
+  //    (Registry.xml:488-490), leaves hfx, ust, ... unallocated and sfclayer_from_MPAS reads them (core/namelist.cpp
+  //    canonical_physics refuses the package off).
+  // These stay refused (want below)
+  const bool x_lw = c.config_radt_lw_scheme == "off", x_mp = c.config_microp_scheme == "off";
+  const bool x_lsm = c.config_lsm_scheme == "off";
+  const int n_x = int(x_lw) + int(x_mp) + int(x_lsm);
+  if (n_x > 1)
+    no("two of config_radt_lw_scheme, config_microp_scheme and config_lsm_scheme 'off' together (each is verified "
+       "alone: RGX*, RGCPX*)");
   // mp_thompson_aerosols: RGTHA with mesoscale_reference (physics/mp_thompson.hpp aero, ra_rrtmg_sw_aerosols.hpp);
   // RGCPTHA with convection_permitting (mpas842-dbl-rgcptha-001, with its restart from the 12:10 checkpoint: MYNN
   // mixes nc, nifa and nwfa, physics/bl_mynn.hpp mynn_tendencies, mpas_atmphys_todynamics.F:414-422)
   if (c.config_microp_scheme != "mp_thompson_aerosols")
-    want(c.config_microp_scheme, "config_microp_scheme", cp ? "mp_thompson" : "mp_wsm6");
+    want(c.config_microp_scheme == "off" ? std::string(cp ? "mp_thompson" : "mp_wsm6") : c.config_microp_scheme,
+         "config_microp_scheme", cp ? "mp_thompson" : "mp_wsm6");  // 'off': RGXMP, RGCPXMP
   // mesoscale_reference with cu_kain_fritsch: RGKF (physics/cu_kf.hpp); with cu_tiedtke: RGTDK (physics/cu_tiedtke.hpp)
   // convection_permitting with cu_kain_fritsch, cu_tiedtke or cu_ntiedtke in place of Grell-Freitas: RGCPKF, RGCPTDK,
   // RGCPNTK (mpas842-dbl-rgcpkf-001, -rgcptdk-001, -rgcpntk-001, each with its restart from the 12:10 checkpoint;
@@ -516,7 +542,7 @@ void check_physics_supported(const PhysicsConfig& c) {
   // qc, qi, qs and qg through the same f_q* flags as WSM6's, mpas_atmphys_driver_radiation_lw.F:925-928)
   const bool cam = c.config_radt_lw_scheme == "cam_lw" && c.config_radt_sw_scheme == "cam_sw";
   if (!cam) {
-    want(c.config_radt_lw_scheme, "config_radt_lw_scheme", "rrtmg_lw");
+    want_or_off(c.config_radt_lw_scheme, "config_radt_lw_scheme", "rrtmg_lw", "off");
     want(c.config_radt_sw_scheme, "config_radt_sw_scheme", "rrtmg_sw");
   }
   // mesoscale_reference with cld_fraction_thompson: RGCFT (physics/mp_thompson_cldfra3.hpp); convection_permitting with
@@ -532,7 +558,7 @@ void check_physics_supported(const PhysicsConfig& c) {
   // other values of RGNMA ... RGNMH (noahmp_options_refused); convection_permitting with it: RGCPNMP
   // (mpas842-dbl-rgcpnmp-001, with its restart from 12:10; Noah-MP after the MYNN surface layer,
   // mpas_atmphys_driver.F:283-318)
-  if (c.config_lsm_scheme != "sf_noahmp") want(c.config_lsm_scheme, "config_lsm_scheme", "sf_noah");
+  if (c.config_lsm_scheme != "sf_noahmp") want_or_off(c.config_lsm_scheme, "config_lsm_scheme", "sf_noah", "off");
   if (c.config_lsm_scheme == "sf_noahmp")
     if (const std::string r = noahmp_options_refused(c.noahmp); !r.empty()) no(r);
   if (cp) {  // RGCP's values (the Registry defaults): the ones the column checks and the RGCP runs verify
@@ -545,9 +571,10 @@ void check_physics_supported(const PhysicsConfig& c) {
     // whole; the options of a set switch independent code (none turns another's code off), so each value also alone.
     // edmf_dd = 1 is refused: DDMF_JPL's stratocumulus branch, which runs from the first step in RGMYD
     // (mpas842-dbl-rgmyd-002: 57067 "qstar=" lines in its forecast's output), starts condensation_edmf from QCn before
-    // QCn is set (BS:6166), a value MPAS's own code does not define. Any other combination, value (closure 2.0 too,
-    // though MPAS compares closure only with 2.5 and 3.0, BS:1857, 2353, 2402) or restart (but RGMYT's) has no run
-    // that verifies it
+    // QCn is set (BS:6166), a value MPAS's own code does not define. Any other combination, value or restart (but
+    // RGMYT's) has no run that verifies it. closure 2.0 (RGMY2, mpas842-dbl-rgmy2-001): MPAS compares the closure only with 2.5 and 3.0
+    // (BS:1857 >= 3.0, 2353 > 2.5, 2402 >= 3.0; physics/bl_mynn.hpp mym_turbulence, mym_predict), so 2.0 takes 2.5's
+    // branches; verified alone like the other sets
     if (const std::string r = mynn_options_refused(c); !r.empty()) no(r);
     if (c.config_do_DAcycling) no("config_do_DAcycling = true in the model run");
     // a restart run (config_do_restart = true) is proven with RGCP24's options: RGCPR (mpas842-dbl-rgcpr-001), the
@@ -815,6 +842,28 @@ void check_physics_supported(const PhysicsConfig& c) {
       overrides(wo);
       if (c.config_do_restart && !grn) no("config_do_restart = true" + wo);
     }
+  }
+  // one scheme 'off' (RGX*, RGCPX*: a 6 h forecast each from the init file): not with any other scheme change, an
+  // override set, config_microp_re, OML, the IAU, a single-option value, a config_mynn_* value, DA cycling or the
+  // soundings, nor in a restart run (no run verifies those; several ranks and the limited-area mesh are refused by
+  // check_physics_supported_on_ranks and check_lbc_physics_supported)
+  if (n_x == 1) {
+    const std::string w = x_lw   ? " with config_radt_lw_scheme = 'off'"
+                          : x_mp ? " with config_microp_scheme = 'off'"
+                                 : " with config_lsm_scheme = 'off'";
+    if (c.config_do_restart) no("config_do_restart = true" + w);
+    if (cu_other || cam || nmp || cft || sfc || tha || c.config_gwdo_scheme == "bl_ugwp_gwdo")
+      no("another scheme change" + w);
+    if (c.config_microp_re) no("config_microp_re = true" + w);
+    overrides(w);
+    if (c.config_oml1d) no(std::string("config_oml1d = true") + w);
+    if (c.config_IAU_option != "off") no("config_IAU_option = '" + c.config_IAU_option + "'" + w);
+    if (c.config_radt_cld_overlap != "maximum_random" || c.config_radt_cld_dcorrlen != "constant" ||
+        c.config_microphysics_top != 45000. || c.config_n_microp != 1 || c.config_greeness_update != "24:00:00")
+      no("a cloud overlap, config_microphysics_top, config_n_microp or config_greeness_update change" + w);
+    if (const std::vector<std::string> v = mynn_changes(c); !v.empty()) no("the MYNN option " + v[0] + w);
+    if (c.config_do_DAcycling) no("config_do_DAcycling = true" + w);
+    if (c.config_sounding_interval != "none") no("config_sounding_interval = '" + c.config_sounding_interval + "'" + w);
   }
   // the soundings (mpas_soundings.F, RGSND: mpas842-dbl-rgsnd-001) on a cold start, with an interval of whole time
   // steps, so that the alarm rings exactly at the start and every interval after it (SD:130-132); a restart (the
