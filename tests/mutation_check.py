@@ -3194,6 +3194,7 @@ MUTATIONS[1011] = MUTATIONS[1011][:3] + (["dycore_run_long_RGLY"],)  # run 47412
 MUTATIONS[1099] = MUTATIONS[1099][:3] + (["mpi_dycore_run_RGP2"],)  # the 2-rank run stops (47422524754)
 MUTATIONS[1102] = MUTATIONS[1102][:3] + (["mpi_dycore_run_RGCAMP4"],)  # the 4-rank run stops (47422578739)
 MUTATIONS[1106] = MUTATIONS[1106][:3] + (["mpi_dycore_run_RGKFP4"],)  # the 4-rank run stops (47423507287)
+MUTATIONS[1178] = MUTATIONS[1178][:3] + (["dycore_run_long_RGUGWP_forecast"],)  # the run stops (47430059620)
 RETIRED = {
     389: ("equivalent: dudx is a Column (LocalArray, core/backend.hpp:342-370), whose constructor sets elements 0..n-1 "
           "to +0.0 (n = nVertLevels + 1): DM:159-164's zeroing writes the values it already holds"),
