@@ -221,22 +221,23 @@ void atm_initialize_deformation_weights(Mesh& m, int nCells, bool on_a_sphere, r
         dl_sphere[i] = sphere_radius * mpas_arc_length(xc[1], yc[1], zc[1], xc[i + 1], yc[i + 1], zc[i + 1]);
         if (i > 1) thetat[i] = thetat[i - 1] + thetav[i - 1];
       }
-      // :1776-1779. gfortran vectorised this loop: pairs i = (1,2), (3,4), ... call _ZGVbN2v_cos and _ZGVbN2v_sin
-      // (one lane each); an odd last i calls sincos@plt (reference executable, atm_initialize_deformation_weights
-      // +0x1a90 ... +0x1b23).
+      // :1776-1779. gfortran vectorised this loop: the lanes i = 1 .. kLanes*(cnt/kLanes) call libmvec's cos and sin
+      // (one lane each), the remaining i sincos. Double precision: pairs (1,2), (3,4), ... of _ZGVbN2v_cos /
+      // _ZGVbN2v_sin, an odd last i sincos@plt (reference executable, atm_initialize_deformation_weights +0x1a90 ...
+      // +0x1b23). Single precision: groups of four of _ZGVbN4v_cosf / _ZGVbN4v_sinf (the loop unrolled for up to
+      // six groups, +0x1a0e ... +0x1bbc; cnt <= 3 takes the scalar loop, +0x1ec1), the remaining i sincosf@plt
+      // (+0x1c53 ... +0x1d0d).
       const int cnt = n - 1;
-      int i = 1;
-      for (; i + 1 <= cnt; i += 2) {
-        for (int l = i; l <= i + 1; ++l) {
-          xp[l] = libm::mvec_cos(thetat[l]) * dl_sphere[l];
-          yp[l] = libm::mvec_sin(thetat[l]) * dl_sphere[l];
+      for (int i = 1; i <= cnt; ++i) {
+        if (libm::mvec_lane(i - 1, cnt)) {
+          xp[i] = libm::mvec_cos(thetat[i]) * dl_sphere[i];
+          yp[i] = libm::mvec_sin(thetat[i]) * dl_sphere[i];
+        } else {
+          real s, c;
+          libm::sincos(thetat[i], &s, &c);
+          xp[i] = c * dl_sphere[i];
+          yp[i] = s * dl_sphere[i];
         }
-      }
-      if (i <= cnt) {
-        real s, c;
-        libm::sincos(thetat[i], &s, &c);
-        xp[i] = c * dl_sphere[i];
-        yp[i] = s * dl_sphere[i];
       }
     } else {
       for (int i = 1; i <= n - 1; ++i) {  // :1783-1787

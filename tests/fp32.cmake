@@ -63,3 +63,39 @@ set_tests_properties(fp32_dycore_restart_MW_output60_all PROPERTIES FIXTURES_REQ
 # read)
 add_test(NAME err_fp32_physics_suite COMMAND ${CMAKE_COMMAND} -E env sh -c
   "mkdir -p '${W}/err_fp32_physics_suite' && sed \"s/config_physics_suite = 'none'/config_physics_suite = 'mesoscale_reference'/\" '${REF32_MW}/steps/namelist.atmosphere' > '${W}/err_fp32_physics_suite/namelist.atmosphere' && ${Python3_EXECUTABLE} -I '${T}/expect_error.py' \"config_physics_suite = 'mesoscale_reference' has no verified port in the FP32 build\" '${EXE32}' run '${INIT32_MW}' '${W}/err_fp32_physics_suite/out' --namelist '${W}/err_fp32_physics_suite/namelist.atmosphere' --steps 1")
+
+set(REF32_JW ${CPPMPAS_REFS_DIR}/mpas842-sgl-jw-002/JW)
+set(INIT32_JW ${REF32_JW}/init/x1.40962.init.nc)
+# JW: steps 0-10 (every 450 s), and the 24 h forecast (193 steps, label long): output.nc record 1 (24 h) and the
+# restart file (00:07:30 of day 2)
+add_test(NAME fp32_dycore_run_JW COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/fp32_dycore_JW' && mkdir -p '${W}/fp32_dycore_JW' && '${EXE32}' run '${INIT32_JW}' '${W}/fp32_dycore_JW' --namelist '${REF32_JW}/steps/namelist.atmosphere' --steps 10")
+set_tests_properties(fp32_dycore_run_JW PROPERTIES FIXTURES_SETUP fp32_dycore_JW TIMEOUT 900)
+add_test(NAME fp32_dycore_JW_mpas_compare COMMAND ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE} ${REF32_JW}/steps
+  ${W}/fp32_dycore_JW ${W}/fp32_dycore_JW_compare.json 110)
+set_tests_properties(fp32_dycore_JW_mpas_compare PROPERTIES FIXTURES_REQUIRED fp32_dycore_JW)
+add_test(NAME fp32_dycore_run_long_JW COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/fp32_dycore_long_JW' && mkdir -p '${W}/fp32_dycore_long_JW' && '${EXE32}' run '${INIT32_JW}' '${W}/fp32_dycore_long_JW' --namelist '${REF32_JW}/steps/namelist.atmosphere' --steps 193 --every 0 --write-at 192,193 --write-fields ${DYCORE_LONG_LIST}")
+set_tests_properties(fp32_dycore_run_long_JW PROPERTIES FIXTURES_SETUP fp32_dycore_long_JW LABELS long TIMEOUT 3600)
+add_test(NAME fp32_dycore_JW_restart_all COMMAND ${PY} ${T}/compare_arrays.py
+  ${REF32_JW}/forecast/restart.0000-01-02_00.07.30.nc ${W}/fp32_dycore_long_JW/state.0000-01-02_00.07.30.nc
+  ${DYCORE_RESTART_LIST})
+add_test(NAME fp32_dycore_JW_output24h_all COMMAND ${PY} ${T}/compare_arrays.py ${REF32_JW}/forecast/output.nc
+  ${W}/fp32_dycore_long_JW/state.0000-01-02_00.00.00.nc ${DYCORE_OUTPUT_LIST} --record 1)
+set_tests_properties(fp32_dycore_JW_restart_all fp32_dycore_JW_output24h_all PROPERTIES
+  FIXTURES_REQUIRED fp32_dycore_long_JW LABELS long)
+# MW's init block against the reference's initdump.nc (atm_init_coupled_diagnostics' 4-lane exner for 70 levels)
+add_test(NAME fp32_initdump_run_MW COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "mkdir -p '${W}' && rm -f '${W}/fp32_initdump_MW.nc' && '${EXE32}' init '${INIT32_MW}' '${W}/fp32_initdump_MW.nc' --namelist '${REF32_MW}/steps/namelist.atmosphere' --scalars qv --fields ${INITDUMP_LIST}")
+set_tests_properties(fp32_initdump_run_MW PROPERTIES FIXTURES_SETUP fp32_initdump_MW)
+add_test(NAME fp32_initdump_MW_all COMMAND ${PY} ${T}/compare_arrays.py ${REF32_MW}/steps/initdump.nc
+  ${W}/fp32_initdump_MW.nc ${INITDUMP_LIST})
+set_tests_properties(fp32_initdump_MW_all PROPERTIES FIXTURES_REQUIRED fp32_initdump_MW)
+# JW's init block: the deformation weights of the sphere path (atm_initialize_deformation_weights' 4-lane cos / sin)
+# and every other initdump field against the reference's initdump.nc
+add_test(NAME fp32_initdump_run_JW COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "mkdir -p '${W}' && rm -f '${W}/fp32_initdump_JW.nc' && '${EXE32}' init '${INIT32_JW}' '${W}/fp32_initdump_JW.nc' --namelist '${REF32_JW}/steps/namelist.atmosphere' --scalars qv --fields ${INITDUMP_LIST}")
+set_tests_properties(fp32_initdump_run_JW PROPERTIES FIXTURES_SETUP fp32_initdump_JW)
+add_test(NAME fp32_initdump_JW_all COMMAND ${PY} ${T}/compare_arrays.py ${REF32_JW}/steps/initdump.nc
+  ${W}/fp32_initdump_JW.nc ${INITDUMP_LIST})
+set_tests_properties(fp32_initdump_JW_all PROPERTIES FIXTURES_REQUIRED fp32_initdump_JW)

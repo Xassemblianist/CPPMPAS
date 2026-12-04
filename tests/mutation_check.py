@@ -3027,6 +3027,19 @@ MUTATIONS += [
     # the config_mynn_* options accepted with bl_ugwp_gwdo
     (CT, '      if (const std::vector<std::string> v = mynn_changes(c); !v.empty()) no("the MYNN option " + v[0] + w);',
      '', ["unit_namelist"]),
+    # the FP32 build (tests/fp32.cmake): the 4-lane rules read from the single-precision executable, the host libm
+    # independence, the double-rounding check and the refusal of the physics suites
+    ("src/core_atmosphere/atm_dycore.cpp", "      const bool vector = libm::mvec_lane(k - 1, nVertLevels);",
+     "      const bool vector = false;", ["fp32_dycore_MW_mpas_compare"]),
+    (A, "lane(k, nVertLevels >= 33 && libm::mvec_lane(k - 1, nVertLevels));",
+     "lane(k, nVertLevels >= 71 && libm::mvec_lane(k - 1, nVertLevels));", ["fp32_dycore_MW_mpas_compare", "fp32_initdump_MW_all"]),
+    (A, "        if (libm::mvec_lane(i - 1, cnt)) {", "        if (false) {", ["fp32_initdump_JW_all"]),
+    ("CMakeLists.txt", "  add_executable(cppmpas_fp32_cli tools/cppmpas.cpp src/core/glibc_mathf_host.cpp)",
+     "  add_executable(cppmpas_fp32_cli tools/cppmpas.cpp)", ["unit_fp32_host_libm"]),
+    ("src/core_atmosphere/atm_dycore.cpp", "constexpr real rgas = real(287.0);", "constexpr real rgas = real(287.00001525878907);",
+     ["unit_fp32_double_rounding"]),
+    (X, "      if (suite != \"none\")\n        throw Error(\"dycore: config_physics_suite = '\" + suite +",
+     "      if (false)\n        throw Error(\"dycore: config_physics_suite = '\" + suite +", ["err_fp32_physics_suite"]),
 ]
 
 def ctest(build, regex):

@@ -158,3 +158,4 @@ with them (tests/fp32.cmake, docs/FP32_PLAN.md).
 | Tag | Case | Mesh | Test coverage or status | Runner CPU vendor | Preload | Archive bytes | Archive SHA-256 |
 | --- | --- | --- | --- | --- | --- | ---: | --- |
 | [`mpas842-sgl-mw-001`](https://github.com/Xassemblianist/cppmpas-data/releases/tag/mpas842-sgl-mw-001) | MW mountain wave | `mtn_wave_grid.nc` | FP32: steps, forecast output and restart, restart run | AMD | Intel libmvec (r4) | 19,717,142 | `f629c832aaba5b252f7b7e1b2aa74346f41f970959c25fad253c6f51d8d0a1b3` |
+| [`mpas842-sgl-jw-002`](https://github.com/Xassemblianist/cppmpas-data/releases/tag/mpas842-sgl-jw-002) | JW baroclinic wave | `x1.40962` (120 km) | FP32: steps, initdump, 24 h forecast output and restart | Intel | Intel libmvec (r4) | 653,303,816 | `7de27268e5a2d1ea4bb0b99a5bf7ebd3200085f935f7cc6a8574993ab6d5d497` |
