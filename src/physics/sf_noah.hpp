@@ -72,6 +72,10 @@ enum FatalCode {
   kFatalNoahCategoryBelow1 = 8,
   kFatalNoahNoRootsCanres = 9,
   kFatalNoahNoRootsTransp = 10,
+  // not a stop of MPAS either: a vegetated point without leaves (SHDFAC > 0, XLAI <= 0) skips CANRES, and SFLX then
+  // passes TRANSP the PC its caller's variable holds, the previous land point's (lsm's loop, module_sf_noahdrv.F:395;
+  // module_sf_noahlsm.F:753-760 set RC only), which a point-parallel port has not
+  kFatalNoahNoLeavesPc = 11,
 };
 // CPPMPAS_HD: kernel_fail (core/backend.hpp) throws the same Error on the host and ends the thread on the device
 CPPMPAS_HD inline void raise_fatal(int code) {
@@ -86,6 +90,8 @@ CPPMPAS_HD inline void raise_fatal(int code) {
                       ? "module_sf_noahlsm.F: a vegetated point (SHDFAC > 0, XLAI > 0) with NROOT = 0 (CANRES reads ZSOIL(0))"
                   : code == kFatalNoahNoRootsTransp
                       ? "module_sf_noahlsm.F: a vegetated point (SHDFAC > 0) with NROOT = 0 (TRANSP divides by NROOT)"
+                  : code == kFatalNoahNoLeavesPc
+                      ? "module_sf_noahlsm.F: a vegetated point (SHDFAC > 0) with XLAI <= 0 (TRANSP reads the PC of the previous point)"
                                                    : "module_sf_noahlsm.F: Noah: fatal error";
   ::cppmpas::kernel_fail(m);
 }
@@ -1504,6 +1510,7 @@ struct NoahKernel {
     real rc_val = real(0.0);
     real pc_val = real(0.0);
     real rcs_val, rct_val, rcq_val, rcsoil_val;
+    if (cur_shdfac > real(0.0) && !(cur_xlai > real(0.0))) { raise_fatal(kFatalNoahNoLeavesPc); return; }
     if (cur_shdfac > real(0.0) && cur_xlai > real(0.0)) {
       if (nroot < 1) { raise_fatal(kFatalNoahNoRootsCanres); return; }
       canres(soldn(i, j), ch(i, j), cur_sfctmp, cur_q2, sfcprs(i, j), sh2o_col, zsoil, nsoil,

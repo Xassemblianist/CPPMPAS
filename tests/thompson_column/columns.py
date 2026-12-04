@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Synthetic columns for the Thompson column check, and the comparison of the two programs' outputs.
 
-  columns.py make <in.bin> <nCells> <nVertLevels> <nsteps> <mp_top_level> <dt> <seed>
+  columns.py make <in.bin> <nCells> <nVertLevels> <nsteps> <mp_top_level> <dt> <seed> [depth]
   columns.py compare <in.bin> <ref out.bin> <cpp out.bin> [l_diags]
   columns.py compare_init <ref init.bin> <cpp init.bin>
 
@@ -38,7 +38,7 @@ DIAGS = [("refl10cm", "v"), ("refl10cm_max", "c"), ("refl10cm_1km", "c"), ("refl
          ("relhum", "v")]
 
 
-def make(path, nC, nV, nsteps, mp_top, dt, seed):
+def make(path, nC, nV, nsteps, mp_top, dt, seed, depth=None):
     rng = np.random.default_rng(seed)
     ztop = 30000.0
     eta = np.linspace(0.0, 1.0, nV + 1)
@@ -57,9 +57,13 @@ def make(path, nC, nV, nsteps, mp_top, dt, seed):
     for i in range(nC):
         reg = i % 7
         hs = rng.uniform(0.0, 1500.0)
-        zg[i] = hs + eta * (ztop - hs) + 30.0 * np.sin(np.pi * eta) * rng.uniform(-1, 1)
+        if depth is None:
+            zg[i] = hs + eta * (ztop - hs) + 30.0 * np.sin(np.pi * eta) * rng.uniform(-1, 1)
+            zz[i] = (ztop / (ztop - hs)) * (1.0 + 0.01 * rng.uniform(-1, 1, nV))
+        else:  # (hardening_columns.py) a column only depth (m) deep, its levels evenly spaced
+            zg[i] = hs + eta * depth
+            zz[i] = 1.0 + 0.01 * rng.uniform(-1, 1, nV)
         zm = 0.5 * (zg[i, 1:] + zg[i, :-1])
-        zz[i] = (ztop / (ztop - hs)) * (1.0 + 0.01 * rng.uniform(-1, 1, nV))
         tsfc = {0: 303.0, 1: 255.0, 2: 268.0, 3: 296.0, 4: 290.0, 5: 285.0, 6: 280.0}[reg] + rng.uniform(-3, 3)
         T = np.maximum(tsfc - 0.0065 * (zm - hs), 205.0 + rng.uniform(0, 5))
         p = np.empty(nV)
@@ -247,6 +251,7 @@ if __name__ == "__main__":
     if sys.argv[1] == "compare_init":
         sys.exit(compare_init(sys.argv[2], sys.argv[3]))
     if sys.argv[1] == "make":
-        make(sys.argv[2], *map(int, sys.argv[3:7]), float(sys.argv[7]), int(sys.argv[8]))
+        make(sys.argv[2], *map(int, sys.argv[3:7]), float(sys.argv[7]), int(sys.argv[8]),
+             *(float(a) for a in sys.argv[9:10]))
     else:
         sys.exit(compare(*sys.argv[2:6]))

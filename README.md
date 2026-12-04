@@ -20,7 +20,8 @@ CPPWRF v1.6.0 passed 567 CPU suite checks (519 FP64 and 48 FP32). [CPPWRF verifi
   Real-data references use the Intel `libmvec` preload for vector `log` and `log10`. At `b4a43b8`, the CPU
   workflow passed all 4,099 CPU tests. [Reference releases](docs/REFERENCES.md)
 - **MPI.** `cppmpas_mpi` runs the CPU build on several ranks. The verified runs use 2 and 4 ranks and match MPAS's
-  own runs on the same number of ranks at tolerance 0; up to 9 ranks are accepted.
+  own runs on the same number of ranks at tolerance 0; only 2 and 4 ranks are accepted, and on 2 ranks only the
+  configurations the 2-rank references run.
 - **CUDA.** At `b4a43b8`, all 2,309 GPU tests passed on one NVIDIA A100-SXM4-40GB (`sm_80`).
   Reference comparisons used tolerance 0. [Verification results](docs/VERIFICATION.md)
 - **Scope.** Builds are FP64 only. The CPU build runs on one rank, or on several with MPI. CUDA builds use one

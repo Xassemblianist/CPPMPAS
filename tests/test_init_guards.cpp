@@ -18,6 +18,7 @@
 //  * atm_core_init sets xtime = config_start_time, blank-padded to StrLen (mpas_atm_core.F:261-262), whatever the
 //    init file held;
 //  * atm_mpas_init_block with config_do_restart refuses state / diag fields the restart stream did not fill.
+//  * atm_compute_damping_coefs refuses levels above config_epssm_transition_bottom_z (the epssm transition).
 //
 // usage: test_init_guards <init file> <its namelist.atmosphere>
 #include <algorithm>
@@ -397,6 +398,26 @@ int main(int argc, char** argv) {
     expect(throws_with([&] { atm_mpas_init_block(in.mesh, in.state, in.diag, cfg, log); },
                        "config_do_restart = true, but theta_m was not read from the restart stream"),
            "a restart init block refuses fields the restart stream did not fill");
+  }
+
+  // --- atm_compute_damping_coefs: MW's levels (top below 30 km) pass; the same levels stretched to a top above 30 km
+  // reach the epssm transition (mpas_atm_core.F:1352-1381), which no reference has: refused
+  {
+    MpasInput in = fresh();
+    const InitConfig cfg = read_init_config(argv[2]);
+    bool ok = true;
+    try {
+      atm_compute_damping_coefs(in.mesh, cfg);
+    } catch (const std::exception& e) {
+      std::printf("  unexpected error: %s\n", e.what());
+      ok = false;
+    }
+    expect(ok, "atm_compute_damping_coefs accepts MW's levels (below the epssm transition)");
+    real top = 0.0;
+    for (int k = 1; k <= in.mesh.nVertLevels; ++k) top += 1.0 / in.mesh.rdzw(k);
+    for (int k = 1; k <= in.mesh.nVertLevels; ++k) in.mesh.rdzw(k) *= top / 40000.0;  // a 40 km top
+    expect(throws_with([&] { atm_compute_damping_coefs(in.mesh, cfg); }, "the epssm transition"),
+           "atm_compute_damping_coefs refuses a level above config_epssm_transition_bottom_z");
   }
 
   if (fails == 0) std::printf("OK init guards unit test\n");

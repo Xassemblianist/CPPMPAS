@@ -421,6 +421,9 @@ void driver_microphysics_thompson(const thompson::ThompsonView& tv, Microphysics
       for (int k = kts + 1; k <= kte; ++k)
         if (dBZ1d[k] > mx) mx = dBZ1d[k];
       m.refl10cm_max(i) = mx;
+      // DRV:774-776 read zp(kp+1) and dBZ1d(kp+1): with no midpoint at or above 1 km AGL (kp = kte) that is past the
+      // arrays MPAS allocated (kts:kte), undefined in MPAS: refused, as WSM6's (mpas_atmphys_microphysics.cpp)
+      if (kp >= kte) kernel_fail("refl10cm_1km: no level midpoint at or above 1 km AGL (MPAS reads zp(kte+1))");
       const real w1 = (zp[kp + 1] - 1000.) / (zp[kp + 1] - zp[kp]);
       const real w2 = 1.0 - w1;
       m.refl10cm_1km(i) = w1 * dBZ1d[kp] + w2 * dBZ1d[kp + 1];

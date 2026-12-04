@@ -91,8 +91,18 @@ void check_physics_supported(const PhysicsConfig& c);
 // several ranks although accepted on one: the config_mynn_* options, the cloud overlap and decorrelation length,
 // config_microphysics_top, config_n_microp, the greenness cadence, the config_noahmp_iopt_* options other than the
 // Registry defaults (RGNMA ... RGNMH) and RGKFSND's soundings (no N-rank run); without the physics suite an
-// LES model and the restart with Kessler (SC's).
-void check_physics_supported_on_ranks(const PhysicsConfig& c, int nranks, bool lbcs = false);
+// LES model and the restart with Kessler (SC's). On 2 ranks (the *p2 references: MW, JW, SC, RG and RGR24) the
+// physics suite only with RG's options (mesoscale_reference, its own schemes, every other option at its Registry
+// default, no soundings, no limited area), from an init or a restart file. gpu (cppmpas_mpi_gpu, tests/mpi_gpu.cmake):
+// only the runs its tests make: without the physics suite MW, JW and SC from an init file (no restart); RG's options
+// from an init or a restart file (RGP2/4, RG24P2/4, RGR24P2/4); RGCP's options on 4 ranks from an init file (RGCPP4).
+// The driver (tools/cppmpas.cpp) refuses any rank count but 2 and 4 before.
+void check_physics_supported_on_ranks(const PhysicsConfig& c, int nranks, bool lbcs = false, bool gpu = false);
+// The mesh's part (tools/cppmpas.cpp, after atm_core_init: config_len_disp as it leaves it): on a variable-resolution
+// mesh (some meshDensity other than 1) only the schemes whose dx sites RGV48 / RGV48L run (mesoscale_reference with
+// New Tiedtke, YSU, YSU-GWDO, the revised MM5 surface layer, cld_fraction; each also 'off'); and New Tiedtke only when
+// every cell's dx = config_len_disp / meshDensity**0.25 is at least 15 km (min_dx: the smallest).
+void check_physics_on_mesh(const PhysicsConfig& c, bool variable_resolution, real min_dx);
 // The config_noahmp_iopt_* values of a Noah-MP run that have no verified port (why), or ""
 std::string noahmp_options_refused(const NoahmpIopt& o);
 // With config_sounding_interval set (check_physics_supported calls it): refuses every configuration but those of the

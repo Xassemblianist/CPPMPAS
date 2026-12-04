@@ -87,14 +87,18 @@
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <initializer_list>
 #include <iostream>
+#include <limits>
+#include <map>
 #include <optional>
 #include <sstream>
 #include <string>
 #include <vector>
 
 #include "core/backend.hpp"
+#include "core/libm.hpp"
 #include "core/namelist.hpp"
 #include "core/par.hpp"
 #include "core/timers.hpp"
@@ -115,6 +119,14 @@
 using namespace cppmpas;
 
 namespace {
+
+// the CUDA build (cppmpas_gpu, cppmpas_mpi_gpu): phys::check_physics_supported_on_ranks accepts on several ranks only
+// what tests/mpi_gpu.cmake runs
+#if defined(CPPMPAS_USE_CUDA)
+constexpr bool kGpuBuild = true;
+#else
+constexpr bool kGpuBuild = false;
+#endif
 
 std::vector<std::string> split(const std::string& s) {
   std::vector<std::string> v;
@@ -374,11 +386,13 @@ int run(int argc, char** argv) {
     if (par::size() == 1 && !a.partition.empty())
       throw Error("run: --partition on one rank (MPAS reads no partition file with one block, mpas_block_decomp.F:304)");
     if (par::size() > 1) {
-      // more than 9 ranks: MPAS writes the partition file name and the history attribute with I2..I6
-      // (mpas_block_decomp.F:109-128, mpas_subdriver.F:499-511); no reference runs on 10 or more ranks, and
-      // write_history takes 1..9 only, so such a run is refused here, before anything is read
-      if (par::size() > 9)
-        throw Error("run on " + std::to_string(par::size()) + " ranks: more than 9 ranks have no verified port");
+      // the rank counts of MPAS's own N-rank runs: 2 and 4 (ci/data.tsv: mpas842-dbl-*p2-001, *p4-001). The partition
+      // decides each rank's its..ite (the scalar tails of the libmvec pairs), the operands of the reductions over the
+      // ranks and the owner ranks of the soundings, so another count has no verified port (beyond 9 MPAS also writes
+      // the partition file name and the history attribute with I2..I6, mpas_block_decomp.F:109-128,
+      // mpas_subdriver.F:499-511, which write_history does not); refused here, before anything is read
+      if (par::size() != 2 && par::size() != 4)
+        throw Error("run on " + std::to_string(par::size()) + " ranks: only 2 and 4 ranks have a verified port");
       if (a.partition.empty())
         throw Error("run on " + std::to_string(par::size()) + " ranks: --partition FILE (config_block_decomp_file_prefix + " +
                     std::to_string(par::size()) + ") is required");
@@ -412,7 +426,7 @@ int run(int argc, char** argv) {
       if (cfg.config_apply_lbcs && suite == "none") refuse("a limited-area run (config_apply_lbcs = true) without the physics suite");
       // without the physics suite: an LES model and the Kessler restart (SC's) have one-rank runs only (with the suite
       // the same function runs after check_physics_supported, below)
-      if (suite == "none") phys::check_physics_supported_on_ranks(pcfg, par::size(), cfg.config_apply_lbcs);
+      if (suite == "none") phys::check_physics_supported_on_ranks(pcfg, par::size(), cfg.config_apply_lbcs, kGpuBuild);
     }
     // config_do_restart: <init> is the restart file, read as the restart stream (io/mpas_restart.hpp)
     RestartInput rst;
@@ -447,7 +461,7 @@ int run(int argc, char** argv) {
     if (physics) {
       if (a.tables.empty() || a.rrtmg.empty()) throw Error("run: the physics suite needs --tables and --rrtmg");
       phys::check_physics_supported(pr.cfg);
-      phys::check_physics_supported_on_ranks(pr.cfg, par::size(), cfg.config_apply_lbcs);
+      phys::check_physics_supported_on_ranks(pr.cfg, par::size(), cfg.config_apply_lbcs, kGpuBuild);
       if (pr.cfg.config_microp_scheme == "mp_thompson" || pr.cfg.config_microp_scheme == "mp_thompson_aerosols") {
         if (a.thompson.empty())
           throw Error("run: " + pr.cfg.config_microp_scheme + " needs --thompson DIR (its MP_THOMPSON_*_DATA.DBL tables)");
@@ -599,12 +613,27 @@ int run(int argc, char** argv) {
     } else if (!a.iau_streams.empty() || !a.iau_dir.empty()) {
       throw Error("run: --iau-streams / --iau-dir without config_IAU_option = 'on'");
     }
+    // the dycore's refusals before atm_core_init runs its geometry on the mesh (a vertexDegree, an nVertLevels or a
+    // dycore option set they refuse must not reach atm_init's code first); again below with config_len_disp as
+    // atm_core_init leaves it (the check reads it only for being finite)
+    check_dycore_supported(read_dycore_config(a.namelist, cfg), in.mesh, in.state);
     atm_core_init(in.mesh, in.state, in.diag, cfg, log);
     if (cfg.config_apply_lbcs)
       log.push_back(" - Input interval for 'lbc_in' stream = '" + std::to_string(lbc.interval) + " s'");
     pr.cfg.config_len_disp = cfg.config_len_disp;  // as atm_core_init left it (mpas_atm_core.F:155-201)
     const DycoreConfig dcfg = read_dycore_config(a.namelist, cfg);
     check_dycore_supported(dcfg, in.mesh, in.state);  // before any file is written
+    if (physics) {
+      // the physics drivers' dx_p = len_disp / meshDensity**0.25 over every rank's owned cells: a variable-resolution
+      // mesh and New Tiedtke's 15 km (phys::check_physics_on_mesh; the scalar pow decides only a refusal)
+      int varres = 0;
+      real min_dx = std::numeric_limits<real>::infinity();
+      for (int iCell = 1; iCell <= in.mesh.nCellsSolve(); ++iCell) {
+        if (in.mesh.meshDensity(iCell) != 1.0) varres = 1;
+        min_dx = std::min(min_dx, real(cfg.config_len_disp / libm::pow(in.mesh.meshDensity(iCell), 0.25)));
+      }
+      phys::check_physics_on_mesh(pr.cfg, par::comm().max_int(varres) != 0, par::comm().min_real(min_dx));
+    }
     // the input stream, too, is read at the start time (the restart reader checks its own)
     if (!cfg.config_do_restart) check_stream_time(a.pos[0], xtime_read, atm_start_time_stamp(cfg));
     DycoreFields f;
@@ -649,20 +678,12 @@ int run(int argc, char** argv) {
     }
     for (const auto& l : log) std::cerr << "MPAS log: " << l << "\n";
     log.clear();
-    // the init's GOCART aerosols (nwfa or nifa not zero, kept by init_thompson_aerosols_forMPAS): RGTHAG
-    // (mpas842-dbl-rgthag-001) verifies them with mesoscale_reference on one rank only; RGCPTHA and RGTHAP4 run MPAS's
-    // exponential profiles. Refused after the log above, which says on every rank which branch it took: every rank
-    // decides alike (the range over the ranks), and max_int waits for all of them, so no rank's MPI_Abort cuts
-    // another's lines
-    if (physics && pr.gocart_aerosols &&
-        (pr.cfg.config_physics_suite != "mesoscale_reference" || par::size() > 1)) {
-      par::comm().max_int(1);
-      throw Error("physics: mp_thompson_aerosols with the init's GOCART aerosols (nwfa or nifa not zero) with " +
-                  (pr.cfg.config_physics_suite != "mesoscale_reference"
-                       ? "config_physics_suite = '" + pr.cfg.config_physics_suite + "'"
-                       : "mesoscale_reference on " + std::to_string(par::size()) + " ranks") +
-                  " has no verified port");
-    }
+    // the init's GOCART aerosols (nwfa or nifa not zero, kept by init_thompson_aerosols_forMPAS): verified with
+    // mesoscale_reference on one rank (RGTHAG) and on 4 ranks (RGTHAGP4) and with convection_permitting (RGCPTHAG),
+    // each also restarted from its own checkpoint. A restart run cannot tell the GOCART aerosols from MPAS's profiles
+    // (init_thompson_aerosols_forMPAS returns before its test, mpas_atmphys_init_microphysics.F:140-142), so the
+    // configurations a restart accepts are those of both. On 2 ranks, on another rank count and with
+    // convection_permitting on several ranks mp_thompson_aerosols is refused before (check_physics_supported_on_ranks)
     std::vector<std::string> fields = {"xtime", "Time", "u", "w", "rho_zz", "theta_m", "rho", "theta", "pressure_p"};
     for (const auto& sn : in.state.scalar_names) fields.push_back(sn);
     if (a.write_at.empty() != a.write_fields.empty()) throw Error("--write-at and --write-fields go together");
@@ -749,7 +770,38 @@ int run(int argc, char** argv) {
       if (a.steps >= 0 && a.steps != dur / dts)
         throw Error("run --streams: --steps differs from config_run_duration / config_dt");
       a.steps = dur / dts;
+      // the file names of every write of the run (the alarms as write_step rings and resets them): a name that a
+      // stream gives twice (a template without the time, or coarser than the output interval) is the file MPAS has
+      // open, and it writes the next record there (mpas_stream_manager.F:3268 false, :3346 nRecords + 1); a name
+      // another stream gave first exists, and the default clobber_mode never_modify leaves it (:3268-3315). Neither
+      // has a verified port: refused before anything is written
+      {
+        std::vector<OutputStream> sim = sm.outputs;
+        std::map<std::string, std::string> given;  // file name -> the stream that writes it first
+        for (long long n = 0; n <= a.steps; ++n) {
+          const long long c = n * dts;
+          for (const auto& o : sim) {
+            if (!o.ringing(c)) continue;
+            const std::string name =
+                expand_filename(o.spec.filename_template, add_seconds(start, c / o.interval * o.interval));
+            if (const auto [it, fresh] = given.emplace(name, o.spec.name); !fresh)
+              throw Error("run --streams: stream '" + o.spec.name + "' writes " + name + " at " + add_seconds(start, c) +
+                          ", a file " + (it->second == o.spec.name ? "it" : "stream '" + it->second + "'") +
+                          " wrote before in this run (MPAS appends a record or leaves the file): no verified port");
+          }
+          for (auto& o : sim)
+            if (o.ringing(c)) o.reset(c);
+        }
+      }
     }
+    // CAM past one day: xtime_s is the seconds since the start modulo one day (mpas_atm_core.F:1027-1029), so a
+    // radiation call a whole number of days after the start zeroes abstot_p / absnxt_p / emstot_p again
+    // (RL:549-570, RS:651-674) and the hour angle takes the day's seconds; no CAM reference reaches a step one day
+    // after its start (RGCAM, RGCAMP4, RGCPCAM: 24 h forecasts, restarts of 12 h)
+    if (physics && (pr.cfg.config_radt_lw_scheme == "cam_lw" || pr.cfg.config_radt_sw_scheme == "cam_sw") &&
+        (a.steps - 1) * static_cast<long long>(dcfg.config_dt) >= 86400)
+      throw Error("run: the CAM radiation with a step one day or more after the start (xtime_s modulo one day: "
+                  "abstot / absnxt / emstot zeroed again) has no verified port");
     // the diagnostics manager (core_atmosphere/diagnostics/mpas_atm_diagnostics.hpp). Without --streams a --write-at
     // file stands for an output stream whose alarm rings, its --write-fields for the stream's fields.
     diag::DiagnosticsContext dc;
@@ -817,10 +869,24 @@ int run(int argc, char** argv) {
         // (RGDT: dt 480 s, diagnostics every 3 h, written at 12:04) goes to the file named after the interval's start
         // (diag.2026-10-12_12.00.00.nc) and holds xtime 12:04.
         for (const auto& o : sm.outputs)
-          if (o.ringing(clock_s))
-            write_history(in, a.pos[1] + "/" + expand_filename(o.spec.filename_template,
-                                                               add_seconds(start, clock_s / o.interval * o.interval)),
-                          o.fields, stream_opt);
+          if (o.ringing(clock_s)) {
+            const std::string name =
+                expand_filename(o.spec.filename_template, add_seconds(start, clock_s / o.interval * o.interval));
+            const std::string path = a.pos[1] + "/" + name;
+            // a file that exists before its first write (an earlier run's; a second write of one name in this run is
+            // refused at the start): the default clobber_mode never_modify (xml_stream_parser.c:1205-1208, the
+            // attribute itself is refused) makes MPAS_createStream fail, write_stream logs it and returns
+            // MPAS_STREAM_MGR_ERR_CLOBBER_FILE (mpas_stream_manager.F:3209-3227, 3297-3314), which atm_core_run lets
+            // pass (mpas_atm_core.F:704-706, 865-867): the file stays as it was. Rank 0 looks (the IO node,
+            // mpas_dmpar_bcast_logical)
+            if (par::comm().max_int(par::root() && std::filesystem::exists(path) ? 1 : 0) != 0) {
+              if (par::root())
+                std::cerr << "MPAS error: Writing to stream '" << o.spec.name << "' would clobber file '" << name
+                          << "',\nMPAS error:     but clobber_mode is set to 'never_modify'.\n";
+              continue;
+            }
+            write_history(in, path, o.fields, stream_opt);
+          }
         if (n > 0) {
           // mpas_atm_core.F:884-895 atm_reset_diagnostics (DO_PHYSICS): refl10cm_1km_max(:) = 0 when allocated
           const OutputStream* dia = sm.find("diagnostics");
@@ -879,9 +945,14 @@ int run(int argc, char** argv) {
         const long long now_s = (n - 1) * dt_s;
         const std::string now = add_seconds(start, now_s);
         phys::physics_timetracker(pr, in.mesh, in.pools, now, now_s, dcfg.config_dt, log);
+        // xtime_s: mpas_get_timeInterval(S=) of now - start is the seconds of the day only: it asks ESMF for the days
+        // as well (mpas_timekeeping.F:1633) and adds them back for DD, H and M alone (:1657-1682), and
+        // ESMF_TimeIntervalGet then returns S = mod(seconds, SECONDS_PER_DAY) (ESMF_TimeIntervalMod.F90:501-504);
+        // s_n / s_d is 0 (whole-second dt). The start is the run's own (a restart's: its restart time)
+        const long long xtime_s = now_s % 86400;
         {
           gpu::AsyncRegion async("physics_driver");  // launches only (core/backend.hpp)
-          phys::physics_driver(pr, in.mesh, in.state, in.diag, in.pools, itimestep, static_cast<real>(now_s), pa);
+          phys::physics_driver(pr, in.mesh, in.state, in.diag, in.pools, itimestep, static_cast<real>(xtime_s), pa);
           async.end();
         }
         for (const auto& l : log) std::cerr << "MPAS log: " << l << "\n";

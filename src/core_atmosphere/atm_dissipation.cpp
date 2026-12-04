@@ -16,6 +16,7 @@
 #include <cmath>
 
 #include "core/error.hpp"
+#include "core/minmax.hpp"
 #include "core/views.hpp"
 
 namespace cppmpas {
@@ -77,7 +78,7 @@ void u_dissipation_3d(const Mesh& m, const DissipationArgs& a, const FArray<real
     const int vertex1 = m.verticesOnEdge(1, iEdge);
     const int vertex2 = m.verticesOnEdge(2, iEdge);
     const real r_dc = m.invDcEdge(iEdge);
-    const real r_dv = std::min(m.invDvEdge(iEdge), 4 * m.invDcEdge(iEdge));
+    const real r_dv = sel_min(m.invDvEdge(iEdge), 4 * m.invDcEdge(iEdge));  // min(invDvEdge, 4*invDcEdge)
     for (int k = 1; k <= nVertLevels; ++k) delsq_u(k, iEdge) = 0.0;
     for (int k = 1; k <= nVertLevels; ++k) {
       const real u_diffusion = (divergence(k, cell2) - divergence(k, cell1)) * r_dc -
@@ -121,7 +122,7 @@ void u_dissipation_3d(const Mesh& m, const DissipationArgs& a, const FArray<real
       const int vertex2 = m.verticesOnEdge(2, iEdge);
       const real u_mix_scale = m.meshScalingDel4(iEdge) * a.h_mom_eddy_visc4;
       const real r_dc = u_mix_scale * a.config_del4u_div_factor * m.invDcEdge(iEdge);
-      const real r_dv = u_mix_scale * std::min(m.invDvEdge(iEdge), 4 * m.invDcEdge(iEdge));
+      const real r_dv = u_mix_scale * sel_min(m.invDvEdge(iEdge), 4 * m.invDcEdge(iEdge));
       for (int k = 1; k <= nVertLevels; ++k) {
         const real u_diffusion = rho_edge(k, iEdge) * ((delsq_divergence(k, cell2) - delsq_divergence(k, cell1)) * r_dc -
                                                        (delsq_vorticity(k, vertex2) - delsq_vorticity(k, vertex1)) * r_dv);

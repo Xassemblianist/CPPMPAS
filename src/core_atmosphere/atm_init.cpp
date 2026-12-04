@@ -440,6 +440,30 @@ void atm_compute_damping_coefs(Mesh& m, const InitConfig& cfg) {
   const real min_coeff = cfg.config_epssm_minimum, max_coeff = cfg.config_epssm_maximum;
   const real transition_lower_bound = cfg.config_epssm_transition_bottom_z;
   const real transition_upper_bound = cfg.config_epssm_transition_top_z;
+  // the transition branch (:1357-1359, :1371-1373: sin(0.5*pii*z)**2) and the levels at or above its top (:1355,
+  // :1369) have no reference: every reference's model top is at 30 km or below. Refused, on the host before the
+  // sequence below, unless every level is at or below the bottom (min_coeff) or so little above it that
+  // z < 2**-30: then |sin(0.5*pii*z)| < 1.47e-9, sin**2 * (max_coeff - min_coeff) < 8.7e-19 (the table's 0.5 - 0.1) is
+  // below half an ulp of min_coeff = 0.1 (6.9e-18), and the coefficient is min_coeff whatever sin's last bit (a 30 km
+  // top whose summed 1/rdzw rounds a few ulps above 30000 m)
+  {
+    const real transition_width = transition_upper_bound - transition_lower_bound;
+    auto check = [&](real h) {
+      if (h > transition_lower_bound &&
+          (h >= transition_upper_bound || (h - transition_lower_bound) / transition_width >= 0x1p-30))
+        throw Error("atm_compute_damping_coefs: a level at " + std::to_string(h) +
+                    " m, above config_epssm_transition_bottom_z: the epssm transition (mpas_atm_core.F:1352-1381) "
+                    "has no verified port");
+    };
+    real hw = 0.0;  // height_w_levels(k)
+    for (int k = 1; k <= nVertLevels; ++k) {
+      const real hw1 = hw + 1.0 / m.rdzw(k);
+      check(hw);
+      check(0.5 * (hw1 + hw));
+      hw = hw1;
+    }
+    check(hw);
+  }
   // one sequence (:1330-1381, height_w_levels(k+1) from height_w_levels(k)): one thread
   serial([=, m = view(m)] CPPMPAS_LAMBDA() {
   Column<real> height_u_levels(nVertLevels + 1), epssm_coeff_u(nVertLevels + 1),

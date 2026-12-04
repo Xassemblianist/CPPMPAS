@@ -3136,6 +3136,60 @@ MUTATIONS += [
      ["unit_dycore"]),
 ]
 
+# --- the review of the 1.0 candidate: xtime_s modulo one day and CAM past one day, the rank counts and the GPU build's
+# N-rank configurations, the output files of a run, the 'surface' record window, the 'invariant' stream, the dycore
+# check before atm_core_init, the variable-resolution mesh and New Tiedtke's dx, the epssm transition, Thompson's 1 km
+# reflectivity, Noah's leafless vegetated point
+MUTATIONS += [
+    # xtime_s the seconds since the start (no modulo one day)
+    (X, "        const long long xtime_s = now_s % 86400;", "        const long long xtime_s = now_s;", ["dycore_RGXT_all"]),
+    # CAM accepted past one day
+    (X, "        (a.steps - 1) * static_cast<long long>(dcfg.config_dt) >= 86400)",
+     "        (a.steps - 1) * static_cast<long long>(dcfg.config_dt) >= 864000)", ["err_cam_past_day"]),
+    # any rank count up to 9 accepted again
+    (X, "      if (par::size() != 2 && par::size() != 4)\n", "      if (par::size() > 9)\n", ["mpi_err_ranks_3"]),
+    # on 2 ranks every configuration of 4 ranks accepted
+    (CT, "  if (nranks == 2) {\n    if (cp) no(", "  if (false) {\n    if (cp) no(", ["unit_namelist"]),
+    # the GPU build's N-rank configurations unchecked
+    (CT, "  if (gpu) {\n    const std::string g = where", "  if (false) {\n    const std::string g = where", ["unit_namelist"]),
+    # a file name that two writes give accepted
+    (X, "            if (const auto [it, fresh] = given.emplace(name, o.spec.name); !fresh)",
+     "            if (const auto [it, fresh] = given.emplace(name, o.spec.name); false && !fresh)", ["err_streams_one_name"]),
+    # an existing output file overwritten
+    (X, "            if (par::comm().max_int(par::root() && std::filesystem::exists(path) ? 1 : 0) != 0) {",
+     "            if (par::comm().max_int(0) != 0) {", ["streams_clobber_never"]),
+    # the 'surface' record search without MPAS's 10000-day window
+    (MS, "  long long best = kWindow;", "  long long best = 2 * kWindow;", ["unit_lbc"]),
+    # a stream 'invariant' at initial_only accepted
+    (MS, '    if (s.name == "invariant" && s.input_interval == "initial_only")', "    if (false)", ["unit_lbc"]),
+    # the dycore check only after atm_core_init
+    (X, "    check_dycore_supported(read_dycore_config(a.namelist, cfg), in.mesh, in.state);\n", "\n",
+     ["err_dycore_before_init"]),
+    # every scheme accepted on a variable-resolution mesh
+    (CT, "  if (variable_resolution) {", "  if (false) {", ["unit_namelist"]),
+    # the driver sees no variable-resolution mesh
+    (X, "        if (in.mesh.meshDensity(iCell) != 1.0) varres = 1;", "        if (false) varres = 1;", ["err_varres_cft"]),
+    # New Tiedtke accepted with dx below 15 km
+    (CT, "  if (c.config_convection_scheme == \"cu_ntiedtke\" && min_dx < 15000.0 * (1.0 + 1.e-9))",
+     "  if (c.config_convection_scheme == \"cu_ntiedtke\" && min_dx < 1500.0)", ["unit_namelist"]),
+    # the epssm transition accepted
+    ("src/core_atmosphere/atm_init.cpp", "(h - transition_lower_bound) / transition_width >= 0x1p-30))",
+     "(h - transition_lower_bound) / transition_width >= 0x1p+30))", ["unit_init_guards"]),
+    # Thompson's 1 km reflectivity reads past the column
+    (TH, '      if (kp >= kte) kernel_fail("refl10cm_1km: no level midpoint at or above 1 km AGL (MPAS reads zp(kte+1))");',
+     "      ;", ["hardening_thompson_1km"]),
+    # Noah's leafless vegetated point runs with PC = 0
+    ("src/physics/sf_noah.hpp",
+     "    if (cur_shdfac > real(0.0) && !(cur_xlai > real(0.0))) { raise_fatal(kFatalNoahNoLeavesPc); return; }", "",
+     ["hardening_noah"]),
+    # mutant 398 with sel_min (atm_dissipation.cpp's min(invDvEdge, 4*invDcEdge) through core/minmax.hpp)
+    ("src/core_atmosphere/atm_dissipation.cpp",
+     "      const real r_dv = u_mix_scale * sel_min(m.invDvEdge(iEdge), 4 * m.invDcEdge(iEdge));",
+     "      const real r_dv = u_mix_scale * sel_min(m.invDvEdge(iEdge), 1 * m.invDcEdge(iEdge));",
+     ['dycore_JW_step1_u', 'dycore_JW_step1_w', 'dycore_JW_step1_rho_zz', 'dycore_JW_step1_theta_m', 'dycore_JW_step1_rho',
+      'dycore_JW_step1_theta', 'dycore_JW_step1_pressure_p']),
+]
+
 def ctest(build, regex):
     """CTest on the tests the regex selects, one at a time (-j 1 overrides CTEST_PARALLEL_LEVEL)"""
     # without CTEST_OUTPUT_ON_FAILURE: a failing test's own output could hold a line that reads as another test's status
