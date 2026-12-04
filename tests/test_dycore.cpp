@@ -654,10 +654,27 @@ int main(int argc, char** argv) {
       m.nCells = 0;
       DycoreFields f0;
       expect(throws_with([&] { allocate_dycore_fields(m, t.state, f0); }, "mesh dimensions outside"), "allocate nCells 0");
+      m = t.mesh;
+      m.nVertices = (1 << 30) + 1;
+      expect(throws_with([&] { allocate_dycore_fields(m, t.state, f0); }, "mesh dimensions outside"),
+             "allocate nVertices 2^30 + 1");
+      m = t.mesh;
+      m.nVertLevels = (1 << 30) + 1;
+      expect(throws_with([&] { allocate_dycore_fields(m, t.state, f0); }, "mesh dimensions outside"),
+             "allocate nVertLevels 2^30 + 1");
       State s0 = t.state;
       s0.scalars = FArray<real>();
       expect(throws_with([&] { allocate_dycore_fields(t.mesh, s0, f0); }, "scalars are not allocated"),
              "allocate without scalars");
+      // each condition alone: the other extents as MPAS's (num_scalars, nVertLevels, nCells+1)
+      const int nL = t.mesh.nVertLevels, nC = t.mesh.nCells + 1;
+      s0.scalars.allocate({t.state.scalars.extent(0), nL, nC, 1});
+      expect(throws_with([&] { allocate_dycore_fields(t.mesh, s0, f0); }, "scalars are not allocated"),
+             "allocate with rank-4 scalars");
+      s0.scalars.allocate({0, nL, nC});
+      s0.scalar_names.clear();
+      expect(throws_with([&] { allocate_dycore_fields(t.mesh, s0, f0); }, "scalars are not allocated"),
+             "allocate with no scalar");
     }
     // atm_compute_output_diagnostics
     {

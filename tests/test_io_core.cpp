@@ -152,6 +152,26 @@ int main(int argc, char** argv) {
     expect(x.mesh.parent_id.size() == 512, "parent_id is cut at StrKIND = 512 when read");
   }
 
+  // --- Time's units are 'seconds since ' // initial_time (mpas_atm_core.F:271-274), not the units the input file's
+  // Time carried: an initial_time other than the init file's start shows which one is written
+  {
+    MpasInput in = read_mpas_init(argv[3], {"qv"});
+    in.state.initial_time = "2001-02-03_04:05:06";
+    in.state.initial_time.resize(64, ' ');
+    const std::string out = dir + "/test_io_core_time_units.nc";
+    write_history(in, out, {"Time"}, {"v8.4.2", 1, "0123456789"});
+    expect(NcFile::open_read(out).att("Time", "units").text() == "seconds since 2001-02-03 04:05:06",
+           "Time's units are 'seconds since' initial_time with '_' -> ' '");
+    std::remove(out.c_str());
+    // a character field shorter than StrLen is written blank-padded to 64 characters (Fortran's character(len=StrLen))
+    in.state.xtime = "2001-02-03_04:05:06";
+    write_history(in, out, {"xtime"}, {"v8.4.2", 1, "0123456789"});
+    const std::vector<char> xt = NcFile::open_read(out).get_char("xtime", 0);
+    expect(std::string(xt.begin(), xt.end()) == std::string("2001-02-03_04:05:06") + std::string(45, ' '),
+           "xtime shorter than StrLen is padded with blanks");
+    std::remove(out.c_str());
+  }
+
   // --- history writer: xtime of a grid file was never read
   {
     MpasInput in = read_mpas_grid(argv[2]);
