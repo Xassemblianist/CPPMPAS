@@ -462,3 +462,17 @@ dycore_run_RGCPXLSM	150
 dycore_run_long_RGCPXLSM_forecast	800
 dycore_run_RGMY2	150
 dycore_run_long_RGMY2_forecast	800
+dycore_run_RGXT	150
+dycore_run_long_RGXT	2600
+dycore_RGXT_all	80
+dycore_run_RGCPTHAG	200
+dycore_run_RGCPTHAG_streams	3600
+dycore_run_RGCPTHAG_restart	2400
+dycore_RGCPTHAG_streams_all	60
+dycore_RGCPTHAG_restart_all	30
+mpi_dycore_run_RGTHAGP4	150
+mpi_dycore_run_long_RGTHAGP4_forecast	1400
+mpi_dycore_run_long_RGTHAGP4_restart	700
+mpi_dycore_RGTHAGP4_forecast_all	150
+mpi_dycore_RGTHAGP4_restart_all	80
+streams_clobber_never	60

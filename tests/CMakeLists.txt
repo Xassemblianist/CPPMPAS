@@ -834,6 +834,26 @@ set_tests_properties(dycore_run_RGDT PROPERTIES FIXTURES_SETUP dycore_RGDT TIMEO
 add_test(NAME dycore_RGDT_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
   ${REF_RGDT}/forecast ${W}/dycore_RGDT ${W}/dycore_RGDT.json 6 821)
 set_tests_properties(dycore_RGDT_all PROPERTIES FIXTURES_REQUIRED dycore_RGDT)
+# RGXT: RG with config_dt = 588 s and a 24:10:24 forecast (mpas842-dbl-rgxt-001, cppmpas-data ci/rgxt): the first
+# radiation step after one day (86436 s; the 30 min alarm rings at the first step past each time) is at a time whose
+# minutes are not exact, where the physics' xtime_s is the seconds since the start modulo one day
+# (mpas_atm_core.F:1027-1029, ESMF_TimeIntervalMod.F90:501-504) and the shortwave hour angle's xtime rounds as MPAS's.
+# Steps 0-10 (165 variables) and the forecast's 12 files (history at the start and at 24:10:24, diagnostics every 3 h,
+# the checkpoint at 12:15:00; 1475 variables)
+set(REF_RGXT ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgxt-001/RGXT)
+set(RGXT_OPTS "--scalars qv,qc,qr,qi,qs,qg --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
+add_test(NAME dycore_run_RGXT COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/dycore_RGXT' && mkdir -p '${W}/dycore_RGXT' && '${EXE}' run '${REF_RGXT}/init/x1.10242.init.nc' '${W}/dycore_RGXT' --namelist '${REF_RGXT}/steps/namelist.atmosphere' --steps 10 ${RGXT_OPTS}")
+set_tests_properties(dycore_run_RGXT PROPERTIES FIXTURES_SETUP dycore_RGXT TIMEOUT 1800)
+add_test(NAME dycore_RGXT_steps COMMAND ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE} ${REF_RGXT}/steps
+  ${W}/dycore_RGXT ${W}/dycore_RGXT_compare.json 165)
+set_tests_properties(dycore_RGXT_steps PROPERTIES FIXTURES_REQUIRED dycore_RGXT)
+add_test(NAME dycore_run_long_RGXT COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/dycore_long_RGXT' && mkdir -p '${W}/dycore_long_RGXT' && '${EXE}' run '${REF_RGXT}/init/x1.10242.init.nc' '${W}/dycore_long_RGXT' --namelist '${REF_RGXT}/forecast/namelist.atmosphere' --streams '${REF_RGXT}/forecast/streams.atmosphere' --every 0 ${RGXT_OPTS}")
+set_tests_properties(dycore_run_long_RGXT PROPERTIES FIXTURES_SETUP dycore_long_RGXT TIMEOUT 10800 LABELS long)
+add_test(NAME dycore_RGXT_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+  ${REF_RGXT}/forecast ${W}/dycore_long_RGXT ${W}/dycore_long_RGXT.json 12 1475)
+set_tests_properties(dycore_RGXT_all PROPERTIES FIXTURES_REQUIRED dycore_long_RGXT LABELS long)
 
 # RG's radiation calls replayed (tests/radiation_replay): cppmpas run of RG's steps configuration for 4 steps with
 # CPPMPAS_RADIATION_DUMP set writes the radiation calls of steps 1 and 4 (00:00 and 00:30: the inputs and the outputs
