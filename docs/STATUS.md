@@ -119,6 +119,14 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   RGCAM verify, here with Thompson, MYNN and the MYNN surface layer. Against `mpas842-dbl-rgcp*-001` (cppmpas-data
   `ci/rgcpsc`): steps 0 through 10, the 24 h forecast and the restart run to 24:00 (from the 12:10 checkpoint; RGCPCAM
   from 12:00): 187 step variables each; forecast and restart files/variables RGCPKF 19/2220 and 7/960, RGCPTDK and RGCPNTK 19/2217 and 7/957, RGCPNMP 19/2292 and 7/1032, RGCPCFT 19/2227 and 7/967, RGCPCAM 20/2564 and 9/1177. Each is accepted alone (also on a restart), on one rank only.
+- **RGCPYSU, RGCPYSO, RGMYNN (the PBL / surface-layer pairs no suite runs).** MPAS ties the surface layer to the
+  PBL (`mpas_atmphys_control.F:292-310`: MYNN always runs the MYNN layer, YSU only an MM5 layer). RGCPYSU and RGCPYSO
+  are RGCP24 with the YSU PBL and the revised or the original MM5 surface layer (Thompson and Grell-Freitas, which
+  reads YSU's `kpbl` and tendencies); RGMYNN is RG24 with the MYNN PBL and so the MYNN layer (WSM6 and the New
+  Tiedtke; the `bl_mynn_in` package adds `ni` to WSM6's scalars). No port was needed: the drivers dispatch on the
+  scheme. Against `mpas842-dbl-rgcpysu-001`, `-rgcpyso-001`, `-rgmynn-001` (cppmpas-data `ci/rgpbl`): steps 0 through
+  10, the 24 h forecast and the restart run from 12:10 to 24:00: RGCPYSU and RGCPYSO 187 step variables, 19/2202 and
+  7/942; RGMYNN 176, 19/2203 and 7/949. Each is accepted alone (also on a restart), on one rank only.
 - **RGRE, RGCPRE (the microphysics' effective radii).** `config_microp_re = true`: the microphysics computes
   `re_cloud`, `re_ice` and `re_snow` (WSM6's `mp_wsm6_effectRad_run`, `src/physics/module_mp_wsm6.cpp`; Thompson's
   `calc_effectRad`, `src/physics/mp_thompson.hpp`) and RRTMG LW and SW use them instead of their own radii, with the
@@ -361,7 +369,8 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   Its single scheme changes (RGCPKF, RGCPTDK, RGCPNTK, RGCPNMP, RGCPCFT, RGCPCAM, RGCPTHA) are accepted one at a
   time, not with an override set, `config_microp_re`, the soundings or a `config_mynn_*` option, and Noah-MP only with
   the Registry defaults of `config_noahmp_iopt_*` and without urban physics. Still refused with
-  `convection_permitting`: WSM6, Kessler or no microphysics, the YSU PBL (MPAS then needs an MM5 surface layer too),
+  `convection_permitting`: WSM6, Kessler or no microphysics, the YSU PBL with any other change (RGCPYSU and RGCPYSO
+  alone),
   the PBL, the land surface or a part of RGCPOFF's set off, and one of `cam_lw` / `cam_sw` alone.
 - **CPU suites.** With the Intel `libmvec` preload, run `ctest -LE long` and `ctest -L long` for the short and
   long suites, respectively. The CPU build skips the GPU tests. At `b4a43b8`, the CPU workflow passed all 4,099
