@@ -429,9 +429,9 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   1) the schemes whose `dx = len_disp / meshDensity**0.25` site (scalar `pow` or a libmvec lane, read from the
   reference executable per loop) or whose column use of `dx` RGV48 has not run: `convection_permitting`,
   Grell-Freitas, Kain-Fritsch, MYNN, the MM5 and MYNN surface layers, the Thompson cloud fraction and UGWP
-  (`check_physics_on_mesh`); New Tiedtke with a cell whose `dx` is below 15 km (its `dxref` branch); and a level above
-  30 km, where MPAS's `epssm` transition (`sin`, mpas_atm_core.F:1352-1381) starts (atm_compute_damping_coefs; every
-  reference's top is at 30 km or below). Several ranks and limited-area meshes keep their own refusals. (2) The free
+  (`check_physics_on_mesh`); New Tiedtke with a cell whose `dx` is below 15 km (its `dxref` branch); and a level at
+  or above 50 km, the top of MPAS's `epssm` transition (mpas_atm_core.F:1352-1381; JW's 45 km top runs the transition
+  itself, every other reference's top is at 30 km; atm_compute_damping_coefs). Several ranks and limited-area meshes keep their own refusals. (2) The free
   clock and time-step options with a change: `config_dt`, the start and stop times, `config_run_duration` and
   `config_len_disp` (RGDEF, RGDT, RGLY and RGXT verify other values with the suites) are accepted with any verified
   change; the physics' `xtime_s` is MPAS's seconds since the start modulo one day (RGXT: dt 588 s past 24 h), and a CAM

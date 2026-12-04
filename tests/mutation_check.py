@@ -3172,9 +3172,9 @@ MUTATIONS += [
     # New Tiedtke accepted with dx below 15 km
     (CT, "  if (c.config_convection_scheme == \"cu_ntiedtke\" && min_dx < 15000.0 * (1.0 + 1.e-9))",
      "  if (c.config_convection_scheme == \"cu_ntiedtke\" && min_dx < 1500.0)", ["unit_namelist"]),
-    # the epssm transition accepted
-    ("src/core_atmosphere/atm_init.cpp", "(h - transition_lower_bound) / transition_width >= 0x1p-30))",
-     "(h - transition_lower_bound) / transition_width >= 0x1p+30))", ["unit_init_guards"]),
+    # a level at or above the epssm transition's top accepted
+    ("src/core_atmosphere/atm_init.cpp", "      if (h >= transition_upper_bound)\n        throw Error(\"atm_compute_damping_coefs: a level at",
+     "      if (false)\n        throw Error(\"atm_compute_damping_coefs: a level at", ["unit_init_guards"]),
     # Thompson's 1 km reflectivity reads past the column
     (TH, '      if (kp >= kte) kernel_fail("refl10cm_1km: no level midpoint at or above 1 km AGL (MPAS reads zp(kte+1))");',
      "      ;", ["hardening_thompson_1km"]),
