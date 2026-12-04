@@ -32,8 +32,13 @@ void init_convection(const ConvectionPools& m, int nCells, cu_kf::KFTables<real>
   if (!m.config_do_restart) {  // CV:391-395
     for (int iCell = 1; iCell <= nCells; ++iCell) m.nca(iCell) = -100.;
   }
+#if defined(CPPMPAS_SINGLE_PRECISION)
+  (void)tables;
+  throw Error("init_convection: the FP32 build has no verified port of Kain-Fritsch (docs/FP32_PLAN.md)");
+#else
   cu_kf::init_kf_tables(tables, physics_constants::svp1, physics_constants::svp2, physics_constants::svp3,
                         physics_constants::svpt0);  // CV:396
+#endif
 }
 
 void update_convection_step1(const ConvectionPools& mp, int its, int ite) {

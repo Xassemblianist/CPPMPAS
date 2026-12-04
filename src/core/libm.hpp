@@ -22,7 +22,20 @@
 
 #include "core/backend.hpp"
 #include "core/glibc_math.hpp"
+#include "core/precision.hpp"
 #include "core/libmvec_x86.hpp"
+#if defined(CPPMPAS_SINGLE_PRECISION)
+// The FP32 build (MPAS PRECISION=single): glibc 2.41's scalar float functions (core/glibc_mathf.hpp) and libmvec's
+// 4-lane SSE4 float functions (core/libmvec_f4.hpp, Intel's rcpps in powf, as the reference runs' preload
+// cppmpas-data ci/mvec_intel_r4 gives them on any runner), from CPPWRF 492d33c9 (SHARED_WITH_CPPWRF.md). CPPMPAS's
+// copy of core/libmvec_x86.hpp is CPPWRF 7fac5bf's, which has no vendor namespace: Intel mode, no namespace.
+#if !defined(CPPWRF_MV_VENDOR_BEGIN)
+#define CPPWRF_MV_VENDOR_BEGIN
+#define CPPWRF_MV_VENDOR_END
+#endif
+#include "core/glibc_mathf_compat.hpp"
+#include "core/libmvec_f4.hpp"
+#endif
 
 namespace cppmpas::libm {
 
@@ -173,4 +186,53 @@ CPPMPAS_FORCEINLINE void csqrt(double re, double im, double* r, double* i) {
   ::cppwrf::glibc::csqrt(arg(re), arg(im), r, i);
 }
 
+#if defined(CPPMPAS_SINGLE_PRECISION)
+// The float entries of MPAS's single-precision build (gfortran 14.2 -O3, no -march: the real*4 intrinsics call the
+// float functions, expf@plt ... through the PLT, glibc's FMA variants on the reference CPU; the loops gfortran
+// vectorises call libmvec's 4-lane SSE4 functions _ZGVbN4v_expf ... for iterations 0 .. 4*(n/4)-1 and the scalar
+// function for the rest). Read from the reference executable (objdump -d of bin/atmosphere_model of the mpas-build
+// asset mpas-8.4.2-single-7be24aab...: the call sites are named where each is used).
+CPPMPAS_FORCEINLINE float arg(float x) {
+#if (defined(__x86_64__) || defined(__i386__)) && !defined(__CUDA_ARCH__) && !defined(__HIP_DEVICE_COMPILE__)
+  asm("" : "+x"(x));
+#elif defined(__CUDA_ARCH__) && !defined(CPPMPAS_NO_DEVICE_ARG_BARRIER)
+  asm("mov.b32 %0, %0;" : "+f"(x));
+#endif
+  return x;
+}
+CPPMPAS_FORCEINLINE float sin(float x) { return ::cppwrf::glibcf::sinf(arg(x)); }  // __sinf_fma
+CPPMPAS_FORCEINLINE float cos(float x) { return ::cppwrf::glibcf::cosf(arg(x)); }  // __cosf_fma
+// sincosf (__sincosf_fma): sinf's and cosf's results for every input (CPPWRF tools/glibc_mathf_proof.cpp)
+CPPMPAS_FORCEINLINE void sincos(float x, float* sinx, float* cosx) {
+  x = arg(x);
+  *sinx = ::cppwrf::glibcf::sinf(x);
+  *cosx = ::cppwrf::glibcf::cosf(x);
+}
+CPPMPAS_FORCEINLINE float asin(float x) { return ::cppwrf::glibcf::compat::asinf(arg(x)); }  // asinf (SVID wrapper)
+CPPMPAS_FORCEINLINE float acos(float x) { return ::cppwrf::glibcf::compat::acosf(arg(x)); }  // acosf (SVID wrapper)
+CPPMPAS_FORCEINLINE float atan(float x) { return ::cppwrf::glibcf::atanf(arg(x)); }          // atanf (CORE-MATH)
+CPPMPAS_FORCEINLINE float atan2(float y, float x) { return ::cppwrf::glibcf::atan2f(arg(y), arg(x)); }  // atan2f
+CPPMPAS_FORCEINLINE float tan(float x) { return ::cppwrf::glibcf::tanf(arg(x)); }      // tanf (CORE-MATH)
+CPPMPAS_FORCEINLINE float tanh(float x) { return ::cppwrf::glibcf::tanhf(arg(x)); }    // tanhf (CORE-MATH)
+CPPMPAS_FORCEINLINE float erf(float x) { return ::cppwrf::glibcf::erff(arg(x)); }      // erff (CORE-MATH)
+CPPMPAS_FORCEINLINE float pow(float x, float y) { return ::cppwrf::glibcf::powf(arg(x), arg(y)); }  // __powf_fma
+CPPMPAS_FORCEINLINE float exp(float x) { return ::cppwrf::glibcf::expf(arg(x)); }      // __expf_fma
+CPPMPAS_FORCEINLINE float log(float x) { return ::cppwrf::glibcf::logf(arg(x)); }      // __logf_fma
+CPPMPAS_FORCEINLINE float log10(float x) { return ::cppwrf::glibcf::compat::log10f(arg(x)); }  // log10f (wrapper)
+// one lane of libmvec's 4-lane SSE4 float functions (svml_s_*f4_core_sse4.S)
+CPPMPAS_FORCEINLINE float mvec_sin(float x) { return ::cppwrf::mvec4::sinf(arg(x)); }  // _ZGVbN4v_sinf_sse4
+CPPMPAS_FORCEINLINE float mvec_cos(float x) { return ::cppwrf::mvec4::cosf(arg(x)); }  // _ZGVbN4v_cosf_sse4
+CPPMPAS_FORCEINLINE float mvec_pow(float x, float y) {  // _ZGVbN4vv_powf_sse4 (Intel rcpps)
+  return ::cppwrf::mvec4::powf(arg(x), arg(y));
+}
+CPPMPAS_FORCEINLINE float mvec_exp(float x) { return ::cppwrf::mvec4::expf(arg(x)); }    // _ZGVbN4v_expf_sse4
+CPPMPAS_FORCEINLINE float mvec_log(float x) { return ::cppwrf::mvec4::logf(arg(x)); }    // _ZGVbN4v_logf_sse4
+CPPMPAS_FORCEINLINE float mvec_atan(float x) { return ::cppwrf::mvec4::atanf(arg(x)); }  // _ZGVbN4v_atanf_sse4
+#endif
+// The width of libmvec's SSE vectors in MPAS's working precision: 2 doubles (_ZGVbN2v_*) or 4 floats (_ZGVbN4v_*f).
+// A loop gfortran vectorises with a libmvec call takes the vector function for iterations 0 .. kLanes*(n/kLanes)-1
+// (in the loop's own order) and the scalar function for the remaining n % kLanes.
+inline constexpr int kLanes = 16 / static_cast<int>(sizeof(real));
+// true when the i-th iteration (0-based) of a vectorised loop of n iterations is a libmvec lane
+CPPMPAS_HD constexpr bool mvec_lane(int i, int n) { return i < kLanes * (n / kLanes); }
 }  // namespace cppmpas::libm

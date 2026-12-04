@@ -233,7 +233,7 @@ CPPMPAS_HD inline void cldfra3_levels(int kts, int kte, const real* qv, const re
       } else {
         qvs1d[k] = qvsw - (qvsw - qvsi) * (-12.0 - TC) / (-12.0 + 20.);
       }
-      real RHUM = sel_gt(sel_lt(0.9999, qv[k] / qvs1d[k]), 0.01);
+      real RHUM = sel_gt(sel_lt(real(0.9999), qv[k] / qvs1d[k]), real(0.01));
       real RH_00;
       if ((xland - 1.5) > 0.) {  // ocean
         RH_00 = RH_00O;
@@ -241,14 +241,14 @@ CPPMPAS_HD inline void cldfra3_levels(int kts, int kte, const real* qv, const re
         RH_00 = RH_00L;
       }
       if (TC >= -12.0) {
-        RHUM = sel_lt(RHUM, 0.999);
+        RHUM = sel_lt(RHUM, real(0.999));
         cfr1d[k] = sel_gt(1.0 - std::sqrt((1.0 - RHUM) / (1. - RH_00)), 0.0);
       } else if (TC < -12. && TC > -70. && RHUM > RH_00O) {
-        RHUM = sel_gt(sel_lt(qvsw / qvsi - 1.E-6, qv[k] / qvs1d[k]), 0.01);
-        const real RHI_max = sel_gt(RHUM + 1.E-6, qvsw / qvsi);
+        RHUM = sel_gt(sel_lt(qvsw / qvsi - real(1.E-6), qv[k] / qvs1d[k]), real(0.01));
+        const real RHI_max = sel_gt(RHUM + real(1.E-6), qvsw / qvsi);
         cfr1d[k] = sel_gt(1.0 - std::sqrt((RHI_max - RHUM) / (RHI_max - RH_00O)), 0.);
       }
-      cfr1d[k] = sel_lt(cfr1d[k], 0.90);
+      cfr1d[k] = sel_lt(cfr1d[k], real(0.90));
     }
   }
 }

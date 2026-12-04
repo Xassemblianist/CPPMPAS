@@ -23,10 +23,12 @@ import mpas_compare  # noqa: E402  (its raw header reader)
 
 
 def ulp_max(a, b):
-    ia = a.view(np.int64).astype(object)
-    ib = b.view(np.int64).astype(object)
+    # the ulps of the values' own format: binary64, or binary32 (the single-precision references and FP32 build)
+    bits = 8 * a.dtype.itemsize
+    ia = a.view(np.int32 if bits == 32 else np.int64).astype(object)
+    ib = b.view(np.int32 if bits == 32 else np.int64).astype(object)
     def ordered(v):
-        return v if v >= 0 else -(2 ** 63) - v - 1
+        return v if v >= 0 else -(2 ** (bits - 1)) - v - 1
     return max(abs(ordered(x) - ordered(y)) for x, y in zip(ia, ib))
 
 

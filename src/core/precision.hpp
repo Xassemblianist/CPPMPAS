@@ -4,7 +4,8 @@
 // the reference is the PRECISION=double build. Pattern from CPPWRF 7fac5bf src/core/precision.hpp (SHARED_WITH_CPPWRF.md).
 namespace cppmpas {
 #ifdef CPPMPAS_SINGLE_PRECISION
-#error "CPPMPAS_SINGLE_PRECISION: the FP32 (MPAS real*4) build has no verified port yet"
+using real = float;
+inline constexpr const char* precision_name = "float32";
 #else
 using real = double;
 inline constexpr const char* precision_name = "float64";

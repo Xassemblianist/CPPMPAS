@@ -247,7 +247,7 @@ void correct_tsk_over_seaice(int ims, int its, int ite, real xice_thresh, const 
     tsk_sea[ii] = tsk[ii];  // :39-40
     tsk_ice[ii] = tsk[ii];
     if (xice[ii] >= xice_thresh && xice[ii] <= 1.) {  // :42
-      tsk_sea[ii] = sel_max(tsk_sea[ii], 271.4);  // :44 (maxsd: the second operand when either is NaN)
+      tsk_sea[ii] = sel_max(tsk_sea[ii], real(271.4));  // :44 (maxsd: the second operand when either is NaN)
       if (xice[ii] < 0.2 && tsk_ice[ii] < 253.15) tsk_ice[ii] = 253.15;  // :48
       if (xice[ii] < 0.1 && tsk_ice[ii] < 263.15) tsk_ice[ii] = 263.15;  // :49
     }

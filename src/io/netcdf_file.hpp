@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "core/error.hpp"
+#include "core/precision.hpp"
 
 namespace cppmpas {
 
@@ -26,6 +27,10 @@ struct VarInfo {
   std::vector<std::string> dims;     // C order (slowest first), as in the file
   std::vector<std::size_t> shape;
 };
+
+// MPAS's real fields in a file: NC_DOUBLE in the PRECISION=double build, NC_FLOAT in the single-precision build
+// (mpas_io.F MPAS_io_def_var: MPAS_IO_REAL of the native precision)
+inline constexpr nc_type kNcReal = sizeof(real) == sizeof(float) ? NC_FLOAT : NC_DOUBLE;
 
 class NcFile {
  public:
@@ -56,6 +61,9 @@ class NcFile {
 
   // whole variable, or one record (index 0 of the first, unlimited dimension) when record >= 0
   std::vector<double> get_double(const std::string& name, long record = -1) const;
+  // in MPAS's real kind: get_double (FP64); FP32: nc_get_vara_float, a double variable rounded to the nearest float
+  // as the single-precision build's real(buffer, RKIND) of a double variable (mpas_io.F:1933-1948)
+  std::vector<real> get_real(const std::string& name, long record = -1) const;
   std::vector<int> get_int(const std::string& name, long record = -1) const;
   std::vector<char> get_char(const std::string& name, long record = -1) const;
 
@@ -68,6 +76,16 @@ class NcFile {
   void put_att_int(const std::string& varname, const std::string& name, int value);
   void enddef();
   void put_double(const std::string& name, const std::vector<double>& v, long record = -1);
+  void put_float(const std::string& name, const std::vector<float>& v, long record = -1);
+  void put_att_float(const std::string& varname, const std::string& name, float value);
+  // an attribute in MPAS's real kind (kNcReal)
+  void put_att_real(const std::string& varname, const std::string& name, real value) {
+#if defined(CPPMPAS_SINGLE_PRECISION)
+    put_att_float(varname, name, value);
+#else
+    put_att_double(varname, name, value);
+#endif
+  }
   void put_int(const std::string& name, const std::vector<int>& v, long record = -1);
   void put_char(const std::string& name, const std::vector<char>& v, long record = -1);
 

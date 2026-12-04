@@ -145,3 +145,16 @@ using the mirror. [Mirror manifest](../tools/colab/drive_manifest.tsv)
 - Maintainers with mirror access can run `tools/colab/drive_mirror.py plan TAG ...` and
   `tools/colab/drive_mirror.py sync TAG ...` to add release assets. Use `check --deep` to recheck the mirrored bytes.
   [Mirror maintenance script](../tools/colab/drive_mirror.py)
+
+## Single-precision references
+
+MPAS-Atmosphere 8.4.2 built with `PRECISION=single` (the same recipe without `-fdefault-real-8 -fdefault-double-8`:
+`RKIND` is binary32), mpas-build asset `mpas-8.4.2-single-7be24aab...`; every float of every output is 4 bytes, the
+every-step and initdump streams are written in single precision. The runs preload cppmpas-data `ci/mvec_intel_r4`
+(CPPWRF 492d33c9 `tests/phys/libmvec_intel.cpp`: Intel's `_ZGVbN4vv_powf`, `_ZGVbN2v_log`, `_ZGVbN2v_log10` and the
+rsqrtps / rcpps functions), so AMD and Intel runners give the same files. The FP32 build `cppmpas_fp32` is compared
+with them (tests/fp32.cmake, docs/FP32_PLAN.md).
+
+| Tag | Case | Mesh | Test coverage or status | Runner CPU vendor | Preload | Archive bytes | Archive SHA-256 |
+| --- | --- | --- | --- | --- | --- | ---: | --- |
+| [`mpas842-sgl-mw-001`](https://github.com/Xassemblianist/cppmpas-data/releases/tag/mpas842-sgl-mw-001) | MW mountain wave | `mtn_wave_grid.nc` | FP32: steps, forecast output and restart, restart run | AMD | Intel libmvec (r4) | 19,717,142 | `f629c832aaba5b252f7b7e1b2aa74346f41f970959c25fad253c6f51d8d0a1b3` |

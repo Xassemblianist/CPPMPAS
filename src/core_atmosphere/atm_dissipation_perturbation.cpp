@@ -31,17 +31,17 @@ void u_vertical_mixing_perturbation(const Mesh& m, const DissipationArgs& a, con
     for (int k = 1; k <= nVertLevels; ++k)  // DM:859-862
       u_mix[k] = u(k, iEdge) - u_init(k) * cosa + v_init(k) * sina;
     for (int k = 2; k <= nVertLevels - 1; ++k) {  // DM:864-879
-      const real z1 = 0.5 * (m.zgrid(k - 1, cell1) + m.zgrid(k - 1, cell2));
-      const real z2 = 0.5 * (m.zgrid(k, cell1) + m.zgrid(k, cell2));
-      const real z3 = 0.5 * (m.zgrid(k + 1, cell1) + m.zgrid(k + 1, cell2));
-      const real z4 = 0.5 * (m.zgrid(k + 2, cell1) + m.zgrid(k + 2, cell2));
-      const real zm = 0.5 * (z1 + z2);
-      const real z0 = 0.5 * (z2 + z3);
-      const real zp = 0.5 * (z3 + z4);
+      const real z1 = real(0.5) * (m.zgrid(k - 1, cell1) + m.zgrid(k - 1, cell2));
+      const real z2 = real(0.5) * (m.zgrid(k, cell1) + m.zgrid(k, cell2));
+      const real z3 = real(0.5) * (m.zgrid(k + 1, cell1) + m.zgrid(k + 1, cell2));
+      const real z4 = real(0.5) * (m.zgrid(k + 2, cell1) + m.zgrid(k + 2, cell2));
+      const real zm = real(0.5) * (z1 + z2);
+      const real z0 = real(0.5) * (z2 + z3);
+      const real zp = real(0.5) * (z3 + z4);
       tend_u_euler(k, iEdge) = tend_u_euler(k, iEdge) + rho_edge(k, iEdge) * a.v_mom_eddy_visc2 *
                                                             ((u_mix[k + 1] - u_mix[k]) / (zp - z0) -
                                                              (u_mix[k] - u_mix[k - 1]) / (z0 - zm)) /
-                                                            (0.5 * (zp - zm));  // DM:876-878
+                                                            (real(0.5) * (zp - zm));  // DM:876-878
     }
   });
 }
@@ -58,15 +58,15 @@ void theta_vertical_mixing_perturbation(const Mesh& m, const DissipationArgs& a,
       const real z2 = m.zgrid(k, iCell);
       const real z3 = m.zgrid(k + 1, iCell);
       const real z4 = m.zgrid(k + 2, iCell);
-      const real zm = 0.5 * (z1 + z2);
-      const real z0 = 0.5 * (z2 + z3);
-      const real zp = 0.5 * (z3 + z4);
+      const real zm = real(0.5) * (z1 + z2);
+      const real z0 = real(0.5) * (z2 + z3);
+      const real zp = real(0.5) * (z3 + z4);
       tend_theta_euler(k, iCell) =
           tend_theta_euler(k, iCell) +
           a.v_theta_eddy_visc2 * a.prandtl_inv * rho_zz(k, iCell) *
               (((theta_m(k + 1, iCell) - t_init(k + 1, iCell)) - (theta_m(k, iCell) - t_init(k, iCell))) / (zp - z0) -
                ((theta_m(k, iCell) - t_init(k, iCell)) - (theta_m(k - 1, iCell) - t_init(k - 1, iCell))) / (z0 - zm)) /
-              (0.5 * (zp - zm));  // DM:1460-1462
+              (real(0.5) * (zp - zm));  // DM:1460-1462
     }
   });
 }

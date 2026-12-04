@@ -127,7 +127,7 @@ struct SFClayKernel {
     const real DTHVDZ = (THVX - TSKV);
     real VCONV;
     if (xland[i] < 1.5) {
-      const real fluxc = sel_gt(hfx[i] / RHOX / cp + ep1 * TSKV * qfx[i] / RHOX, 0.);
+      const real fluxc = sel_gt(hfx[i] / RHOX / cp + ep1 * TSKV * qfx[i] / RHOX, real(0.));
       VCONV = VCONVC * libm::pow(g / TGDSA * pblh[i] * fluxc, .33);
     } else {
       real DTHVM;
@@ -140,9 +140,9 @@ struct SFClayKernel {
     }
     const real VSGD = 0.32 * libm::pow(sel_gt(dx[i] / 5000. - 1., 0.), .33);
     wspd[i] = std::sqrt(wspd[i] * wspd[i] + VCONV * VCONV + VSGD * VSGD);
-    wspd[i] = sel_gt(wspd[i], 0.1);
+    wspd[i] = sel_gt(wspd[i], real(0.1));
     br[i] = GOVRTH * ZA * DTHVDZ / (wspd[i] * wspd[i]);
-    if (mol[i] < 0.) br[i] = sel_lt(br[i], 0.0);
+    if (mol[i] < 0.) br[i] = sel_lt(br[i], real(0.0));
     rmol[i] = -GOVRTH * DTHVDZ * ZA * karman;
     // loop 320 (SC:558-690)
     real PSIM10, PSIH10, PSIM2, PSIH2;
@@ -150,36 +150,36 @@ struct SFClayKernel {
       if (!(br[i] < 0.2)) {  // regime 1 (SC:566-588): ZOL not set
         regime[i] = 1.;
         psim[i] = -10. * gz1oz0[i];
-        psim[i] = sel_gt(psim[i], -10.);
+        psim[i] = sel_gt(psim[i], real(-10.));
         psih[i] = psim[i];
         PSIM10 = 10. / ZA * psim[i];
-        PSIM10 = sel_gt(PSIM10, -10.);
+        PSIM10 = sel_gt(PSIM10, real(-10.));
         PSIH10 = PSIM10;
         PSIM2 = 2. / ZA * psim[i];
-        PSIM2 = sel_gt(PSIM2, -10.);
+        PSIM2 = sel_gt(PSIM2, real(-10.));
         PSIH2 = PSIM2;
         if (ust[i] < 0.01) {
           rmol[i] = br[i] * gz1oz0[i];
         } else {
           rmol[i] = karman * GOVRTH * ZA * mol[i] / (ust[i] * ust[i]);
         }
-        rmol[i] = sel_lt(rmol[i], 9.999);
+        rmol[i] = sel_lt(rmol[i], real(9.999));
         rmol[i] = rmol[i] / ZA;
       } else if (!(br[i] == 0.0)) {  // regime 2 (SC:592-624)
         regime[i] = 2.;
         psim[i] = -5.0 * br[i] * gz1oz0[i] / (1.1 - 5.0 * br[i]);
-        psim[i] = sel_gt(psim[i], -10.);
+        psim[i] = sel_gt(psim[i], real(-10.));
         psih[i] = psim[i];
         PSIM10 = 10. / ZA * psim[i];
-        PSIM10 = sel_gt(PSIM10, -10.);
+        PSIM10 = sel_gt(PSIM10, real(-10.));
         PSIH10 = PSIM10;
         PSIM2 = 2. / ZA * psim[i];
-        PSIM2 = sel_gt(PSIM2, -10.);
+        PSIM2 = sel_gt(PSIM2, real(-10.));
         PSIH2 = PSIM2;
         zol[i] = br[i] * gz1oz0[i] / (1.00001 - 5.0 * br[i]);
         if (zol[i] > 0.5) {
           zol[i] = (1.89 * gz1oz0[i] + 44.2) * br[i] * br[i] + (1.18 * gz1oz0[i] - 1.37) * br[i];
-          zol[i] = sel_lt(zol[i], 9.999);
+          zol[i] = sel_lt(zol[i], real(9.999));
         }
         rmol[i] = zol[i] / ZA;
       } else {  // regime 3 (SC:628-645)
@@ -206,12 +206,12 @@ struct SFClayKernel {
       }
       real ZOL10 = 10. / ZA * zol[i];
       real ZOL2 = 2. / ZA * zol[i];
-      zol[i] = sel_lt(zol[i], 0.);
-      zol[i] = sel_gt(zol[i], -9.9999);
-      ZOL10 = sel_lt(ZOL10, 0.);
-      ZOL10 = sel_gt(ZOL10, -9.9999);
-      ZOL2 = sel_lt(ZOL2, 0.);
-      ZOL2 = sel_gt(ZOL2, -9.9999);
+      zol[i] = sel_lt(zol[i], real(0.));
+      zol[i] = sel_gt(zol[i], real(-9.9999));
+      ZOL10 = sel_lt(ZOL10, real(0.));
+      ZOL10 = sel_gt(ZOL10, real(-9.9999));
+      ZOL2 = sel_lt(ZOL2, real(0.));
+      ZOL2 = sel_gt(ZOL2, real(-9.9999));
       // INT(-ZOL*100.): ZOL in [-9.9999, 0] (a NaN is cleared by the clamps above), NZOL in 0..999
       const int NZOL = int(-zol[i] * 100.);
       const real RZOL = -zol[i] * 100. - NZOL;
@@ -225,11 +225,11 @@ struct SFClayKernel {
       PSIH10 = PSIHTB[NZOL10] + RZOL10 * (PSIHTB[NZOL10 + 1] - PSIHTB[NZOL10]);
       PSIM2 = PSIMTB[NZOL2] + RZOL2 * (PSIMTB[NZOL2 + 1] - PSIMTB[NZOL2]);
       PSIH2 = PSIHTB[NZOL2] + RZOL2 * (PSIHTB[NZOL2 + 1] - PSIHTB[NZOL2]);
-      psih[i] = sel_lt(psih[i], 0.9 * gz1oz0[i]);
-      psim[i] = sel_lt(psim[i], 0.9 * gz1oz0[i]);
-      PSIH2 = sel_lt(0.9 * GZ2OZ0, PSIH2);  // SC:683: the object code's operand order (header)
-      PSIM10 = sel_lt(PSIM10, 0.9 * GZ10OZ0);
-      PSIH10 = sel_lt(PSIH10, 0.9 * GZ10OZ0);
+      psih[i] = sel_lt(psih[i], real(0.9) * gz1oz0[i]);
+      psim[i] = sel_lt(psim[i], real(0.9) * gz1oz0[i]);
+      PSIH2 = sel_lt(real(0.9) * GZ2OZ0, PSIH2);  // SC:683: the object code's operand order (header)
+      PSIM10 = sel_lt(PSIM10, real(0.9) * GZ10OZ0);
+      PSIH10 = sel_lt(PSIH10, real(0.9) * GZ10OZ0);
       rmol[i] = zol[i] / ZA;
     }
     (void)PSIM2;  // SC: PSIM2 is never read after loop 320
@@ -237,7 +237,7 @@ struct SFClayKernel {
     const real DTG = THX - THGB;
     const real PSIX = gz1oz0[i] - psim[i];
     const real PSIX10 = GZ10OZ0 - PSIM10;
-    real PSIT = sel_gt(2., gz1oz0[i] - psih[i]);  // SC:701: the object code's operand order (header)
+    real PSIT = sel_gt(real(2.), gz1oz0[i] - psih[i]);  // SC:701: the object code's operand order (header)
     real ZL;
     if ((xland[i] - 1.5) >= 0) {
       ZL = znt[i];
@@ -252,11 +252,11 @@ struct SFClayKernel {
       const real VISC = (1.32 + 0.009 * (SCR3 - 273.15)) * 1.E-5;
       const real RESTAR = ust[i] * znt[i] / VISC;
       real Z0T = (5.5e-5) * libm::pow(RESTAR, -0.60);
-      Z0T = sel_lt(Z0T, 1.0e-4);
-      Z0T = sel_gt(Z0T, 2.0e-9);
+      Z0T = sel_lt(Z0T, real(1.0e-4));
+      Z0T = sel_gt(Z0T, real(2.0e-9));
       const real Z0Q = Z0T;
-      PSIQ = sel_gt(libm::log((ZA + Z0Q) / Z0Q) - psih[i], 2.);
-      PSIT = sel_gt(libm::log((ZA + Z0T) / Z0T) - psih[i], 2.);
+      PSIQ = sel_gt(libm::log((ZA + Z0Q) / Z0Q) - psih[i], real(2.));
+      PSIT = sel_gt(libm::log((ZA + Z0T) / Z0T) - psih[i], real(2.));
       PSIQ2 = sel_gt(libm::log((2. + Z0Q) / Z0Q) - PSIH2, 2.);
       PSIT2 = sel_gt(libm::log((2. + Z0T) / Z0T) - PSIH2, 2.);
       PSIQ10 = sel_gt(libm::log((10. + Z0Q) / Z0Q) - PSIH10, 2.);
@@ -274,7 +274,7 @@ struct SFClayKernel {
     th2[i] = THGB + DTG * PSIT2 / PSIT;
     q2[i] = qsfc[i] + (QX - qsfc[i]) * PSIQ2 / PSIQ;
     t2[i] = th2[i] * libm::pow(psfcpa[i] / p1000mb, rovcp);
-    if ((xland[i] - 1.5) < 0.) ust[i] = sel_gt(ust[i], 0.1);
+    if ((xland[i] - 1.5) < 0.) ust[i] = sel_gt(ust[i], real(0.1));
     mol[i] = karman * DTG / PSIT / PRT;
     const real DENOMQ = PSIQ, DENOMQ2 = PSIQ2, DENOMT2 = PSIT2;
     fm[i] = PSIX;
@@ -285,7 +285,7 @@ struct SFClayKernel {
     // loop 360 (SC:839-883), ISFFLX = 1, ISFTCFLX = 0
     if ((xland[i] - 1.5) >= 0) {
       znt[i] = CZO * ust[i] * ust[i] / g + 0.11 * 1.5E-5 / ust[i];
-      znt[i] = sel_lt(znt[i], 2.85e-3);
+      znt[i] = sel_lt(znt[i], real(2.85e-3));
     }
     flqc[i] = RHOX * mavail[i] * ust[i] * karman / DENOMQ;
     const real DTTHX = std::fabs(THX - THGB);
@@ -296,14 +296,14 @@ struct SFClayKernel {
     }
     // loop 370 (SC:893-897)
     qfx[i] = flqc[i] * (qsfc[i] - QX);
-    qfx[i] = sel_gt(qfx[i], 0.);
+    qfx[i] = sel_gt(qfx[i], real(0.));
     lh[i] = xlv * qfx[i];
     // loop 400 (SC:902-915)
     if (xland[i] - 1.5 > 0.) {
       hfx[i] = flhc[i] * (THGB - THX);
     } else if (xland[i] - 1.5 < 0.) {
       hfx[i] = flhc[i] * (THGB - THX);
-      hfx[i] = sel_gt(hfx[i], -250.);
+      hfx[i] = sel_gt(hfx[i], real(-250.));
     }
     // SC:919-932
     chs[i] = ust[i] * karman / DENOMQ;

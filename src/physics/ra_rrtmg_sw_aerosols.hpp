@@ -97,14 +97,14 @@ CPPMPAS_HD inline real gt_aod_layer(real p_phy, real dz8w, real t_phy, real qvap
     }
   }
   const real r1 = tables().rh_arr[RH_idx1 - 1], r2 = tables().rh_arr[RH_idx2 - 1];
-  const real rh_f = sel_gt(sel_lt((RH / (100 - RH) - r1 / (100 - r1)) / (r2 / (100 - r2) - r1 / (100 - r1)), 1.0), 0.);
+  const real rh_f = sel_gt(sel_lt((RH / (100 - RH) - r1 / (100 - r1)) / (r2 / (100 - r2) - r1 / (100 - r1)), real(1.0)), real(0.));
   const AerosolTables& T = tables();
   const auto L = [&](int r, int s) { return T.gt_aod_lookup[r - 1][t_idx - 1][s - 1]; };
   const real unit_bext1 = L(RH_idx1, 1) + (L(RH_idx2, 1) - L(RH_idx1, 1)) * rh_f;
   const real unit_bext3 = L(RH_idx1, 2) + (L(RH_idx2, 2) - L(RH_idx1, 2)) * rh_f;
-  real ntemp = sel_gt(sel_lt(nwfa, 99999.E6), 1.);
+  real ntemp = sel_gt(sel_lt(nwfa, real(99999.E6)), real(1.));
   const real aod_wfa = unit_bext1 * ntemp * dz8w * rhoa;
-  ntemp = sel_gt(sel_lt(nifa, 9999.E6), 0.01);
+  ntemp = sel_gt(sel_lt(nifa, real(9999.E6)), real(0.01));
   const real aod_ifa = unit_bext3 * ntemp * dz8w * rhoa;
   return aod_wfa + aod_ifa;  // TA:198-204
 }
@@ -112,7 +112,7 @@ CPPMPAS_HD inline real gt_aod_layer(real p_phy, real dz8w, real t_phy, real qvap
 // calc_relative_humidity (SA:890-921) for layer k (k = 1 .. kte, `lane`: a _ZGVbN2v_exp lane of the vectorised k loop)
 CPPMPAS_HD inline real relative_humidity(real p, real t3d, real qv3d, bool lane) {
   const real tc = t3d - 273.15;
-  const real rv = sel_gt(qv3d, 0.);
+  const real rv = sel_gt(qv3d, real(0.));
   const real x = (17.6 * tc) / (tc + 243.5);
   const real es = 6.112 * (lane ? libm::mvec_exp(x) : libm::exp(x));
   const real e = 0.01 * rv * p / (rv + 0.62197);

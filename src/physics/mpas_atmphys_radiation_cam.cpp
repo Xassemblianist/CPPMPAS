@@ -78,8 +78,14 @@ struct CamColumnKernel {
   CPPMPAS_HD void operator()(int i, char* block, std::size_t bytes) const {
     const cam::CamTables& TT = *T;
     cam::Column& col = *cam::Column::make(block, bytes, TT, pver, levsiz, num_months, paerlev);
+#if defined(CPPMPAS_SINGLE_PRECISION)
+    // FP32: CAM's r8 copies of pin / m_hybi have no port (the CAM radiation is refused, docs/FP32_PLAN.md)
+    col.pin = nullptr;
+    col.m_hybi = nullptr;
+#else
     col.pin = pin.p;
     col.m_hybi = m_hybi.p;  // m_hybi(:,1) (RL:587-589)
+#endif
     const int ii = i - its + 1;
     col.lv = lane(ii - 1, ncol);
     // RC:496-508

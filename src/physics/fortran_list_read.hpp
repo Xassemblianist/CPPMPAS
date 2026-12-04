@@ -144,6 +144,16 @@ class FortranListFile {
     if (v.empty() || *e != '\0' || errno == ERANGE) throw Error(who_ + ": bad real '" + v + "' in " + name_);
     *x = r;
   }
+  void item(float* x) {
+    std::string v;
+    if (!next(v)) return;
+    // gfortran's list-directed REAL(4) input (the single-precision build): one rounding, as strtof
+    errno = 0;
+    char* e = nullptr;
+    const float r = std::strtof(v.c_str(), &e);
+    if (v.empty() || *e != '\0' || errno == ERANGE) throw Error(who_ + ": bad real '" + v + "' in " + name_);
+    *x = r;
+  }
   void item(std::string* x) {
     std::string v;
     if (!next(v)) return;

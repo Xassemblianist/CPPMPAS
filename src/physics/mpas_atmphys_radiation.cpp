@@ -378,10 +378,10 @@ void driver_cloudiness(RadiationPools& m, const PhysicsVars& v, RadiationVars& r
       } else if (rhum >= rhgrid) {
         cldfrac_p(i, k) = 1.;
       } else {
-        const real subsat = sel_max(1.e-10, rhgrid * qvs - qv);
+        const real subsat = sel_max(real(1.e-10), rhgrid * qvs - qv);
         const real denom = libm::pow(subsat, gamma);
-        const real arg = sel_max(-6.9, -alpha0 * qcld / denom);
-        rhum = sel_max(1.e-10, rhum);
+        const real arg = sel_max(real(-6.9), -alpha0 * qcld / denom);
+        rhum = sel_max(real(1.e-10), rhum);
         cldfrac_p(i, k) = libm::pow(rhum / rhgrid, pexp) * (1. - libm::exp(arg));  // CL:361
         if (cldfrac_p(i, k) < 0.01) cldfrac_p(i, k) = 0.;
       }

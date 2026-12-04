@@ -15,7 +15,7 @@ CPPMPAS_HD real mpas_arc_length(real ax, real ay, real az, real bx, real by, rea
   const real cz = bz - az;
   const real r = std::sqrt(ax * ax + ay * ay + az * az);  // :149
   const real c = std::sqrt(cx * cx + cy * cy + cz * cz);  // :150
-  return r * 2.0 * libm::asin(c / (2.0 * r));             // :152, asin@plt (__ieee754_asin_fma)
+  return r * real(2.0) * libm::asin(c / (real(2.0) * r));             // :152, asin@plt (__ieee754_asin_fma)
 }
 
 // mpas_geometry_utils.F:27-72
@@ -36,15 +36,15 @@ CPPMPAS_HD real mpas_sphere_angle(real ax, real ay, real az, real bx, real by, r
   const real Dy = -((ABx * ACz) - (ABz * ACx));
   const real Dz = (ABx * ACy) - (ABy * ACx);
 
-  const real s = 0.5 * (a + b + c);  // :62
+  const real s = real(0.5) * (a + b + c);  // :62
   // :64, sin@plt x4 (__sin_fma); MAX / MIN as maxsd / minsd (operand order of the reference executable)
   const real q = (libm::sin(s - b) * libm::sin(s - c)) / (libm::sin(b) * libm::sin(c));
-  const real sin_angle = std::sqrt(minsd(maxsd(q, 0.0), 1.0));
+  const real sin_angle = std::sqrt(minsd(maxsd(q, real(0.0)), real(1.0)));
 
-  if ((Dx * ax + Dy * ay + Dz * az) >= 0.0) {  // :66-70
-    return 2.0 * libm::asin(maxsd(minsd(sin_angle, 1.0), -1.0));
+  if ((Dx * ax + Dy * ay + Dz * az) >= real(0.0)) {  // :66-70
+    return real(2.0) * libm::asin(maxsd(minsd(sin_angle, real(1.0)), -real(1.0)));
   } else {
-    return -2.0 * libm::asin(maxsd(minsd(sin_angle, 1.0), -1.0));
+    return -real(2.0) * libm::asin(maxsd(minsd(sin_angle, real(1.0)), -real(1.0)));
   }
 }
 
@@ -64,17 +64,17 @@ CPPMPAS_HD real mpas_plane_angle(real ax, real ay, real az, real bx, real by, re
   const real Dy = -((ABx * ACz) - (ABz * ACx));
   const real Dz = (ABx * ACy) - (ABy * ACx);
   const real cos_angle = (ABx * ACx + ABy * ACy + ABz * ACz) / (mAB * mAC);  // :113
-  if ((Dx * u + Dy * v + Dz * w) >= 0.0) {                                   // :115-119, acos@plt
-    return libm::acos(maxsd(minsd(cos_angle, 1.0), -1.0));
+  if ((Dx * u + Dy * v + Dz * w) >= real(0.0)) {                                   // :115-119, acos@plt
+    return libm::acos(maxsd(minsd(cos_angle, real(1.0)), -real(1.0)));
   } else {
-    return -libm::acos(maxsd(minsd(cos_angle, 1.0), -1.0));
+    return -libm::acos(maxsd(minsd(cos_angle, real(1.0)), -real(1.0)));
   }
 }
 
 // mpas_vector_operations.F:861-889
 CPPMPAS_HD real mpas_fix_periodicity(real pxi, real xci, real xiRef) {
   const real dist = pxi - xci;
-  if (std::fabs(dist) > xiRef * 0.5) return pxi - (dist / std::fabs(dist)) * xiRef;
+  if (std::fabs(dist) > xiRef * real(0.5)) return pxi - (dist / std::fabs(dist)) * xiRef;
   return pxi;
 }
 

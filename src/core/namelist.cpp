@@ -33,6 +33,23 @@ double c_strtod(const std::string& s) {
   return strtod_l(s.c_str(), nullptr, c);
 }
 
+}  // namespace
+
+// A namelist real as MPAS's RKIND variable holds it: libgfortran's list-directed read of a real(8) converts with
+// strtod, of a real(4) (PRECISION=single) with strtof (io/read.c convert_real), each in the "C" locale: one rounding,
+// decimal to the kind's binary format
+real c_strtoreal(const std::string& s) {
+#if defined(CPPMPAS_SINGLE_PRECISION)
+  static const locale_t c = newlocale(LC_ALL_MASK, "C", static_cast<locale_t>(nullptr));
+  if (c == static_cast<locale_t>(nullptr)) throw Error("namelist: cannot create the \"C\" locale to read reals");
+  return strtof_l(s.c_str(), nullptr, c);
+#else
+  return c_strtod(s);
+#endif
+}
+
+namespace {
+
 std::string lower(std::string s) {
   for (auto& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
   return s;
@@ -562,7 +579,7 @@ InitConfig read_init_config(const std::string& path) {
   const auto kv = effective_namelist(path);
   auto r = [&](const char* k, real& x) {
     const auto it = kv.find(k);
-    if (it != kv.end()) x = c_strtod(it->second);
+    if (it != kv.end()) x = c_strtoreal(it->second);
   };
   auto l = [&](const char* k, bool& x) {
     const auto it = kv.find(k);

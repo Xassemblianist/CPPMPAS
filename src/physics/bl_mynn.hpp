@@ -523,8 +523,8 @@ CPPMPAS_HD inline void mym_initialize(const Const& C, int kte, real xland, const
   mym_level2(C, kte, dz, u, v, thl, thetav, qw, ql, vt, vq, dtl, dqw, dtv, gm, gh, sm, sh);  // BS:518
   el[kts] = 0.0;  // BS:526
   // (b1*pmz)**(2.0/3.0) and phh*b2/(b1*pmz)**(1.0/3.0): folded by gfortran (no pow in the object), the .rodata values
-  constexpr real b1pmz_2_3 = __builtin_bit_cast(real, 0x4020a402fcc79298ull);  // 8.320335292207616
-  constexpr real phm0 = __builtin_bit_cast(real, 0x4014cd03bbf9773eull);       // 5.20020955762976
+  constexpr real b1pmz_2_3 = static_cast<real>(__builtin_bit_cast(double, 0x4020a402fcc79298ull));  // 8.320335292207616
+  constexpr real phm0 = static_cast<real>(__builtin_bit_cast(double, 0x4014cd03bbf9773eull));       // 5.20020955762976
   if (INITIALIZE_QKE) {
     qke[kts] = 1.5 * (ust * ust) * b1pmz_2_3;  // BS:529
     for (int k = kts + 1; k <= kte; ++k)       // BS:530
@@ -1065,7 +1065,7 @@ CPPMPAS_HD inline void mym_condensation(const Const& C, int kte, real dx, const 
   real zagl = 0.;
   real dzm1 = 0.;
   // exp(-1.): folded by gfortran (BS:2869-2870, no call), the .rodata value
-  constexpr real em1 = __builtin_bit_cast(real, 0x3fd78b56362cef38ull);
+  constexpr real em1 = static_cast<real>(__builtin_bit_cast(double, 0x3fd78b56362cef38ull));
   for (k = kts; k <= kte - 1; ++k) {  // BS:2781
     zagl = zagl + 0.5 * (dz[k] + dzm1);
     dzm1 = dz[k];

@@ -86,9 +86,18 @@ endif()
 
 # Working precision. The reference is MPAS-Atmosphere built with PRECISION=double (CONSTITUTION.md rule 1), so FP64 is
 # the default. The FP32 build (MPAS real*4) has no verified port yet: asking for it is an error, not a silent switch.
-option(CPPMPAS_SINGLE_PRECISION "real = float (MPAS PRECISION=single); not ported yet" OFF)
+# The FP32 build (MPAS PRECISION=single, RKIND = selected_real_kind(6), docs/FP32_PLAN.md): real = float
+# (src/core/precision.hpp, the compile definition CPPMPAS_SINGLE_PRECISION). CPPMPAS_FP32 (default ON) builds it as
+# the extra library cppmpas_fp32 and executable cppmpas_fp32 beside the FP64 ones, which stay unchanged; the suite
+# compares it with the single-precision references (tests/fp32.cmake). CPPMPAS_SINGLE_PRECISION builds the main
+# targets in FP32 instead (no tests: the suite's references are FP64). Only the configurations docs/FP32_PLAN.md
+# lists as verified run in FP32; every other one is refused (src/physics/mpas_atmphys_control.cpp). The CUDA
+# backend is FP64 only.
+option(CPPMPAS_SINGLE_PRECISION "Build the main targets with real = float (MPAS PRECISION=single)" OFF)
+option(CPPMPAS_FP32 "Also build cppmpas_fp32 (real = float, MPAS PRECISION=single) beside the FP64 executables" ON)
 if(CPPMPAS_SINGLE_PRECISION)
-  message(FATAL_ERROR "CPPMPAS_SINGLE_PRECISION: the FP32 (MPAS real*4) build has no verified port yet")
+  add_compile_definitions(CPPMPAS_SINGLE_PRECISION)
+  set(CPPMPAS_FP32 OFF)
 endif()
 # GPU backend (src/core/backend.hpp): the same sources built a second time with nvcc as the CUDA library
 # cppmpas_cuda and the executable cppmpas_gpu, next to the CPU library cppmpas and executable cppmpas (unchanged).
@@ -230,6 +239,23 @@ add_executable(cppmpas_cli tools/cppmpas.cpp)
 set_target_properties(cppmpas_cli PROPERTIES OUTPUT_NAME cppmpas)
 target_link_libraries(cppmpas_cli PRIVATE cppmpas)
 target_compile_options(cppmpas_cli PRIVATE -Wall -Wextra)
+if(CPPMPAS_SINGLE_PRECISION)
+  # glibc 2.41's float functions defined in the executable (CPPWRF core/glibc_mathf_host.cpp): the float libm calls
+  # of the program (the masked lanes of core/libmvec_f4.hpp among them) do not depend on the host's libm
+  target_sources(cppmpas_cli PRIVATE src/core/glibc_mathf_host.cpp)
+endif()
+
+if(CPPMPAS_FP32)
+  add_library(cppmpas_fp32 STATIC ${CPPMPAS_SOURCES})
+  target_include_directories(cppmpas_fp32 PUBLIC ${CMAKE_SOURCE_DIR}/src ${NETCDF_INCDIR})
+  target_compile_definitions(cppmpas_fp32 PUBLIC CPPMPAS_SINGLE_PRECISION)
+  target_link_libraries(cppmpas_fp32 PUBLIC ${NETCDF_LIB})
+  target_compile_options(cppmpas_fp32 PRIVATE -Wall -Wextra)
+  add_executable(cppmpas_fp32_cli tools/cppmpas.cpp src/core/glibc_mathf_host.cpp)
+  set_target_properties(cppmpas_fp32_cli PROPERTIES OUTPUT_NAME cppmpas_fp32)
+  target_link_libraries(cppmpas_fp32_cli PRIVATE cppmpas_fp32)
+  target_compile_options(cppmpas_fp32_cli PRIVATE -Wall -Wextra)
+endif()
 
 if(CPPMPAS_MPI)
   find_package(MPI REQUIRED COMPONENTS CXX)
@@ -242,6 +268,9 @@ endif()
 # The CUDA build of the same sources: each source is compiled by nvcc through a one-line .cu that includes it
 # (a source file has one language per directory in CMake, and the CPU library keeps g++). Separable compilation:
 # kernels call the HD functions of other sources (geometry, libm wrappers) as in the CPU build.
+if(CPPMPAS_ENABLE_CUDA AND CPPMPAS_SINGLE_PRECISION)
+  message(FATAL_ERROR "CPPMPAS_SINGLE_PRECISION: the CUDA backend is FP64 only (docs/FP32_PLAN.md)")
+endif()
 if(CPPMPAS_ENABLE_CUDA)
   set(_cuda_srcs src/core/backend_cuda.cu)
   foreach(_s IN LISTS CPPMPAS_SOURCES ITEMS tools/cppmpas.cpp)
@@ -277,7 +306,11 @@ if(CPPMPAS_ENABLE_CUDA)
 endif()
 
 enable_testing()
-add_subdirectory(tests)
+if(CPPMPAS_SINGLE_PRECISION)
+  message(STATUS "CPPMPAS_SINGLE_PRECISION: no tests (the suite runs the FP32 executable of an FP64 build, CPPMPAS_FP32)")
+else()
+  add_subdirectory(tests)
+endif()
 
 # every flag of the finished configuration: the variables (also those enable_language set) and every directory,
 # target and source file

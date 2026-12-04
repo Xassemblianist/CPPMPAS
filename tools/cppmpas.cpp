@@ -354,6 +354,17 @@ int run(int argc, char** argv) {
     std::optional<timers::Scope> t_init(std::in_place, "initialize");
     a.init = true;
     InitConfig cfg = read_init_config(a.namelist);
+#if defined(CPPMPAS_SINGLE_PRECISION)
+    {
+      // the FP32 build refuses the physics suites before anything is read (atm_dycore.cpp check_dycore_supported
+      // has the full list of what it runs)
+      std::vector<std::string> unused_log;
+      const std::string suite = phys::read_physics_config(a.namelist, cfg, unused_log).config_physics_suite;
+      if (suite != "none")
+        throw Error("dycore: config_physics_suite = '" + suite +
+                    "' has no verified port in the FP32 build (MPAS PRECISION=single)");
+    }
+#endif
     // config_start_time = 'file' reads restart_timestamp in MPAS's run directory (mpas_atm_core.F:329-334): by
     // default the namelist's directory, or the file --restart-timestamp names
     if (!a.restart_timestamp.empty()) {

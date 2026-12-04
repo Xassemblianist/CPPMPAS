@@ -307,7 +307,7 @@ void init_lsm_noahmp(bool config_do_restart, const std::string& mminlu, const st
     } else {  // IM:161-176 (iopt_crop = 0, iopt_irr = 0: IM:178-218 do not run)
       if ((lai > 100) || (lai < 0)) lai = 0.0;
       lai = sel_max(lai, real(0.05));
-      xsaixy = sel_max(0.1 * lai, real(0.05));
+      xsaixy = sel_max(real(0.1) * lai, real(0.05));
       lfmassxy = lai * 1000.0 / sel_max(tb.sla[ivgtyp], real(1.0));
       stmassxy = xsaixy * 1000.0 / 3.0;
       rtmassxy = 500.0;

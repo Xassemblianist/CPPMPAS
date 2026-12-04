@@ -14,6 +14,7 @@ common	rrtmg_lw_tables.bin	64b16150bf5f138d2e7091e7e5df164403ce7931a2e3eedaedce4
 common	rrtmg_sw_tables.bin	21b48f5f0ee1583e0ac4ccccd38615c43821b4cdaf9fa3baeb693ff754e7a0f9	841044	url:https://raw.githubusercontent.com/Xassemblianist/CPPWRF/9fc925b632e22fb8229c23c3bef1a0ef296ce577/data/rrtmg/rrtmg_sw_tables.bin
 mpas842-dbl-mw-001	mpas842-dbl-mw-001.tar.zst	264e7da4a84df30762b8802f8db5c0218183e025a722d17ca0f9948855507235	26920295	parts:mpas842-dbl-mw-001
 mpas842-dbl-mw-003	mpas842-dbl-mw-003.tar.zst	40decbd87b26ac699236f369c0d4952457f55530ceb65d6d96a8ef799f0ca43d	27488159	parts:mpas842-dbl-mw-003
+mpas842-sgl-mw-001	mpas842-sgl-mw-001.tar.zst	f629c832aaba5b252f7b7e1b2aa74346f41f970959c25fad253c6f51d8d0a1b3	19717142	parts:mpas842-sgl-mw-001
 mpas842-dbl-mwp2-001	mpas842-dbl-mwp2-001.tar.zst	db1131601f6113056268770563603a014c733b5446498d6b6122e313813c8e25	27674541	parts:mpas842-dbl-mwp2-001
 mpas842-dbl-mwp4-001	mpas842-dbl-mwp4-001.tar.zst	d32722b978e62410b1b776f3407e0e79ac4c50ace06ba94be201d7c1090ef209	27662729	parts:mpas842-dbl-mwp4-001
 mpas842-dbl-sc-001	mpas842-dbl-sc-001.tar.zst	ea47e824a970973f05e907e0ef1cc912ffe816b60df2e59df3360bceca674f39	403858595	parts:mpas842-dbl-sc-001

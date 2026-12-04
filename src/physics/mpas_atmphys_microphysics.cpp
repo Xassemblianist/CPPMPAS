@@ -22,7 +22,7 @@
 namespace cppmpas::phys {
 
 namespace {
-CPPMPAS_HD inline real fmax0(real x) { return sel_gt(x, 0.0); }  // max(0._RKIND, x)
+CPPMPAS_HD inline real fmax0(real x) { return sel_gt(x, real(0.0)); }  // max(0._RKIND, x)
 }  // namespace
 
 CPPMPAS_HD real rslf(real p, real t) {  // mpas_atmphys_functions.F:156-186
@@ -30,7 +30,7 @@ CPPMPAS_HD real rslf(real p, real t) {  // mpas_atmphys_functions.F:156-186
                  C4 = .299291081E-3, C5 = .203154182E-5, C6 = .702620698E-8, C7 = .379534310E-11,
                  C8 = -.321582393E-13;
   const real xt = t - 273.16;
-  const real X = sel_gt(xt, -80.);
+  const real X = sel_gt(xt, real(-80.));
   real ESL = C0 + X * (C1 + X * (C2 + X * (C3 + X * (C4 + X * (C5 + X * (C6 + X * (C7 + X * C8)))))));
   const real pc = p * 0.15;
   ESL = sel_lt(ESL, pc);
@@ -42,7 +42,7 @@ CPPMPAS_HD real rsif(real p, real t) {  // mpas_atmphys_functions.F:191-217
                  C4 = .565392987E-3, C5 = .521693933E-5, C6 = .307839583E-7, C7 = .105785160E-9,
                  C8 = .161444444E-12;
   const real xt = t - 273.16;
-  const real X = sel_gt(xt, -80.);
+  const real X = sel_gt(xt, real(-80.));
   real ESI = C0 + X * (C1 + X * (C2 + X * (C3 + X * (C4 + X * (C5 + X * (C6 + X * (C7 + X * C8)))))));
   const real pc = p * 0.15;
   ESI = sel_lt(ESI, pc);

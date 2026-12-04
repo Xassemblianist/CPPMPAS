@@ -7,6 +7,7 @@
 #include <set>
 
 #include "core/decomp.hpp"
+#include "core/namelist.hpp"
 #include "core/par.hpp"
 #include "io/registry.hpp"
 
@@ -86,6 +87,12 @@ std::vector<std::string> file_dims(const RegistryVar& rv) {
   return d;
 }
 
+// The single-precision build reads a real variable stored as float or as double (mpas_io.F:1933-1948 converts a
+// double variable to RKIND); the double-precision port takes only double variables, as the references write them
+bool real_converted(const RegistryVar& rv, nc_type type) {
+  return kNcReal == NC_FLOAT && rv.type == "real" && type == NC_FLOAT;
+}
+
 // Checks name, type and dimensions of a variable against the Registry and returns the record to read (-1: none).
 // want_record >= 0: a file of several time records (an input stream read at one of its times, e.g. the 'surface'
 // stream's sfc_update file); that record is read
@@ -93,11 +100,11 @@ long check_var(const NcFile& f, const Mesh& m, const RegistryVar& rv, const std:
                long want_record = -1) {
   const VarInfo vi = f.var(fileName);
   const nc_type want = rv.type == "real" ? NC_DOUBLE : rv.type == "integer" ? NC_INT : NC_CHAR;
-  if (vi.type != want) {
+  if (vi.type != want && !real_converted(rv, vi.type)) {
     throw Error(f.path() + ": variable " + fileName + " has NetCDF type " + std::to_string(vi.type) +
-                ", MPAS-Atmosphere (" + rv.type + ", PRECISION=double) needs " +
-                (want == NC_DOUBLE ? "double" : want == NC_INT ? "int" : "char") +
-                " (conversion on read is not handled)");
+                ", MPAS-Atmosphere (" + rv.type + ", PRECISION=" + (kNcReal == NC_FLOAT ? "single" : "double") +
+                ") needs " + (want == NC_DOUBLE ? "double" : want == NC_INT ? "int" : "char") +
+                (kNcReal == NC_FLOAT && want == NC_DOUBLE ? " or float" : "") + " (conversion on read is not handled)");
   }
   const std::vector<std::string> want_dims = file_dims(rv);
   if (vi.dims != want_dims)
@@ -132,7 +139,7 @@ template <class T> T default_of(const RegistryVar& rv) {
   if constexpr (std::is_same_v<T, int>)
     return std::stoi(rv.default_value);
   else
-    return static_cast<T>(std::stod(rv.default_value));
+    return static_cast<T>(c_strtoreal(rv.default_value));  // T is real
 }
 
 // Allocates a with MPAS's memory extents (garbage element included), fills it with the Registry default
@@ -149,7 +156,7 @@ void read_into(const NcFile& f, const Mesh& m, const RegistryVar& rv, FArray<T>&
   if constexpr (std::is_same_v<T, int>)
     buf = f.get_int(rv.name, record);
   else
-    buf = f.get_double(rv.name, record);
+    buf = f.get_real(rv.name, record);
   if (!sp.empty() && is_element_dim(sp.back())) {
     std::size_t inner = 1;
     for (std::size_t k = 0; k + 1 < sp.size(); ++k) inner *= dim_size(m, sp[k], false);
@@ -245,7 +252,7 @@ void read_dims_and_attributes(const NcFile& f, MpasInput& in) {
     in.warnings.push_back("Attribute sphere_radius not found; setting sphere_radius to 1.0 (mpas_bootstrapping.F:303-305)");
     m.sphere_radius = 1.0;
   } else {
-    m.sphere_radius = real_att(f, "sphere_radius");
+    m.sphere_radius = static_cast<real>(real_att(f, "sphere_radius"));  // RKIND: a double attribute rounded
   }
   // mpas_bootstrapping.F:313-339: file_id, parent_id, mesh_spec (a missing one is a warning)
   std::string file_id, parent_id;
@@ -609,7 +616,7 @@ MpasInput read_mpas_init(const std::string& path, const std::vector<std::string>
     }
     const RegistryVar& rv = registry_var(n);
     const long record = check_var(f, m, rv, n);
-    const std::vector<double> buf = f.get_double(n, record);  // (nCells, nVertLevels) in file order
+    const std::vector<real> buf = f.get_real(n, record);  // (nCells, nVertLevels) in file order
     for (int i = 1; i <= m.nCells; ++i) {
       const int g = m.cell_order.local_to_file[i];
       for (int lev = 1; lev <= m.nVertLevels; ++lev)
@@ -676,7 +683,8 @@ void read_stream_pools(const std::string& path, MpasInput& in, const ActivePacka
     }
     const VarInfo vi = f.var(n);
     const nc_type want = rv.type == "real" ? NC_DOUBLE : rv.type == "integer" ? NC_INT : NC_CHAR;
-    if (vi.type != want) throw Error(f.path() + ": variable " + n + " has a NetCDF type other than MPAS's");
+    if (vi.type != want && !real_converted(rv, vi.type))
+      throw Error(f.path() + ": variable " + n + " has a NetCDF type other than MPAS's");
     const std::vector<std::string> want_dims = file_dims(rv);
     if (want_dims != vi.dims)
       throw Error(f.path() + ": variable " + n + " has dimensions (" + join(vi.dims) + "), MPAS expects (" +
@@ -711,7 +719,7 @@ void read_stream_pools(const std::string& path, MpasInput& in, const ActivePacka
       }
     };
     if (rv.type == "real") {
-      place(p.R(n), f.get_double(n, record));
+      place(p.R(n), f.get_real(n, record));
     } else if (rv.type == "integer") {
       place(p.I(n), f.get_int(n, record));
     } else {

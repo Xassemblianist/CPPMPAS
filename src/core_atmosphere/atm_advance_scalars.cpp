@@ -37,22 +37,22 @@ namespace {
 
 // flux4 / flux3 statement functions (TI:4730-4735, 5177-5182)
 CPPMPAS_HD inline real flux4(real q_im2, real q_im1, real q_i, real q_ip1, real ua) {
-  return ua * (7. * (q_i + q_im1) - (q_ip1 + q_im2)) / 12.0;
+  return ua * (real(7.) * (q_i + q_im1) - (q_ip1 + q_im2)) / real(12.0);
 }
 CPPMPAS_HD inline real flux3(real q_im2, real q_im1, real q_i, real q_ip1, real ua, real coef3) {
-  return flux4(q_im2, q_im1, q_i, q_ip1, ua) + coef3 * std::fabs(ua) * ((q_ip1 - q_im2) - 3. * (q_i - q_im1)) / 12.0;
+  return flux4(q_im2, q_im1, q_i, q_ip1, ua) + coef3 * std::fabs(ua) * ((q_ip1 - q_im2) - real(3.) * (q_i - q_im1)) / real(12.0);
 }
-CPPMPAS_HD inline real sign1(real x) { return std::copysign(1.0, x); }  // sign(1.0_RKIND, x)
+CPPMPAS_HD inline real sign1(real x) { return std::copysign(real(1.0), x); }  // sign(1.0_RKIND, x)
 
 // maxsd / minsd with the variable as destination (see the header comment)
-CPPMPAS_HD inline real fmax0(real x) { return sel_gt(x, 0.0); }  // max(0.0_RKIND, x)
-CPPMPAS_HD inline real fmin0(real x) { return sel_lt(x, 0.0); }  // min(0.0_RKIND, x)
-CPPMPAS_HD inline real fmin1(real x) { return sel_lt(x, 1.0); }  // min(1.0_RKIND, x)
+CPPMPAS_HD inline real fmax0(real x) { return sel_gt(x, real(0.0)); }  // max(0.0_RKIND, x)
+CPPMPAS_HD inline real fmin0(real x) { return sel_lt(x, real(0.0)); }  // min(0.0_RKIND, x)
+CPPMPAS_HD inline real fmin1(real x) { return sel_lt(x, real(1.0)); }  // min(1.0_RKIND, x)
 // Fortran MAX / MIN of variables, left to right
 CPPMPAS_HD inline real vmax(real a, real b) { return sel_gt(b, a); }
 CPPMPAS_HD inline real vmin(real a, real b) { return sel_lt(b, a); }
 
-constexpr real eps = 1.e-20;  // TI:5175
+constexpr real eps = real(1.e-20);  // TI:5175
 constexpr int SCALE_IN = 1, SCALE_OUT = 2;  // TI:5174
 // the capacity of the GPU's per-thread scalar work arrays (scalar_tend_column, wdtn of atm_advance_scalars_work):
 // the scalar sets of the suites are {qv}, {qv, qc, qr}, mesoscale_reference's {qv, qc, qr, qi, qs, qg},
@@ -79,16 +79,16 @@ void atm_advance_scalars_work(const DycoreConfig& cfg, const Mesh& m, const Stat
   const real coef_3rd_order = cfg.config_coef_3rd_order;
   const bool config_apply_lbcs = cfg.config_apply_lbcs;
 
-  real weight_time_new = 1.;  // :4749-4756
+  real weight_time_new = real(1.);  // :4749-4756
   if (!advance_density) {
-    weight_time_new = 1.;                     // :4750
+    weight_time_new = real(1.);                     // :4750
   } else {
-    if (rk_step == 1 && cfg.config_time_integration_order == 3) weight_time_new = 1. / 3;
-    if (rk_step == 1 && cfg.config_time_integration_order == 2) weight_time_new = 1. / 2;
-    if (rk_step == 2) weight_time_new = 1. / 2;
-    if (rk_step == 3) weight_time_new = 1.;
+    if (rk_step == 1 && cfg.config_time_integration_order == 3) weight_time_new = real(1.) / 3;
+    if (rk_step == 1 && cfg.config_time_integration_order == 2) weight_time_new = real(1.) / 2;
+    if (rk_step == 2) weight_time_new = real(1.) / 2;
+    if (rk_step == 3) weight_time_new = real(1.);
   }
-  const real weight_time_old = 1. - weight_time_new;  // :4757
+  const real weight_time_old = real(1.) - weight_time_new;  // :4757
 
   // :4762-4844 by edge and level: every level of an edge reads uhAvg and scalar_new of its own level only and writes
   // only horiz_flux_arr(:, k, iEdge); a level's scalar weights (scalar_weight2(k, 1:10)) are the thread's registers
@@ -100,9 +100,9 @@ void atm_advance_scalars_work(const DycoreConfig& cfg, const Mesh& m, const Stat
         const int cell1 = m.cellsOnEdge(1, iEdge);
         const int cell2 = m.cellsOnEdge(2, iEdge);
         for (int iScalar = 1; iScalar <= num_scalars; ++iScalar) {
-          const real u_direction = std::copysign(0.5, uhAvg(k, iEdge));  // sign(0.5_RKIND, uhAvg)
-          const real u_positive = m.dvEdge(iEdge) * std::fabs(u_direction + 0.5);
-          const real u_negative = m.dvEdge(iEdge) * std::fabs(u_direction - 0.5);
+          const real u_direction = std::copysign(real(0.5), uhAvg(k, iEdge));  // sign(0.5_RKIND, uhAvg)
+          const real u_positive = m.dvEdge(iEdge) * std::fabs(u_direction + real(0.5));
+          const real u_negative = m.dvEdge(iEdge) * std::fabs(u_direction - real(0.5));
           horiz_flux_arr(iScalar, k, iEdge) =
               u_positive * scalar_new(iScalar, k, cell1) + u_negative * scalar_new(iScalar, k, cell2);
         }
@@ -110,7 +110,7 @@ void atm_advance_scalars_work(const DycoreConfig& cfg, const Mesh& m, const Stat
       return;
     }
     if (m.nAdvCellsForEdge(iEdge) != 10) {  // :4801-4821 (case default: the edges next to a pentagon)
-      for (int iScalar = 1; iScalar <= num_scalars; ++iScalar) horiz_flux_arr(iScalar, k, iEdge) = 0.0;
+      for (int iScalar = 1; iScalar <= num_scalars; ++iScalar) horiz_flux_arr(iScalar, k, iEdge) = real(0.0);
       for (int j = 1; j <= m.nAdvCellsForEdge(iEdge); ++j) {
         const int iAdvCell = m.advCellsForEdge(j, iEdge);
         for (int iScalar = 1; iScalar <= num_scalars; ++iScalar) {
@@ -142,7 +142,7 @@ void atm_advance_scalars_work(const DycoreConfig& cfg, const Mesh& m, const Stat
     auto STC = [&](int q, int k) -> real& { return stc[k * (num_scalars + 1) + q]; };
     auto WDTN = [&](int q, int k) -> real& { return wdtn[k * (num_scalars + 1) + q]; };
     for (int k = 1; k <= nVertLevels; ++k)  // :4863-4871 (DO_PHYSICS: scalar_tend_save is kept)
-      for (int iScalar = 1; iScalar <= num_scalars; ++iScalar) STC(iScalar, k) = 0.0;
+      for (int iScalar = 1; iScalar <= num_scalars; ++iScalar) STC(iScalar, k) = real(0.0);
     for (int i = 1; i <= m.nEdgesOnCell(iCell); ++i) {  // :4873-4885
       const int iEdge = m.edgesOnCell(i, iCell);
       for (int k = 1; k <= nVertLevels; ++k)
@@ -153,12 +153,12 @@ void atm_advance_scalars_work(const DycoreConfig& cfg, const Mesh& m, const Stat
       for (int iScalar = 1; iScalar <= num_scalars; ++iScalar)
         STC(iScalar, k) = STC(iScalar, k) * m.invAreaCell(iCell) + scalar_tend_save(iScalar, k, iCell);
     for (int iScalar = 1; iScalar <= num_scalars; ++iScalar) {  // :4899-4906
-      WDTN(iScalar, 1) = 0.0;
+      WDTN(iScalar, 1) = real(0.0);
       WDTN(iScalar, 2) = wwAvg(2, iCell) * (fnm(2) * scalar_new(iScalar, 2, iCell) + fnp(2) * scalar_new(iScalar, 2 - 1, iCell));
       WDTN(iScalar, nVertLevels) =
           wwAvg(nVertLevels, iCell) * (fnm(nVertLevels) * scalar_new(iScalar, nVertLevels, iCell) +
                                        fnp(nVertLevels) * scalar_new(iScalar, nVertLevels - 1, iCell));
-      WDTN(iScalar, nVertLevels + 1) = 0.0;
+      WDTN(iScalar, nVertLevels + 1) = real(0.0);
     }
     for (int k = 3; k <= nVertLevels - 1; ++k)  // :4908-4914
       for (int iScalar = 1; iScalar <= num_scalars; ++iScalar)
@@ -168,7 +168,7 @@ void atm_advance_scalars_work(const DycoreConfig& cfg, const Mesh& m, const Stat
     for (int k = 1; k <= nVertLevels; ++k)  // :4920-4928
       for (int iScalar = 1; iScalar <= num_scalars; ++iScalar) {
         const real rho_zz_new_inv =
-            1.0 / (weight_time_old * rho_zz_old(k, iCell) + weight_time_new * rho_zz_new(k, iCell));
+            real(1.0) / (weight_time_old * rho_zz_old(k, iCell) + weight_time_new * rho_zz_new(k, iCell));
         scalar_new(iScalar, k, iCell) =
             (scalar_old(iScalar, k, iCell) * rho_zz_old(k, iCell) +
              dt * (STC(iScalar, k) - rdnw(k) * (WDTN(iScalar, k + 1) - WDTN(iScalar, k)))) *
@@ -207,7 +207,7 @@ void atm_advance_scalars_mono_work(const DycoreConfig& cfg, const Mesh& m, State
     for (int iScalar = 1; iScalar <= num_scalars; ++iScalar) {
       scalars_old(iScalar, k, iCell) =
           scalars_old(iScalar, k, iCell) + dt * scalar_tend(iScalar, k, iCell) / rho_zz_old(k, iCell);
-      scalar_tend(iScalar, k, iCell) = 0.0;
+      scalar_tend(iScalar, k, iCell) = real(0.0);
     }
   });
   // :5223 'dynamics:scalars_old' (mpas_atm_halos.F:276): scalars of time level 1, layers 1 and 2 (no-op on one rank)
@@ -215,7 +215,7 @@ void atm_advance_scalars_mono_work(const DycoreConfig& cfg, const Mesh& m, State
   const auto rho_zz_int = w.rho_zz_int.view();
   if (advance_density) {  // :5235-5278
     parallel_for_levels(1, nCellsSolve, nVertLevels, [=, m = view(m)] CPPMPAS_LAMBDA(int iCell, int k) {
-      real r = 0.0;
+      real r = real(0.0);
       for (int i = 1; i <= m.nEdgesOnCell(iCell); ++i) {
         const int iEdge = m.edgesOnCell(i, iCell);
         r = r - m.edgesOnCell_sign(i, iCell) * uhAvg(k, iEdge) * m.dvEdge(iEdge) * m.invAreaCell(iCell);
@@ -232,14 +232,14 @@ void atm_advance_scalars_mono_work(const DycoreConfig& cfg, const Mesh& m, State
       scalar_new(k, iCell) = scalars_new(iScalar, k, iCell);
     });
     parallel_for(1, nVertLevels, [=] CPPMPAS_LAMBDA(int k) {  // :5297-5300
-      scalar_old(k, nCells + 1) = 0.0;
-      scalar_new(k, nCells + 1) = 0.0;
+      scalar_old(k, nCells + 1) = real(0.0);
+      scalar_new(k, nCells + 1) = real(0.0);
     });
 
     parallel_for_levels(1, nCellsSolve, nVertLevels, [=, m = view(m)] CPPMPAS_LAMBDA(int iCell, int k) {  // :5332-5406
       if (k == 1) {
-        wdtn(1, iCell) = 0.0;
-        wdtn(nVertLevels + 1, iCell) = 0.0;
+        wdtn(1, iCell) = real(0.0);
+        wdtn(nVertLevels + 1, iCell) = real(0.0);
       }
       real mx, mn;
       if (k == 1) {
@@ -271,11 +271,11 @@ void atm_advance_scalars_mono_work(const DycoreConfig& cfg, const Mesh& m, State
       const int cell1 = m.cellsOnEdge(1, iEdge);
       const int cell2 = m.cellsOnEdge(2, iEdge);
       if (!(cell1 <= nCellsSolve || cell2 <= nCellsSolve)) {
-        flux_arr(k, iEdge) = 0.0;
+        flux_arr(k, iEdge) = real(0.0);
         return;
       }
       if (m.nAdvCellsForEdge(iEdge) != 10) {  // :5450-5463 (case default)
-        real fl = 0.0;
+        real fl = real(0.0);
         for (int i = 1; i <= m.nAdvCellsForEdge(iEdge); ++i) {
           const int iCell = m.advCellsForEdge(i, iEdge);
           const real scalar_weight =
@@ -330,7 +330,7 @@ void atm_advance_scalars_mono_work(const DycoreConfig& cfg, const Mesh& m, State
       flux_tmp(k, iEdge) = dt * flux_arr(k, iEdge) - flux_upwind_tmp(k, iEdge);
       // :5541 (config_apply_lbcs .and. mask == nRelaxZone) .or. (mask == nRelaxZone-1), as Fortran groups it
       if ((config_apply_lbcs && (m.bdyMaskEdge(iEdge) == nRelaxZone)) || (m.bdyMaskEdge(iEdge) == nRelaxZone - 1)) {
-        flux_tmp(k, iEdge) = 0.0;
+        flux_tmp(k, iEdge) = real(0.0);
         flux_arr(k, iEdge) = flux_upwind_tmp(k, iEdge);
       }
     });
@@ -369,7 +369,7 @@ void atm_advance_scalars_mono_work(const DycoreConfig& cfg, const Mesh& m, State
         flux_arr(k, iEdge) = dt * flux_arr(k, iEdge) - flux_upwind;
         // :5654 the LBC test (grouped as :5541)
         if ((config_apply_lbcs && (m.bdyMaskEdge(iEdge) == nRelaxZone)) || (m.bdyMaskEdge(iEdge) == nRelaxZone - 1))
-          flux_arr(k, iEdge) = 0.0;
+          flux_arr(k, iEdge) = real(0.0);
       }
     });
 
@@ -434,7 +434,7 @@ void advance_scalars(const DycoreConfig& cfg, const Mesh& m, State& s, DycoreFie
   fits_column(nVertLevels, "advance_scalars");
   check_scalar_capacity(num_scalars);
   if (rk_step < 3) {  // :3021-3029, 3044-3049
-    FArray<real> horiz_flux_array({num_scalars, nVertLevels, nEdges + 1}, 0.0);
+    FArray<real> horiz_flux_array({num_scalars, nVertLevels, nEdges + 1}, real(0.0));
     if (num_scalars <= kSuiteScalars)
       atm_advance_scalars_work<kSuiteScalars>(cfg, m, s, f, rk_timestep[rk_step], horiz_flux_array, rk_step,
                                   cfg.config_split_dynamics_transport);
@@ -443,19 +443,19 @@ void advance_scalars(const DycoreConfig& cfg, const Mesh& m, State& s, DycoreFie
                                             cfg.config_split_dynamics_transport);
   } else {  // :2993-3005, 3031-3039, 3050-3059 (the scratch arrays' garbage elements zeroed)
     MonoWork w;
-    w.scalar_old.allocate({nVertLevels, nCells + 1}, 0.0);
-    w.scalar_new.allocate({nVertLevels, nCells + 1}, 0.0);
-    w.s_max.allocate({nVertLevels, nCells + 1}, 0.0);
-    w.s_min.allocate({nVertLevels, nCells + 1}, 0.0);
-    w.flux_arr.allocate({nVertLevels, nEdges + 1}, 0.0);
-    w.wdtn.allocate({nVertLevels + 1, nCells + 1}, 0.0);
-    w.flux_upwind_tmp.allocate({nVertLevels, nEdges + 1}, 0.0);
-    w.flux_tmp.allocate({nVertLevels, nEdges + 1}, 0.0);
-    w.scale_arr.allocate({nVertLevels, 2, nCells + 1}, 0.0);  // halo_scratch 'scale' (mpas_allocate_scratch_field)
+    w.scalar_old.allocate({nVertLevels, nCells + 1}, real(0.0));
+    w.scalar_new.allocate({nVertLevels, nCells + 1}, real(0.0));
+    w.s_max.allocate({nVertLevels, nCells + 1}, real(0.0));
+    w.s_min.allocate({nVertLevels, nCells + 1}, real(0.0));
+    w.flux_arr.allocate({nVertLevels, nEdges + 1}, real(0.0));
+    w.wdtn.allocate({nVertLevels + 1, nCells + 1}, real(0.0));
+    w.flux_upwind_tmp.allocate({nVertLevels, nEdges + 1}, real(0.0));
+    w.flux_tmp.allocate({nVertLevels, nEdges + 1}, real(0.0));
+    w.scale_arr.allocate({nVertLevels, 2, nCells + 1}, real(0.0));  // halo_scratch 'scale' (mpas_allocate_scratch_field)
     if (cfg.config_split_dynamics_transport)
-      w.rho_zz_int.allocate({nVertLevels, nCells + 1}, 0.0);  // TI:3010-3011 (garbage column zeroed)
+      w.rho_zz_int.allocate({nVertLevels, nCells + 1}, real(0.0));  // TI:3010-3011 (garbage column zeroed)
     else
-      w.rho_zz_int.allocate({1, 1}, 0.0);
+      w.rho_zz_int.allocate({1, 1}, real(0.0));
     atm_advance_scalars_mono_work(cfg, m, s, f, rk_timestep[rk_step], w, cfg.config_split_dynamics_transport);
   }
 }

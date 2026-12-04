@@ -44,7 +44,7 @@ PARALLEL = 4
 SMALL = 60.0
 MAX_REFS = 6  # the workflow's data slots per job
 CACHE_MAX_BYTES = 500_000_000  # larger inputs are not cached (module docstring)
-TAG_RE = re.compile(r"mpas842-dbl-[a-z0-9]+-[0-9]{3}")
+TAG_RE = re.compile(r"mpas842-(?:dbl|sgl)-[a-z0-9]+-[0-9]{3}")  # the double- and single-precision references
 SRC_IN_CONTAINER = "/w/src/"  # ci/in_container.sh mounts the CPPMPAS checkout there
 
 
@@ -245,7 +245,7 @@ def main():
     matrix, names_used, expected = [], set(), []
 
     def short_tag(tag):
-        return tag.replace("mpas842-dbl-", "")
+        return tag.replace("mpas842-dbl-", "").replace("mpas842-sgl-", "sgl-")
 
     jobs.sort(key=lambda j: -wall(j["tests"]))
     counter = {}

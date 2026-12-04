@@ -46,9 +46,9 @@ void mpas_reconstruct_2d(const Mesh& m, const FArray<real>& u, FArray<real>& uRe
                            uReconstructX = view(uReconstructX), uReconstructY = view(uReconstructY),
                            uReconstructZ = view(uReconstructZ)] CPPMPAS_LAMBDA(int iCell) {  // VR:274-299
     for (int k = 1; k <= nVertLevels; ++k) {        // VR:277-281 (0.0: default real, exact)
-      uReconstructX(k, iCell) = 0.0;
-      uReconstructY(k, iCell) = 0.0;
-      uReconstructZ(k, iCell) = 0.0;
+      uReconstructX(k, iCell) = real(0.0);
+      uReconstructY(k, iCell) = real(0.0);
+      uReconstructZ(k, iCell) = real(0.0);
     }
     for (int i = 1; i <= m.nEdgesOnCell(iCell); ++i) {  // VR:286-298
       const int iEdge = m.edgesOnCell(i, iCell);

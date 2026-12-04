@@ -30,14 +30,14 @@ void smagorinsky_2d(const Mesh& m, FArray<real>& kdiff, const FArray<real>& u, c
   // the reference forms (len*len)*0.01, the same product)
   const real cl = c_s * config_len_disp;
   const real kfac = cl * cl;
-  const real kmax = (0.01 * (config_len_disp * config_len_disp)) * invDt;
+  const real kmax = (real(0.01) * (config_len_disp * config_len_disp)) * invDt;
   parallel_for(1, m.nCells, [=, m = view(m), kdiff = view(kdiff), u = view(u), v = view(v)] CPPMPAS_LAMBDA(int iCell) {
     Column<real> dudx(nVertLevels + 1), dudy(nVertLevels + 1), dvdx(nVertLevels + 1), dvdy(nVertLevels + 1);
     for (int k = 1; k <= nVertLevels; ++k) {  // DM:159-164
-      dudx[k] = 0.0;
-      dudy[k] = 0.0;
-      dvdx[k] = 0.0;
-      dvdy[k] = 0.0;
+      dudx[k] = real(0.0);
+      dudy[k] = real(0.0);
+      dvdx[k] = real(0.0);
+      dvdy[k] = real(0.0);
     }
     for (int iEdge = 1; iEdge <= m.nEdgesOnCell(iCell); ++iEdge) {  // DM:167-179 (iEdge: the local edge number)
       const int e = m.edgesOnCell(iEdge, iCell);
@@ -54,7 +54,7 @@ void smagorinsky_2d(const Mesh& m, FArray<real>& kdiff, const FArray<real>& u, c
       const real d_11 = 2 * dudx[k];
       const real d_22 = 2 * dvdy[k];
       const real d_12 = dudy[k] + dvdx[k];
-      const real kd = kfac * std::sqrt(0.25 * ((d_11 - d_22) * (d_11 - d_22)) + d_12 * d_12);
+      const real kd = kfac * std::sqrt(real(0.25) * ((d_11 - d_22) * (d_11 - d_22)) + d_12 * d_12);
       kdiff(k, iCell) = kd < kmax ? kd : kmax;  // min(kdiff, bound): minsd / minpd keep the bound for a NaN
     }
   });
@@ -68,7 +68,7 @@ void u_dissipation_3d(const Mesh& m, const DissipationArgs& a, const FArray<real
                       const FArray<real>& u, const FArray<real>& divergence,
                       const FArray<real>& vorticity, const FArray<real>& rho_edge, FArray<real>& tend_u_euler) {
   const int nVertLevels = m.nVertLevels;
-  const real tau_12_factor = (a.les != nullptr && a.les->model != LES_MODEL_NONE) ? 1.0 : 0.0;  // DM:686-687
+  const real tau_12_factor = (a.les != nullptr && a.les->model != LES_MODEL_NONE) ? real(1.0) : real(0.0);  // DM:686-687
   parallel_for(1, m.nEdges, [=, m = view(m), eddy_visc_horz = view(eddy_visc_horz), delsq_u = view(delsq_u),
                              divergence = view(divergence), vorticity = view(vorticity), rho_edge = view(rho_edge),
                              tend_u_euler = view(tend_u_euler)] CPPMPAS_LAMBDA(int iEdge) {  // DM:690-724
@@ -78,22 +78,22 @@ void u_dissipation_3d(const Mesh& m, const DissipationArgs& a, const FArray<real
     const int vertex2 = m.verticesOnEdge(2, iEdge);
     const real r_dc = m.invDcEdge(iEdge);
     const real r_dv = std::min(m.invDvEdge(iEdge), 4 * m.invDcEdge(iEdge));
-    for (int k = 1; k <= nVertLevels; ++k) delsq_u(k, iEdge) = 0.0;
+    for (int k = 1; k <= nVertLevels; ++k) delsq_u(k, iEdge) = real(0.0);
     for (int k = 1; k <= nVertLevels; ++k) {
       const real u_diffusion = (divergence(k, cell2) - divergence(k, cell1)) * r_dc -
                                (vorticity(k, vertex2) - vorticity(k, vertex1)) * r_dv;  // DM:709-710
       const real u_diffusion_les =
           u_diffusion + tau_12_factor * (divergence(k, cell2) - divergence(k, cell1)) * r_dc;  // DM:713
       delsq_u(k, iEdge) = delsq_u(k, iEdge) + u_diffusion;
-      const real kdiffu = 0.5 * (eddy_visc_horz(k, cell1) + eddy_visc_horz(k, cell2));
+      const real kdiffu = real(0.5) * (eddy_visc_horz(k, cell1) + eddy_visc_horz(k, cell2));
       tend_u_euler(k, iEdge) =
           tend_u_euler(k, iEdge) + rho_edge(k, iEdge) * kdiffu * u_diffusion_les * m.meshScalingDel2(iEdge);
     }
   });
-  if (a.h_mom_eddy_visc4 > 0.0) {  // DM:728-811
+  if (a.h_mom_eddy_visc4 > real(0.0)) {  // DM:728-811
     parallel_for(1, m.nVertices, [=, m = view(m), delsq_vorticity = view(delsq_vorticity),
                                   delsq_u = view(delsq_u)] CPPMPAS_LAMBDA(int iVertex) {  // DM:735-751
-      for (int k = 1; k <= nVertLevels; ++k) delsq_vorticity(k, iVertex) = 0.0;
+      for (int k = 1; k <= nVertLevels; ++k) delsq_vorticity(k, iVertex) = real(0.0);
       for (int i = 1; i <= m.vertexDegree; ++i) {
         const int iEdge = m.edgesOnVertex(i, iVertex);
         const real edge_sign = m.invAreaTriangle(iVertex) * m.dcEdge(iEdge) * m.edgesOnVertex_sign(i, iVertex);
@@ -103,7 +103,7 @@ void u_dissipation_3d(const Mesh& m, const DissipationArgs& a, const FArray<real
     });
     parallel_for(1, m.nCells, [=, m = view(m), delsq_divergence = view(delsq_divergence),
                                delsq_u = view(delsq_u)] CPPMPAS_LAMBDA(int iCell) {  // DM:754-772
-      for (int k = 1; k <= nVertLevels; ++k) delsq_divergence(k, iCell) = 0.0;
+      for (int k = 1; k <= nVertLevels; ++k) delsq_divergence(k, iCell) = real(0.0);
       const real r = m.invAreaCell(iCell);
       for (int i = 1; i <= m.nEdgesOnCell(iCell); ++i) {
         const int iEdge = m.edgesOnCell(i, iCell);
@@ -129,26 +129,26 @@ void u_dissipation_3d(const Mesh& m, const DissipationArgs& a, const FArray<real
       }
     });
   }
-  if (a.v_mom_eddy_visc2 > 0.0 && !a.config_mix_full)  // DM:816, 848-882
+  if (a.v_mom_eddy_visc2 > real(0.0) && !a.config_mix_full)  // DM:816, 848-882
     u_vertical_mixing_perturbation(m, a, u, rho_edge, tend_u_euler);
-  if (a.v_mom_eddy_visc2 > 0.0 && a.config_mix_full) {  // DM:816-846
+  if (a.v_mom_eddy_visc2 > real(0.0) && a.config_mix_full) {  // DM:816-846
     parallel_for(1, m.nEdgesSolve(), [=, m = view(m), u = view(u), rho_edge = view(rho_edge),
                                       tend_u_euler = view(tend_u_euler)] CPPMPAS_LAMBDA(int iEdge) {  // DM:823-844 (edgeSolveStart..edgeSolveEnd)
       const int cell1 = m.cellsOnEdge(1, iEdge);
       const int cell2 = m.cellsOnEdge(2, iEdge);
       for (int k = 2; k <= nVertLevels - 1; ++k) {
-        const real z1 = 0.5 * (m.zgrid(k - 1, cell1) + m.zgrid(k - 1, cell2));
-        const real z2 = 0.5 * (m.zgrid(k, cell1) + m.zgrid(k, cell2));
-        const real z3 = 0.5 * (m.zgrid(k + 1, cell1) + m.zgrid(k + 1, cell2));
-        const real z4 = 0.5 * (m.zgrid(k + 2, cell1) + m.zgrid(k + 2, cell2));
-        const real zm = 0.5 * (z1 + z2);
-        const real z0 = 0.5 * (z2 + z3);
-        const real zp = 0.5 * (z3 + z4);
+        const real z1 = real(0.5) * (m.zgrid(k - 1, cell1) + m.zgrid(k - 1, cell2));
+        const real z2 = real(0.5) * (m.zgrid(k, cell1) + m.zgrid(k, cell2));
+        const real z3 = real(0.5) * (m.zgrid(k + 1, cell1) + m.zgrid(k + 1, cell2));
+        const real z4 = real(0.5) * (m.zgrid(k + 2, cell1) + m.zgrid(k + 2, cell2));
+        const real zm = real(0.5) * (z1 + z2);
+        const real z0 = real(0.5) * (z2 + z3);
+        const real zp = real(0.5) * (z3 + z4);
         tend_u_euler(k, iEdge) = tend_u_euler(k, iEdge) +
                                  rho_edge(k, iEdge) * a.v_mom_eddy_visc2 *
                                      ((u(k + 1, iEdge) - u(k, iEdge)) / (zp - z0) -
                                       (u(k, iEdge) - u(k - 1, iEdge)) / (z0 - zm)) /
-                                     (0.5 * (zp - zm));  // DM:840-842
+                                     (real(0.5) * (zp - zm));  // DM:840-842
       }
     });
   }  // v_mom_eddy_visc2 <= 0: no vertical mixing (JW)
@@ -163,25 +163,25 @@ void w_dissipation_3d(const Mesh& m, const DissipationArgs& a, FArray<real>& del
   parallel_for(1, m.nCells, [=, m = view(m), delsq_w = view(delsq_w), w = view(w), rho_edge = view(rho_edge),
                              eddy_visc_horz = view(eddy_visc_horz),
                              tend_w_euler = view(tend_w_euler)] CPPMPAS_LAMBDA(int iCell) {  // DM:1032-1067
-    for (int k = 1; k <= nVertLevels; ++k) delsq_w(k, iCell) = 0.0;
-    for (int k = 1; k <= nVertLevels + 1; ++k) tend_w_euler(k, iCell) = 0.0;
+    for (int k = 1; k <= nVertLevels; ++k) delsq_w(k, iCell) = real(0.0);
+    for (int k = 1; k <= nVertLevels + 1; ++k) tend_w_euler(k, iCell) = real(0.0);
     const real r_areaCell = m.invAreaCell(iCell);
     for (int i = 1; i <= m.nEdgesOnCell(iCell); ++i) {
       const int iEdge = m.edgesOnCell(i, iCell);
-      const real edge_sign = 0.5 * r_areaCell * m.edgesOnCell_sign(i, iCell) * m.dvEdge(iEdge) * m.invDcEdge(iEdge);
+      const real edge_sign = real(0.5) * r_areaCell * m.edgesOnCell_sign(i, iCell) * m.dvEdge(iEdge) * m.invDcEdge(iEdge);
       const int cell1 = m.cellsOnEdge(1, iEdge);
       const int cell2 = m.cellsOnEdge(2, iEdge);
       for (int k = 2; k <= nVertLevels; ++k) {
         real w_turb_flux = edge_sign * (rho_edge(k, iEdge) + rho_edge(k - 1, iEdge)) * (w(k, cell2) - w(k, cell1));
         delsq_w(k, iCell) = delsq_w(k, iCell) + w_turb_flux;
-        w_turb_flux = w_turb_flux * m.meshScalingDel2(iEdge) * 0.25 *
+        w_turb_flux = w_turb_flux * m.meshScalingDel2(iEdge) * real(0.25) *
                       (eddy_visc_horz(k, cell1) + eddy_visc_horz(k, cell2) + eddy_visc_horz(k - 1, cell1) +
                        eddy_visc_horz(k - 1, cell2));  // DM:1061-1063
         tend_w_euler(k, iCell) = tend_w_euler(k, iCell) + w_turb_flux;
       }
     }
   });
-  if (a.h_mom_eddy_visc4 > 0.0) {  // DM:1073-1100 (cellSolveStart..cellSolveEnd)
+  if (a.h_mom_eddy_visc4 > real(0.0)) {  // DM:1073-1100 (cellSolveStart..cellSolveEnd)
     parallel_for(1, m.nCellsSolve(), [=, m = view(m), delsq_w = view(delsq_w),
                                       tend_w_euler = view(tend_w_euler)] CPPMPAS_LAMBDA(int iCell) {
       const real r_areaCell = a.h_mom_eddy_visc4 * m.invAreaCell(iCell);
@@ -196,11 +196,11 @@ void w_dissipation_3d(const Mesh& m, const DissipationArgs& a, FArray<real>& del
       }
     });
   }
-  if (a.v_mom_eddy_visc2 > 0.0) {  // DM:1102-1119
+  if (a.v_mom_eddy_visc2 > real(0.0)) {  // DM:1102-1119
     parallel_for(1, m.nCellsSolve(), [=, m = view(m), w = view(w), rho_zz = view(rho_zz),
                                       tend_w_euler = view(tend_w_euler)] CPPMPAS_LAMBDA(int iCell) {  // DM:1107 (cellSolveStart..cellSolveEnd)
       for (int k = 2; k <= nVertLevels; ++k) {
-        tend_w_euler(k, iCell) = tend_w_euler(k, iCell) + a.v_mom_eddy_visc2 * 0.5 *
+        tend_w_euler(k, iCell) = tend_w_euler(k, iCell) + a.v_mom_eddy_visc2 * real(0.5) *
                                                               (rho_zz(k, iCell) + rho_zz(k - 1, iCell)) *
                                                               ((w(k + 1, iCell) - w(k, iCell)) * m.rdzw(k) -
                                                                (w(k, iCell) - w(k - 1, iCell)) * m.rdzw(k - 1)) *
@@ -220,8 +220,8 @@ void scalar_dissipation_3d_les(const Mesh& m, const DissipationArgs& a, FArray<r
                              rho_edge = view(rho_edge), eddy_visc_horz = view(eddy_visc_horz),
                              tend_theta_euler = view(tend_theta_euler)] CPPMPAS_LAMBDA(int iCell) {  // DM:1268-1300
     for (int k = 1; k <= nVertLevels; ++k) {
-      delsq_theta(k, iCell) = 0.0;
-      tend_theta_euler(k, iCell) = 0.0;
+      delsq_theta(k, iCell) = real(0.0);
+      tend_theta_euler(k, iCell) = real(0.0);
     }
     const real r_areaCell = m.invAreaCell(iCell);
     for (int i = 1; i <= m.nEdgesOnCell(iCell); ++i) {
@@ -234,12 +234,12 @@ void scalar_dissipation_3d_les(const Mesh& m, const DissipationArgs& a, FArray<r
         real theta_turb_flux = edge_sign * (theta_m(k, cell2) - theta_m(k, cell1)) * rho_edge(k, iEdge);
         delsq_theta(k, iCell) = delsq_theta(k, iCell) + theta_turb_flux;
         theta_turb_flux =
-            theta_turb_flux * 0.5 * (eddy_visc_horz(k, cell1) + eddy_visc_horz(k, cell2)) * pr_scale;  // DM:1295
+            theta_turb_flux * real(0.5) * (eddy_visc_horz(k, cell1) + eddy_visc_horz(k, cell2)) * pr_scale;  // DM:1295
         tend_theta_euler(k, iCell) = tend_theta_euler(k, iCell) + theta_turb_flux;
       }
     }
   });
-  if (a.h_theta_eddy_visc4 > 0.0) {  // DM:1306-1332 (cellSolveStart..cellSolveEnd)
+  if (a.h_theta_eddy_visc4 > real(0.0)) {  // DM:1306-1332 (cellSolveStart..cellSolveEnd)
     parallel_for(1, m.nCellsSolve(), [=, m = view(m), delsq_theta = view(delsq_theta),
                                       tend_theta_euler = view(tend_theta_euler)] CPPMPAS_LAMBDA(int iCell) {
       const real r_areaCell = a.h_theta_eddy_visc4 * a.prandtl_inv * m.invAreaCell(iCell);
@@ -258,9 +258,9 @@ void scalar_dissipation_3d_les(const Mesh& m, const DissipationArgs& a, FArray<r
   // DM:1334-1409: the horizontal mixing of every scalar (config_mix_scalars, dynamics_substep 1)
   if (a.les != nullptr && a.les->mix_scalars && a.les->dynamics_substep == 1)
     scalar_mixing_horizontal(m, *a.les, a.prandtl_inv, a.h_theta_eddy_visc4, rho_edge, eddy_visc_horz, delsq_theta);
-  if (a.v_theta_eddy_visc2 > 0.0 && !a.config_mix_full)  // DM:1414, 1442-1466
+  if (a.v_theta_eddy_visc2 > real(0.0) && !a.config_mix_full)  // DM:1414, 1442-1466
     theta_vertical_mixing_perturbation(m, a, theta_m, rho_zz, tend_theta_euler);
-  if (a.v_theta_eddy_visc2 > 0.0 && a.config_mix_full) {  // DM:1414-1440
+  if (a.v_theta_eddy_visc2 > real(0.0) && a.config_mix_full) {  // DM:1414-1440
     parallel_for(1, m.nCellsSolve(), [=, m = view(m), theta_m = view(theta_m), rho_zz = view(rho_zz),
                                       tend_theta_euler = view(tend_theta_euler)] CPPMPAS_LAMBDA(int iCell) {  // DM:1421-1438 (cellSolveStart..cellSolveEnd)
       for (int k = 2; k <= nVertLevels - 1; ++k) {
@@ -268,14 +268,14 @@ void scalar_dissipation_3d_les(const Mesh& m, const DissipationArgs& a, FArray<r
         const real z2 = m.zgrid(k, iCell);
         const real z3 = m.zgrid(k + 1, iCell);
         const real z4 = m.zgrid(k + 2, iCell);
-        const real zm = 0.5 * (z1 + z2);
-        const real z0 = 0.5 * (z2 + z3);
-        const real zp = 0.5 * (z3 + z4);
+        const real zm = real(0.5) * (z1 + z2);
+        const real z0 = real(0.5) * (z2 + z3);
+        const real zp = real(0.5) * (z3 + z4);
         tend_theta_euler(k, iCell) = tend_theta_euler(k, iCell) +
                                      a.v_theta_eddy_visc2 * a.prandtl_inv * rho_zz(k, iCell) *
                                          ((theta_m(k + 1, iCell) - theta_m(k, iCell)) / (zp - z0) -
                                           (theta_m(k, iCell) - theta_m(k - 1, iCell)) / (z0 - zm)) /
-                                         (0.5 * (zp - zm));  // DM:1434-1436
+                                         (real(0.5) * (zp - zm));  // DM:1434-1436
       }
     });
   }  // v_theta_eddy_visc2 <= 0: no vertical mixing (JW)

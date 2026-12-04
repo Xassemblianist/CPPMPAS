@@ -175,7 +175,7 @@ CPPMPAS_HD inline void relcalc(int pver, SD t, real landfrac, real landm, real i
     r = rliqland + (rliqocean - rliqland) * sel_min(1.0, sel_max(0.0, (tmelt - tk) * 0.05));  // LW 12491
     r = r + (rliqocean - r) * sel_min(1.0, sel_max(0.0, snowh * 10.));                       // LW 12493
     r = r + (rliqocean - r) * sel_min(1.0, sel_max(0.0, 1.0 - landm));                       // LW 12495
-    r = r + (rliqice - r) * sel_min(1.0, sel_max(0.0, icefrac));                             // LW 12497
+    r = r + (rliqice - r) * sel_min(real(1.0), sel_max(real(0.0), icefrac));                             // LW 12497
     rel[k - 1] = r;
   }
 }
@@ -245,7 +245,7 @@ CPPMPAS_HD bool mcica_subcol(int icld, int permuteseed, int nsubcol, int nlay, S
   // overlap (LW 2549-2554, SW 1857-1862) and of the exponential-random overlap (LW 2594-2604, SW 1903-1913)
   const real zo_inv = 1. / rrtmg::mcica_decorr_len(idcor, juldat, lat);
   auto cldf_of = [&](int l) { const real cf = cldfrac[l]; return cf < 1.0e-20 ? 0.0 : cf; };  // LW 2425-2432
-  auto alpha_of = [&](int l) {
+  auto alpha_of = [&](int l) -> real {
     if (icld == 5 && cldf_of(l) == 0.0 && cldf_of(l - 1) > 0.0) return 0.0;
     const real x = -(hgt[l] - hgt[l - 1]) * zo_inv;
     // icld 4: the reference's -O3 vectorises the alpha loop over ilev = 2..nlay in pairs through libmvec's 2-lane
@@ -303,7 +303,7 @@ CPPMPAS_HD inline void reice_from_microphysics(const RrtmgRadIn& in, int i, SD c
       idx_rei = idx_rei < 75 ? idx_rei : 75;
       const real corr = t - static_cast<real>(static_cast<int>(t));
       reice[k - 1] = retab[idx_rei - 1] * (1. - corr) + retab[idx_rei] * corr;
-      reice[k - 1] = sel_max(reice[k - 1], 5.0);
+      reice[k - 1] = sel_max(reice[k - 1], real(5.0));
     }
   }
 }
@@ -318,7 +318,7 @@ CPPMPAS_HD inline void snow_path(int kte, SD qs1d, SD pdel, SD cldfrac, SD resno
       resnow[k - 1] = 130.0;
     }
     const real gsnowp = qs1d[k - 1] * pdel[k - 1] * 100.0 / gravmks * 1000.0;
-    csnowp[k - 1] = snow_mass_factor * gsnowp / sel_max(0.01, cldfrac[k - 1]);
+    csnowp[k - 1] = snow_mass_factor * gsnowp / sel_max(real(0.01), cldfrac[k - 1]);
   }
 }
 
@@ -344,7 +344,7 @@ CPPMPAS_HD void rrtmg_lwrad_column(const RrtmgRadIn& in, PCView emiss, int i, in
     w.p1d[K(k)] = in.p3d(i, k) / 100.;
     w.dz1d[K(k)] = in.dz8w(i, k);
     w.t1d[K(k)] = in.t3d(i, k);
-    w.qv1d[K(k)] = sel_max(in.qv3d(i, k), 1.e-12);
+    w.qv1d[K(k)] = sel_max(in.qv3d(i, k), real(1.e-12));
     w.qc1d[K(k)] = 0.;
     w.qi1d[K(k)] = 0.;
     w.qs1d[K(k)] = 0.;
@@ -352,9 +352,9 @@ CPPMPAS_HD void rrtmg_lwrad_column(const RrtmgRadIn& in, PCView emiss, int i, in
   }
   if (in.icloud > 0) {  // LW 11803-11812 (qr3d is not passed: qr1d stays 0 and is not used)
     for (int k = kts; k <= kte; ++k) {
-      w.qc1d[K(k)] = sel_max(in.qc3d(i, k), 0.);
-      w.qi1d[K(k)] = sel_max(in.qi3d(i, k), 0.);
-      w.qs1d[K(k)] = sel_max(in.qs3d(i, k), 0.);
+      w.qc1d[K(k)] = sel_max(in.qc3d(i, k), real(0.));
+      w.qi1d[K(k)] = sel_max(in.qi3d(i, k), real(0.));
+      w.qs1d[K(k)] = sel_max(in.qs3d(i, k), real(0.));
       w.cldfra1d[K(k)] = in.cldfra3d(i, k);
     }
   }
@@ -399,7 +399,7 @@ CPPMPAS_HD void rrtmg_lwrad_column(const RrtmgRadIn& in, PCView emiss, int i, in
   }
   // buffer pressures (LW 11955-11964)
   for (int k = kte + 1; k <= nlayers; ++k) {
-    v.pz[K(k + 1)] = sel_max(v.pz[K(k)] - deltap, 0.00);
+    v.pz[K(k + 1)] = sel_max(v.pz[K(k)] - deltap, real(0.00));
     v.pavel[K(k)] = 0.5 * (v.pz[K(k)] + v.pz[K(k + 1)]);
   }
   v.pz[K(nlayers + 1)] = 0.00;
@@ -478,7 +478,7 @@ CPPMPAS_HD void rrtmg_lwrad_column(const RrtmgRadIn& in, PCView emiss, int i, in
     if (iceflglw == 3) {
       for (int k = kts; k <= kte; ++k) {
         w.reice[K(k)] = w.reice[K(k)] * 1.0315;
-        w.reice[K(k)] = sel_min(140.0, w.reice[K(k)]);
+        w.reice[K(k)] = sel_min(real(140.0), w.reice[K(k)]);
       }
     }
   }
@@ -491,17 +491,17 @@ CPPMPAS_HD void rrtmg_lwrad_column(const RrtmgRadIn& in, PCView emiss, int i, in
   }
   for (int k = kts; k <= kte; ++k) {  // LW 12124-12127
     const real gliqwp = w.qc1d[K(k)] * w.pdel[K(k)] * 100.0 / gravmks * 1000.0;
-    w.cliqwp[K(k)] = gliqwp / sel_max(0.01, v.cldfrac[K(k)]);
+    w.cliqwp[K(k)] = gliqwp / sel_max(real(0.01), v.cldfrac[K(k)]);
   }
   if (iceflglw == 3) {  // LW 12130-12135
     for (int k = kts; k <= kte; ++k) {
       const real gicewp = (w.qi1d[K(k)] + w.qs1d[K(k)]) * w.pdel[K(k)] * 100.0 / gravmks * 1000.0;
-      w.cicewp[K(k)] = gicewp / sel_max(0.01, v.cldfrac[K(k)]);
+      w.cicewp[K(k)] = gicewp / sel_max(real(0.01), v.cldfrac[K(k)]);
     }
   } else if (iceflglw >= 4) {  // LW 12136-12140
     for (int k = kts; k <= kte; ++k) {
       const real gicewp = w.qi1d[K(k)] * w.pdel[K(k)] * 100.0 / gravmks * 1000.0;
-      w.cicewp[K(k)] = gicewp / sel_max(0.01, v.cldfrac[K(k)]);
+      w.cicewp[K(k)] = gicewp / sel_max(real(0.01), v.cldfrac[K(k)]);
     }
   }
   if (iceflglw == 5) snow_path(kte, w.qs1d, w.pdel, v.cldfrac, w.resnow, w.csnowp, gravmks);  // LW 12142-12153
@@ -639,7 +639,7 @@ CPPMPAS_HD void rrtmg_swrad_column(const RrtmgRadIn& in, PCView albedo, PCView x
     w.p1d[K(k)] = in.p3d(i, k) / 100.;
     w.dz1d[K(k)] = in.dz8w(i, k);
     w.t1d[K(k)] = in.t3d(i, k);
-    w.qv1d[K(k)] = sel_max(in.qv3d(i, k), 1.e-12);
+    w.qv1d[K(k)] = sel_max(in.qv3d(i, k), real(1.e-12));
     w.qc1d[K(k)] = 0.;
     w.qi1d[K(k)] = 0.;
     w.qs1d[K(k)] = 0.;
@@ -647,9 +647,9 @@ CPPMPAS_HD void rrtmg_swrad_column(const RrtmgRadIn& in, PCView albedo, PCView x
   }
   if (in.icloud > 0) {  // SW 10237-10246
     for (int k = kts; k <= kte; ++k) {
-      w.qc1d[K(k)] = sel_max(in.qc3d(i, k), 0.);
-      w.qi1d[K(k)] = sel_max(in.qi3d(i, k), 0.);
-      w.qs1d[K(k)] = sel_max(in.qs3d(i, k), 0.);
+      w.qc1d[K(k)] = sel_max(in.qc3d(i, k), real(0.));
+      w.qi1d[K(k)] = sel_max(in.qi3d(i, k), real(0.));
+      w.qs1d[K(k)] = sel_max(in.qs3d(i, k), real(0.));
       w.cldfra1d[K(k)] = in.cldfra3d(i, k);
     }
   }
@@ -732,7 +732,7 @@ CPPMPAS_HD void rrtmg_swrad_column(const RrtmgRadIn& in, PCView albedo, PCView x
     if (iceflgsw == 3) {
       for (int k = kts; k <= kte; ++k) {
         w.reice[K(k)] = w.reice[K(k)] * 1.0315;
-        w.reice[K(k)] = sel_min(140.0, w.reice[K(k)]);
+        w.reice[K(k)] = sel_min(real(140.0), w.reice[K(k)]);
       }
     }
   }
@@ -745,17 +745,17 @@ CPPMPAS_HD void rrtmg_swrad_column(const RrtmgRadIn& in, PCView albedo, PCView x
   }
   for (int k = kts; k <= kte; ++k) {  // SW 10488-10491
     const real gliqwp = w.qc1d[K(k)] * w.pdel[K(k)] * 100.0 / gravmks * 1000.0;
-    w.cliqwp[K(k)] = gliqwp / sel_max(0.01, v.cldfrac[K(k)]);
+    w.cliqwp[K(k)] = gliqwp / sel_max(real(0.01), v.cldfrac[K(k)]);
   }
   if (iceflgsw == 3) {  // SW 10494-10499
     for (int k = kts; k <= kte; ++k) {
       const real gicewp = (w.qi1d[K(k)] + w.qs1d[K(k)]) * w.pdel[K(k)] * 100.0 / gravmks * 1000.0;
-      w.cicewp[K(k)] = gicewp / sel_max(0.01, v.cldfrac[K(k)]);
+      w.cicewp[K(k)] = gicewp / sel_max(real(0.01), v.cldfrac[K(k)]);
     }
   } else if (iceflgsw >= 4) {  // SW 10502-10507
     for (int k = kts; k <= kte; ++k) {
       const real gicewp = w.qi1d[K(k)] * w.pdel[K(k)] * 100.0 / gravmks * 1000.0;
-      w.cicewp[K(k)] = gicewp / sel_max(0.01, v.cldfrac[K(k)]);
+      w.cicewp[K(k)] = gicewp / sel_max(real(0.01), v.cldfrac[K(k)]);
     }
   }
   if (iceflgsw == 5) snow_path(kte, w.qs1d, w.pdel, v.cldfrac, w.resnow, w.csnowp, gravmks);  // SW 10510-10520

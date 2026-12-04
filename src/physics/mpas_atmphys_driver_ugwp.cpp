@@ -25,6 +25,9 @@ namespace cppmpas::phys {
 void ugwp_physics_init(bool ngw_scheme, real knob_ugwp_tauamp, real dt, const std::string& oro_file,
                        const std::string& ngw_file, const Mesh& m, RegistryPools& p, ugwp_ngw::NgwState& ngw,
                        std::vector<std::string>& log) {
+#if defined(CPPMPAS_SINGLE_PRECISION)
+  throw Error("ugwp_physics_init: the FP32 build has no verified port of the NOAA-GSL UGWP drag (docs/FP32_PLAN.md)");
+#else
   // IN:456-457: MPAS_stream_mgr_read(ugwp_oro_data_in, whence = NEAREST): the file's one record
   {
     const NcFile f = NcFile::open_read(oro_file);
@@ -73,9 +76,13 @@ void ugwp_physics_init(bool ngw_scheme, real knob_ugwp_tauamp, real dt, const st
                             knob_ugwp_tauamp, p.R("LATS").data(), j1.data(), j2.data(), d1.data(), d2.data(), ngw);
   log.push_back("cires_ugwpv1 klev_ngw = " + std::to_string(ngw.launch_level));
   log.push_back("--- UGWP non-stationary GWD parameters initialized ---");
+#endif
 }
 
 void driver_gwdo_ugwp(int itimestep, GwdoPools& mp, const PhysicsVars& vp, int its, int ite) {
+#if defined(CPPMPAS_SINGLE_PRECISION)
+  throw Error("driver_gwdo_ugwp: the FP32 build has no verified port of the NOAA-GSL UGWP drag (docs/FP32_PLAN.md)");
+#else
   using namespace physics_constants;
   (void)itimestep;  // kdt: only ugwpv1_ngw_solv2's log lines at kdt = 1 read it (CS:998-1015)
   if (its != 1) throw Error("driver_gwdo: its /= 1");
@@ -296,6 +303,7 @@ void driver_gwdo_ugwp(int itimestep, GwdoPools& mp, const PhysicsVars& vp, int i
       m.rthblten(k, i) = rthblten_p(i, k);
     }
   });
+#endif
 }
 
 }  // namespace cppmpas::phys

@@ -257,7 +257,7 @@ Level sounding_level(real theta_m, real qv, real exner, real pressure_base, real
   real tmpc = theta_m / (1.0 + rvord * qv) * exner;
   real pres = pressure_base + pressure_p;
   const real qvs = rslf(pres, tmpc);
-  const real rh = sel_gt(sel_lt(qv / qvs, 1.0), 1.0e-8);  // max(1.0e-8, min(1.0, ...)): minsd, maxsd
+  const real rh = sel_gt(sel_lt(qv / qvs, real(1.0)), real(1.0e-8));  // max(real(1.0e-8), min(real(1.0), ...)): minsd, maxsd
   const real log_rh = libm::log(rh);
   tmpc = tmpc - 273.15;
   pres = pres * 0.01;

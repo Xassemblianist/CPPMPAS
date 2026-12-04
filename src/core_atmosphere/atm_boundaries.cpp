@@ -19,8 +19,8 @@ namespace cppmpas {
 namespace {
 
 // src/framework/mpas_constants.F:47-48, rvord = rv / rgas folded (one correctly rounded division, as gfortran)
-constexpr real kRgas = 287.0;
-constexpr real kRv = 461.6;
+constexpr real kRgas = real(287.0);
+constexpr real kRv = real(461.6);
 constexpr real kRvord = kRv / kRgas;
 
 FArray<real>& level(LbcFields& l, LbcField f, int t) {
@@ -208,10 +208,10 @@ void allocate_lbc_fields(const Mesh& m, const std::vector<std::string>& scalar_n
     if (scalar_names[j - 1] == "qv") l.index_qv = j;
   if (l.index_qv == 0) throw Error("allocate_lbc_fields: qv is not a constituent");
   for (int t = 1; t <= 2; ++t) {
-    for (auto* a : {&l.u[t], &l.ru[t], &l.rho_edge[t]}) a->allocate({nL, nE}, 0.0);
-    l.w[t].allocate({nL + 1, nC}, 0.0);
-    for (auto* a : {&l.theta[t], &l.rtheta_m[t], &l.rho_zz[t], &l.rho[t]}) a->allocate({nL, nC}, 0.0);
-    l.scalars[t].allocate({ns, nL, nC}, 0.0);
+    for (auto* a : {&l.u[t], &l.ru[t], &l.rho_edge[t]}) a->allocate({nL, nE}, real(0.0));
+    l.w[t].allocate({nL + 1, nC}, real(0.0));
+    for (auto* a : {&l.theta[t], &l.rtheta_m[t], &l.rho_zz[t], &l.rho[t]}) a->allocate({nL, nC}, real(0.0));
+    l.scalars[t].allocate({ns, nL, nC}, real(0.0));
   }
 }
 
@@ -237,7 +237,7 @@ void mpas_atm_update_bdy_tend(Mesh& m, LbcFields& l, long long now_s, bool first
   const auto cellsOnEdge = m.cellsOnEdge.cview();
 
   parallel_for(1, nVertLevels, [=] CPPMPAS_LAMBDA(int k) {
-    zz(k, nCells + 1) = 1.0;  // BD:205-209, in the mesh pool
+    zz(k, nCells + 1) = real(1.0);  // BD:205-209, in the mesh pool
   });
   parallel_for(1, nCells + 1, [=] CPPMPAS_LAMBDA(int iCell) {  // BD:211-218
     for (int k = 1; k <= nVertLevels; ++k) rho_zz(k, iCell) = rho(k, iCell) / zz(k, iCell);
@@ -246,14 +246,14 @@ void mpas_atm_update_bdy_tend(Mesh& m, LbcFields& l, long long now_s, bool first
     const int cell1 = cellsOnEdge(1, iEdge);
     const int cell2 = cellsOnEdge(2, iEdge);
     if (cell1 > 0 && cell2 > 0)
-      for (int k = 1; k <= nVertLevels; ++k) rho_edge(k, iEdge) = 0.5 * (rho_zz(k, cell1) + rho_zz(k, cell2));
+      for (int k = 1; k <= nVertLevels; ++k) rho_edge(k, iEdge) = real(0.5) * (rho_zz(k, cell1) + rho_zz(k, cell2));
   });
   parallel_for(1, nEdges + 1, [=] CPPMPAS_LAMBDA(int iEdge) {  // BD:235-241
     for (int k = 1; k <= nVertLevels; ++k) ru(k, iEdge) = u(k, iEdge) * rho_edge(k, iEdge);
   });
   parallel_for(1, nCells + 1, [=] CPPMPAS_LAMBDA(int iCell) {  // BD:243-249
     for (int k = 1; k <= nVertLevels; ++k)
-      rtheta_m(k, iCell) = theta(k, iCell) * rho_zz(k, iCell) * (1.0 + kRvord * scalars(index_qv, k, iCell));
+      rtheta_m(k, iCell) = theta(k, iCell) * rho_zz(k, iCell) * (real(1.0) + kRvord * scalars(index_qv, k, iCell));
   });
 
   if (!firstCall) {
@@ -261,8 +261,8 @@ void mpas_atm_update_bdy_tend(Mesh& m, LbcFields& l, long long now_s, bool first
     // dt = 1/dt
     const long long secs = read_s - l.intv_end;
     const long long dd = secs / 86400, s = secs % 86400;
-    real dt = 86400.0 * static_cast<real>(dd) + static_cast<real>(s) + (0.0 / 1.0);
-    dt = 1.0 / dt;
+    real dt = real(86400.0) * static_cast<real>(dd) + static_cast<real>(s) + (real(0.0) / real(1.0));
+    dt = real(1.0) / dt;
     auto tu = l.u[1].view(), tru = l.ru[1].view(), trho_edge = l.rho_edge[1].view(), tw = l.w[1].view(),
          ttheta = l.theta[1].view(), trtheta_m = l.rtheta_m[1].view(), trho_zz = l.rho_zz[1].view(),
          trho = l.rho[1].view(), tscalars = l.scalars[1].view();
@@ -302,7 +302,7 @@ void mpas_atm_update_bdy_tend(Mesh& m, LbcFields& l, long long now_s, bool first
 // BD:375-426
 void mpas_atm_get_bdy_tend(const LbcFields& l, LbcField field, FArray<real>& out) {
   const FArray<real>& tend = level(l, field, 1);
-  if (!out.allocated() || out.extents() != tend.extents()) out.allocate(tend.extents(), 0.0);
+  if (!out.allocated() || out.extents() != tend.extents()) out.allocate(tend.extents(), real(0.0));
   const auto t = tend.cview();
   auto o = out.view();
   parallel_for_n(tend.size(), [=] CPPMPAS_LAMBDA(std::size_t i) { o[i] = t[i]; });
@@ -314,11 +314,11 @@ void mpas_atm_get_bdy_state(const LbcFields& l, long long now_s, LbcField field,
   // lbc_interval = LBC_intv_end - currTime: 86400*DD + S + S_n/S_d (S_n = 0), then dt = dt - delta_t
   const long long secs = l.intv_end - now_s;
   const long long dd = secs / 86400, s = secs % 86400;
-  real dt = 86400.0 * static_cast<real>(dd) + static_cast<real>(s) + (0.0 / 1.0);
+  real dt = real(86400.0) * static_cast<real>(dd) + static_cast<real>(s) + (real(0.0) / real(1.0));
   dt = dt - delta_t;
   const FArray<real>& tend = level(l, field, 1);
   const FArray<real>& state = level(l, field, 2);
-  if (!out.allocated() || out.extents() != state.extents()) out.allocate(state.extents(), 0.0);
+  if (!out.allocated() || out.extents() != state.extents()) out.allocate(state.extents(), real(0.0));
   const auto t = tend.cview(), st = state.cview();
   auto o = out.view();
   parallel_for_n(state.size(), [=] CPPMPAS_LAMBDA(std::size_t i) { o[i] = st[i] - dt * t[i]; });

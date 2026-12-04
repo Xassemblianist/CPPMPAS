@@ -2,7 +2,7 @@
 #pragma once
 // The CPPWRF core functions that CPPWRF's Noah-MP kernel calls (CPPWRF 0ba7a753 src/core/backend.hpp:65-195,
 // 197-215, 242-251 and the Noah-MP fatal codes of :1111-1132), on CPPMPAS's libm (core/libm.hpp) and kernel_fail.
-// FP64 only (core/precision.hpp): rpow / rexp / rlog are glibc's scalar pow / exp / log (CPPWRF's CPPWRF_GLIBC_MATH
+// rpow / rexp / rlog are glibc's scalar pow / exp / log of the working precision (the FP32 build: unverified, refused) (CPPWRF's CPPWRF_GLIBC_MATH
 // path), rpow2c(x) is x * x (gcc folds x**2.0 in the reference build), powi is libgcc's __powidf2, and vm:: is
 // CPPWRF's libmvec lane rule (lane(i, n): libmvec's 2-lane call for the pairs of iterations from the first, the scalar
 // call for an odd last iteration and a 1-trip loop).
@@ -16,9 +16,9 @@ namespace cppmpas::phys::noahmp {
 using ::cppmpas::sel_max;
 using ::cppmpas::sel_min;
 
-CPPMPAS_HD inline double rpow(double a, double b) { return ::cppmpas::libm::pow(a, b); }
-CPPMPAS_HD inline double rexp(double a) { return ::cppmpas::libm::exp(a); }
-CPPMPAS_HD inline double rlog(double a) { return ::cppmpas::libm::log(a); }
+CPPMPAS_HD inline real rpow(real a, real b) { return ::cppmpas::libm::pow(a, b); }
+CPPMPAS_HD inline real rexp(real a) { return ::cppmpas::libm::exp(a); }
+CPPMPAS_HD inline real rlog(real a) { return ::cppmpas::libm::log(a); }
 template <typename T>
 CPPMPAS_HD inline T rpow2c(T a) {
   return a * a;
@@ -35,13 +35,13 @@ CPPMPAS_HD inline T powi(T x, int m) {
 }
 namespace vm {
 CPPMPAS_HD inline bool lane(int i, int n) { return n > 1 && !((n & 1) && i == n - 1); }
-CPPMPAS_HD inline double log(double a, int i, int n) {
+CPPMPAS_HD inline real log(real a, int i, int n) {
   return lane(i, n) ? ::cppmpas::libm::mvec_log(a) : ::cppmpas::libm::log(a);
 }
-CPPMPAS_HD inline double exp(double a, int i, int n) {
+CPPMPAS_HD inline real exp(real a, int i, int n) {
   return lane(i, n) ? ::cppmpas::libm::mvec_exp(a) : ::cppmpas::libm::exp(a);
 }
-CPPMPAS_HD inline double pow(double a, double b, int i, int n) {
+CPPMPAS_HD inline real pow(real a, real b, int i, int n) {
   return lane(i, n) ? ::cppmpas::libm::mvec_pow(a, b) : ::cppmpas::libm::pow(a, b);
 }
 }  // namespace vm

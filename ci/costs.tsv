@@ -433,3 +433,5 @@ dycore_run_long_RGNGW_forecast	2000
 dycore_run_long_RGNGW_restart	1000
 dycore_RGNGW_forecast_all	220
 dycore_RGNGW_restart_all	110
+fp32_dycore_run_long_MW	350
+fp32_dycore_restart_run_long_MW	200

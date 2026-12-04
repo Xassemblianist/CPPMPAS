@@ -12,7 +12,7 @@
 namespace cppmpas::phys {
 
 namespace {
-CPPMPAS_HD inline real fmax0(real x) { return sel_gt(x, 0.0); }  // max(0., x): maxsd with x as the destination
+CPPMPAS_HD inline real fmax0(real x) { return sel_gt(x, real(0.0)); }  // max(real(0.), x): maxsd with x as the destination
 // max(0., x) as maxsd with +0.0 as the destination and x as the (memory) source: -0.0 and NaN are kept
 CPPMPAS_HD inline real fmax0_src(real x) { return 0.0 > x ? 0.0 : x; }
 // CPPWRF's lane rule (CPPWRF 7fac5bf src/core/backend.hpp:197): libmvec for the pairs of i from its, the scalar

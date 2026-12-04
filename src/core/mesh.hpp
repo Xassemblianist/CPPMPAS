@@ -56,9 +56,9 @@ struct Mesh {
 
   // global attributes (mpas_bootstrapping.F:287-379)
   bool on_a_sphere = true;
-  double sphere_radius = 1.0;
+  real sphere_radius = 1.0;  // RKIND (mpas_bootstrapping.F:303-305)
   bool is_periodic = false;
-  double x_period = 0.0, y_period = 0.0;
+  real x_period = 0.0, y_period = 0.0;
   std::string file_id, parent_id, mesh_spec;
 
   // index maps, (n+1) with garbage element 0

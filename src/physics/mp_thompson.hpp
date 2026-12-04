@@ -44,8 +44,8 @@
 
 namespace cppmpas::phys {
 // physics/mpas_atmphys_functions.F:156-186 / 188-218 (mpas_atmphys_microphysics.cpp)
-double rslf(double p, double t);
-double rsif(double p, double t);
+real rslf(real p, real t);
+real rsif(real p, real t);
 }  // namespace cppmpas::phys
 
 namespace cppmpas::phys::thompson {
