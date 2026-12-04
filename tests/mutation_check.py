@@ -3202,6 +3202,9 @@ RETIRED = {
           "do_cos's table index of (hp0 - |x|) + hp1 differs from that of hp0 - |x|; no difference in 2.2e8 random |x| "
           "in [0.855469, pi/2], 2e7 next to pi/2, 1e7 ulps around pi/2 and 4000 ulps around every table boundary, "
           "the one found (x = 1.6762650767948966, 96 degrees) is not a latitude"),
+    249: ("equivalent: -(a * b) and (-a) * b round to the same double (IEEE rounding is symmetric in the sign; no "
+          "contraction with -ffp-contract=off), so the two sums are bit-identical"),
+    250: "equivalent: as 249 (-(s * slat) + z against (-s) * slat + z)",
     67: ("equivalent: with the assertion of test_selected_variable_absent_is_error weakened, compare_mutants still kills "
          "every mutant of mpas_compare.py ('selection error dropped' fails test_empty_name_is_error: the empty name of "
          "'u,,w' is a missing selection too)"),
