@@ -3181,6 +3181,9 @@ MUTATIONS[626] = (MUTATIONS[626][0], '    mass_level(need.relhum, relhum, "relhu
 MUTATIONS[593] = MUTATIONS[593][:3] + (["dycore_RGGRN_forecast_all"],)
 MUTATIONS[598] = MUTATIONS[598][:3] + (["dycore_RG_streams_all"],)
 MUTATIONS[601] = MUTATIONS[601][:3] + (["dycore_RG_streams_all"],)
+# config_dt is a free option (namelist_table.inc "*", tools/gen_namelist_table.py FREE): RG120's value no longer reaches
+# the table, the copy check alone sees it (namelist_table_current passed, run 47341182273)
+MUTATIONS[879] = MUTATIONS[879][:3] + (["namelist_copy_RG120"],)
 RETIRED = {
     389: ("equivalent: dudx is a Column (LocalArray, core/backend.hpp:342-370), whose constructor sets elements 0..n-1 "
           "to +0.0 (n = nVertLevels + 1): DM:159-164's zeroing writes the values it already holds"),
