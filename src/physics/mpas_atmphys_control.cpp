@@ -374,7 +374,34 @@ std::string noahmp_options_refused(const NoahmpIopt& o) {
               {"infdv", o.infdv == 1},        {"tdrn", o.tdrn == 0}};
   for (const auto& x : opts)
     if (!x.ok) return std::string("this value of config_noahmp_iopt_") + x.name;
-  return "";
+  // the combinations: RGNMA ... RGNMH each verify one set of values together (cppmpas-data ci/rgnm/README.md, the
+  // namelists in tests/namelists/RGNM*), chosen where the options' code is independent, so each value also alone (as
+  // the MYNN sets); a part of a set or values of two sets together have no run that verifies them
+  static const int sets[8][17] = {
+      // dveg crs btr runsrf runsub sfc frz inf rad alb snf tksno tbot stc gla rsf soil
+      {1, 2, 2, 1, 1, 2, 2, 2, 1, 2, 2, 2, 1, 2, 2, 1, 2},  // RGNMA
+      {2, 1, 3, 2, 2, 1, 1, 1, 2, 1, 3, 3, 2, 3, 1, 2, 3},  // RGNMB
+      {3, 2, 1, 4, 4, 2, 2, 1, 3, 2, 4, 4, 1, 1, 2, 3, 1},  // RGNMC
+      {5, 1, 2, 5, 3, 1, 1, 2, 1, 1, 5, 5, 2, 2, 1, 4, 2},  // RGNMD
+      {6, 2, 3, 6, 6, 1, 2, 1, 2, 2, 2, 2, 1, 3, 2, 1, 3},  // RGNME
+      {7, 1, 1, 7, 7, 2, 1, 2, 1, 1, 3, 3, 2, 1, 1, 2, 1},  // RGNMF
+      {8, 2, 2, 3, 8, 1, 2, 2, 2, 2, 4, 4, 1, 2, 2, 3, 2},  // RGNMG
+      {9, 1, 3, 1, 1, 2, 1, 1, 1, 1, 5, 5, 2, 3, 1, 1, 3}};  // RGNMH
+  const NoahmpIopt d;
+  const int have[17] = {o.dveg, o.crs, o.btr, o.runsrf, o.runsub, o.sfc, o.frz,   o.inf, o.rad,
+                        o.alb,  o.snf, o.tksno, o.tbot, o.stc,    o.gla, o.rsf, o.soil};
+  const int def[17] = {d.dveg, d.crs, d.btr, d.runsrf, d.runsub, d.sfc, d.frz,   d.inf, d.rad,
+                       d.alb,  d.snf, d.tksno, d.tbot, d.stc,    d.gla, d.rsf, d.soil};
+  int changed = 0;
+  for (int k = 0; k < 17; ++k) changed += have[k] != def[k];
+  if (changed <= 1) return "";  // the Registry defaults, or one value of a set alone (the range checks above)
+  for (const auto& s : sets) {
+    bool same = true;
+    for (int k = 0; k < 17; ++k) same = same && have[k] == s[k];
+    if (same) return "";
+  }
+  return "this combination of config_noahmp_iopt_* values (verified: each value of RGNMA ... RGNMH alone, or a whole "
+         "set)";
 }
 
 // The soundings only read the state (SD:228-330), but a run with them counts only in a configuration a sounding run
@@ -476,9 +503,67 @@ void check_soundings_configuration(const PhysicsConfig& c, int nranks) {
                 " ranks has no verified port");
 }
 
+namespace {
+// config_physics_suite = 'none' (MW, JW, SC and their LES cases; the dycore's own checks refuse any scheme it does not
+// run): MPAS reads the other &physics and &physics_lsm_noahmp options only in the physics' init and drivers, which do
+// not run, and every one of those references has them at the Registry defaults but config_o3climatology = .false.
+// (MPAS's idealized namelists). Any other value has no run that verifies it, though MPAS would ignore it. The
+// soundings (cppmpas run), the IAU (atm_iau.hpp check_iau_supported) and config_sst_update (cppmpas run) are refused
+// by their own checks.
+void check_physics_options_without_suite(const PhysicsConfig& c) {
+  // the Registry defaults (Registry.xml:2200-2551, Registry_noahmp.xml:52-166)
+  const struct {
+    const char* name;
+    bool changed;
+  } opts[] = {{"config_o3climatology = true", c.config_o3climatology},
+              {"config_frac_seaice", !c.config_frac_seaice},
+              {"config_sfc_albedo", !c.config_sfc_albedo},
+              {"config_sfc_snowalbedo", !c.config_sfc_snowalbedo},
+              {"config_sst_update", c.config_sst_update},
+              {"config_sstdiurn_update", c.config_sstdiurn_update},
+              {"config_deepsoiltemp_update", c.config_deepsoiltemp_update},
+              {"config_microp_re", c.config_microp_re},
+              {"config_ysu_pblmix", c.config_ysu_pblmix},
+              {"config_urban_physics", c.config_urban_physics},
+              {"config_n_microp", c.config_n_microp != 1},
+              {"config_microphysics_top", c.config_microphysics_top != 45000.0},
+              {"config_radtlw_interval", c.config_radtlw_interval != "00:30:00"},
+              {"config_radtsw_interval", c.config_radtsw_interval != "00:30:00"},
+              {"config_conv_interval", c.config_conv_interval != "none"},
+              {"config_pbl_interval", c.config_pbl_interval != "none"},
+              {"config_camrad_abs_update", c.config_camrad_abs_update != "06:00:00"},
+              {"config_greeness_update", c.config_greeness_update != "24:00:00"},
+              {"config_bucket_update", c.config_bucket_update != "none"},
+              {"config_radt_cld_overlap", c.config_radt_cld_overlap != "maximum_random"},
+              {"config_radt_cld_dcorrlen", c.config_radt_cld_dcorrlen != "constant"},
+              {"config_ngw_scheme", c.config_ngw_scheme},
+              {"config_ugwp_diags", c.config_ugwp_diags},
+              {"config_knob_ugwp_tauamp", c.config_knob_ugwp_tauamp != 0.13e-3},
+              {"config_oml1d", c.config_oml1d},
+              {"config_oml_hml0", c.config_oml_hml0 != 30.0},
+              {"config_oml_gamma", c.config_oml_gamma != 0.14},
+              {"config_oml_relaxation_time", c.config_oml_relaxation_time != 864000.},
+              {"config_bucket_radt", c.config_bucket_radt != 1.0e9},
+              {"config_bucket_rainc", c.config_bucket_rainc != 100.0},
+              {"config_bucket_rainnc", c.config_bucket_rainnc != 100.0},
+              {"config_gfconv_closure_deep", c.config_gfconv_closure_deep != 0},
+              {"config_gfconv_closure_shallow", c.config_gfconv_closure_shallow != 8},
+              {"config_do_DAcycling", c.config_do_DAcycling},
+              {"a config_mynn_* option", !mynn_changes(c).empty()},
+              {"a config_noahmp_iopt_* option", !noahmp_iopt_defaults(c.noahmp)}};
+  for (const auto& o : opts)
+    if (o.changed)
+      throw Error(std::string("physics: ") + o.name +
+                  " other than MW's, JW's and SC's value with config_physics_suite = 'none' has no verified port");
+}
+}  // namespace
+
 void check_physics_supported(const PhysicsConfig& c) {
   auto no = [](const std::string& what) { throw Error("physics: " + what + " has no verified port"); };
-  if (c.config_physics_suite == "none") return;  // the dycore's own checks refuse any scheme it does not run
+  if (c.config_physics_suite == "none") {
+    check_physics_options_without_suite(c);
+    return;
+  }
   const bool cp = c.config_physics_suite == "convection_permitting";
   if (c.config_physics_suite != "mesoscale_reference" && !cp)
     no("config_physics_suite = '" + c.config_physics_suite + "'");
@@ -747,6 +832,15 @@ void check_physics_supported(const PhysicsConfig& c) {
     if (ov && !(o1 && o2 && o3 && o4 && o5))
       no("a part of RGOV's cadences (the radiation intervals, config_bucket_update, config_conv_interval and "
          "config_pbl_interval are proven together)");
+    // RGOV's bucket sizes (5e6 for the radiation, 2 mm for each rain bucket) belong to its set: MPAS reads them only
+    // when the bucket alarm of config_bucket_update rings (l_acradt / l_acrain: mpas_atmphys_update.F:181-252,
+    // mpas_atmphys_driver_convection.F:1082-1097, mpas_atmphys_driver_microphysics.F:625-629), and RGOV and RGCPOV
+    // run the alarm with these sizes only
+    const bool b1 = c.config_bucket_radt != 1.0e9, b2 = c.config_bucket_rainc != 100.0,
+               b3 = c.config_bucket_rainnc != 100.0;
+    if ((ov || b1 || b2 || b3) && !(ov && b1 && b2 && b3))
+      no("a part of RGOV's cadences (its bucket sizes config_bucket_radt, config_bucket_rainc and config_bucket_rainnc "
+         "are proven with its intervals and config_bucket_update together)");
     const bool f1 = c.config_convection_scheme == "off", f2 = c.config_gwdo_scheme == "off",
                f3 = c.config_radt_cld_scheme == "cld_incidence", f4 = !c.config_sfc_albedo,
                f5 = !c.config_sfc_snowalbedo, f6 = cp || c.config_ysu_pblmix;
@@ -829,6 +923,20 @@ void check_physics_supported(const PhysicsConfig& c) {
       no(what + " (not a whole number of time steps of config_dt)");
     check_soundings_configuration(c);
   }
+  // options MPAS reads only for a scheme the run does not use (no reference runs them at another value there, though
+  // MPAS ignores them): the config_mynn_* options without the MYNN PBL (read in driver_pbl's bl_mynn case only,
+  // mpas_atmphys_driver_pbl.F:854-870), the config_noahmp_iopt_* options without Noah-MP (noahmp_read_namelist,
+  // mpas_atmphys_lsm_noahmpinit.F:142-216, called from Noah-MP's init only, :62) and config_ysu_pblmix without YSU
+  // (read in driver_pbl's bl_ysu case only, mpas_atmphys_driver_pbl.F:381-393; RGCPOFF's convection_permitting set
+  // runs without it)
+  if (c.config_pbl_scheme != "bl_mynn")
+    if (const std::vector<std::string> v = mynn_changes(c); !v.empty())
+      no(v[0] + " with config_pbl_scheme = '" + c.config_pbl_scheme + "'");
+  if (c.config_lsm_scheme != "sf_noahmp" && !noahmp_iopt_defaults(c.noahmp))
+    no("a config_noahmp_iopt_* value other than the Registry default with config_lsm_scheme = '" + c.config_lsm_scheme +
+       "'");
+  if (c.config_ysu_pblmix && c.config_pbl_scheme != "bl_ysu")
+    no("config_ysu_pblmix = true with config_pbl_scheme = '" + c.config_pbl_scheme + "'");
 }
 
 void check_physics_supported_on_ranks(const PhysicsConfig& c, int nranks, bool lbcs) {

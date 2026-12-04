@@ -282,6 +282,8 @@ int main(int argc, char** argv) {
       cpov.config_bucket_update = "00:50:00";
       cpov.config_conv_interval = "00:30:00";
       cpov.config_pbl_interval = "00:24:00";
+      cpov.config_bucket_radt = 5.0e6;  // RGOV's bucket sizes belong to its set
+      cpov.config_bucket_rainc = cpov.config_bucket_rainnc = 2.0;
       cpoff.config_convection_scheme = cpoff.config_gwdo_scheme = "off";
       cpoff.config_radt_cld_scheme = "cld_incidence";
       cpoff.config_sfc_albedo = cpoff.config_sfc_snowalbedo = false;
@@ -554,6 +556,18 @@ int main(int argc, char** argv) {
           }
         }
         expect(all_ok, "check_physics_supported accepts the Noah-MP options of RGNMA ... RGNMH");
+        // a part of a set, or values of two sets together: no run verifies them (each value alone is accepted)
+        q = m;
+        q.noahmp.dveg = 1;
+        expect(accepts_cp(q), "check_physics_supported accepts RGNMA's config_noahmp_iopt_dveg = 1 alone");
+        q.noahmp.runsrf = 2;  // RGNMA's dveg with RGNMB's runsrf
+        expect(refuses_cp(q, "this combination of config_noahmp_iopt_* values"),
+               "check_physics_supported refuses Noah-MP values of two sets together");
+        q = m;
+        q.noahmp.dveg = 1;
+        q.noahmp.crs = 2;  // a part of RGNMA's set
+        expect(refuses_cp(q, "this combination of config_noahmp_iopt_* values"),
+               "check_physics_supported refuses a part of RGNMA's Noah-MP set");
         // MPAS's own stops (mpas_atmphys_lsm_noahmpinit.F:208-212) and the values with no verified port
         auto nmp_refuses = [&](void (*set)(phys::NoahmpIopt&), const std::string& text, const char* what) {
           q = m;
@@ -654,6 +668,8 @@ int main(int argc, char** argv) {
       ov.config_bucket_update = "00:50:00";
       ov.config_conv_interval = "00:30:00";
       ov.config_pbl_interval = "00:24:00";
+      ov.config_bucket_radt = 5.0e6;
+      ov.config_bucket_rainc = ov.config_bucket_rainnc = 2.0;
       off.config_convection_scheme = off.config_gwdo_scheme = "off";
       off.config_radt_cld_scheme = "cld_incidence";
       off.config_sfc_albedo = off.config_sfc_snowalbedo = false;
@@ -668,9 +684,7 @@ int main(int argc, char** argv) {
           x.config_greeness_update = "24:00:00";
           x.config_camrad_abs_update = "06:00:00";
           x.config_radt_cld_overlap = "maximum_random";
-          x.config_radt_cld_dcorrlen = "constant";
-          x.config_bucket_radt = 1.0e9;
-          x.config_bucket_rainc = x.config_bucket_rainnc = 100.0;
+          x.config_radt_cld_dcorrlen = "constant";  // the bucket sizes: PhysicsConfig's Registry defaults, or RGOV's
           return x;
         };
         const std::string w = " with config_sounding_interval = '01:00:00'";
@@ -736,8 +750,9 @@ int main(int argc, char** argv) {
         x.config_microp_re = true;
         expect(refuses_snd(x, "config_microp_re = true"), "the soundings refused with config_microp_re (RGCPRE)");
         x = rgsnd;
-        x.config_bucket_rainc = 2.0;
-        expect(refuses_snd(x, "config_bucket_rainc /= 100"), "the soundings refused with another config_bucket_rainc");
+        x.config_bucket_rainc = 2.0;  // a part of RGOV's set, refused by check_physics_supported before the soundings
+        expect(refuses_snd_only(x, "config_bucket_rainc /= 100"),
+               "the soundings refused with another config_bucket_rainc");
         x = rgcpsnd;
         x.config_ysu_pblmix = true;
         expect(refuses_snd(x, "config_ysu_pblmix = true"),
@@ -1264,6 +1279,104 @@ int main(int argc, char** argv) {
         expect(refuses_cp(q, "config_o3climatology = false with a physics suite"),
                "check_physics_supported refuses config_o3climatology = false with convection_permitting");
       }
+      {  // options MPAS reads only for a scheme the run does not use (no reference has them there), RGOV's bucket sizes
+         // as a part of its set, and the physics options without a physics suite (MW's, JW's and SC's values only)
+        phys::PhysicsConfig rg = m;
+        rg.config_lsm_scheme = "sf_noah";
+        expect(accepts(rg), "check_physics_supported accepts RG's mesoscale_reference");
+        q = rg;
+        q.config_mynn_closure = 3.0;
+        expect(refuses_cp(q, "config_mynn_closure = 3.0 with config_pbl_scheme = 'bl_ysu'"),
+               "check_physics_supported refuses a config_mynn_* option with YSU");
+        q = rg;
+        q.config_mynn_tkeadvect = true;
+        q.config_do_restart = true;
+        expect(refuses_cp(q, "config_mynn_tkeadvect = true with config_pbl_scheme = 'bl_ysu'"),
+               "check_physics_supported refuses RGMYT's option with YSU in a restart");
+        q = rg;
+        q.noahmp.dveg = 1;
+        expect(refuses_cp(q, "a config_noahmp_iopt_* value other than the Registry default with config_lsm_scheme = "
+                             "'sf_noah'"),
+               "check_physics_supported refuses a config_noahmp_iopt_* option with Noah (mesoscale_reference)");
+        q = p;
+        q.config_do_restart = false;
+        q.noahmp.rsf = 1;
+        expect(refuses_cp(q, "a config_noahmp_iopt_* value other than the Registry default with config_lsm_scheme = "
+                             "'sf_noah'"),
+               "check_physics_supported refuses a config_noahmp_iopt_* option with Noah (convection_permitting)");
+        q = p;
+        q.config_do_restart = false;
+        q.config_ysu_pblmix = true;
+        expect(refuses_cp(q, "config_ysu_pblmix = true with config_pbl_scheme = 'bl_mynn'"),
+               "check_physics_supported refuses config_ysu_pblmix with convection_permitting");
+        q = cpoff;
+        q.config_ysu_pblmix = true;  // RGOFF's mesoscale_reference set with convection_permitting
+        expect(refuses_cp(q, "config_ysu_pblmix = true with config_pbl_scheme = 'bl_mynn'"),
+               "check_physics_supported refuses RGCPOFF's set with config_ysu_pblmix");
+        q = rg;
+        q.config_bucket_rainc = 2.0;
+        expect(refuses_cp(q, "a part of RGOV's cadences"), "check_physics_supported refuses config_bucket_rainc alone");
+        q = p;
+        q.config_do_restart = false;
+        q.config_bucket_radt = 5.0e6;
+        q.config_bucket_rainc = q.config_bucket_rainnc = 2.0;
+        expect(refuses_cp(q, "a part of RGOV's cadences"), "check_physics_supported refuses RGOV's bucket sizes alone");
+        q = ov;
+        q.config_bucket_radt = 1.0e9;
+        expect(refuses_cp(q, "a part of RGOV's cadences"),
+               "check_physics_supported refuses RGOV's cadences with the default radiation bucket");
+        q = cpov;
+        q.config_bucket_rainnc = 100.0;
+        expect(refuses_cp(q, "a part of RGOV's cadences"),
+               "check_physics_supported refuses RGCPOV's cadences with the default rainnc bucket");
+        // config_physics_suite = 'none': MW's, JW's and SC's &physics values (the Registry defaults, but
+        // config_o3climatology false)
+        phys::PhysicsConfig none;
+        none.config_physics_suite = "none";
+        none.config_microp_scheme = none.config_convection_scheme = none.config_pbl_scheme = none.config_gwdo_scheme =
+            none.config_radt_lw_scheme = none.config_radt_sw_scheme = none.config_radt_cld_scheme =
+                none.config_sfclayer_scheme = none.config_lsm_scheme = "off";
+        none.config_les_model = "none";
+        none.config_o3climatology = false;
+        none.config_radtlw_interval = none.config_radtsw_interval = "00:30:00";
+        none.config_bucket_update = none.config_conv_interval = none.config_pbl_interval = "none";
+        none.config_sounding_interval = "none";
+        none.config_camrad_abs_update = "06:00:00";
+        expect(accepts(none), "check_physics_supported accepts MW's physics options without a physics suite");
+        q = none;
+        q.config_microp_scheme = "mp_kessler";
+        expect(accepts(q), "check_physics_supported accepts SC's physics options without a physics suite");
+        const std::string wn = " other than MW's, JW's and SC's value with config_physics_suite = 'none'";
+        q = none;
+        q.config_o3climatology = true;
+        bool ok_none = refuses_cp(q, "config_o3climatology = true" + wn);
+        q = none;
+        q.config_microp_re = true;
+        ok_none = refuses_cp(q, "config_microp_re" + wn) && ok_none;
+        q = none;
+        q.config_radtlw_interval = "01:00:00";
+        ok_none = refuses_cp(q, "config_radtlw_interval" + wn) && ok_none;
+        q = none;
+        q.config_bucket_rainc = 2.0;
+        ok_none = refuses_cp(q, "config_bucket_rainc" + wn) && ok_none;
+        q = none;
+        q.config_greeness_update = "05:00:00";
+        ok_none = refuses_cp(q, "config_greeness_update" + wn) && ok_none;
+        q = none;
+        q.config_radt_cld_overlap = "random";
+        ok_none = refuses_cp(q, "config_radt_cld_overlap" + wn) && ok_none;
+        q = none;
+        q.config_ysu_pblmix = true;
+        ok_none = refuses_cp(q, "config_ysu_pblmix" + wn) && ok_none;
+        q = none;
+        q.config_mynn_edmf = 0;
+        ok_none = refuses_cp(q, "a config_mynn_* option" + wn) && ok_none;
+        q = none;
+        q.noahmp.soil = 2;
+        ok_none = refuses_cp(q, "a config_noahmp_iopt_* option" + wn) && ok_none;
+        expect(ok_none, "check_physics_supported refuses the physics options off MW's, JW's and SC's values without a "
+                        "physics suite");
+      }
       // config_microp_re = true is proven as the single change to mesoscale_reference (RGRE) and to
       // convection_permitting (RGCPRE; its restart RGCPRRE)
       phys::PhysicsConfig re = th;
@@ -1468,6 +1581,8 @@ int main(int argc, char** argv) {
       q.config_bucket_update = "00:50:00";
       q.config_conv_interval = "00:30:00";
       q.config_pbl_interval = "00:24:00";
+      q.config_bucket_radt = 5.0e6;
+      q.config_bucket_rainc = q.config_bucket_rainnc = 2.0;
       expect(refuses_cp(q, "config_bucket_update = '00:50:00' with config_IAU_option = 'on'"),
              "check_physics_supported refuses the IAU with an override set");
       q = iau;

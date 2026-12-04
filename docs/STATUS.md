@@ -363,6 +363,14 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   the Registry defaults of `config_noahmp_iopt_*` and without urban physics. Still refused with
   `convection_permitting`: WSM6, Kessler or no microphysics, the YSU PBL (MPAS then needs an MM5 surface layer too),
   the PBL, the land surface or a part of RGCPOFF's set off, and one of `cam_lw` / `cam_sw` alone.
+  Also refused (an audit of every accepted single change and pair, in a restart, on a limited-area mesh and on several
+  ranks): an option MPAS reads only for a scheme the run does not use (`config_mynn_*` without MYNN,
+  `config_noahmp_iopt_*` without Noah-MP, `config_ysu_pblmix` without YSU); RGOV's bucket sizes without the rest of
+  its set, and its intervals with the default bucket sizes; Noah-MP values of two RGNM* sets or a part of one (each
+  set whole or one of its values alone is accepted); without a physics suite, any `&physics` option off MW's, JW's and
+  SC's values; the dycore options (`config_split_dynamics_transport` ... `config_print_global_minmax_sca`) other than
+  one reference's whole set (RG's with a physics suite, MW's or JW's without microphysics, SC's with Kessler), and
+  JW's restart; the LES surface options without an LES model, and surface values other than SCLES's and SCTKE's.
 - **CPU suites.** With the Intel `libmvec` preload, run `ctest -LE long` and `ctest -L long` for the short and
   long suites, respectively. The CPU build skips the GPU tests. At `b4a43b8`, the CPU workflow passed all 4,099
   CPU tests (2,741 short, 1,358 long), the several-rank tests included.

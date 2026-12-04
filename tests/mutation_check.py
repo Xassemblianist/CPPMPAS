@@ -3029,6 +3029,40 @@ MUTATIONS += [
      '', ["unit_namelist"]),
 ]
 
+# --- the refusal audit of the configuration checks: options MPAS reads only for a scheme the run does not use, RGOV's
+# bucket sizes in its set, the Noah-MP sets, the physics options without a physics suite, the dycore option sets and
+# the LES surface values (mpas_atmphys_control.cpp, atm_dycore.cpp, atm_dissipation_models.cpp, tools/cppmpas.cpp)
+MUTATIONS += [
+    # the config_mynn_* options accepted without the MYNN PBL
+    (CT, '  if (c.config_pbl_scheme != "bl_mynn")\n    if (const std::vector<std::string> v = mynn_changes(c); !v.empty())',
+     '  if (false)\n    if (const std::vector<std::string> v = mynn_changes(c); !v.empty())', ["unit_namelist"]),
+    # the config_noahmp_iopt_* options accepted without Noah-MP
+    (CT, '  if (c.config_lsm_scheme != "sf_noahmp" && !noahmp_iopt_defaults(c.noahmp))',
+     '  if (false && !noahmp_iopt_defaults(c.noahmp))', ["unit_namelist"]),
+    # RGOV's bucket sizes not a part of its set (accepted alone)
+    (CT, '    if ((ov || b1 || b2 || b3) && !(ov && b1 && b2 && b3))', '    if (false)', ["unit_namelist"]),
+    # config_ysu_pblmix accepted without YSU
+    (CT, '  if (c.config_ysu_pblmix && c.config_pbl_scheme != "bl_ysu")', '  if (false && c.config_pbl_scheme != "bl_ysu")',
+     ["unit_namelist"]),
+    # the physics options not checked without a physics suite
+    (CT, '    check_physics_options_without_suite(c);\n    return;', '    return;', ["unit_namelist", "err_none_o3"]),
+    # the run does not check them without a physics suite
+    ("tools/cppmpas.cpp", '    if (!physics) phys::check_physics_supported(pr.cfg);\n', '', ["err_none_o3"]),
+    # any combination of the dycore options accepted
+    ("src/core_atmosphere/atm_dycore.cpp", '    if (set != want)\n', '    if (false)\n', ["unit_dycore", "err_none_dycore_set"]),
+    # JW's restart accepted
+    ("src/core_atmosphere/atm_dycore.cpp", '    if (set == "JW" && c.config_do_restart)', '    if (false && c.config_do_restart)',
+     ["unit_dycore"]),
+    # the LES surface options accepted without an LES model
+    ("src/core_atmosphere/atm_dissipation_models.cpp",
+     "      no(\"config_les_surface or a config_surface_* value other than its default with config_les_model = 'none'\");",
+     "      ;", ["unit_dycore"]),
+    # any surface values accepted with an LES model
+    ("src/core_atmosphere/atm_dissipation_models.cpp", '  if (!surface_values)\n', '  if (false)\n', ["unit_dycore"]),
+    # any combination of the Noah-MP values accepted
+    (CT, '  if (changed <= 1) return "";', '  if (true) return "";', ["unit_namelist"]),
+]
+
 def ctest(build, regex):
     """CTest on the tests the regex selects, one at a time (-j 1 overrides CTEST_PARALLEL_LEVEL)"""
     # without CTEST_OUTPUT_ON_FAILURE: a failing test's own output could hold a line that reads as another test's status

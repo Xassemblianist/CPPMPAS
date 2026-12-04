@@ -80,6 +80,10 @@ struct DycoreConfig {
   // config_greeness_update not at its Registry default (physics options; RGOVL*, RGMPT, RGNMIC, RGGRN)
   bool physics_option_changed = false;
   std::string config_calendar_type;
+  bool config_do_restart = false;  // Registry.xml:395 (from the InitConfig)
+  // which reference's whole set of the dycore options of kDycoreSetOptions (atm_dycore.cpp) the namelist has: "RG"
+  // (every physics run), "MW", "JW" or "SC" (SC, SCLES, SCTKE); "" for any other combination
+  std::string dycore_option_set;
   LesConfig les;  // config_les_model, config_les_surface, the surface fluxes (Registry.xml:149-172)
 };
 DycoreConfig read_dycore_config(const std::string& namelist_path, const InitConfig& init_cfg);
