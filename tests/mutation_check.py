@@ -3169,7 +3169,23 @@ MUTATIONS[851] = ("src/io/mpas_reader.cpp",
 # config_run_duration's check (config_output_interval's has the same line)
 MUTATIONS[898] = (NL, '    if (s <= 0) return "not a positive duration";', '    if (s < 0) return "not a positive duration";',
                   ["namelist_free"])
+# survivors of the sweep whose tests no longer see the mutant: the tests that do (unit_io_core strengthened for 374
+# and 406; 513 also on SC's qc and qr; 593 with RGGRN's 5-hour greenness cadence over 30 h; 598 and 601 on every
+# file of RG's streams, where the restart stream writes sfc_albbck and the pool fields' attributes)
+MUTATIONS[374] = MUTATIONS[374][:3] + (["unit_io_core"],)
+MUTATIONS[406] = MUTATIONS[406][:3] + (["unit_io_core"],)
+MUTATIONS[513] = MUTATIONS[513][:3] + (SCLIM + ["dycore_SC_restart_qc", "dycore_SC_restart_qr", "dycore_SC_output30_qc",
+                                                "dycore_SC_output30_qr"],)
+MUTATIONS[593] = MUTATIONS[593][:3] + (["dycore_RGGRN_forecast_all"],)
+MUTATIONS[598] = MUTATIONS[598][:3] + (["dycore_RG_streams_all"],)
+MUTATIONS[601] = MUTATIONS[601][:3] + (["dycore_RG_streams_all"],)
 RETIRED = {
+    389: ("equivalent: dudx is a Column (LocalArray, core/backend.hpp:342-370), whose constructor sets elements 0..n-1 "
+          "to +0.0 (n = nVertLevels + 1): DM:159-164's zeroing writes the values it already holds"),
+    559: ("equivalent where it runs: libm::sincos's sine differs from libm::sin only for 0.855469 <= |x| < 2.426265 when "
+          "do_cos's table index of (hp0 - |x|) + hp1 differs from that of hp0 - |x|; no difference in 2.2e8 random |x| "
+          "in [0.855469, pi/2], 2e7 next to pi/2, 1e7 ulps around pi/2 and 4000 ulps around every table boundary, "
+          "the one found (x = 1.6762650767948966, 96 degrees) is not a latitude"),
     67: ("equivalent: with the assertion of test_selected_variable_absent_is_error weakened, compare_mutants still kills "
          "every mutant of mpas_compare.py ('selection error dropped' fails test_empty_name_is_error: the empty name of "
          "'u,,w' is a missing selection too)"),
