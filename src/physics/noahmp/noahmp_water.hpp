@@ -2585,7 +2585,9 @@ CPPMPAS_HD inline void WaterMain(NoahmpType& noahmp) {
     SoilIce(LoopInd) = sel_max(real(0.0), SoilMoisture(LoopInd) - SoilLiqWater(LoopInd));
   }
   SnowWaterEquivPrev = SnowWaterEquiv;
-  VaporizeGrd        = sel_max(HeatLatentGrd / LatHeatVapGrd, real(0.0));
+  // max(x, 0.0) as gfortran's maxsd(x, 0.0) = x > 0 ? x : 0 (the reference's watermain: +0.0 for x = -0.0 and for a
+  // NaN, where sel_max keeps x), as CanopyHydrology's above
+  VaporizeGrd        = sel_gt(HeatLatentGrd / LatHeatVapGrd, real(0.0));
   CondenseVapGrd     = std::abs(sel_min(HeatLatentGrd / LatHeatVapGrd, real(0.0)));
   EvapGroundNet      = VaporizeGrd - CondenseVapGrd;
 

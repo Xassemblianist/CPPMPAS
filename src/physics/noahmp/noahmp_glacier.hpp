@@ -1299,7 +1299,8 @@ CPPMPAS_HD inline void WaterMainGlacier(NoahmpType& noahmp) {
   }
   water.state.SnowWaterEquivPrev = water.state.SnowWaterEquiv;
 
-  water.flux.VaporizeGrd = sel_max(energy.flux.HeatLatentGrd / energy.state.LatHeatVapGrd, real(0.0));
+  // max(x, 0.0): gfortran's maxsd(x, 0.0) = x > 0 ? x : 0, as WaterMain's (noahmp_water.hpp)
+  water.flux.VaporizeGrd = sel_gt(energy.flux.HeatLatentGrd / energy.state.LatHeatVapGrd, real(0.0));
   water.flux.CondenseVapGrd =
       std::abs(sel_min(energy.flux.HeatLatentGrd / energy.state.LatHeatVapGrd, real(0.0)));
   water.flux.EvapGroundNet = water.flux.VaporizeGrd - water.flux.CondenseVapGrd;

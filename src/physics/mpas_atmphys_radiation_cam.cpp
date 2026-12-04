@@ -240,7 +240,7 @@ void camrad(bool dolw, bool dosw, real xtime_s, real radt, RadiationPools& m, Ca
   {
     const int yr = r.year;
     const int nyrm = yr - cam::yrdata[0] + 1, nyrp = nyrm + 1;
-    if (nyrm < 1 || nyrp > cam::cyr) throw Error("camrad: the year is outside the co2 data (1869-2101)");
+    if (nyrm < 1 || nyrp > cam::cyr) throw Error("camrad: the year is outside 1869-2100 (the co2 data of 1869-2101 hold the year and the next)");
     const double doymodel = yr * 365. + r.curr_julday;
     const double doydatam = cam::yrdata[nyrm - 1] * 365. + 1.;
     const double doydatap = cam::yrdata[nyrp - 1] * 365. + 1.;
