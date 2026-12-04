@@ -3184,6 +3184,11 @@ MUTATIONS[601] = MUTATIONS[601][:3] + (["dycore_RG_streams_all"],)
 # config_dt is a free option (namelist_table.inc "*", tools/gen_namelist_table.py FREE): RG120's value no longer reaches
 # the table, the copy check alone sees it (namelist_table_current passed, run 47341182273)
 MUTATIONS[879] = MUTATIONS[879][:3] + (["namelist_copy_RG120"],)
+# the clock's mutants stop RGLY's run itself (February 29 refused, 'file' not read): its comparisons are then Not Run,
+# not failed; the run is the test that fails (runs 47410207816, 47410245556, 47410262762)
+MUTATIONS[1003] = MUTATIONS[1003][:3] + (["unit_dycore", "unit_init_guards", "dycore_run_long_RGLY"],)
+MUTATIONS[1006] = MUTATIONS[1006][:3] + (["unit_init_guards", "dycore_run_long_RGLY_restart"],)
+MUTATIONS[1007] = MUTATIONS[1007][:3] + (["namelist_free", "dycore_run_long_RGLY_restart"],)
 RETIRED = {
     389: ("equivalent: dudx is a Column (LocalArray, core/backend.hpp:342-370), whose constructor sets elements 0..n-1 "
           "to +0.0 (n = nVertLevels + 1): DM:159-164's zeroing writes the values it already holds"),
