@@ -13,6 +13,7 @@
 // ..., an odd last k = kts (and a 1-trip loop) with log10@plt, the sum (ze_rain + ze_snow) + ze_graupel, times
 // 1.d18, log10, times 10. No FMA, no ymm register, no single-precision conversion (sngl is the default REAL
 // kind, real*8, in this build).
+#include "core/column_work.hpp"
 #include "core/error.hpp"
 #include "core/libm.hpp"
 #include "physics/mp_radar.hpp"
@@ -37,20 +38,39 @@ inline Wsm6Radar wsm6_radar_init(double pi, double denr, double dens, double den
 
 inline constexpr int kReflMaxLevels = 128;
 
-// MW6:2275-2444 on the column qv1d ... p1d (1..kte), dBZ out (1..kte)
+// the bytes of refl10cm_wsm6's column arrays in the column work buffer (InBuffer): l_qr, l_qs, l_qg, then temp ..
+// n0_g
+inline constexpr std::size_t kReflBytes =
+    3 * column_bytes<bool>(kReflMaxLevels) + 13 * column_bytes<double>(kReflMaxLevels);
+
+// MW6:2275-2444 on the column qv1d ... p1d (1..kte), dBZ out (1..kte). MPAS parameter InBuffer (core/column_work.hpp
+// column_store_for; default false = CPPWRF's kernel): the column arrays in the column work buffer (the cursor)
+template <bool InBuffer = false>
 CPPMPAS_HD inline void refl10cm_wsm6(const Wsm6Radar& w, const double* qv1d, const double* qr1d, const double* qs1d,
-                          const double* qg1d, const double* t1d, const double* p1d, double* dBZ, int kte) {
+                          const double* qg1d, const double* t1d, const double* p1d, double* dBZ, int kte,
+                          CPPMPAS_COLUMN_CURSOR = ColumnSlots()) {
   using radar::detail::c_max;
   using radar::detail::c_min;
   if (kte < 1 || kte > kReflMaxLevels) ::cppmpas::kernel_fail("refl10cm_wsm6: nVertLevels outside 1..128");
   const radar::RadarTables& t = w.t;
   const int nz = kte;
   constexpr double R = 287.;
-  bool l_qr[kReflMaxLevels], l_qs[kReflMaxLevels], l_qg[kReflMaxLevels];
-  double temp[kReflMaxLevels], rr[kReflMaxLevels], rs[kReflMaxLevels], rg[kReflMaxLevels];
-  double ze_rain[kReflMaxLevels], ze_snow[kReflMaxLevels], ze_graupel[kReflMaxLevels];
-  double ilamr[kReflMaxLevels], ilams[kReflMaxLevels], ilamg[kReflMaxLevels];
-  double n0_r[kReflMaxLevels], n0_s[kReflMaxLevels], n0_g[kReflMaxLevels];
+  CPPMPAS_COLUMN_ARRAY_IN(InBuffer, bool, l_qr, kReflMaxLevels)
+  CPPMPAS_COLUMN_ARRAY_IN(InBuffer, bool, l_qs, kReflMaxLevels)
+  CPPMPAS_COLUMN_ARRAY_IN(InBuffer, bool, l_qg, kReflMaxLevels)
+  CPPMPAS_COLUMN_ARRAY_IN(InBuffer, double, temp, kReflMaxLevels)
+  CPPMPAS_COLUMN_ARRAY_IN(InBuffer, double, rr, kReflMaxLevels)
+  CPPMPAS_COLUMN_ARRAY_IN(InBuffer, double, rs, kReflMaxLevels)
+  CPPMPAS_COLUMN_ARRAY_IN(InBuffer, double, rg, kReflMaxLevels)
+  CPPMPAS_COLUMN_ARRAY_IN(InBuffer, double, ze_rain, kReflMaxLevels)
+  CPPMPAS_COLUMN_ARRAY_IN(InBuffer, double, ze_snow, kReflMaxLevels)
+  CPPMPAS_COLUMN_ARRAY_IN(InBuffer, double, ze_graupel, kReflMaxLevels)
+  CPPMPAS_COLUMN_ARRAY_IN(InBuffer, double, ilamr, kReflMaxLevels)
+  CPPMPAS_COLUMN_ARRAY_IN(InBuffer, double, ilams, kReflMaxLevels)
+  CPPMPAS_COLUMN_ARRAY_IN(InBuffer, double, ilamg, kReflMaxLevels)
+  CPPMPAS_COLUMN_ARRAY_IN(InBuffer, double, n0_r, kReflMaxLevels)
+  CPPMPAS_COLUMN_ARRAY_IN(InBuffer, double, n0_s, kReflMaxLevels)
+  CPPMPAS_COLUMN_ARRAY_IN(InBuffer, double, n0_g, kReflMaxLevels)
   for (int k = 0; k < nz; ++k) dBZ[k] = -35.0;  // MW6:2304-2306
   for (int k = 0; k < nz; ++k) {               // MW6:2311-2350
     temp[k] = t1d[k];

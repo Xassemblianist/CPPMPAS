@@ -145,6 +145,14 @@ inline constexpr int kNoDeviceExit = 77;
 bool init(std::string& why_not);
 // init() before a launch: every launch has the kernel error slot (Error when there is no usable device)
 void ensure_ready();
+// the ranks of this node that run on this process's device, this one included (core/gpu_budget.hpp
+// ranks_on_device; 1 for cppmpas_gpu). With more than one, each rank keeps to its share of the device's memory
+// (gpu_budget.hpp device_share) and the kernels with large frames keep their arrays in the column work buffer
+// (core/column_work.hpp column_store_for)
+int ranks_sharing_device();
+// "rank r: device memory: ..." one line: the ranks on the device, the share, the column budget, the largest column
+// work buffer, the column launches and how many were chunked, the stack reservation (bytes per thread, MiB in all)
+std::string memory_report();
 // "NVIDIA GeForce ..., compute capability 12.0, driver 13.x (CUDA driver API), runtime 13.1, ..."
 std::string describe();
 void* managed_alloc(std::size_t bytes);  // cudaMallocManaged; Error when the device memory is short

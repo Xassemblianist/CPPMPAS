@@ -11,14 +11,15 @@
 
 namespace cppmpas::phys {
 
-// One kernel per loop of GD and one thread per column for gwdo (one thread per cell i, the k loops inside).
-void driver_gwdo(int itimestep, GwdoPools& mp, const PhysicsVars& vp, int its, int ite) {
+namespace {
+
+// One kernel per loop of GD and one thread per column for gwdo (one thread per cell i, the k loops inside). InBuffer:
+// the column's GwdoColumn and bl_gwdo_run's level arrays in the column work buffer (core/column_work.hpp
+// column_store_for) instead of the thread's own
+template <bool InBuffer>
+void driver_gwdo_ysu(int itimestep, GwdoPools& mp, const PhysicsVars& vp, int its, int ite) {
   using namespace physics_constants;
   (void)itimestep;  // gwdo's itimestep argument is not used by bl_gwdo_run
-  if (mp.gwdo_scheme == "bl_ugwp_gwdo") {  // GD:779-822
-    driver_gwdo_ugwp(itimestep, mp, vp, its, ite);
-    return;
-  }
   if (mp.gwdo_scheme != "bl_ysu_gwdo")
     throw Error("driver_gwdo: config_gwdo_scheme = '" + mp.gwdo_scheme + "' has no verified port");
   if (mp.config_ngw_scheme) throw Error("driver_gwdo: config_ngw_scheme = true has no verified port");
@@ -82,8 +83,10 @@ void driver_gwdo(int itimestep, GwdoPools& mp, const PhysicsVars& vp, int its, i
 
   // GD:757-778: gwdo (BG:16-238) for j = 1: the _hv copies of its..ite (BG:158-196) and bl_gwdo_run (BG:198-214) on
   // each column (the columns of bl_gwdo_run are independent; no vectorised libm call), then BG:218-234
-  parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {
-    bl_gwdo::GwdoColumn<real> c;
+  constexpr std::size_t kBytes = column_bytes<bl_gwdo::GwdoColumn<real>>(1) + bl_gwdo::kRunBytes<real>;
+  column_store_for<InBuffer>(its, ite, kBytes, [=] CPPMPAS_LAMBDA(int i, const ColumnWork& work) {
+    CPPMPAS_COLUMN_SLOTS(work, i)
+    CPPMPAS_COLUMN_OBJECT_IN(InBuffer, bl_gwdo::GwdoColumn<real>, c)
     for (int k = kts; k <= kte + 1; ++k) c.prsi[k] = v.pres2_hydd_p(i, k);  // p3di = pres2_hydd_p
     for (int k = kts; k <= kte; ++k) {
       c.rublten[k] = rublten_p(i, k);
@@ -111,7 +114,7 @@ void driver_gwdo(int itimestep, GwdoPools& mp, const PhysicsVars& vp, int its, i
     c.ol2d4 = ol4_p(i);
     // g_ = gravity, cp_ = cp, rd_ = R_d, fv_ = ep_1, pi_ = pii, deltim = dt_pbl (GD:760-765, BG:212-213); rv_ is
     // not used by bl_gwdo_run
-    bl_gwdo::bl_gwdo_run<real>(c, kte, gravity, cp, R_d, ep_1, pii, m.dt_pbl);
+    bl_gwdo::bl_gwdo_run<real, InBuffer>(c, kte, gravity, cp, R_d, ep_1, pii, m.dt_pbl, cppmpas_cw_);
     for (int k = kts; k <= kte; ++k) {
       rublten_p(i, k) = c.rublten[k];
       rvblten_p(i, k) = c.rvblten[k];
@@ -139,6 +142,19 @@ void driver_gwdo(int itimestep, GwdoPools& mp, const PhysicsVars& vp, int its, i
       m.rthblten(k, i) = rthblten_p(i, k);
     }
   });
+}
+
+}  // namespace
+
+void driver_gwdo(int itimestep, GwdoPools& mp, const PhysicsVars& vp, int its, int ite) {
+  if (mp.gwdo_scheme == "bl_ugwp_gwdo") {  // GD:779-822
+    driver_gwdo_ugwp(itimestep, mp, vp, its, ite);
+    return;
+  }
+  if (column_store_in_buffer())
+    driver_gwdo_ysu<true>(itimestep, mp, vp, its, ite);
+  else
+    driver_gwdo_ysu<false>(itimestep, mp, vp, its, ite);
 }
 
 }  // namespace cppmpas::phys

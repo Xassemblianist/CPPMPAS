@@ -3136,6 +3136,44 @@ MUTATIONS += [
      ["unit_dycore"]),
 ]
 
+# the device memory of ranks that share a GPU (core/gpu_budget.hpp: unit_gpu_budget) and the column work buffer's
+# storage of the kernels with large frames, run on the CPU under CPPMPAS_COLUMN_BUDGET_MIB (core/column_work.hpp
+# column_store_for: the host buffer, chunked launches; dycore_RG_budget against rg-004's forecast and the report)
+GB, CW, BK = "src/core/gpu_budget.hpp", "src/core/column_work.hpp", "src/core/backend.cpp"
+MUTATIONS += [
+    # every node rank counted on every device
+    (GB, "  return (local_size - 1 - dev) / ndev + 1;", "  return local_size;", ["unit_gpu_budget"]),
+    # the column work buffer of several ranks not held to half the share
+    (GB, "  if (n > 1 && want > share / 2) want = share / 2 / min_bytes * min_bytes;", "", ["unit_gpu_budget"]),
+    # the managed cache of several ranks freed at 90% of the whole device
+    (GB, "constexpr std::size_t cache_limit(std::size_t total, int n) { return device_share(total, n) / 10 * 9; }",
+     "constexpr std::size_t cache_limit(std::size_t total, int n) { return device_share(total, 1) / 10 * 9; }",
+     ["unit_gpu_budget"]),
+    # any stack reservation accepted for several ranks
+    (GB, "  return threads == 0 || frame <= device_share(total, n) / threads;", "  return true;", ["unit_gpu_budget"]),
+    # the buffer storage only under a budget (not for ranks that share a device)
+    (GB, "constexpr bool store_in_buffer(int n, std::size_t forced) { return n > 1 || forced > 0; }",
+     "constexpr bool store_in_buffer(int n, std::size_t forced) { return (void)n, forced > 0; }", ["unit_gpu_budget"]),
+    # WSM6's column bytes one level array short: the host buffer's cursor refuses the column (kernel_fail)
+    ("src/physics/module_mp_wsm6.cpp", "constexpr std::size_t kWsm6Bytes = 11 * column_bytes<real>",
+     "constexpr std::size_t kWsm6Bytes = 10 * column_bytes<real>", ["dycore_RG_budget"]),
+    # mp_wsm6_run's loop takes new bytes in every pass (no reset): the second pass runs past the column's bytes
+    ("src/physics/mp_wsm6.hpp", "            CPPMPAS_COLUMN_RESET(wsm6_loop_)\n", "", ["dycore_RG_budget"]),
+    # the host buffer's launches leave out a last chunk smaller than the others
+    (CW, "    for (long c0 = first; c0 <= long(last); c0 += long(cols)) {\n      const long c1 = c0 + long(cols) - 1 < long(last) ? c0 + long(cols) - 1 : long(last);\n      const ColumnWork w{buf, bpc, int(c0)};",
+     "    for (long c0 = first; c0 + long(cols) - 1 <= long(last); c0 += long(cols)) {\n      const long c1 = c0 + long(cols) - 1 < long(last) ? c0 + long(cols) - 1 : long(last);\n      const ColumnWork w{buf, bpc, int(c0)};",
+     ["dycore_RG_budget"]),
+    # a call in several launches not counted as chunked (the report)
+    (BK, "  if (launches > 1) ++g_column_stats.chunked;", "  if (launches > 1000000) ++g_column_stats.chunked;",
+     ["dycore_RG_budget"]),
+    # the host buffer sized without the budget
+    (BK, "  const std::size_t want = gpu::column_buffer_bytes(bytes, min_bytes, 0, 0, 1, column_budget_bytes());",
+     "  const std::size_t want = gpu::column_buffer_bytes(bytes, min_bytes, 0, 0, 1, 0);", ["dycore_RG_budget"]),
+    # mutant 540 on the call of the buffer storage: WSM6's libmvec lanes of a one-column loop for every column
+    ("src/physics/module_mp_wsm6.cpp", "        i - its, ite - its + 1, cppmpas_cw_);", "        i - its, 1, cppmpas_cw_);",
+     ["wsm6_column"]),
+]
+
 def ctest(build, regex):
     """CTest on the tests the regex selects, one at a time (-j 1 overrides CTEST_PARALLEL_LEVEL)"""
     # without CTEST_OUTPUT_ON_FAILURE: a failing test's own output could hold a line that reads as another test's status

@@ -507,6 +507,14 @@ void driver_pbl(int itimestep, PblPools& mp, const PhysicsVars& vp, int its, int
     k.xlv = xlv;
     k.rv = R_v;
     k.ent_eff_mpas = true;  // MMM-physics a4baf7f bl_ysu.F90:855
+    // one thread per column; the column scratch arrays are the thread's own, or the column's bytes in the column work
+    // buffer (core/column_work.hpp column_store_for)
+    if (column_store_in_buffer())
+      column_store_for<true>(its, ite, ysu::YSUKernel::kComputeBytes<ysu::kMaxLevels>,
+                             [=] CPPMPAS_LAMBDA(int i, const ColumnWork& work) {
+                               k.compute<ysu::kMaxLevels, true>(i - 1, 0, ColumnSlots(work, i));
+                             });
+    else
     parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) { k(i - 1, 0); });
   }
 

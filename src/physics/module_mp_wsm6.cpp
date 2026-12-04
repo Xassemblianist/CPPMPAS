@@ -5,6 +5,7 @@
 #include <cmath>
 
 #include "core/backend.hpp"
+#include "core/column_work.hpp"
 
 #include "core/error.hpp"
 #include "core/libm.hpp"
@@ -79,24 +80,30 @@ CPPMPAS_HD inline void effect_rad_cell(const phys::wsm6::Wsm6Params<real>& p, re
   re_qs = sel_max(c::re_qs_bg, sel_min(rs, c::re_qs_max));
 }
 
-}  // namespace
+// the column arrays of the wsm6 kernel below (th .. delz): 11 of kMaxLevels; with mp_wsm6_run's, the bytes of a
+// column in the column work buffer (InBuffer)
+constexpr std::size_t kWsm6Bytes = 11 * column_bytes<real>(phys::wsm6::kMaxLevels) +
+                                   phys::wsm6::Wsm6Params<real>::kRunBytes<phys::wsm6::kMaxLevels>;
 
-void wsm6(const phys::wsm6::Wsm6Params<real>& params, real delt, int has_reqc, int has_reqi, int has_reqs, int its, int ite,
-          int kts, int kte, const Wsm6Columns& a) {
-  if (kts != 1) throw Error("wsm6: kts /= 1");
-  if (kte > phys::wsm6::kMaxLevels) throw Error("wsm6: more than 128 levels");
-  const bool do_microp_re = has_reqc == 1 && has_reqi == 1 && has_reqs == 1;  // MW:209-210
-  if (do_microp_re && (a.re_cloud == nullptr || a.re_ice == nullptr || a.re_snow == nullptr))
-    throw Error("wsm6: do_microp_re without the re_cloud / re_ice / re_snow arrays");
-  const int nz = kte;
-  const phys::wsm6::Wsm6Params<real> pk = params;  // the kernel's copy (trivially copyable)
-  // one thread per column i: the columns of mp_wsm6_run are independent; the column arrays are the thread's own
-  parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {
+// one thread per column i: the columns of mp_wsm6_run are independent; the column arrays are the thread's own
+// (InBuffer = false) or the column's bytes in the column work buffer (core/column_work.hpp column_store_for)
+template <bool InBuffer>
+void wsm6_columns(const phys::wsm6::Wsm6Params<real>& pk, real delt, bool do_microp_re, int its, int ite, int nz,
+                  const Wsm6Columns& a) {
+  column_store_for<InBuffer>(its, ite, kWsm6Bytes, [=] CPPMPAS_LAMBDA(int i, const ColumnWork& work) {
+    CPPMPAS_COLUMN_SLOTS(work, i)
     const phys::wsm6::Wsm6Params<real>& params = pk;
-    real th[phys::wsm6::kMaxLevels], q[phys::wsm6::kMaxLevels], qc[phys::wsm6::kMaxLevels],
-        qr[phys::wsm6::kMaxLevels], qi[phys::wsm6::kMaxLevels], qs[phys::wsm6::kMaxLevels],
-        qg[phys::wsm6::kMaxLevels], den[phys::wsm6::kMaxLevels], pii[phys::wsm6::kMaxLevels],
-        p[phys::wsm6::kMaxLevels], delz[phys::wsm6::kMaxLevels];
+    CPPMPAS_COLUMN_ARRAY_IN(InBuffer, real, th, phys::wsm6::kMaxLevels)
+    CPPMPAS_COLUMN_ARRAY_IN(InBuffer, real, q, phys::wsm6::kMaxLevels)
+    CPPMPAS_COLUMN_ARRAY_IN(InBuffer, real, qc, phys::wsm6::kMaxLevels)
+    CPPMPAS_COLUMN_ARRAY_IN(InBuffer, real, qr, phys::wsm6::kMaxLevels)
+    CPPMPAS_COLUMN_ARRAY_IN(InBuffer, real, qi, phys::wsm6::kMaxLevels)
+    CPPMPAS_COLUMN_ARRAY_IN(InBuffer, real, qs, phys::wsm6::kMaxLevels)
+    CPPMPAS_COLUMN_ARRAY_IN(InBuffer, real, qg, phys::wsm6::kMaxLevels)
+    CPPMPAS_COLUMN_ARRAY_IN(InBuffer, real, den, phys::wsm6::kMaxLevels)
+    CPPMPAS_COLUMN_ARRAY_IN(InBuffer, real, pii, phys::wsm6::kMaxLevels)
+    CPPMPAS_COLUMN_ARRAY_IN(InBuffer, real, p, phys::wsm6::kMaxLevels)
+    CPPMPAS_COLUMN_ARRAY_IN(InBuffer, real, delz, phys::wsm6::kMaxLevels)
     auto at = [&](int ii, int k) { return static_cast<std::size_t>(k - 1) * a.ldi + (ii - 1); };
     // MW:114-145: the inputs of column i (t_hv = th*pii is formed inside the kernel, operator() of mp_wsm6.hpp)
     for (int k = 1; k <= nz; ++k) {
@@ -115,8 +122,9 @@ void wsm6(const phys::wsm6::Wsm6Params<real>& params, real delt, int has_reqc, i
     real rain = a.rain[i - 1], snow = a.snow[i - 1], graupel = a.graupel[i - 1];
     real rainncv = 0, snowncv = 0, graupelncv = 0, sr = 0;
     // MW:148-158: mp_wsm6_run over its..ite; column i is iteration i - its of the vectorised i loops
-    params(nz, delt, th, q, qc, qr, qi, qs, qg, den, pii, p, delz, rain, rainncv, snow, snowncv, graupel, graupelncv,
-           sr, i - its, ite - its + 1);
+    params.operator()<phys::wsm6::kMaxLevels, InBuffer>(
+        nz, delt, th, q, qc, qr, qi, qs, qg, den, pii, p, delz, rain, rainncv, snow, snowncv, graupel, graupelncv, sr,
+        i - its, ite - its + 1, cppmpas_cw_);
     // MW:160-188 (th = t_hv/pii in the kernel)
     a.rain[i - 1] = rain;
     a.rainncv[i - 1] = rainncv;
@@ -148,6 +156,23 @@ void wsm6(const phys::wsm6::Wsm6Params<real>& params, real delt, int has_reqc, i
       }
     }
   });
+}
+
+}  // namespace
+
+void wsm6(const phys::wsm6::Wsm6Params<real>& params, real delt, int has_reqc, int has_reqi, int has_reqs, int its, int ite,
+          int kts, int kte, const Wsm6Columns& a) {
+  if (kts != 1) throw Error("wsm6: kts /= 1");
+  if (kte > phys::wsm6::kMaxLevels) throw Error("wsm6: more than 128 levels");
+  const bool do_microp_re = has_reqc == 1 && has_reqi == 1 && has_reqs == 1;  // MW:209-210
+  if (do_microp_re && (a.re_cloud == nullptr || a.re_ice == nullptr || a.re_snow == nullptr))
+    throw Error("wsm6: do_microp_re without the re_cloud / re_ice / re_snow arrays");
+  const int nz = kte;
+  const phys::wsm6::Wsm6Params<real> pk = params;  // the kernel's copy (trivially copyable)
+  if (column_store_in_buffer())
+    wsm6_columns<true>(pk, delt, do_microp_re, its, ite, nz, a);
+  else
+    wsm6_columns<false>(pk, delt, do_microp_re, its, ite, nz, a);
 }
 
 }  // namespace cppmpas::phys::module_mp_wsm6

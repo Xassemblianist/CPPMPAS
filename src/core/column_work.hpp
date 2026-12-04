@@ -32,6 +32,7 @@
 // or in blocks that run once per call.
 #include <cstddef>
 #include <new>
+#include <string>
 #include <type_traits>
 
 #include "core/backend.hpp"
@@ -136,6 +137,100 @@ class ColumnSlots {
 // the last parameter of a routine with column arrays of its own (the caller passes its cppmpas_cw_)
 #define CPPMPAS_COLUMN_CURSOR [[maybe_unused]] ::cppmpas::ColumnSlots cppmpas_cw_
 
+// Storage chosen at compile time, for the kernels whose local arrays are the largest frames of a run (WSM6, YSU, the
+// GWDO, the WSM6 reflectivity, the scalar transport, the convective diagnostics). The CUDA driver reserves the
+// largest frame of a process's kernels for every thread the device can hold (WSM6: 49216 bytes x 108 x 2048 threads
+// = 10382 MiB on an A100) and never gives it back, in every process: several ranks on one device each hold it. These
+// kernels are instantiated twice: InBuffer = false declares the arrays as the routine always did (the thread's own
+// arrays: local memory on the device, the stack on the CPU), InBuffer = true takes the same arrays from the
+// column's bytes in the column work buffer, whose size follows the launch's columns and the process's budget
+// (core/gpu_budget.hpp). column_store_in_buffer() chooses: one process on its device runs the local arrays, as
+// before. Only the storage differs: the same arrays hold the same values, every statement and its order are
+// unchanged. Both instantiations compile on both builds (CPPMPAS_COLUMN_BUDGET_MIB runs the buffer on the CPU too).
+//   CPPMPAS_COLUMN_ARRAY_IN(B, T, name, n)        T name[n];  (uninitialised)
+//   CPPMPAS_COLUMN_ARRAY2_IN(B, T, name, n1, n2)  T name[n1][n2];
+//   CPPMPAS_COLUMN_OBJECT_IN(B, T, name)          T name;  (default-initialised)
+//   CPPMPAS_COLUMN_LOCAL_IN(B, T, N, name, n)     LocalArray<T, N> name(n);  (n <= N elements, value-initialised)
+// A block that runs more than once per column (a loop body) and declares arrays starts with
+// CPPMPAS_COLUMN_RESET(mark) after a CPPMPAS_COLUMN_MARK(mark) before the loop: each pass takes the same bytes again,
+// as a stack frame reuses its slots.
+template <bool InBuffer, class T, std::size_t N>
+struct ColumnStore {
+  T a[N];
+  CPPMPAS_HD explicit ColumnStore(ColumnSlots&) {}
+  CPPMPAS_HD T* get() { return a; }
+};
+template <class T, std::size_t N>
+struct ColumnStore<true, T, N> {
+  T* a;
+  CPPMPAS_HD explicit ColumnStore(ColumnSlots& c) : a(c.take<T>(N)) {}
+  CPPMPAS_HD T* get() { return a; }
+};
+template <bool InBuffer, class T>
+CPPMPAS_HD inline T* column_construct(T* p) {
+  if constexpr (InBuffer)
+    return ::new (p) T;
+  else
+    return p;
+}
+// LocalArray<T, N> (core/backend.hpp) with its n elements in the column's bytes: the same refusal of n > N, the same
+// value-initialisation
+template <bool InBuffer, class T, int N>
+struct ColumnLocal : LocalArray<T, N> {
+  CPPMPAS_HD ColumnLocal(ColumnSlots&, int n) : LocalArray<T, N>(n) {}
+};
+template <class T, int N>
+struct ColumnLocal<true, T, N> {
+  T* v;
+  int n_;
+  CPPMPAS_HD ColumnLocal(ColumnSlots& c, int n) : v(nullptr), n_(n < 0 ? 0 : n) {
+    if (n_ > N) kernel_fail("a kernel work array is larger than its capacity");
+    v = c.take<T>(std::size_t(n_));
+    for (int i = 0; i < n_; ++i) v[i] = T{};
+  }
+  CPPMPAS_HD T& operator[](int i) { return v[i]; }
+  CPPMPAS_HD const T& operator[](int i) const { return v[i]; }
+  CPPMPAS_HD T* data() { return v; }
+  CPPMPAS_HD T* begin() { return v; }
+  CPPMPAS_HD T* end() { return v + n_; }
+  CPPMPAS_HD int size() const { return n_; }
+};
+#define CPPMPAS_COLUMN_ARRAY_IN(B, T, name, n)                                     \
+  ::cppmpas::ColumnStore<(B), T, std::size_t(n)> name##_cs_(cppmpas_cw_); \
+  T* const name = name##_cs_.get();
+#define CPPMPAS_COLUMN_ARRAY2_IN(B, T, name, n1, n2)                                                  \
+  ::cppmpas::ColumnStore<(B), T, std::size_t(n1) * std::size_t(n2)> name##_cs_(cppmpas_cw_); \
+  T(*const name)[n2] = reinterpret_cast<T(*)[n2]>(name##_cs_.get());
+#define CPPMPAS_COLUMN_OBJECT_IN(B, T, name)                    \
+  ::cppmpas::ColumnStore<(B), T, 1> name##_cs_(cppmpas_cw_); \
+  T& name = *::cppmpas::column_construct<(B)>(name##_cs_.get());
+#define CPPMPAS_COLUMN_LOCAL_IN(B, T, N, name, n) ::cppmpas::ColumnLocal<(B), T, (N)> name(cppmpas_cw_, (n));
+#define CPPMPAS_COLUMN_MARK(mark) [[maybe_unused]] const ::cppmpas::ColumnSlots mark = cppmpas_cw_;
+#define CPPMPAS_COLUMN_RESET(mark) [[maybe_unused]] ::cppmpas::ColumnSlots cppmpas_cw_ = (mark);
+
+// CPPMPAS_COLUMN_BUDGET_MIB=n (n > 0): at most n MiB of column work buffer in this process, and the kernels of
+// column_store_for keep their arrays in the buffer (a test of the chunked launches and of the buffer storage on any
+// GPU, and on the CPU); unset or empty: 0, no budget of its own. Anything else is an Error.
+std::size_t column_budget_bytes();
+// column_store_for's choice: the buffer when several ranks share this process's device (CUDA build) or a budget is
+// set (both builds); else the kernels' local arrays
+bool column_store_in_buffer();
+// the column launches of this process (column_for, column_for_levels, column_store_for with the buffer): calls,
+// calls in more than one launch, launches, and the largest buffer they had
+struct ColumnStats {
+  std::size_t calls = 0, chunked = 0, launches = 0, buffer = 0;
+};
+ColumnStats column_stats();
+void note_column_launches(std::size_t launches, std::size_t buffer);
+// "rank r: column work: column budget .. MiB, column work buffer .. MiB, k of n column calls chunked (m launches),
+// buffer storage yes|no" (the CPU build's; the CUDA build's gpu::memory_report adds the device)
+std::string column_report();
+namespace detail {
+// the CPU build's column work buffer (column_store_for with the buffer): grown, never shrunk; its size follows
+// core/gpu_budget.hpp column_buffer_bytes with the budget of CPPMPAS_COLUMN_BUDGET_MIB
+char* host_column_buffer(std::size_t bytes, std::size_t min_bytes, std::size_t* have);
+}  // namespace detail
+
 #if defined(CPPMPAS_USE_CUDA)
 namespace gpu {
 // The process's column work buffer (device memory, cudaMalloc): at least bytes long when it can be, grown (never
@@ -168,10 +263,13 @@ void column_for(int first, int last, std::size_t bytes_per_col, const K& k) {
   std::size_t cols = have / bpc < n ? have / bpc : n;
   const std::size_t lim = gpu::column_chunk_limit();
   if (lim > 0 && cols > lim) cols = lim;
+  std::size_t launches = 0;
   for (long c0 = first; c0 <= long(last); c0 += long(cols)) {
     const long c1 = c0 + long(cols) - 1 < long(last) ? c0 + long(cols) - 1 : long(last);
     parallel_for(int(c0), int(c1), detail::ColumnLaunch<K>{k, ColumnWork{buf, bpc, int(c0)}});
+    ++launches;
   }
+  note_column_launches(launches, have);
 }
 // column_for with the columns of each launch interleaved (ColumnWork::ncols), for kernels whose arrays are all
 // CPPMPAS_COLUMN_LEVELS: rows_per_col rows of 8 bytes per column
@@ -185,10 +283,22 @@ void column_for_levels(int first, int last, std::size_t rows_per_col, const K& k
   std::size_t cols = have / bpc < n ? have / bpc : n;
   const std::size_t lim = gpu::column_chunk_limit();
   if (lim > 0 && cols > lim) cols = lim;
+  std::size_t launches = 0;
   for (long c0 = first; c0 <= long(last); c0 += long(cols)) {
     const long c1 = c0 + long(cols) - 1 < long(last) ? c0 + long(cols) - 1 : long(last);
     parallel_for(int(c0), int(c1), detail::ColumnLaunch<K>{k, ColumnWork{buf, bpc, int(c0), int(c1 - c0 + 1)}});
+    ++launches;
   }
+  note_column_launches(launches, have);
+}
+// column_store_for (above): the local arrays, one launch over every column (ColumnWork{}: no buffer); the buffer,
+// column_for's launches
+template <bool InBuffer, class K>
+void column_store_for(int first, int last, std::size_t bytes_per_col, const K& k) {
+  if constexpr (InBuffer)
+    column_for(first, last, bytes_per_col, k);
+  else if (last >= first)
+    parallel_for(first, last, detail::ColumnLaunch<K>{k, ColumnWork{}});
 }
 #else
 template <class K>
@@ -200,6 +310,31 @@ template <class K>
 void column_for_levels(int first, int last, std::size_t rows_per_col, const K& k) {
   (void)rows_per_col;
   parallel_for(first, last, [&](int i) { k(i, ColumnWork{}); });
+}
+// column_store_for (above) on the CPU: the local arrays, k(i, ColumnWork{}) for every column; the buffer, a host
+// buffer of bytes_per_col bytes per column (detail::host_column_buffer) and launches of as many columns as it holds,
+// as the device's column_for
+template <bool InBuffer, class K>
+void column_store_for(int first, int last, std::size_t bytes_per_col, const K& k) {
+  if (last < first) return;
+  if constexpr (!InBuffer) {
+    (void)bytes_per_col;
+    parallel_for(first, last, [&](int i) { k(i, ColumnWork{}); });
+  } else {
+    const std::size_t bpc = column_bytes(bytes_per_col > 0 ? bytes_per_col : 1, 1);
+    const std::size_t n = std::size_t(long(last) - long(first) + 1);
+    std::size_t have = 0;
+    char* buf = detail::host_column_buffer(n * bpc, bpc, &have);
+    const std::size_t cols = have / bpc < n ? have / bpc : n;
+    std::size_t launches = 0;
+    for (long c0 = first; c0 <= long(last); c0 += long(cols)) {
+      const long c1 = c0 + long(cols) - 1 < long(last) ? c0 + long(cols) - 1 : long(last);
+      const ColumnWork w{buf, bpc, int(c0)};
+      parallel_for(int(c0), int(c1), [&](int i) { k(i, w); });
+      ++launches;
+    }
+    note_column_launches(launches, have);
+  }
 }
 #endif
 
