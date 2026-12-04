@@ -3775,3 +3775,5 @@ cppmpas_ugwp_error(no_oro_file "x1.10242.ugwp_oro_data.nc" "s/x/x/" "--ugwp-ngw-
 include(${CMAKE_CURRENT_SOURCE_DIR}/mpi.cmake)
 # the same runs on the GPU (cppmpas_mpi_gpu: CPPMPAS_MPI with CPPMPAS_ENABLE_CUDA)
 include(${CMAKE_CURRENT_SOURCE_DIR}/mpi_gpu.cmake)
+# the column work budget: the buffer storage of the kernels with large frames, chunked launches (core/column_work.hpp)
+include(${CMAKE_CURRENT_SOURCE_DIR}/column_budget.cmake)

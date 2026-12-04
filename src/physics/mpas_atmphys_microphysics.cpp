@@ -11,6 +11,7 @@
 #include <cstddef>
 
 #include "core/backend.hpp"
+#include "core/column_work.hpp"
 #include "physics/mpas_atmphys_interface.hpp"
 
 #include "core/error.hpp"
@@ -47,6 +48,61 @@ CPPMPAS_HD real rsif(real p, real t) {  // mpas_atmphys_functions.F:191-217
   const real pc = p * 0.15;
   ESI = sel_lt(ESI, pc);
   return .622 * ESI / (p - ESI);
+}
+
+// compute_radar_reflectivity for mp_wsm6 (DRV:690-730): one thread per column; the column arrays are the thread's own
+// (InBuffer = false) or the column's bytes in the column work buffer (core/column_work.hpp column_store_for)
+template <bool InBuffer>
+void radar_reflectivity_wsm6(const MicrophysicsPools& m, int its, int ite, int kts, int kte, int ldi, const real* pres_p,
+                             const real* th_p, const real* pi_p, const real* qv_p, const real* qr_p, const real* qs_p,
+                             const real* qg_p, const real* z_p, const real* dz_p) {
+#define P(a, i, k) (a)[static_cast<std::size_t>((k) - 1) * ldi + ((i) - 1)]
+  constexpr int KR = wsm6::kReflMaxLevels;
+  constexpr std::size_t kBytes = 8 * column_bytes<double>(KR) + wsm6::kReflBytes;
+  {  // the launch at the depth of the driver's l_diags block (DRV:690-730)
+    column_store_for<InBuffer>(its, ite, kBytes, [=] CPPMPAS_LAMBDA(int i, const ColumnWork& work) {
+      CPPMPAS_COLUMN_SLOTS(work, i)
+      CPPMPAS_COLUMN_ARRAY_IN(InBuffer, double, p1d, KR)
+      CPPMPAS_COLUMN_ARRAY_IN(InBuffer, double, t1d, KR)
+      CPPMPAS_COLUMN_ARRAY_IN(InBuffer, double, qv1d, KR)
+      CPPMPAS_COLUMN_ARRAY_IN(InBuffer, double, qr1d, KR)
+      CPPMPAS_COLUMN_ARRAY_IN(InBuffer, double, qs1d, KR)
+      CPPMPAS_COLUMN_ARRAY_IN(InBuffer, double, qg1d, KR)
+      CPPMPAS_COLUMN_ARRAY_IN(InBuffer, double, dBZ1d, KR)
+      CPPMPAS_COLUMN_ARRAY_IN(InBuffer, double, zp, KR)
+      for (int k = kts; k <= kte; ++k) {
+        p1d[k - 1] = P(pres_p, i, k);
+        t1d[k - 1] = P(th_p, i, k) * P(pi_p, i, k);
+        qv1d[k - 1] = P(qv_p, i, k);
+        qr1d[k - 1] = P(qr_p, i, k);
+        qs1d[k - 1] = P(qs_p, i, k);
+        qg1d[k - 1] = P(qg_p, i, k);
+        dBZ1d[k - 1] = -35.;
+        zp[k - 1] = P(z_p, i, k) - P(z_p, i, 1) + 0.5 * P(dz_p, i, k);  // height AGL
+      }
+      wsm6::refl10cm_wsm6<InBuffer>(*m.radar, qv1d, qr1d, qs1d, qg1d, t1d, p1d, dBZ1d, kte, cppmpas_cw_);
+      int kp = 1;
+      for (int k = kts; k <= kte; ++k) {
+        dBZ1d[k - 1] = -35. > dBZ1d[k - 1] ? -35. : dBZ1d[k - 1];  // max(-35._RKIND, dBZ1d(k))
+        m.refl10cm(k, i) = dBZ1d[k - 1];
+        if (zp[k - 1] < 1000.) kp = k;
+      }
+      real mx = dBZ1d[0];  // maxval(dBZ1d(:))
+      for (int k = kts + 1; k <= kte; ++k)
+        if (dBZ1d[k - 1] > mx) mx = dBZ1d[k - 1];
+      m.refl10cm_max(i) = mx;
+      // DRV:722-724 read zp(kp+1) and dBZ1d(kp+1): with no midpoint at or above 1 km AGL (kp = kte, also a 1-level
+      // column) that is past the arrays MPAS allocated (kts:kte), undefined in MPAS: refused
+      if (kp >= kte) kernel_fail("refl10cm_1km: no level midpoint at or above 1 km AGL (MPAS reads zp(kte+1))");
+      const real w1 = (zp[kp] - 1000.) / (zp[kp] - zp[kp - 1]);
+      const real w2 = 1.0 - w1;
+      m.refl10cm_1km(i) = w1 * dBZ1d[kp - 1] + w2 * dBZ1d[kp];
+      // max(refl10cm_1km_max(i), refl10cm_1km(i)): maxsd keeps the first argument unless the second is greater (a
+      // tie of -0.0 / +0.0 and a NaN keep refl10cm_1km_max)
+      m.refl10cm_1km_max(i) = m.refl10cm_1km(i) > m.refl10cm_1km_max(i) ? m.refl10cm_1km(i) : m.refl10cm_1km_max(i);
+    });
+  }
+#undef P
 }
 
 // One kernel per loop of DRV / PI (one thread per cell i, the k loops inside the thread in MPAS's order).
@@ -177,41 +233,11 @@ void driver_microphysics_wsm6(const wsm6::Wsm6Params<real>& params, Microphysics
   }
 
   if (m.l_diags) {  // DRV:467-482: mp_wsm6 computes the radar reflectivity, then the relative humidity
-    // compute_radar_reflectivity, mp_wsm6 (DRV:690-730); the column arrays are the thread's own
-    parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {
-      constexpr int KR = wsm6::kReflMaxLevels;
-      double p1d[KR], t1d[KR], qv1d[KR], qr1d[KR], qs1d[KR], qg1d[KR], dBZ1d[KR], zp[KR];
-      for (int k = kts; k <= kte; ++k) {
-        p1d[k - 1] = P(pres_p, i, k);
-        t1d[k - 1] = P(th_p, i, k) * P(pi_p, i, k);
-        qv1d[k - 1] = P(qv_p, i, k);
-        qr1d[k - 1] = P(qr_p, i, k);
-        qs1d[k - 1] = P(qs_p, i, k);
-        qg1d[k - 1] = P(qg_p, i, k);
-        dBZ1d[k - 1] = -35.;
-        zp[k - 1] = P(z_p, i, k) - P(z_p, i, 1) + 0.5 * P(dz_p, i, k);  // height AGL
-      }
-      wsm6::refl10cm_wsm6(*m.radar, qv1d, qr1d, qs1d, qg1d, t1d, p1d, dBZ1d, kte);
-      int kp = 1;
-      for (int k = kts; k <= kte; ++k) {
-        dBZ1d[k - 1] = -35. > dBZ1d[k - 1] ? -35. : dBZ1d[k - 1];  // max(-35._RKIND, dBZ1d(k))
-        m.refl10cm(k, i) = dBZ1d[k - 1];
-        if (zp[k - 1] < 1000.) kp = k;
-      }
-      real mx = dBZ1d[0];  // maxval(dBZ1d(:))
-      for (int k = kts + 1; k <= kte; ++k)
-        if (dBZ1d[k - 1] > mx) mx = dBZ1d[k - 1];
-      m.refl10cm_max(i) = mx;
-      // DRV:722-724 read zp(kp+1) and dBZ1d(kp+1): with no midpoint at or above 1 km AGL (kp = kte, also a 1-level
-      // column) that is past the arrays MPAS allocated (kts:kte), undefined in MPAS: refused
-      if (kp >= kte) kernel_fail("refl10cm_1km: no level midpoint at or above 1 km AGL (MPAS reads zp(kte+1))");
-      const real w1 = (zp[kp] - 1000.) / (zp[kp] - zp[kp - 1]);
-      const real w2 = 1.0 - w1;
-      m.refl10cm_1km(i) = w1 * dBZ1d[kp - 1] + w2 * dBZ1d[kp];
-      // max(refl10cm_1km_max(i), refl10cm_1km(i)): maxsd keeps the first argument unless the second is greater (a
-      // tie of -0.0 / +0.0 and a NaN keep refl10cm_1km_max)
-      m.refl10cm_1km_max(i) = m.refl10cm_1km(i) > m.refl10cm_1km_max(i) ? m.refl10cm_1km(i) : m.refl10cm_1km_max(i);
-    });
+    // compute_radar_reflectivity, mp_wsm6 (DRV:690-730)
+    if (column_store_in_buffer())
+      radar_reflectivity_wsm6<true>(m, its, ite, kts, kte, ldi, pres_p, th_p, pi_p, qv_p, qr_p, qs_p, qg_p, z_p, dz_p);
+    else
+      radar_reflectivity_wsm6<false>(m, its, ite, kts, kte, ldi, pres_p, th_p, pi_p, qv_p, qr_p, qs_p, qg_p, z_p, dz_p);
     // compute_relhum (DRV:798-850)
     parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {
       for (int k = kts; k <= kte; ++k) m.relhum(k, i) = 0.;

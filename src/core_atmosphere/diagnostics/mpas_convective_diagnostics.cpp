@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "core/backend.hpp"
+#include "core/column_work.hpp"
 #include "core/error.hpp"
 #include "core/libm.hpp"
 #include "core/minmax.hpp"
@@ -102,8 +103,11 @@ CPPMPAS_HD inline real getthe(real p, real t, real td, real q) {
 }
 
 // CV:595-1037 getcape with source = 2 (most unstable parcel), adiabat = 1 (pseudoadiabatic, liquid only),
-// debug_level = 0 (no log writes)
-CPPMPAS_HD void getcape(int nk, const real* p_in, const real* t_in, const real* td_in, real& cape, real& cin) {
+// debug_level = 0 (no log writes). InBuffer: the column arrays in the column work buffer (the cursor;
+// core/column_work.hpp column_store_for), 7 of nk + 1 elements
+template <bool InBuffer>
+CPPMPAS_HD void getcape(int nk, const real* p_in, const real* t_in, const real* td_in, real& cape, real& cin,
+                        CPPMPAS_COLUMN_CURSOR) {
   constexpr real pinc = 100.0;
   constexpr real g = 9.81;
   constexpr real p00 = 100000.0;
@@ -127,9 +131,15 @@ CPPMPAS_HD void getcape(int nk, const real* p_in, const real* t_in, const real* 
   constexpr real converge = 0.0002;
   constexpr real rd_cp = rd / cp;  // the constant rd/cp of CV:932
 
-  // the column arrays: the thread's own (core/backend.hpp LocalArray; the caller checks nk <= kMaxDiagLevels)
-  LocalArray<real, kMaxDiagLevels + 1> p(nk + 1), t(nk + 1), td(nk + 1), pi(nk + 1), q(nk + 1), th(nk + 1),
-      thv(nk + 1);
+  // the column arrays: the thread's own (core/backend.hpp LocalArray; the caller checks nk <= kMaxDiagLevels) or the
+  // column's bytes in the work buffer
+  CPPMPAS_COLUMN_LOCAL_IN(InBuffer, real, kMaxDiagLevels + 1, p, nk + 1)
+  CPPMPAS_COLUMN_LOCAL_IN(InBuffer, real, kMaxDiagLevels + 1, t, nk + 1)
+  CPPMPAS_COLUMN_LOCAL_IN(InBuffer, real, kMaxDiagLevels + 1, td, nk + 1)
+  CPPMPAS_COLUMN_LOCAL_IN(InBuffer, real, kMaxDiagLevels + 1, pi, nk + 1)
+  CPPMPAS_COLUMN_LOCAL_IN(InBuffer, real, kMaxDiagLevels + 1, q, nk + 1)
+  CPPMPAS_COLUMN_LOCAL_IN(InBuffer, real, kMaxDiagLevels + 1, th, nk + 1)
+  CPPMPAS_COLUMN_LOCAL_IN(InBuffer, real, kMaxDiagLevels + 1, thv, nk + 1)
   // CV:708-717; pairs of k use the libmvec lanes, an odd last k the scalar calls
   const int nvec = (nk / 2) * 2;
   for (int k = 1; k <= nk; ++k) {
@@ -381,8 +391,12 @@ void convective_diagnostics_update(DiagnosticsContext& c) {
   }
 }
 
-// CV:227-487
-void convective_diagnostics_compute(DiagnosticsContext& c) {
+namespace {
+
+// CV:227-487. InBuffer: the column arrays of the two column kernels (CV:378-448, 451-474 with getcape) in the column
+// work buffer (core/column_work.hpp column_store_for) instead of the thread's own
+template <bool InBuffer>
+void convective_diagnostics_compute_columns(DiagnosticsContext& c) {
   using physics_constants::rvord;
   bool need_any_diags = false;
   auto need = [&](const char* f) {
@@ -461,10 +475,18 @@ void convective_diagnostics_compute(DiagnosticsContext& c) {
     }
   });
 
-  // CV:378-448; the column arrays are the thread's own
-  parallel_for(1, nCellsSolve, [=] CPPMPAS_LAMBDA(int iCell) {
-    LocalArray<real, kMaxDiagLevels> dudz(nVertLevels + 1), dvdz(nVertLevels + 1), zp(nVertLevels),
-        zrel(nVertLevels + 1), srh(nVertLevels + 1), ucol(nVertLevels), vcol(nVertLevels);
+  // CV:378-448; the column arrays are the thread's own (or the column's bytes in the work buffer)
+  const std::size_t lev = std::size_t(nVertLevels), lev1 = std::size_t(nVertLevels) + 1;
+  column_store_for<InBuffer>(1, nCellsSolve, 4 * column_bytes<real>(lev1) + 3 * column_bytes<real>(lev),
+                             [=] CPPMPAS_LAMBDA(int iCell, const ColumnWork& work) {
+    CPPMPAS_COLUMN_SLOTS(work, iCell)
+    CPPMPAS_COLUMN_LOCAL_IN(InBuffer, real, kMaxDiagLevels, dudz, nVertLevels + 1)
+    CPPMPAS_COLUMN_LOCAL_IN(InBuffer, real, kMaxDiagLevels, dvdz, nVertLevels + 1)
+    CPPMPAS_COLUMN_LOCAL_IN(InBuffer, real, kMaxDiagLevels, zp, nVertLevels)
+    CPPMPAS_COLUMN_LOCAL_IN(InBuffer, real, kMaxDiagLevels, zrel, nVertLevels + 1)
+    CPPMPAS_COLUMN_LOCAL_IN(InBuffer, real, kMaxDiagLevels, srh, nVertLevels + 1)
+    CPPMPAS_COLUMN_LOCAL_IN(InBuffer, real, kMaxDiagLevels, ucol, nVertLevels)
+    CPPMPAS_COLUMN_LOCAL_IN(InBuffer, real, kMaxDiagLevels, vcol, nVertLevels)
     for (int k = 1; k <= nVertLevels; ++k) {
       zp[k - 1] = 0.5 * (height(k, iCell) + height(k + 1, iCell)) - height(1, iCell);
       ucol[k - 1] = uzonal(k, iCell);
@@ -524,19 +546,32 @@ void convective_diagnostics_compute(DiagnosticsContext& c) {
 
   // CV:451-474
   if (need_cape || need_cin) {
-    parallel_for(1, nCellsSolve, [=] CPPMPAS_LAMBDA(int iCell) {
-      LocalArray<real, kMaxDiagLevels> p_in(nVertLevels), t_in(nVertLevels), td_in(nVertLevels);
+    column_store_for<InBuffer>(1, nCellsSolve, 3 * column_bytes<real>(lev) + 7 * column_bytes<real>(lev1),
+                               [=] CPPMPAS_LAMBDA(int iCell, const ColumnWork& work) {
+      CPPMPAS_COLUMN_SLOTS(work, iCell)
+      CPPMPAS_COLUMN_LOCAL_IN(InBuffer, real, kMaxDiagLevels, p_in, nVertLevels)
+      CPPMPAS_COLUMN_LOCAL_IN(InBuffer, real, kMaxDiagLevels, t_in, nVertLevels)
+      CPPMPAS_COLUMN_LOCAL_IN(InBuffer, real, kMaxDiagLevels, td_in, nVertLevels)
       for (int k = 1; k <= nVertLevels; ++k) {
         p_in[k - 1] = (pressure_p(k, iCell) + pressure_base(k, iCell)) / 100.0;
         t_in[k - 1] = temperature(k, iCell) - 273.15;
         td_in[k - 1] = dewpoint(k, iCell) - 273.15;
       }
       real cape_out = 0., cin_out = 0.;
-      getcape(nVertLevels, p_in.data(), t_in.data(), td_in.data(), cape_out, cin_out);
+      getcape<InBuffer>(nVertLevels, p_in.data(), t_in.data(), td_in.data(), cape_out, cin_out, cppmpas_cw_);
       cape(iCell) = cape_out;
       cin(iCell) = cin_out;
     });
   }
+}
+
+}  // namespace
+
+void convective_diagnostics_compute(DiagnosticsContext& c) {
+  if (column_store_in_buffer())
+    convective_diagnostics_compute_columns<true>(c);
+  else
+    convective_diagnostics_compute_columns<false>(c);
 }
 
 void convective_diagnostics_reset(DiagnosticsContext& c) {

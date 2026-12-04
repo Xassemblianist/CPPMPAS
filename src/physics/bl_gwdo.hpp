@@ -29,6 +29,7 @@
 #include <cmath>
 
 #include "core/backend.hpp"
+#include "core/column_work.hpp"
 #include "core/libm.hpp"
 #include "core/minmax.hpp"
 
@@ -53,9 +54,16 @@ struct GwdoColumn {
   T dusfcg, dvsfcg;
 };
 
-// GW:55-643 for one column (its = ite): kte levels, kme = kte + 1 (module_bl_gwdo.F passes kme = kte + 1)
+// the bytes of bl_gwdo_run's level arrays in the column work buffer (InBuffer): taup .. taufb, 16 of KM
 template <typename T>
-CPPMPAS_HD inline void bl_gwdo_run(GwdoColumn<T>& c, int kte, T g_, T cp_, T rd_, T fv_, T pi_, T deltim) {
+inline constexpr std::size_t kRunBytes = 16 * column_bytes<T>(KM);
+
+// GW:55-643 for one column (its = ite): kte levels, kme = kte + 1 (module_bl_gwdo.F passes kme = kte + 1). MPAS
+// parameter InBuffer (core/column_work.hpp column_store_for; default false = CPPWRF's kernel): the level arrays in
+// the column work buffer (the cursor), the statements unchanged
+template <typename T, bool InBuffer = false>
+CPPMPAS_HD inline void bl_gwdo_run(GwdoColumn<T>& c, int kte, T g_, T cp_, T rd_, T fv_, T pi_, T deltim,
+                                   CPPMPAS_COLUMN_CURSOR = ColumnSlots()) {
   // GW:298 kbl = max(min(kbl, kpblmax), kpblmin = 2) then reads prsl(2): one level is past MPAS's column (undefined); more than
   // kMaxLevels is past the column arrays (prsi to kte + 1 of KM). Refused before any array is touched
   if (kte < 2 || kte > kMaxLevels) kernel_fail("bl_gwdo_run: kte outside 2..128");
@@ -68,8 +76,22 @@ CPPMPAS_HD inline void bl_gwdo_run(GwdoColumn<T>& c, int kte, T g_, T cp_, T rd_
   const T frmax = T(10.), olmin = T(1.0e-5), odmin = T(0.1), odmax = T(10.);
   // critac = 1.0e-5 (GW:148) is not used
 
-  T taup[KM], velco[KM], bnv2[KM], usqj[KM], taud[KM], rho[KM], vtk[KM], vtj[KM], del[KM], u1[KM], v1[KM];
-  T dudt[KM], dvdt[KM], dtaux2d[KM], dtauy2d[KM], taufb[KM];
+  CPPMPAS_COLUMN_ARRAY_IN(InBuffer, T, taup, KM)
+  CPPMPAS_COLUMN_ARRAY_IN(InBuffer, T, velco, KM)
+  CPPMPAS_COLUMN_ARRAY_IN(InBuffer, T, bnv2, KM)
+  CPPMPAS_COLUMN_ARRAY_IN(InBuffer, T, usqj, KM)
+  CPPMPAS_COLUMN_ARRAY_IN(InBuffer, T, taud, KM)
+  CPPMPAS_COLUMN_ARRAY_IN(InBuffer, T, rho, KM)
+  CPPMPAS_COLUMN_ARRAY_IN(InBuffer, T, vtk, KM)
+  CPPMPAS_COLUMN_ARRAY_IN(InBuffer, T, vtj, KM)
+  CPPMPAS_COLUMN_ARRAY_IN(InBuffer, T, del, KM)
+  CPPMPAS_COLUMN_ARRAY_IN(InBuffer, T, u1, KM)
+  CPPMPAS_COLUMN_ARRAY_IN(InBuffer, T, v1, KM)
+  CPPMPAS_COLUMN_ARRAY_IN(InBuffer, T, dudt, KM)
+  CPPMPAS_COLUMN_ARRAY_IN(InBuffer, T, dvdt, KM)
+  CPPMPAS_COLUMN_ARRAY_IN(InBuffer, T, dtaux2d, KM)
+  CPPMPAS_COLUMN_ARRAY_IN(InBuffer, T, dtauy2d, KM)
+  CPPMPAS_COLUMN_ARRAY_IN(InBuffer, T, taufb, KM)
 
   // GW:212-214
   const int lcap = kte;

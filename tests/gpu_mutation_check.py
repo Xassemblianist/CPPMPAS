@@ -455,11 +455,53 @@ MPI_GPU_MUTATIONS = [
      "  FStorage<real> rbuf(flat.size());\n  std::copy(flat.begin(), flat.end(), rbuf.begin());", MPI_DELAY),
 ]
 
+# several ranks on one GPU and the column budget (core/gpu_budget.hpp, core/column_work.hpp column_store_for, the
+# reports of tests/column_budget.cmake): the device's rank count, the budget of the device buffer, the dispatch of the
+# kernels with large frames to the buffer storage (with their local arrays the stack reservation passes 16384 bytes
+# per thread); then the GPU mutants whose call lines the buffer storage changed (the same bugs on the new lines)
+BUDGET = ["mpi_gpu_dycore_RGP4_budget", "gpu_dycore_RG_budget"]
+SHARED = ["mpi_gpu_dycore_RGP4_report"]
+WSM6D, GWDOD = "src/physics/module_mp_wsm6.cpp", "src/physics/mpas_atmphys_gwdo.cpp"
+BUDGET_GPU_MUTATIONS = [
+    # one rank counted on the device: no buffer storage, the local arrays' frames reserved, no report
+    (BC, "  g_ranks = ranks_on_device(par::comm().local_size(), n, dev);", "  g_ranks = 1;", SHARED),
+    # the device's column work buffer sized without the budget: one launch per call, a buffer past the budget
+    (BC, "    forced = column_budget_bytes();\n    if (g_ranks > 1) share", "    forced = 0;\n    if (g_ranks > 1) share",
+     BUDGET),
+    # WSM6 with its local arrays on a shared device (49216 bytes per thread)
+    (WSM6D, "  if (column_store_in_buffer())\n    wsm6_columns<true>", "  if (false)\n    wsm6_columns<true>", SHARED),
+    # the scalar transport with its local arrays on a shared device
+    (AS, "      atm_advance_scalars_work<kMaxScalars, true>(", "      atm_advance_scalars_work<kMaxScalars, false>(",
+     SHARED),
+    # YSU with its local arrays on a shared device
+    (PH + "mpas_atmphys_pbl.cpp", "    if (column_store_in_buffer())\n      column_store_for<true>(its, ite, ysu::",
+     "    if (false)\n      column_store_for<true>(its, ite, ysu::", SHARED),
+    # the convective diagnostics with their local arrays under the budget (the forecast's diagnostics at 00:00)
+    ("src/core_atmosphere/diagnostics/mpas_convective_diagnostics.cpp",
+     "  if (column_store_in_buffer())\n    convective_diagnostics_compute_columns<true>(c);",
+     "  if (false)\n    convective_diagnostics_compute_columns<true>(c);", ["gpu_dycore_RG_budget"]),
+    # GPU mutants 40, 43, 44, 50 on the calls of the buffer storage
+    (GWDOD, "    bl_gwdo::bl_gwdo_run<real, InBuffer>(c, kte, gravity, cp, R_d, ep_1, pii, m.dt_pbl, cppmpas_cw_);",
+     dev("    bl_gwdo::bl_gwdo_run<real, InBuffer>(c, kte, gravity, cp, R_d, ep_1, pii, m.dt_pbl, cppmpas_cw_);",
+         "    (void)c; (void)kte; (void)m.dt_pbl;"), ["gpu_dycore_RG_restart_dtaux3d", "gpu_dycore_RG_restart_dusfcg"]),
+    (WSM6D, "        i - its, ite - its + 1, cppmpas_cw_);",
+     dev("        i - its, ite - its + 1, cppmpas_cw_);", "        0 * (i - its), 1 + 0 * (ite - its + 1), cppmpas_cw_);"),
+     ["gpu_dycore_RG_restart_qr", "gpu_dycore_RG_restart_qv", "gpu_dycore_RG_vs_cpu"]),
+    (PH + "mpas_atmphys_microphysics.cpp",
+     "      wsm6::refl10cm_wsm6<InBuffer>(*m.radar, qv1d, qr1d, qs1d, qg1d, t1d, p1d, dBZ1d, kte, cppmpas_cw_);",
+     dev("      wsm6::refl10cm_wsm6<InBuffer>(*m.radar, qv1d, qr1d, qs1d, qg1d, t1d, p1d, dBZ1d, kte, cppmpas_cw_);",
+         "      (void)m.radar;"), ["gpu_dycore_RG24_diag.2026-10-12_03.00.00"]),
+    ("src/core_atmosphere/diagnostics/mpas_convective_diagnostics.cpp",
+     "      getcape<InBuffer>(nVertLevels, p_in.data(), t_in.data(), td_in.data(), cape_out, cin_out, cppmpas_cw_);",
+     dev("      getcape<InBuffer>(nVertLevels, p_in.data(), t_in.data(), td_in.data(), cape_out, cin_out, cppmpas_cw_);",
+         "      (void)p_in;"), ["gpu_dycore_RG_streams_diag.2026-10-12_00.00.00"]),
+]
+
 def mutants():
     return ([m for m in GPU_MUTATIONS] + [cpu_mutant(p) + (t,) for p, t in CPU_MUTANTS] + PHYSICS_MUTATIONS +
             HARDENING_MUTATIONS + [cpu_mutant(p) + (t,) for p, t in RESTART_MUTANTS] + CP_GPU_MUTATIONS +
             PERF_GPU_MUTATIONS + ASYNC_GPU_MUTATIONS + ASYNC2_GPU_MUTATIONS + THA_GPU_MUTATIONS + CAM_GPU_MUTATIONS +
-            MPI_GPU_MUTATIONS)
+            MPI_GPU_MUTATIONS + BUDGET_GPU_MUTATIONS)
 
 
 def build(b):

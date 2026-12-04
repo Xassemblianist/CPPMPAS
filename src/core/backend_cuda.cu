@@ -16,6 +16,7 @@
 
 #include "core/backend.hpp"
 #include "core/column_work.hpp"
+#include "core/gpu_budget.hpp"
 #include "core/gpu_probe.hpp"
 #include "core/par.hpp"
 
@@ -33,6 +34,7 @@ KernelError* g_err = nullptr;  // managed: written by the device, read by the ho
 bool g_ready = false;
 bool g_concurrent_managed = false;  // cudaDevAttrConcurrentManagedAccess of the device (core/backend.hpp AsyncRegion)
 int g_device = 0;  // the device of this process: its rank on the node modulo the node's devices (par::Comm::local_rank)
+int g_ranks = 1;   // the node's ranks on this device, this one included (core/gpu_budget.hpp ranks_on_device)
 int g_async_depth = 0;  // open AsyncRegions
 
 [[noreturn]] void fail(const char* what, cudaError_t e) {
@@ -110,6 +112,7 @@ bool init(std::string& why_not) {
   }
   g_err = slot;
   g_device = dev;
+  g_ranks = ranks_on_device(par::comm().local_size(), n, dev);
   g_concurrent_managed = cma != 0;
   g_ready = true;
   return true;
@@ -120,6 +123,22 @@ void ensure_ready() {
   std::string why;
   if (!init(why)) throw Error("CUDA build: no usable CUDA device (" + why + ")");
 }
+
+int ranks_sharing_device() {
+  ensure_ready();
+  return g_ranks;
+}
+
+namespace {
+std::size_t device_total_bytes() {
+  std::size_t free_b = 0, total_b = 0;
+  if (cudaMemGetInfo(&free_b, &total_b) != cudaSuccess) {
+    (void)cudaGetLastError();
+    return 0;
+  }
+  return total_b;
+}
+}  // namespace
 
 std::string describe() {
   int dev = 0, drv = 0, rt = 0;
@@ -245,7 +264,9 @@ void* take_block(std::size_t bytes, bool device_init) {
     else
       (void)cudaGetLastError();
   }
-  if (P.cached > 0 && P.device_total > 0 && P.live + P.cached + c > P.device_total / 10 * 9) pool_flush_locked(P);
+  // 90% of the device for one process, of its share for several (core/gpu_budget.hpp cache_limit)
+  if (P.cached > 0 && P.device_total > 0 && P.live + P.cached + c > cache_limit(P.device_total, g_ranks))
+    pool_flush_locked(P);
   void* p = nullptr;
   try {
     p = managed_alloc(c);
@@ -322,13 +343,21 @@ void managed_copy(void* dst, const void* src, std::size_t bytes) {
 
 // core/column_work.hpp: one buffer for the process (the launches run one after another and synchronise). It grows
 // to the request while that leaves half of the free device memory free, and otherwise to what does (at least
-// min_bytes: one column); a failed allocation halves the request down to min_bytes.
+// min_bytes: one column); a failed allocation halves the request down to min_bytes. Several ranks on the device:
+// at most half the process's share; CPPMPAS_COLUMN_BUDGET_MIB: at most the budget (core/gpu_budget.hpp
+// column_buffer_bytes). A buffer that already holds those caps' whole columns is kept (one process without a
+// budget: the caps are the request, as before).
 char* column_work_buffer(std::size_t bytes, std::size_t min_bytes, std::size_t* have) {
   static char* buf = nullptr;
   static std::size_t size = 0;
   ensure_ready();
   if (bytes < min_bytes) bytes = min_bytes;
+  std::size_t share = 0, forced = 0;
   if (size < bytes) {
+    forced = column_budget_bytes();
+    if (g_ranks > 1) share = device_share(device_total_bytes(), g_ranks);
+  }
+  if (size < bytes && size < column_buffer_bytes(bytes, min_bytes, 0, share, g_ranks, forced)) {
     ck(cudaDeviceSynchronize(), "cudaDeviceSynchronize");
     if (buf) {
       (void)cudaFree(buf);
@@ -340,9 +369,7 @@ char* column_work_buffer(std::size_t bytes, std::size_t min_bytes, std::size_t* 
       (void)cudaGetLastError();
       free_b = 0;
     }
-    std::size_t want = bytes;
-    if (free_b > 0 && want > free_b / 2) want = free_b / 2 / min_bytes * min_bytes;
-    if (want < min_bytes) want = min_bytes;
+    std::size_t want = column_buffer_bytes(bytes, min_bytes, free_b, share, g_ranks, forced);
     for (;;) {
       void* p = nullptr;
       const cudaError_t e = cudaMalloc(&p, want);
@@ -479,14 +506,31 @@ void reserve_local_memory(const void* kernel, const char* kernel_type) {
   std::size_t free_b = 0, total_b = 0;
   const cudaError_t mi = cudaMemGetInfo(&free_b, &total_b);
   if (mi != cudaSuccess) (void)cudaGetLastError();
-  const cudaError_t e = cudaDeviceSetLimit(cudaLimitStackSize, a.localSizeBytes);
-  if (e != cudaSuccess) {
-    (void)cudaGetLastError();
+  const double mib = 1024. * 1024.;
+  auto kernel_name = [&] {
     int st = 0;
     char* dm = abi::__cxa_demangle(kernel_type, nullptr, nullptr, &st);
     const std::string name = (st == 0 && dm) ? dm : kernel_type;
     std::free(dm);
-    const double mib = 1024. * 1024.;
+    return name;
+  };
+  // several ranks on the device: a reservation past this process's share is refused before it is made (core/
+  // gpu_budget.hpp stack_fits), where it would take the memory the other ranks' reservations need
+  if (mi == cudaSuccess && !stack_fits(a.localSizeBytes, std::size_t(sms) * std::size_t(tpsm), total_b, g_ranks)) {
+    char msg[768];
+    std::snprintf(msg, sizeof msg,
+                  "device memory too small for %d ranks on one device: the kernel %.200s keeps %zu bytes per thread "
+                  "in local memory, which the GPU reserves for each of its %d x %d resident threads (%.0f MiB), more "
+                  "than this rank's share of %.0f MiB (%.0f MiB / %d ranks)",
+                  g_ranks, kernel_name().c_str(), std::size_t(a.localSizeBytes), sms, tpsm,
+                  double(a.localSizeBytes) * sms * tpsm / mib, double(device_share(total_b, g_ranks)) / mib,
+                  double(total_b) / mib, g_ranks);
+    throw Error(msg);
+  }
+  const cudaError_t e = cudaDeviceSetLimit(cudaLimitStackSize, a.localSizeBytes);
+  if (e != cudaSuccess) {
+    (void)cudaGetLastError();
+    const std::string name = kernel_name();
     char msg[640];
     std::snprintf(msg, sizeof msg,
                   "device memory too small: the kernel %.200s keeps %zu bytes per thread in local memory, which the GPU "
@@ -499,6 +543,28 @@ void reserve_local_memory(const void* kernel, const char* kernel_type) {
   }
   reserved = a.localSizeBytes;
   device_delay();  // after the wait above (CPPMPAS_ASYNC_DELAY)
+}
+
+std::string memory_report() {
+  ensure_ready();
+  std::size_t stack = 0;
+  if (cudaDeviceGetLimit(&stack, cudaLimitStackSize) != cudaSuccess) (void)cudaGetLastError();
+  int sms = 0, tpsm = 0;
+  if (cudaDeviceGetAttribute(&sms, cudaDevAttrMultiProcessorCount, g_device) != cudaSuccess ||
+      cudaDeviceGetAttribute(&tpsm, cudaDevAttrMaxThreadsPerMultiProcessor, g_device) != cudaSuccess)
+    (void)cudaGetLastError();
+  const std::size_t total = device_total_bytes();
+  const ColumnStats c = column_stats();
+  const double mib = 1024. * 1024.;
+  char buf[640];
+  std::snprintf(buf, sizeof buf,
+                "rank %d: device memory: device %d, %d ranks on it, share %.0f MiB of %.0f MiB, column budget %.0f "
+                "MiB, column work buffer %.3f MiB, %zu of %zu column calls chunked (%zu launches), buffer storage %s, "
+                "stack %zu bytes per thread (%.0f MiB)",
+                par::comm().rank(), g_device, g_ranks, double(device_share(total, g_ranks)) / mib, double(total) / mib,
+                double(column_budget_bytes()) / mib, double(c.buffer) / mib, c.chunked, c.calls, c.launches,
+                column_store_in_buffer() ? "yes" : "no", stack, double(stack) * sms * tpsm / mib);
+  return buf;
 }
 
 }  // namespace gpu

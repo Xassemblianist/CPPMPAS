@@ -25,6 +25,7 @@
 #include <string>
 #include <vector>
 
+#include "core/column_work.hpp"
 #include "core/error.hpp"
 #include "core/halo.hpp"
 #include "core/minmax.hpp"
@@ -64,8 +65,10 @@ constexpr int kSuiteScalars = 8;
 
 // TI:4683-4939; edges 1..nEdges, cells 1..nCells. advance_density: config_split_dynamics_transport (TI:3049).
 // NS: the capacity of the per-thread work arrays (8, or kMaxScalars for more than 8 scalars: the kernel of the suites'
-// sets keeps its local memory, only mp_thompson_aerosols' 11 scalars take the larger one)
-template <int NS>
+// sets keeps its local memory, only mp_thompson_aerosols' 11 scalars take the larger one). InBuffer: the cell kernel's
+// work arrays in the column work buffer, (num_scalars + 1) x the levels each (core/column_work.hpp column_store_for),
+// instead of the thread's own arrays of the capacity
+template <int NS, bool InBuffer = false>
 void atm_advance_scalars_work(const DycoreConfig& cfg, const Mesh& m, const State& s, DycoreFields& f, real dt,
                               FArray<real>& horiz_flux_arr_a, int rk_step, bool advance_density) {
   const int nVertLevels = m.nVertLevels;
@@ -135,10 +138,14 @@ void atm_advance_scalars_work(const DycoreConfig& cfg, const Mesh& m, const Stat
           sw2[9] * scalar_new(iScalar, k, ica[9]) + sw2[10] * scalar_new(iScalar, k, ica[10]);
   });
 
-  parallel_for(1, m.nCellsSolve(), [=, m = view(m)] CPPMPAS_LAMBDA(int iCell) {  // :4859-4932
+  const std::size_t cell_bytes = column_bytes<real>(std::size_t(num_scalars + 1) * std::size_t(nVertLevels + 1)) +
+                                 column_bytes<real>(std::size_t(num_scalars + 1) * std::size_t(nVertLevels + 2));
+  column_store_for<InBuffer>(1, m.nCellsSolve(), cell_bytes,
+                             [=, m = view(m)] CPPMPAS_LAMBDA(int iCell, const ColumnWork& work) {  // :4859-4932
     if (!(m.bdyMaskCell(iCell) <= nRelaxZone)) return;  // :4861 the specified zone is not updated here
-    LocalArray<real, (NS + 1) * (kMaxColumn - 1)> stc((num_scalars + 1) * (nVertLevels + 1));
-    LocalArray<real, (NS + 1) * kMaxColumn> wdtn((num_scalars + 1) * (nVertLevels + 2));
+    CPPMPAS_COLUMN_SLOTS(work, iCell)
+    CPPMPAS_COLUMN_LOCAL_IN(InBuffer, real, (NS + 1) * (kMaxColumn - 1), stc, (num_scalars + 1) * (nVertLevels + 1))
+    CPPMPAS_COLUMN_LOCAL_IN(InBuffer, real, (NS + 1) * kMaxColumn, wdtn, (num_scalars + 1) * (nVertLevels + 2))
     auto STC = [&](int q, int k) -> real& { return stc[k * (num_scalars + 1) + q]; };
     auto WDTN = [&](int q, int k) -> real& { return wdtn[k * (num_scalars + 1) + q]; };
     for (int k = 1; k <= nVertLevels; ++k)  // :4863-4871 (DO_PHYSICS: scalar_tend_save is kept)
@@ -435,12 +442,16 @@ void advance_scalars(const DycoreConfig& cfg, const Mesh& m, State& s, DycoreFie
   check_scalar_capacity(num_scalars);
   if (rk_step < 3) {  // :3021-3029, 3044-3049
     FArray<real> horiz_flux_array({num_scalars, nVertLevels, nEdges + 1}, 0.0);
-    if (num_scalars <= kSuiteScalars)
+    const bool in_buffer = column_store_in_buffer();
+    if (num_scalars <= kSuiteScalars && !in_buffer)
       atm_advance_scalars_work<kSuiteScalars>(cfg, m, s, f, rk_timestep[rk_step], horiz_flux_array, rk_step,
                                   cfg.config_split_dynamics_transport);
-    else
+    else if (!in_buffer)
       atm_advance_scalars_work<kMaxScalars>(cfg, m, s, f, rk_timestep[rk_step], horiz_flux_array, rk_step,
                                             cfg.config_split_dynamics_transport);
+    else  // the buffer's arrays have the run's size: one capacity takes every scalar count
+      atm_advance_scalars_work<kMaxScalars, true>(cfg, m, s, f, rk_timestep[rk_step], horiz_flux_array, rk_step,
+                                                  cfg.config_split_dynamics_transport);
   } else {  // :2993-3005, 3031-3039, 3050-3059 (the scratch arrays' garbage elements zeroed)
     MonoWork w;
     w.scalar_old.allocate({nVertLevels, nCells + 1}, 0.0);

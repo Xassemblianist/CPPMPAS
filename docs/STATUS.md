@@ -343,6 +343,14 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   and 4 ranks (steps, forecasts, streams), RG24 and RGR24 on 2 and 4 ranks, RGCP on 4, against MPAS's N-rank
   references and the step runs against `cppmpas_mpi`'s, also with `CPPMPAS_ASYNC_DELAY`. Ranks sharing a GPU each
   hold their own context, stack reservation and managed cache: two 4-rank RG runs at once filled the L4's 22.5 GB.
+  Several ranks on one device (or `CPPMPAS_COLUMN_BUDGET_MIB`): each rank keeps to its share of the device (the
+  managed cache's limit, half the share for the column work buffer, src/core/gpu_budget.hpp), and the kernels with
+  the largest local-memory frames (WSM6 and its reflectivity, YSU, the GWDO, the scalar transport, the convective
+  diagnostics) take their arrays from the column work buffer, sized by the launch's columns, instead of a frame the
+  driver reserves for every resident thread (WSM6: 10382 MiB per rank on an A100-40GB, which 4 ranks could not hold);
+  one process on its device runs them as before. Under the budget the launches go in chunks. tests/column_budget.cmake
+  runs RG and RGP4 under a 4 MiB budget against MPAS at tolerance 0 (CPU and GPU) and checks the 4-rank stack
+  reservation (the GPU tests have not run yet).
 - **Refused configurations.** The clock refuses a `config_stop_time` that disagrees with `config_run_duration`, one
   that is not a positive whole number of steps after the start, a stop time in a run without `--streams`, and a
   `restart_timestamp` file in any form other than the one MPAS writes. With `mesoscale_reference`, the RGSST switches, RGOV intervals and RGOFF switches are each accepted

@@ -39,6 +39,7 @@
 #include <type_traits>
 
 #include "core/backend.hpp"
+#include "core/column_work.hpp"
 #include "core/libm.hpp"
 #include "core/minmax.hpp"
 
@@ -830,7 +831,18 @@ struct Wsm6Params {
         }
     }
 
-    template <int MaxLevels = kMaxLevels>
+    // the bytes of operator()'s column arrays in the work buffer (InBuffer): t, cpm, xl, then one pass of the loop:
+    // denfac, qsat, rh, xni, rslope .. vt, workr .. denqrs3, plm_zi .. plm_wd, plm_wa, plm_was
+    template <int MaxLevels>
+    static constexpr std::size_t kRunBytes =
+        4 * column_bytes<Real>(MaxLevels) + 2 * column_bytes<Real>(std::size_t(MaxLevels) * 2) +
+        column_bytes<Real>(MaxLevels) + 5 * column_bytes<Real>(std::size_t(MaxLevels) * 3) +
+        5 * column_bytes<Real>(MaxLevels) + 7 * column_bytes<Real>(MaxLevels + 1) + 2 * column_bytes<Real>(MaxLevels);
+
+    // MPAS parameter InBuffer (core/column_work.hpp column_store_for; default false = CPPWRF's kernel): the column
+    // arrays below in the column's bytes of the column work buffer (the last argument, a cursor) instead of the
+    // thread's own arrays; the statements are unchanged. kRunBytes<MaxLevels> bounds those bytes.
+    template <int MaxLevels = kMaxLevels, bool InBuffer = false>
     CPPMPAS_HD inline void operator()(int nz, Real delt,
                                     Real* th, Real* q, Real* qc, Real* qr,
                                     Real* qi, Real* qs, Real* qg,
@@ -840,7 +852,8 @@ struct Wsm6Params {
                                     Real& snow, Real& snowncv,
                                     Real& graupel, Real& graupelncv,
                                     Real& sr,
-                                    int lane_i = 0, int lane_n = 1) const {  // MPAS parameter (header comment)
+                                    int lane_i = 0, int lane_n = 1,  // MPAS parameter (header comment)
+                                    CPPMPAS_COLUMN_CURSOR = ColumnSlots()) const {
         // the column arrays hold MaxLevels levels: a direct call with more is refused before any is written (the
         // wrapper checks kMaxLevels too, module_mp_wsm6.cpp)
         if (nz < 1 || nz > MaxLevels) kernel_fail("mp_wsm6: nz outside 1..MaxLevels (the column arrays)");
@@ -852,9 +865,9 @@ struct Wsm6Params {
             qg[k] = sel_max(qg[k], static_cast<Real>(0.0));
         }
 
-        Real t[MaxLevels];
-        Real cpm[MaxLevels];
-        Real xl[MaxLevels];
+        CPPMPAS_COLUMN_ARRAY_IN(InBuffer, Real, t, MaxLevels)
+        CPPMPAS_COLUMN_ARRAY_IN(InBuffer, Real, cpm, MaxLevels)
+        CPPMPAS_COLUMN_ARRAY_IN(InBuffer, Real, xl, MaxLevels)
         for (int k = 0; k < nz; ++k) {
             t[k] = th[k] * pii[k];
             cpm[k] = cpmcal(q[k]);
@@ -872,14 +885,16 @@ struct Wsm6Params {
         Real dtcld = delt / static_cast<Real>(loops);
         if (delt <= dtcldcr) dtcld = delt;
 
+        CPPMPAS_COLUMN_MARK(wsm6_loop_)  // the loop's arrays take the same bytes in every pass (a stack frame's)
         for (int loop = 0; loop < loops; ++loop) {
-            Real denfac[MaxLevels];
+            CPPMPAS_COLUMN_RESET(wsm6_loop_)
+            CPPMPAS_COLUMN_ARRAY_IN(InBuffer, Real, denfac, MaxLevels)
             for (int k = 0; k < nz; ++k) {
                 denfac[k] = std::sqrt((static_cast<Real>(1.0) / den[k]) * den0);
             }
 
-            Real qsat[MaxLevels][2];
-            Real rh[MaxLevels][2];
+            CPPMPAS_COLUMN_ARRAY2_IN(InBuffer, Real, qsat, MaxLevels, 2)
+            CPPMPAS_COLUMN_ARRAY2_IN(InBuffer, Real, rh, MaxLevels, 2)
             Real hsub = xls;
             Real hvap = xlv0;
             Real cvap = cpv;
@@ -911,25 +926,25 @@ struct Wsm6Params {
                 rh[k][1] = sel_max(q[k] / qsat[k][1], qmin);
             }
 
-            Real xni[MaxLevels];
+            CPPMPAS_COLUMN_ARRAY_IN(InBuffer, Real, xni, MaxLevels)
             for (int k = 0; k < nz; ++k) {
                 Real temp = den[k] * sel_max(qi[k], qmin);
                 temp = std::sqrt(std::sqrt(temp * temp * temp));
                 xni[k] = sel_min(sel_max(static_cast<Real>(5.38e7) * temp, static_cast<Real>(1.0e3)), static_cast<Real>(1.0e6));
             }
 
-            Real rslope[MaxLevels][3];
-            Real rslopeb[MaxLevels][3];
-            Real rslope2[MaxLevels][3];
-            Real rslope3[MaxLevels][3];
-            Real vt[MaxLevels][3];
+            CPPMPAS_COLUMN_ARRAY2_IN(InBuffer, Real, rslope, MaxLevels, 3)
+            CPPMPAS_COLUMN_ARRAY2_IN(InBuffer, Real, rslopeb, MaxLevels, 3)
+            CPPMPAS_COLUMN_ARRAY2_IN(InBuffer, Real, rslope2, MaxLevels, 3)
+            CPPMPAS_COLUMN_ARRAY2_IN(InBuffer, Real, rslope3, MaxLevels, 3)
+            CPPMPAS_COLUMN_ARRAY2_IN(InBuffer, Real, vt, MaxLevels, 3)
             slope_wsm6(nz, qr, qs, qg, den, denfac, t, rslope, rslopeb, rslope2, rslope3, vt);
 
-            Real workr[MaxLevels];
-            Real worka[MaxLevels];
-            Real denqrs1[MaxLevels];
-            Real denqrs2[MaxLevels];
-            Real denqrs3[MaxLevels];
+            CPPMPAS_COLUMN_ARRAY_IN(InBuffer, Real, workr, MaxLevels)
+            CPPMPAS_COLUMN_ARRAY_IN(InBuffer, Real, worka, MaxLevels)
+            CPPMPAS_COLUMN_ARRAY_IN(InBuffer, Real, denqrs1, MaxLevels)
+            CPPMPAS_COLUMN_ARRAY_IN(InBuffer, Real, denqrs2, MaxLevels)
+            CPPMPAS_COLUMN_ARRAY_IN(InBuffer, Real, denqrs3, MaxLevels)
             for (int k = nz - 1; k >= 0; --k) {
                 workr[k] = vt[k][0];
                 Real qsum_val = sel_max(qs[k] + qg[k], static_cast<Real>(1.0e-15));
@@ -944,15 +959,15 @@ struct Wsm6Params {
                 if (qr[k] <= wlit<Real>(0.0)) workr[k] = wlit<Real>(0.0);
             }
 
-            Real plm_zi[MaxLevels + 1];
-            Real plm_za[MaxLevels + 1];
-            Real plm_dza[MaxLevels + 1];
-            Real plm_qa[MaxLevels + 1];
-            Real plm_qa2[MaxLevels + 1];
-            Real plm_wi[MaxLevels + 1];
-            Real plm_wd[MaxLevels + 1];
-            Real plm_wa[MaxLevels];
-            Real plm_was[MaxLevels];
+            CPPMPAS_COLUMN_ARRAY_IN(InBuffer, Real, plm_zi, MaxLevels + 1)
+            CPPMPAS_COLUMN_ARRAY_IN(InBuffer, Real, plm_za, MaxLevels + 1)
+            CPPMPAS_COLUMN_ARRAY_IN(InBuffer, Real, plm_dza, MaxLevels + 1)
+            CPPMPAS_COLUMN_ARRAY_IN(InBuffer, Real, plm_qa, MaxLevels + 1)
+            CPPMPAS_COLUMN_ARRAY_IN(InBuffer, Real, plm_qa2, MaxLevels + 1)
+            CPPMPAS_COLUMN_ARRAY_IN(InBuffer, Real, plm_wi, MaxLevels + 1)
+            CPPMPAS_COLUMN_ARRAY_IN(InBuffer, Real, plm_wd, MaxLevels + 1)
+            CPPMPAS_COLUMN_ARRAY_IN(InBuffer, Real, plm_wa, MaxLevels)
+            CPPMPAS_COLUMN_ARRAY_IN(InBuffer, Real, plm_was, MaxLevels)
 
             Real delqrs1 = wlit<Real>(0.0), delqrs2 = wlit<Real>(0.0), delqrs3 = wlit<Real>(0.0);
             nislfv_rain_plm(nz, den, denfac, t, delz, workr, denqrs1, delqrs1, dtcld, 1, 1,

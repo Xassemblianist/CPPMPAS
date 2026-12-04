@@ -38,6 +38,7 @@
 #include <cstddef>
 
 #include "core/backend.hpp"
+#include "core/column_work.hpp"
 #include "core/libm.hpp"
 #include "core/precision.hpp"
 #include "core/minmax.hpp"
@@ -291,8 +292,15 @@ struct YSUKernel {
 
   CPPMPAS_HD void operator()(int i, int j) const { compute<kMaxLevels>(i, j); }
 
-  template <int MaxLevels = kMaxLevels>
-  CPPMPAS_HD void compute(int i, int j) const {
+  // the bytes of compute's column scratch arrays in the column work buffer (InBuffer): zq, then za .. tke_ysu
+  template <int MaxLevels>
+  static constexpr std::size_t kComputeBytes =
+      column_bytes<real>(MaxLevels + 1) + 27 * column_bytes<real>(MaxLevels);
+
+  // MPAS parameter InBuffer (core/column_work.hpp column_store_for; default false = CPPWRF's kernel): the column
+  // scratch arrays in the column work buffer (the cursor), the statements unchanged
+  template <int MaxLevels = kMaxLevels, bool InBuffer = false>
+  CPPMPAS_HD void compute(int i, int j, CPPMPAS_COLUMN_CURSOR = ColumnSlots()) const {
     // the column scratch arrays hold MaxLevels levels (zq: MaxLevels + 1): a direct call with more is refused
     // before any of them is written (the driver checks kMaxLevels too, mpas_atmphys_pbl.cpp)
     if (nz < 1 || nz > MaxLevels) kernel_fail("ysu: nz outside 1..MaxLevels (the column scratch arrays)");
@@ -342,39 +350,39 @@ struct YSUKernel {
     const real rdt = real(1.0) / dt2;
 
     // Local column scratch arrays
-    real zq[MaxLevels + 1];
-    real za[MaxLevels];
-    real dzq[MaxLevels];
-    real del[MaxLevels];
-    real dza[MaxLevels];
-    real rhox2[MaxLevels];
+    CPPMPAS_COLUMN_ARRAY_IN(InBuffer, real, zq, MaxLevels + 1)
+    CPPMPAS_COLUMN_ARRAY_IN(InBuffer, real, za, MaxLevels)
+    CPPMPAS_COLUMN_ARRAY_IN(InBuffer, real, dzq, MaxLevels)
+    CPPMPAS_COLUMN_ARRAY_IN(InBuffer, real, del, MaxLevels)
+    CPPMPAS_COLUMN_ARRAY_IN(InBuffer, real, dza, MaxLevels)
+    CPPMPAS_COLUMN_ARRAY_IN(InBuffer, real, rhox2, MaxLevels)
 
-    real thx[MaxLevels];
-    real thvx[MaxLevels];
-    real thlix[MaxLevels];
-    real qcxl[MaxLevels];
-    real qixl[MaxLevels];
+    CPPMPAS_COLUMN_ARRAY_IN(InBuffer, real, thx, MaxLevels)
+    CPPMPAS_COLUMN_ARRAY_IN(InBuffer, real, thvx, MaxLevels)
+    CPPMPAS_COLUMN_ARRAY_IN(InBuffer, real, thlix, MaxLevels)
+    CPPMPAS_COLUMN_ARRAY_IN(InBuffer, real, qcxl, MaxLevels)
+    CPPMPAS_COLUMN_ARRAY_IN(InBuffer, real, qixl, MaxLevels)
 
-    real xkzm[MaxLevels];
-    real xkzh[MaxLevels];
-    real xkzq[MaxLevels];
-    real xkzml[MaxLevels];
-    real xkzhl[MaxLevels];
+    CPPMPAS_COLUMN_ARRAY_IN(InBuffer, real, xkzm, MaxLevels)
+    CPPMPAS_COLUMN_ARRAY_IN(InBuffer, real, xkzh, MaxLevels)
+    CPPMPAS_COLUMN_ARRAY_IN(InBuffer, real, xkzq, MaxLevels)
+    CPPMPAS_COLUMN_ARRAY_IN(InBuffer, real, xkzml, MaxLevels)
+    CPPMPAS_COLUMN_ARRAY_IN(InBuffer, real, xkzhl, MaxLevels)
 
-    real zfacent[MaxLevels];
-    real entfac[MaxLevels];
+    CPPMPAS_COLUMN_ARRAY_IN(InBuffer, real, zfacent, MaxLevels)
+    CPPMPAS_COLUMN_ARRAY_IN(InBuffer, real, entfac, MaxLevels)
 
-    real au[MaxLevels];
-    real al[MaxLevels];
-    real ad[MaxLevels];
-    real f1[MaxLevels];
-    real f2[MaxLevels];
-    real r1[MaxLevels];
-    real r2[MaxLevels];
-    real cu[MaxLevels];
-    real ad1[MaxLevels];
+    CPPMPAS_COLUMN_ARRAY_IN(InBuffer, real, au, MaxLevels)
+    CPPMPAS_COLUMN_ARRAY_IN(InBuffer, real, al, MaxLevels)
+    CPPMPAS_COLUMN_ARRAY_IN(InBuffer, real, ad, MaxLevels)
+    CPPMPAS_COLUMN_ARRAY_IN(InBuffer, real, f1, MaxLevels)
+    CPPMPAS_COLUMN_ARRAY_IN(InBuffer, real, f2, MaxLevels)
+    CPPMPAS_COLUMN_ARRAY_IN(InBuffer, real, r1, MaxLevels)
+    CPPMPAS_COLUMN_ARRAY_IN(InBuffer, real, r2, MaxLevels)
+    CPPMPAS_COLUMN_ARRAY_IN(InBuffer, real, cu, MaxLevels)
+    CPPMPAS_COLUMN_ARRAY_IN(InBuffer, real, ad1, MaxLevels)
 
-    real tke_ysu[MaxLevels];
+    CPPMPAS_COLUMN_ARRAY_IN(InBuffer, real, tke_ysu, MaxLevels)
 
     // Hydrometeor flags (WRF lines 390-416)
     for (int k = 0; k < nz; ++k) {

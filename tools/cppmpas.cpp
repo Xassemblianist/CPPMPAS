@@ -95,6 +95,7 @@
 #include <vector>
 
 #include "core/backend.hpp"
+#include "core/column_work.hpp"
 #include "core/namelist.hpp"
 #include "core/par.hpp"
 #include "core/timers.hpp"
@@ -891,6 +892,15 @@ int run(int argc, char** argv) {
     }
     t_total.reset();
     timers::report(std::cerr);
+    // the column work buffer and the device memory of a rank that shares its device or runs under a column budget
+    // (core/column_work.hpp column_store_in_buffer; tests/check_column_budget.py reads it)
+    if (column_store_in_buffer()) {
+#if defined(CPPMPAS_USE_CUDA)
+      std::cerr << "cppmpas: " << gpu::memory_report() << "\n";
+#else
+      std::cerr << "cppmpas: " << column_report() << "\n";
+#endif
+    }
   } else if (cmd == "namelist") {
     if (a.pos.size() != 1) throw Error("usage: cppmpas namelist <namelist.atmosphere>");
     const auto run_values = effective_namelist(a.pos[0]);
