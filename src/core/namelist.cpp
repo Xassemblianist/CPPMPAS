@@ -484,6 +484,20 @@ void canonical_physics(std::map<std::string, std::string>& out, const std::strin
     verified.push_back({"convection_permitting with cld_fraction_thompson (RGCPCFT)", "convection_permitting", cft});
     verified.push_back({"convection_permitting with cam_lw and cam_sw (RGCPCAM)", "convection_permitting", cam});
   }
+  // the PBL / surface-layer pairs no suite runs (RGCPYSU, RGCPYSO, RGMYNN; cppmpas-data ci/rgpbl/README.md): every
+  // other selector the suite's. convection_permitting with bl_ysu and an MM5 surface layer (mpas_atmphys_control.F:
+  // 300-307); mesoscale_reference with bl_mynn, whose surface layer is sf_mynn (:298-299) with the sfclayer package
+  // on (Registry.xml:488-490: the selector 'suite' or a scheme's name)
+  {
+    std::vector<std::string> ysu(9, "suite"), yso(9, "suite"), mynn(9, "suite");
+    ysu[kPbl] = yso[kPbl] = "bl_ysu";
+    ysu[kSfc] = "sf_monin_obukhov_rev";
+    yso[kSfc] = "sf_monin_obukhov";
+    mynn[kPbl] = "bl_mynn";
+    verified.push_back({"convection_permitting with bl_ysu and sf_monin_obukhov_rev (RGCPYSU)", "convection_permitting", ysu});
+    verified.push_back({"convection_permitting with bl_ysu and sf_monin_obukhov (RGCPYSO)", "convection_permitting", yso});
+    verified.push_back({"mesoscale_reference with bl_mynn (RGMYNN)", "mesoscale_reference", mynn});
+  }
   for (const auto& v : verified) {
     if (resolve(v.suite, v.schemes) != have) continue;
     out["config_physics_suite"] = v.suite;

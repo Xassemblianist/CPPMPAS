@@ -62,6 +62,7 @@ At `b4a43b8`, the CPU and CUDA builds both match each case, except the MPI row, 
 | Aerosol-aware Thompson microphysics | `mp_thompson_aerosols` with RRTMG shortwave aerosol optics (`aer_opt = 3`) | RGTHA (`mpas842-dbl-rgtha-001`), RGTHAG with GOCART aerosols (`mpas842-dbl-rgthag-001`; RGTHAG: CPU match recorded, CUDA checks defined) |
 | Aerosol-aware Thompson with `convection_permitting` | `mp_thompson_aerosols` with the MYNN PBL mixing `nc`, `nifa` and `nwfa`, and its restart from 12:10 | RGCPTHA (`mpas842-dbl-rgcptha-001`) |
 | Single scheme changes with `convection_permitting` | Kain-Fritsch, Tiedtke, New Tiedtke, Noah-MP, the Thompson cloud fraction or CAM radiation in place of the suite's scheme, each with its restart. CPU match recorded, CUDA checks defined | RGCPKF, RGCPTDK, RGCPNTK, RGCPNMP, RGCPCFT, RGCPCAM (`mpas842-dbl-rgcp*-001`) |
+| PBL / surface-layer pairs no suite runs | `convection_permitting` with the YSU PBL and the revised or the original MM5 surface layer; `mesoscale_reference` with the MYNN PBL (and so the MYNN surface layer), each with its restart. CPU match recorded, CUDA checks defined | RGCPYSU, RGCPYSO, RGMYNN (`mpas842-dbl-rgcpysu-001`, `-rgcpyso-001`, `-rgmynn-001`) |
 | Kessler microphysics | `mp_kessler` | SC (`mpas842-dbl-sc-001`) |
 | New Tiedtke convection | `cu_ntiedtke` | RG24 (`mpas842-dbl-rg24-001`) |
 | Grell–Freitas convection | `cu_grell_freitas` | RGCP24 (`mpas842-dbl-rgcp24-001`) |

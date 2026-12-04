@@ -83,6 +83,15 @@
 //   namelists/RGCPCAM/steps/namelist.atmosphere
 //   namelists/RGCPCAM/forecast/namelist.atmosphere
 //   namelists/RGCPCAM/restart/namelist.atmosphere
+//   namelists/RGCPYSU/steps/namelist.atmosphere
+//   namelists/RGCPYSU/forecast/namelist.atmosphere
+//   namelists/RGCPYSU/restart/namelist.atmosphere
+//   namelists/RGCPYSO/steps/namelist.atmosphere
+//   namelists/RGCPYSO/forecast/namelist.atmosphere
+//   namelists/RGCPYSO/restart/namelist.atmosphere
+//   namelists/RGMYNN/steps/namelist.atmosphere
+//   namelists/RGMYNN/forecast/namelist.atmosphere
+//   namelists/RGMYNN/restart/namelist.atmosphere
 //   namelists/RGIAU/steps/namelist.atmosphere
 //   namelists/RGIAU/forecast/namelist.atmosphere
 //   namelists/RGIAU/restart/namelist.atmosphere
@@ -267,7 +276,7 @@ CPPMPAS_NML_OPTION("physics", "config_physics_suite", "character", "mesoscale_re
 CPPMPAS_NML_OPTION("physics", "config_microp_scheme", "character", "suite", "suite\nmp_kessler\nmp_thompson_aerosols\noff\nmp_wsm6\nmp_thompson")
 CPPMPAS_NML_OPTION("physics", "config_convection_scheme", "character", "suite", "suite\noff\ncu_kain_fritsch\ncu_tiedtke\ncu_ntiedtke\ncu_grell_freitas")
 CPPMPAS_NML_OPTION("physics", "config_lsm_scheme", "character", "suite", "suite\nsf_noahmp\noff\nsf_noah")
-CPPMPAS_NML_OPTION("physics", "config_pbl_scheme", "character", "suite", "suite\noff\nbl_ysu\nbl_mynn")
+CPPMPAS_NML_OPTION("physics", "config_pbl_scheme", "character", "suite", "suite\nbl_ysu\nbl_mynn\noff")
 CPPMPAS_NML_OPTION("physics", "config_gwdo_scheme", "character", "suite", "suite\noff\nbl_ugwp_gwdo\nbl_ysu_gwdo")
 CPPMPAS_NML_OPTION("physics", "config_ngw_scheme", "logical", "false", "false\ntrue")
 CPPMPAS_NML_OPTION("physics", "config_knob_ugwp_tauamp", "real", "0.00013", "0.00013")
@@ -275,7 +284,7 @@ CPPMPAS_NML_OPTION("physics", "config_ugwp_diags", "logical", "false", "false\nt
 CPPMPAS_NML_OPTION("physics", "config_radt_cld_scheme", "character", "suite", "suite\noff\ncld_fraction_thompson\ncld_fraction\ncld_incidence")
 CPPMPAS_NML_OPTION("physics", "config_radt_lw_scheme", "character", "suite", "suite\ncam_lw\noff\nrrtmg_lw")
 CPPMPAS_NML_OPTION("physics", "config_radt_sw_scheme", "character", "suite", "suite\ncam_sw\noff\nrrtmg_sw")
-CPPMPAS_NML_OPTION("physics", "config_sfclayer_scheme", "character", "suite", "suite\nsf_monin_obukhov\noff\nsf_monin_obukhov_rev\nsf_mynn")
+CPPMPAS_NML_OPTION("physics", "config_sfclayer_scheme", "character", "suite", "suite\nsf_monin_obukhov\nsf_monin_obukhov_rev\noff\nsf_mynn")
 CPPMPAS_NML_OPTION("physics", "config_radt_cld_overlap", "character", "maximum_random", "maximum_random\nnone\nrandom\nmaximum\nexponential\nexponential_random")
 CPPMPAS_NML_OPTION("physics", "config_radt_cld_dcorrlen", "character", "constant", "constant\nlatitude_varying")
 CPPMPAS_NML_OPTION("physics", "config_gfconv_closure_deep", "integer", "0", "0")

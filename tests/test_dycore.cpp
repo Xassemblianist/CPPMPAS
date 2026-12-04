@@ -257,7 +257,7 @@ int main(int argc, char** argv) {
          c.config_physics_suite = "mesoscale_reference";
          c.config_radt_cld_scheme = "cld_fraction_thompson";
        }},
-      // sf_monin_obukhov with mesoscale_reference only (RGSFC)
+      // sf_monin_obukhov with mesoscale_reference only (RGSFC); with convection_permitting only with bl_ysu (RGCPYSO)
       {"a scheme other than 'suite' with config_physics_suite = 'convection_permitting'", [](DycoreConfig& c) {
          c.config_physics_suite = "convection_permitting";
          c.config_sfclayer_scheme = "sf_monin_obukhov";
@@ -298,6 +298,34 @@ int main(int argc, char** argv) {
          c.config_physics_suite = "convection_permitting";
          c.config_radt_lw_scheme = "cam_lw";
          c.config_radt_sw_scheme = "cam_sw";
+       }},
+      // the PBL / surface-layer pairs (RGCPYSU, RGCPYSO, RGMYNN): past the scheme check; RGMYNN's scalars add MYNN's ni.
+      // Each suite's own PBL and the MM5 layers with mesoscale_reference are spelled 'suite' only
+      {"scalars other than qv, qc, qr, qi, qs, qg, ni, nr with convection_permitting", [](DycoreConfig& c) {
+         c.config_physics_suite = "convection_permitting";
+         c.config_pbl_scheme = "bl_ysu";
+         c.config_sfclayer_scheme = "sf_monin_obukhov_rev";
+       }},
+      {"scalars other than qv, qc, qr, qi, qs, qg, ni, nr with convection_permitting", [](DycoreConfig& c) {
+         c.config_physics_suite = "convection_permitting";
+         c.config_pbl_scheme = "bl_ysu";
+         c.config_sfclayer_scheme = "sf_monin_obukhov";
+       }},
+      {"scalars other than qv, qc, qr, qi, qs, qg, ni with mesoscale_reference and bl_mynn", [](DycoreConfig& c) {
+         c.config_physics_suite = "mesoscale_reference";
+         c.config_pbl_scheme = "bl_mynn";
+       }},
+      {"a scheme other than 'suite' with config_physics_suite = 'mesoscale_reference'", [](DycoreConfig& c) {
+         c.config_physics_suite = "mesoscale_reference";
+         c.config_pbl_scheme = "bl_ysu";
+       }},
+      {"a scheme other than 'suite' with config_physics_suite = 'convection_permitting'", [](DycoreConfig& c) {
+         c.config_physics_suite = "convection_permitting";
+         c.config_pbl_scheme = "bl_mynn";
+       }},
+      {"a scheme other than 'suite' with config_physics_suite = 'mesoscale_reference'", [](DycoreConfig& c) {
+         c.config_physics_suite = "mesoscale_reference";
+         c.config_sfclayer_scheme = "sf_monin_obukhov_rev";
        }},
       {"config_sfclayer_scheme = 'sf_mynn'", [](DycoreConfig& c) { c.config_sfclayer_scheme = "sf_mynn"; }},
       {"config_gwdo_scheme = 'bl_ysu_gwdo'", [](DycoreConfig& c) { c.config_gwdo_scheme = "bl_ysu_gwdo"; }},
