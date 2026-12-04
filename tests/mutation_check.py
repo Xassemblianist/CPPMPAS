@@ -3190,6 +3190,7 @@ MUTATIONS[1003] = MUTATIONS[1003][:3] + (["unit_dycore", "unit_init_guards", "dy
 MUTATIONS[1006] = MUTATIONS[1006][:3] + (["unit_init_guards", "dycore_run_long_RGLY_restart"],)
 MUTATIONS[1007] = MUTATIONS[1007][:3] + (["namelist_free", "dycore_run_long_RGLY_restart"],)
 MUTATIONS[1008] = MUTATIONS[1008][:3] + (["dycore_run_long_RGLY_restart"],)  # run 47411174806
+MUTATIONS[1011] = MUTATIONS[1011][:3] + (["dycore_run_long_RGLY"],)  # run 47412133541
 RETIRED = {
     389: ("equivalent: dudx is a Column (LocalArray, core/backend.hpp:342-370), whose constructor sets elements 0..n-1 "
           "to +0.0 (n = nVertLevels + 1): DM:159-164's zeroing writes the values it already holds"),
