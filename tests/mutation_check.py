@@ -3174,8 +3174,10 @@ MUTATIONS[898] = (NL, '    if (s <= 0) return "not a positive duration";', '    
 # file of RG's streams, where the restart stream writes sfc_albbck and the pool fields' attributes)
 MUTATIONS[374] = MUTATIONS[374][:3] + (["unit_io_core"],)
 MUTATIONS[406] = MUTATIONS[406][:3] + (["unit_io_core"],)
-MUTATIONS[513] = MUTATIONS[513][:3] + (SCLIM + ["dycore_SC_restart_qc", "dycore_SC_restart_qr", "dycore_SC_output30_qc",
-                                                "dycore_SC_output30_qr"],)
+MUTATIONS[513] = MUTATIONS[513][:3] + (["dycore_RG_streams_all"],)  # SC's monotone update leaves no negative value
+# relhum's source is an FArray, temperature has become a view (it no longer builds): the other FArray of the list
+MUTATIONS[626] = (MUTATIONS[626][0], '    mass_level(need.relhum, relhum, "relhum");',
+                  '    mass_level(need.relhum, temperature_a, "relhum");', ["diag_RG_iso0_relhum_500hPa"])
 MUTATIONS[593] = MUTATIONS[593][:3] + (["dycore_RGGRN_forecast_all"],)
 MUTATIONS[598] = MUTATIONS[598][:3] + (["dycore_RG_streams_all"],)
 MUTATIONS[601] = MUTATIONS[601][:3] + (["dycore_RG_streams_all"],)
