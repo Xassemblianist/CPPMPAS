@@ -161,7 +161,8 @@ foreach(item
     "rgmyl|RGMYL|the MYNN option config_mynn_closure = 3.0|qv,qc,qr,qi,qs,qg,ni,nr"
     "rgovlx|RGOVLX|config_radt_cld_overlap = 'exponential_random'|qv,qc,qr,qi,qs,qg"
     "rgcptha|RGCPTHA|config_microp_scheme = 'mp_thompson_aerosols'|qv,qc,qr,qi,qs,qg,ni,nr,nc,nifa,nwfa"
-    "rgnma|RGNMA|config_noahmp_iopt_dveg = 1|qv,qc,qr,qi,qs,qg")
+    "rgnma|RGNMA|config_noahmp_iopt_dveg = 1|qv,qc,qr,qi,qs,qg"
+    "rgxmp|RGXMP|config_microp_scheme = 'off'|qv,qc,qi")
   string(REPLACE "|" ";" item "${item}")
   list(GET item 0 name)
   list(GET item 1 case)

@@ -3091,6 +3091,33 @@ MUTATIONS += [
      "", ["namelist_free"]),
 ]
 
+# --- one scheme off (RGXLW, RGXMP, RGXLSM, RGCPXLW, RGCPXMP, RGCPXLSM) and MYNN closure 2.0 (RGMY2)
+MUTATIONS += [
+    # two schemes off together accepted
+    (CT, '  if (n_x > 1)\n    no("two of config_radt_lw_scheme', '  if (false)\n    no("two of config_radt_lw_scheme',
+     ["unit_namelist"]),
+    # a restart with one scheme off accepted
+    (CT, '    if (c.config_do_restart) no("config_do_restart = true" + w);\n    if (cu_other || cam',
+     '    if (cu_other || cam', ["unit_namelist"]),
+    # an override set with one scheme off accepted
+    (CT, '    if (c.config_microp_re) no("config_microp_re = true" + w);\n    overrides(w);',
+     '    if (c.config_microp_re) no("config_microp_re = true" + w);', ["unit_namelist"]),
+    # closure 2.0 not a verified MYNN set
+    (CT, '      {"config_mynn_closure = 2.0"}};', '      {"config_mynn_closure = 2.25"}};', ["unit_namelist"]),
+    # the microphysics off: the inactive qs read as 0 instead of MPAS's out-of-bounds element (PI:316-321)
+    ("src/physics/mpas_atmphys_interface.cpp", '      return at >= 0 ? m.scalars.data()[at] : real(0);',
+     '      return real(0);', ["dycore_RGXMP_steps"]),
+    # the microphysics off: rainncv taken from the pools without its package
+    (DRV, '      p.packages.on.count("mp_thompson_aers_in") || p.packages.on.count("mp_wsm6_in"))\n    q.rainncv = p.v("rainncv");',
+     '      true)\n    q.rainncv = p.v("rainncv");', ["dycore_RGXMP_steps"]),
+    # the longwave radiation off left out of canonical_physics
+    ("src/core/namelist.cpp", '    for (int i : {kLw, kMp, 8}) {', '    for (int i : {kMp, 8}) {', ["dycore_RGXLW_steps"]),
+    # the microphysics off with mesoscale_reference: qr taken for an active scalar
+    ("src/core_atmosphere/atm_dycore.cpp", '                                                : std::vector<std::string>{"qv", "qc", "qi"})',
+     '                                                : std::vector<std::string>{"qv", "qc", "qr", "qi"})', ["dycore_RGXMP_steps"]),
+]
+
+
 def ctest(build, regex):
     """CTest on the tests the regex selects, one at a time (-j 1 overrides CTEST_PARALLEL_LEVEL)"""
     # without CTEST_OUTPUT_ON_FAILURE: a failing test's own output could hold a line that reads as another test's status

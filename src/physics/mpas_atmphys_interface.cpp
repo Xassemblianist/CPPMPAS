@@ -48,8 +48,18 @@ void MPAS_to_physics(const ToPhysicsPools& mp, PhysicsVars& vp, int its, int ite
     if (mp.f_ni && mp.index_ni <= 0) throw Error("MPAS_to_physics: bl_mynn needs index_ni (PI:394)");
     if (!vp.ni_p.data()) throw Error("MPAS_to_physics: allocate_forall_physics was not called for bl_mynn");
   }
-  if (mp.index_qv <= 0 || mp.index_qc <= 0 || mp.index_qr <= 0 || mp.index_qi <= 0 || mp.index_qs <= 0 ||
-      mp.index_qg <= 0)  // an inactive constituent has MPAS's index -1 (scalar_index)
+  // an inactive constituent has MPAS's index -1 (scalar_index). With config_microp_scheme = 'off' (RGXMP, RGCPXMP) qr
+  // and qg (and qs with mesoscale_reference) are inactive, and PI:316-321 still point qr => scalars(index_qr,:,:)
+  // with index_qr = -1: gfortran checks no bound, so qr(k,i) is the element two places before scalars(1,k,i) in
+  // memory (the second-to-last scalar of the level below, or of the top level of the cell before), which PI:325-332
+  // copy into qr_p, qs_p, qg_p; calc_cldfraction and RRTMG read qs_p (mpas_atmphys_driver_cloudiness.F:137, 210).
+  // Reproduced here as that flat offset (in_bounds below); for k = i = 1 the element lies before the array, in the
+  // allocation's chunk header, which the reference run reads as 0 (mpas842-dbl-rgxmp-001: steps 0-10 identical)
+  const bool mp_off = mp.microp_scheme == "off";
+  if (mp.index_qv <= 0 || mp.index_qc <= 0 || mp.index_qi <= 0 ||
+      (!mp_off && (mp.index_qr <= 0 || mp.index_qs <= 0 || mp.index_qg <= 0)) ||
+      (mp_off && ((mp.index_qr <= 0 && mp.index_qr != -1) || (mp.index_qs <= 0 && mp.index_qs != -1) ||
+                  (mp.index_qg <= 0 && mp.index_qg != -1))))
     throw Error("MPAS_to_physics: the scalars qv, qc, qr, qi, qs and qg are needed (PI:316-321)");
   const int kts = 1, kte = mp.nVertLevels;
   if (vp.ime < ite || vp.kme != kte + 1) throw Error("MPAS_to_physics: allocate_forall_physics was not called");
@@ -57,7 +67,11 @@ void MPAS_to_physics(const ToPhysicsPools& mp, PhysicsVars& vp, int its, int ite
   const PhysicsVarsView v = vp.view();
 
   parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {
-    const auto q = [&](int idx, int k, int ii) { return m.scalars(idx, k, ii); };
+    const auto q = [&](int idx, int k, int ii) {
+      if (idx > 0) return m.scalars(idx, k, ii);
+      const std::ptrdiff_t at = m.scalars.offset(idx, k, ii);  // idx = -1: PI:316-321 above
+      return at >= 0 ? m.scalars.data()[at] : real(0);
+    };
     for (int k = kts; k <= kte; ++k) {  // PI:325-355
       v.qv_p(i, k) = fmax0(q(m.index_qv, k, i));
       v.qc_p(i, k) = fmax0(q(m.index_qc, k, i));

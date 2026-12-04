@@ -176,9 +176,16 @@ LsmPools lsm_pools(const Mesh& m, State& s, RegistryPools& p, bool convection, i
   CPPMPAS_P(lh) CPPMPAS_P(noahres) CPPMPAS_P(potevp) CPPMPAS_P(qfx) CPPMPAS_P(qgh) CPPMPAS_P(qsfc) CPPMPAS_P(br)
   CPPMPAS_P(sfc_albedo) CPPMPAS_P(sfc_emibck) CPPMPAS_P(sfc_emiss) CPPMPAS_P(sfcrunoff) CPPMPAS_P(smstav)
   CPPMPAS_P(smstot) CPPMPAS_P(snotime) CPPMPAS_P(snopcx) CPPMPAS_P(swddif) CPPMPAS_P(swddir) CPPMPAS_P(udrunoff)
-  CPPMPAS_P(z0) CPPMPAS_P(znt) CPPMPAS_P(sr) CPPMPAS_P(rainncv) CPPMPAS_P(q2) CPPMPAS_P(t2m)
+  CPPMPAS_P(z0) CPPMPAS_P(znt) CPPMPAS_P(sr) CPPMPAS_P(q2) CPPMPAS_P(t2m)
   CPPMPAS_P(th2m)
 #undef CPPMPAS_P
+  // rainncv is a field of the microphysics packages (Registry.xml:2604-2606): lsm_to_MPAS gets its pointer always
+  // (mpas_atmphys_driver_lsm.F:533), but the land surface and the sea ice read it only with a microphysics scheme
+  // (:449-459, mpas_atmphys_driver_seaice.F:297-304); with config_microp_scheme = 'off' (RGXMP, RGCPXMP) it is not
+  // allocated
+  if (p.packages.on.count("mp_kessler_in") || p.packages.on.count("mp_thompson_in") ||
+      p.packages.on.count("mp_thompson_aers_in") || p.packages.on.count("mp_wsm6_in"))
+    q.rainncv = p.v("rainncv");
   // raincv is a field of the convection packages (Registry.xml:2687-2689): the land surface and the sea ice read it
   // only with a convection scheme (mpas_atmphys_driver_lsm.F:460-467, mpas_atmphys_driver_seaice.F:305-310)
   if (convection) q.raincv = p.v("raincv");

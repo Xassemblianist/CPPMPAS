@@ -169,6 +169,20 @@
 //   namelists/RGNGW/steps/namelist.atmosphere
 //   namelists/RGNGW/forecast/namelist.atmosphere
 //   namelists/RGNGW/restart/namelist.atmosphere
+//   namelists/RGXLW/steps/namelist.atmosphere
+//   namelists/RGXLW/forecast/namelist.atmosphere
+//   namelists/RGXMP/steps/namelist.atmosphere
+//   namelists/RGXMP/forecast/namelist.atmosphere
+//   namelists/RGXLSM/steps/namelist.atmosphere
+//   namelists/RGXLSM/forecast/namelist.atmosphere
+//   namelists/RGMY2/steps/namelist.atmosphere
+//   namelists/RGMY2/forecast/namelist.atmosphere
+//   namelists/RGCPXLW/steps/namelist.atmosphere
+//   namelists/RGCPXLW/forecast/namelist.atmosphere
+//   namelists/RGCPXMP/steps/namelist.atmosphere
+//   namelists/RGCPXMP/forecast/namelist.atmosphere
+//   namelists/RGCPXLSM/steps/namelist.atmosphere
+//   namelists/RGCPXLSM/forecast/namelist.atmosphere
 // Do not edit by hand. Columns: record, option, type, Registry default, accepted values (normalised, one
 // per line: reals as the shortest round-trip decimal, logicals true / false; "*": any value that
 // src/core/namelist.cpp free_option_error accepts).
@@ -291,7 +305,7 @@ CPPMPAS_NML_OPTION("physics", "config_gfconv_closure_deep", "integer", "0", "0")
 CPPMPAS_NML_OPTION("physics", "config_gfconv_closure_shallow", "integer", "8", "8")
 CPPMPAS_NML_OPTION("physics", "config_mynn_tkeadvect", "logical", "false", "false\ntrue")
 CPPMPAS_NML_OPTION("physics", "config_mynn_tkebudget", "integer", "0", "0\n1")
-CPPMPAS_NML_OPTION("physics", "config_mynn_closure", "real", "2.5", "2.5\n3.0")
+CPPMPAS_NML_OPTION("physics", "config_mynn_closure", "real", "2.5", "2.5\n3.0\n2.0")
 CPPMPAS_NML_OPTION("physics", "config_mynn_cloudpdf", "integer", "2", "2\n0\n1")
 CPPMPAS_NML_OPTION("physics", "config_mynn_mixlength", "integer", "2", "2\n0\n1")
 CPPMPAS_NML_OPTION("physics", "config_mynn_stfunc", "integer", "1", "1\n0")

@@ -498,6 +498,19 @@ void canonical_physics(std::map<std::string, std::string>& out, const std::strin
     verified.push_back({"convection_permitting with bl_ysu and sf_monin_obukhov (RGCPYSO)", "convection_permitting", yso});
     verified.push_back({"mesoscale_reference with bl_mynn (RGMYNN)", "mesoscale_reference", mynn});
   }
+  // either suite with one of the longwave radiation, the microphysics and the land surface 'off' (RGXLW, RGXMP, RGXLSM;
+  // RGCPXLW, RGCPXMP, RGCPXLSM; cppmpas-data ci/rgoffsw/README.md), every other selector the suite's: each a gate of its
+  // own in MPAS (mpas_atmphys_driver.F:217-294, mpas_atm_time_integration.F:2806). The shortwave radiation, the PBL and
+  // (with bl_mynn) the surface layer 'off' stop MPAS itself (physics/mpas_atmphys_control.cpp check_physics_supported)
+  for (const char* s : {"mesoscale_reference", "convection_permitting"})
+    for (int i : {kLw, kMp, 8}) {
+      static const char* const tag[] = {"MP", "", "PBL", "", "LW", "SW", "", "", "LSM"};
+      std::vector<std::string> off(9, "suite");
+      off[i] = "off";
+      verified.push_back({std::string(s) + " with " + kSchemes[i] + " off (RG" + (s[0] == 'm' ? "" : "CP") + "X" + tag[i] +
+                              ")",
+                          s, off});
+    }
   for (const auto& v : verified) {
     if (resolve(v.suite, v.schemes) != have) continue;
     out["config_physics_suite"] = v.suite;
