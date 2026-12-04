@@ -83,6 +83,15 @@
 //   namelists/RGCPCAM/steps/namelist.atmosphere
 //   namelists/RGCPCAM/forecast/namelist.atmosphere
 //   namelists/RGCPCAM/restart/namelist.atmosphere
+//   namelists/RGCPYSU/steps/namelist.atmosphere
+//   namelists/RGCPYSU/forecast/namelist.atmosphere
+//   namelists/RGCPYSU/restart/namelist.atmosphere
+//   namelists/RGCPYSO/steps/namelist.atmosphere
+//   namelists/RGCPYSO/forecast/namelist.atmosphere
+//   namelists/RGCPYSO/restart/namelist.atmosphere
+//   namelists/RGMYNN/steps/namelist.atmosphere
+//   namelists/RGMYNN/forecast/namelist.atmosphere
+//   namelists/RGMYNN/restart/namelist.atmosphere
 //   namelists/RGIAU/steps/namelist.atmosphere
 //   namelists/RGIAU/forecast/namelist.atmosphere
 //   namelists/RGIAU/restart/namelist.atmosphere

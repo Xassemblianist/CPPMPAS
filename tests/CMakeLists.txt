@@ -179,6 +179,8 @@ set(CPPMPAS_MESH_NAMELIST_CASES RG120/steps RG120/forecast RGV48/steps RGV48/for
   RGCPKF/steps RGCPKF/forecast RGCPKF/restart RGCPTDK/steps RGCPTDK/forecast RGCPTDK/restart
   RGCPNTK/steps RGCPNTK/forecast RGCPNTK/restart RGCPNMP/steps RGCPNMP/forecast RGCPNMP/restart
   RGCPCFT/steps RGCPCFT/forecast RGCPCFT/restart RGCPCAM/steps RGCPCAM/forecast RGCPCAM/restart
+  RGCPYSU/steps RGCPYSU/forecast RGCPYSU/restart RGCPYSO/steps RGCPYSO/forecast RGCPYSO/restart
+  RGMYNN/steps RGMYNN/forecast RGMYNN/restart
   RGIAU/steps RGIAU/forecast RGIAU/restart
   SCLES/steps SCLES/forecast SCLES_restart SCTKE/steps SCTKE/forecast SCTKE_restart SC_restart
   RGOVLN/steps RGOVLN/forecast RGOVLR/steps RGOVLR/forecast RGOVLM/steps RGOVLM/forecast RGOVLE/steps RGOVLE/forecast
@@ -1795,10 +1797,14 @@ endforeach()
 # RGCPCAM (cam_lw and cam_sw, -rgcpcam-001): RGCAM's restarts at 12:00 and 24:00 and the restart run from 12:00
 # (cppmpas_rg_override). The steps against the reference; (label long) the forecast and the restart run. Each run
 # reads the reference's Thompson tables; the namelists in tests/namelists/<case> are the reference's
+# An optional sixth argument replaces the run options (RGMYNN: WSM6's scalars and MYNN's ni, no Thompson tables)
 function(cppmpas_rgcp_single case tag stepvars fvars rvars)
   set(ref ${CPPMPAS_REFS_DIR}/${tag}/${case})
   set(nml ${CMAKE_SOURCE_DIR}/tests/namelists/${case})
   set(opts "--scalars qv,qc,qr,qi,qs,qg,ni,nr --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' --thompson '${ref}/tables'")
+  if(ARGC GREATER 5)
+    set(opts "${ARGV5}")
+  endif()
   add_test(NAME namelist_copy_${case} COMMAND ${CMAKE_COMMAND} -E env sh -c
     "cmp '${nml}/steps/namelist.atmosphere' '${ref}/steps/namelist.atmosphere' && cmp '${nml}/forecast/namelist.atmosphere' '${ref}/forecast/namelist.atmosphere' && cmp '${nml}/restart/namelist.atmosphere' '${ref}/restart/namelist.atmosphere'")
   add_test(NAME dycore_run_${case} COMMAND ${CMAKE_COMMAND} -E env sh -c
@@ -1863,6 +1869,28 @@ endforeach()
 # RGCPCAM: 20 forecast/ files (the restarts at 12:00 and 24:00, history and diagnostics every 3 h), 9 restart/ files
 cppmpas_rg_override(RGCPCAM mpas842-dbl-rgcpcam-001 ${RGCPCAM_FORECAST_VARIABLES} ${RGCPCAM_RESTART_VARIABLES} HISTORY_3H
   THOMPSON SCALARS qv,qc,qr,qi,qs,qg,ni,nr STEPVARS ${RGCPCAM_STEPVARS})
+
+# The PBL / surface-layer pairs no suite runs (cppmpas-data ci/rgpbl/README.md; mpas_atmphys_control.F:292-310), as
+# the single scheme changes above (steps 0-10, the 24 h forecast, the restart run from 12:10 to 24:00): RGCPYSU
+# (convection_permitting with bl_ysu and sf_monin_obukhov_rev, mpas842-dbl-rgcpysu-001), RGCPYSO (with bl_ysu and
+# sf_monin_obukhov, -rgcpyso-001) and RGMYNN (mesoscale_reference with bl_mynn and so sf_mynn, -rgmynn-001: WSM6's
+# scalars and MYNN's ni, no Thompson tables)
+set(RGCPYSU_STEPVARS 187)
+set(RGCPYSU_FORECAST_VARIABLES 2202)
+set(RGCPYSU_RESTART_VARIABLES 942)
+set(RGCPYSO_STEPVARS 187)
+set(RGCPYSO_FORECAST_VARIABLES 2202)
+set(RGCPYSO_RESTART_VARIABLES 942)
+set(RGMYNN_STEPVARS 176)
+set(RGMYNN_FORECAST_VARIABLES 2203)
+set(RGMYNN_RESTART_VARIABLES 949)
+foreach(c YSU YSO)
+  string(TOLOWER ${c} l)
+  cppmpas_rgcp_single(RGCP${c} mpas842-dbl-rgcp${l}-001 ${RGCP${c}_STEPVARS} ${RGCP${c}_FORECAST_VARIABLES}
+    ${RGCP${c}_RESTART_VARIABLES})
+endforeach()
+cppmpas_rgcp_single(RGMYNN mpas842-dbl-rgmynn-001 ${RGMYNN_STEPVARS} ${RGMYNN_FORECAST_VARIABLES}
+  ${RGMYNN_RESTART_VARIABLES} "--scalars qv,qc,qr,qi,qs,qg,ni --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
 
 # RGLY (mpas842-dbl-rgly-001, cppmpas-data ci/rgly; label "long"): MPAS's clock in a leap year
 # (core/mpas_timekeeping.hpp). RG's package from 2024-02-28_18:00:00: the forecast ends by config_stop_time
@@ -3491,6 +3519,16 @@ endforeach()
 cppmpas_gpu_rg_case(RGCPCAM ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgcpcam-001/RGCPCAM "" "" restart.2026-10-12_12.00.00.nc
   20 ${RGCPCAM_FORECAST_VARIABLES} 9 ${RGCPCAM_RESTART_VARIABLES} THOMPSON SCALARS qv,qc,qr,qi,qs,qg,ni,nr
   STEPVARS ${RGCPCAM_STEPVARS})
+# The PBL / surface-layer pairs on the GPU (YSU and the MM5 layers with Thompson and Grell-Freitas; MYNN and its layer
+# with WSM6 and the New Tiedtke): steps 0-10 against the reference and the CPU build's, forecast and restart run
+foreach(c YSU YSO)
+  string(TOLOWER ${c} l)
+  cppmpas_gpu_rg_case(RGCP${c} ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgcp${l}-001/RGCP${c} "" "" restart.2026-10-12_12.10.00.nc
+    19 ${RGCP${c}_FORECAST_VARIABLES} 7 ${RGCP${c}_RESTART_VARIABLES} THOMPSON SCALARS qv,qc,qr,qi,qs,qg,ni,nr
+    STEPVARS ${RGCP${c}_STEPVARS})
+endforeach()
+cppmpas_gpu_rg_case(RGMYNN ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgmynn-001/RGMYNN "" "" restart.2026-10-12_12.10.00.nc
+  19 ${RGMYNN_FORECAST_VARIABLES} 7 ${RGMYNN_RESTART_VARIABLES} SCALARS qv,qc,qr,qi,qs,qg,ni STEPVARS ${RGMYNN_STEPVARS})
 # RGLY on the GPU (label long): the forecast to config_stop_time and the restart run from restart_timestamp, every
 # file against the reference and against the CPU build's files
 foreach(phase forecast restart)
