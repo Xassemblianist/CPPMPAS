@@ -56,7 +56,8 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   `soilcomp` and MPAS's `PedoTransferSR2006`). Each case has RGNMP's tests against `mpas842-dbl-rgnm{ab,cd,ef,gh}-001`:
   steps 0 through 10, the 24 h forecast and the restart run from 12:00. Refused: `runsrf` 8 and `infdv` /= 1 (the
   dynamic VIC runoff reads an unset local in MPAS), `runsub` 5 (MPAS never initialises the MMF groundwater), `pedo`
-  /= 1, and `soil` 4, `crop`, `irr`, `irrm`, `tdrn` > 0, which MPAS itself stops on.
+  /= 1, and `soil` 4, `crop`, `irr`, `irrm`, `tdrn` > 0, which MPAS itself stops on. Each case's set is accepted only
+  whole, as its reference ran it: one of its values alone, a part of it or values of two cases are refused.
 - **RGURB (urban physics).** `config_urban_physics = true` with Noah-MP (Registry defaults) on x1.40962 with MPAS's
   generated default namelist and streams (x1.10242 has no urban cell; x1.40962 has six). MPAS runs no urban canopy
   model: the option only makes Noah-MP give its urban cells NATURAL's vegetation tables and, on a cold start, a
@@ -205,6 +206,17 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   `xlat_p` unallocated), the PBL off (SIGSEGV in `driver_gwdo`, `kpbl` never written) and the surface layer off with
   `bl_mynn` (SIGSEGV in `sfclayer_from_MPAS`, sfclayer package off). `config_mynn_closure = 2.0`: MPAS compares the
   closure only with 2.5 and 3.0, so it runs 2.5's branches; accepted alone, like the other MYNN sets.
+  **The microphysics off on the GPU.** MPAS's `qr => scalars(index_qr,:,:)` with `index_qr = -1` reads, for
+  level k of cell i, the element two places before `scalars(1,k,i)`: the second-to-last active scalar of level k-1
+  (of the top level of cell i-1 when k = 1), which is `qc` with `mesoscale_reference` (scalars qv, qc, qi) and `qs`
+  with `convection_permitting` (qv, qc, qi, qs, ni); for k = i = 1 it is the 8 bytes 16 before the array, the
+  `prev_size` word of glibc's malloc chunk header (0 for a chunk glibc maps with mmap), which the x1.10242 references
+  read as 0. The port computes the same flat offset in the same Fortran-order array on both backends (`FView::offset`
+  in managed memory on the GPU, no copy or other layout) and returns +0.0 for the element before the array without
+  reading memory, so the CPU and the GPU take the same value, deterministically; the microphysics off stays accepted
+  on both (the GPU tests run in the batched GPU proof). On a mesh other than x1.10242 with 55 levels it is refused:
+  the array's size and the allocations before it decide whether glibc maps it, and from the heap MPAS would read the
+  end of the chunk before it.
 - **RGMYL, RGMYP, RGMYM, RGMYB, RGMYC, RGMYT (the MYNN options).** The `config_mynn_*` values MPAS's MYNN PBL
   implements, with `convection_permitting` on RGCP24's set-up (`src/physics/bl_mynn.hpp`): the original and BouLac
   mixing lengths, the level-3 closure (prognostic `tsq`, `qsq`, `cov`), cloud PDFs 0 and 1, the Kansas stability
@@ -212,8 +224,8 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   TKE budget, total-water mixing, cloud and number-concentration mixing off, no scale awareness, no dissipative
   heating, and `config_mynn_tkeadvect` (MPAS takes the TKE from `qke_adv`, which it never writes). Steps 0-10 and a
   6 h forecast per set (RGMYL, closure 3.0: 2 h, as MPAS's own 6 h forecast with it stops near 03:00), RGMYT also
-  its restart run; the history also writes the MYNN fields and the TKE budget. Each set is accepted whole and each
-  of its values alone; `config_mynn_edmf_dd = 1` is refused (MPAS's DDMF_JPL starts from an unset value at every
+  its restart run; the history also writes the MYNN fields and the TKE budget. Each set is accepted only whole, as
+  its reference ran it (a value of a set alone or a part of a set is refused); `config_mynn_edmf_dd = 1` is refused (MPAS's DDMF_JPL starts from an unset value at every
   stratocumulus top), as are closure 2.0, other combinations, and restarts other than RGMYT's. The column check
   (`tests/mynn_column`) runs the sets and single options against MPAS's own code. CTest also defines CUDA
   comparisons.
@@ -383,11 +395,20 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   Also refused (an audit of every accepted single change and pair, in a restart, on a limited-area mesh and on several
   ranks): an option MPAS reads only for a scheme the run does not use (`config_mynn_*` without MYNN,
   `config_noahmp_iopt_*` without Noah-MP, `config_ysu_pblmix` without YSU); RGOV's bucket sizes without the rest of
-  its set, and its intervals with the default bucket sizes; Noah-MP values of two RGNM* sets or a part of one (each
-  set whole or one of its values alone is accepted); without a physics suite, any `&physics` option off MW's, JW's and
+  its set, and its intervals with the default bucket sizes; Noah-MP values of two RGNM* sets, a part of one or one
+  value alone (each set is accepted only whole, as are the MYNN sets); without a physics suite, any `&physics` option off MW's, JW's and
   SC's values; the dycore options (`config_split_dynamics_transport` ... `config_print_global_minmax_sca`) other than
   one reference's whole set (RG's with a physics suite, MW's or JW's without microphysics, SC's with Kessler), and
   JW's restart; the LES surface options without an LES model, and surface values other than SCLES's and SCTKE's.
+- **Accepted without a run of exactly that configuration.** Two kinds of configuration stay accepted although no
+  reference ran them exactly. (1) A verified change on another mesh: the scheme and option changes above are
+  verified on x1.10242 (RGURB on x1.40962), and the same change on x1.40962, on the variable-resolution x5.30210 or on
+  a global mesh of another size is accepted, because the namelist does not name the mesh and the changed code runs
+  the same per column on every mesh (the meshes themselves are verified with the suites: RG120, RGV48). The one
+  exception is the microphysics off, refused on any mesh but x1.10242 with 55 levels (above). Several ranks and
+  limited-area meshes keep their own refusals. (2) The free clock and time-step options with a change:
+  `config_dt`, the start and stop times, `config_run_duration` and `config_len_disp` (RGDEF, RGDT and RGLY verify
+  other values with the suites) are accepted with any verified change.
 - **CPU suites.** With the Intel `libmvec` preload, run `ctest -LE long` and `ctest -L long` for the short and
   long suites, respectively. The CPU build skips the GPU tests. At `b4a43b8`, the CPU workflow passed all 4,099
   CPU tests (2,741 short, 1,358 long), the several-rank tests included.

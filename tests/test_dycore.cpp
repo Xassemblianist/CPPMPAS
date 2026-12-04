@@ -459,6 +459,42 @@ int main(int argc, char** argv) {
     } catch (const Error& e) {
       expect(false, std::string("Kessler with qv, qc, qr and transport refused: ") + e.what());
     }
+    {  // the microphysics off (RGXMP, RGCPXMP): on the references' mesh only, x1.10242 with 55 levels (MPAS reads
+       // scalars(-1,1,1) from its allocation's header, which no run shows on another mesh)
+      DycoreConfig x = mw;
+      x.config_physics_suite = "mesoscale_reference";
+      x.config_microp_scheme = "off";
+      x.config_scalar_advection = x.config_monotonic = true;
+      x.dycore_option_set = "RG";
+      State sx = in.state;
+      sx.scalar_names = {"qv", "qc", "qi"};
+      const std::string text = "config_microp_scheme = 'off' on a mesh other than x1.10242 with 55 levels";
+      expect(throws_with([&] { check_dycore_supported(x, in.mesh, sx); }, text),
+             "refuses the microphysics off on MW's mesh");
+      Mesh g;
+      g.nCells = 10242;
+      g.nEdges = 3;
+      g.nVertices = 1;
+      g.nVertLevels = 55;
+      g.vertexDegree = 3;
+      g.fEdge.allocate({g.nEdges + 1}, 0.0);
+      g.meshDensity.allocate({40963}, 1.0);
+      State sg;
+      sg.u_init.allocate({56}, 0.0);
+      sg.v_init.allocate({56}, 0.0);
+      sg.scalar_names = sx.scalar_names;
+      try {
+        check_dycore_supported(x, g, sg);
+      } catch (const Error& e) {
+        expect(false, std::string("the microphysics off on x1.10242 refused: ") + e.what());
+      }
+      g.nCells = 40962;  // x1.40962
+      expect(throws_with([&] { check_dycore_supported(x, g, sg); }, text), "refuses the microphysics off on x1.40962");
+      g.nCells = 10242;
+      g.nVertLevels = 41;
+      expect(throws_with([&] { check_dycore_supported(x, g, sg); }, text),
+             "refuses the microphysics off on x1.10242 with 41 levels");
+    }
     DycoreConfig p = mw;  // mixing of the perturbation from the initial state (SC) is ported
     p.config_mix_full = false;
     try {

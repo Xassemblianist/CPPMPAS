@@ -284,6 +284,15 @@ void check_dycore_supported(const DycoreConfig& c, const Mesh& m, const State& s
           : suite ? "scalars other than qv, qc, qr, qi, qs, qg with mesoscale_reference"
           : kessler ? "scalars other than qv, qc, qr with Kessler" : "scalars other than qv alone");
   if (s.scalar_names.size() > 1 && !c.config_scalar_advection) no("moist scalars without scalar advection");
+  // the microphysics off (RGXMP, RGCPXMP): MPAS points qr, qs and qg at scalars(-1,:,:) (PI:316-332), and for the first
+  // level of the first cell scalars(-1,1,1) lies 16 bytes before the array, in glibc's malloc chunk header (the
+  // prev_size word: 0 for a chunk glibc maps with mmap; the end of the chunk before it for one from the heap, which
+  // glibc picks by the array's size and the allocations before it). The references run x1.10242 with 55 levels on one
+  // rank, where MPAS reads 0 there (the port's value, physics/mpas_atmphys_interface.cpp MPAS_to_physics); on another
+  // mesh no run shows what MPAS reads
+  if (xmp && (m.nCells != 10242 || m.nVertLevels != 55))
+    no("config_microp_scheme = 'off' on a mesh other than x1.10242 with 55 levels (nCells = " + std::to_string(m.nCells) +
+       ", nVertLevels = " + std::to_string(m.nVertLevels) + "; MPAS reads scalars(-1,1,1) from its allocation's header)");
   // odd nVertLevels: the last level of the rk_step-3 Exner pow is scalar pow@plt (TI:4439), never exercised
   // an odd nVertLevels (RG: 55) takes the scalar pow@plt of the last level of the rk_step-3 Exner pow (TI:4439):
   // verified by RG only

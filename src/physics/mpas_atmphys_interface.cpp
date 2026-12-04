@@ -54,7 +54,10 @@ void MPAS_to_physics(const ToPhysicsPools& mp, PhysicsVars& vp, int its, int ite
   // memory (the second-to-last scalar of the level below, or of the top level of the cell before), which PI:325-332
   // copy into qr_p, qs_p, qg_p; calc_cldfraction and RRTMG read qs_p (mpas_atmphys_driver_cloudiness.F:137, 210).
   // Reproduced here as that flat offset (in_bounds below); for k = i = 1 the element lies before the array, in the
-  // allocation's chunk header, which the reference run reads as 0 (mpas842-dbl-rgxmp-001: steps 0-10 identical)
+  // allocation's chunk header, which the reference run reads as 0 (mpas842-dbl-rgxmp-001: steps 0-10 identical; other
+  // meshes are refused, core_atmosphere/atm_dycore.cpp check_dycore_supported). The GPU build runs this lambda on the
+  // same Fortran-order array (managed memory, the same offsets) and never reads before it, so both backends take the
+  // same values
   const bool mp_off = mp.microp_scheme == "off";
   if (mp.index_qv <= 0 || mp.index_qc <= 0 || mp.index_qi <= 0 ||
       (!mp_off && (mp.index_qr <= 0 || mp.index_qs <= 0 || mp.index_qg <= 0)) ||

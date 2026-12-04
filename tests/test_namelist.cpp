@@ -39,6 +39,17 @@ static void expect(bool ok, const std::string& what) {
     ++fails;
   }
 }
+// RGNMA ... RGNMH's whole config_noahmp_iopt_* sets (cppmpas-data ci/rgnm/README.md; physics/mpas_atmphys_control.cpp
+// noahmp_options_refused): set k of dveg crs btr runsrf runsub sfc frz inf rad alb snf tksno tbot stc gla rsf soil
+static void rgnm_set(phys::NoahmpIopt& o, int k) {
+  static const int sets[8][17] = {{1, 2, 2, 1, 1, 2, 2, 2, 1, 2, 2, 2, 1, 2, 2, 1, 2}, {2, 1, 3, 2, 2, 1, 1, 1, 2, 1, 3, 3, 2, 3, 1, 2, 3},
+                                  {3, 2, 1, 4, 4, 2, 2, 1, 3, 2, 4, 4, 1, 1, 2, 3, 1}, {5, 1, 2, 5, 3, 1, 1, 2, 1, 1, 5, 5, 2, 2, 1, 4, 2},
+                                  {6, 2, 3, 6, 6, 1, 2, 1, 2, 2, 2, 2, 1, 3, 2, 1, 3}, {7, 1, 1, 7, 7, 2, 1, 2, 1, 1, 3, 3, 2, 1, 1, 2, 1},
+                                  {8, 2, 2, 3, 8, 1, 2, 2, 2, 2, 4, 4, 1, 2, 2, 3, 2}, {9, 1, 3, 1, 1, 2, 1, 1, 1, 1, 5, 5, 2, 3, 1, 1, 3}};
+  int* f[17] = {&o.dveg, &o.crs, &o.btr, &o.runsrf, &o.runsub, &o.sfc, &o.frz, &o.inf, &o.rad,
+                &o.alb,  &o.snf, &o.tksno, &o.tbot, &o.stc,  &o.gla, &o.rsf, &o.soil};
+  for (int i = 0; i < 17; ++i) *f[i] = sets[k][i];
+}
 static std::uint64_t bits(double x) {
   std::uint64_t b;
   std::memcpy(&b, &x, 8);
@@ -292,7 +303,7 @@ int main(int argc, char** argv) {
       cp_sets = cp_sets && accepts_cp(cpsst) && accepts_cp(cpov) && accepts_cp(cpoff);
       for (phys::PhysicsConfig* x : {&cpsst, &cpov, &cpoff}) x->config_do_restart = false;
       expect(cp_sets, "check_physics_supported accepts RGCPSST's, RGCPOV's and RGCPOFF's overrides each, also restarted");
-      {  // the MYNN options (RGMYL, RGMYP, RGMYM, RGMYB, RGMYC, RGMYT): each set whole, each value alone; edmf_dd refused
+      {  // the MYNN options (RGMYL, RGMYP, RGMYM, RGMYB, RGMYC, RGMYT, RGMY2): each set whole and only whole; edmf_dd refused
         auto set = [&](std::initializer_list<const char*> opts) {
           phys::PhysicsConfig q = p;
           for (std::string o : opts) {
@@ -330,12 +341,17 @@ int main(int argc, char** argv) {
         myt.config_do_restart = true;
         sets = sets && accepts_cp(myt);
         expect(sets, "check_physics_supported accepts each MYNN set of RGMYL .. RGMYT whole (RGMYT also restarted)");
+        // a value of a set of several alone: no reference runs it (strict sets; RGMYL's, RGMYT's and RGMY2's sets are
+        // one value each)
         bool singles = true;
-        for (const char* o : {"closure=3.0", "tkebudget=1", "cloudpdf=0", "cloudpdf=1", "mixlength=0", "mixlength=1",
-                              "stfunc=0", "topdown=1", "scaleaware=0", "dheat_opt=0", "edmf=0", "edmf_mom=1",
-                              "edmf_tke=1", "edmf_output=1", "mixscalars=0", "mixclouds=0", "mixqt=1"})
-          singles = accepts_cp(set({o})) && singles;
-        expect(singles, "check_physics_supported accepts each verified MYNN value alone");
+        for (const char* o : {"tkebudget=1", "cloudpdf=0", "cloudpdf=1", "mixlength=0", "mixlength=1", "stfunc=0",
+                              "topdown=1", "scaleaware=0", "dheat_opt=0", "edmf=0", "edmf_mom=1", "edmf_tke=1",
+                              "edmf_output=1", "mixscalars=0", "mixclouds=0", "mixqt=1"}) {
+          const bool r = refuses_cp(set({o}), "(verified: exactly one whole set of RGMYL .. RGMYT or RGMY2)");
+          if (!r) std::printf("  accepted alone: %s\n", o);
+          singles = r && singles;
+        }
+        expect(singles, "check_physics_supported refuses each value of a MYNN set of several values alone");
         expect(refuses_cp(set({"closure=3.0", "mixlength=0"}), "the MYNN options config_mynn_closure = 3.0"),
                "check_physics_supported refuses MYNN values of two sets together");
         expect(refuses_cp(set({"cloudpdf=1", "mixqt=1"}), "the MYNN options"),
@@ -559,10 +575,17 @@ int main(int argc, char** argv) {
           }
         }
         expect(all_ok, "check_physics_supported accepts the Noah-MP options of RGNMA ... RGNMH");
-        // a part of a set, or values of two sets together: no run verifies them (each value alone is accepted)
+        // a value of a set alone, a part of a set, or values of two sets together: no run verifies them (strict sets)
         q = m;
         q.noahmp.dveg = 1;
-        expect(accepts_cp(q), "check_physics_supported accepts RGNMA's config_noahmp_iopt_dveg = 1 alone");
+        expect(refuses_cp(q, "this combination of config_noahmp_iopt_* values (verified: exactly one whole set"),
+               "check_physics_supported refuses RGNMA's config_noahmp_iopt_dveg = 1 alone");
+        q = m;
+        q.noahmp.soil = 3;  // RGNMB's
+        expect(refuses_cp(q, "this combination of config_noahmp_iopt_* values"),
+               "check_physics_supported refuses RGNMB's config_noahmp_iopt_soil = 3 alone");
+        q = m;
+        q.noahmp.dveg = 1;
         q.noahmp.runsrf = 2;  // RGNMA's dveg with RGNMB's runsrf
         expect(refuses_cp(q, "this combination of config_noahmp_iopt_* values"),
                "check_physics_supported refuses Noah-MP values of two sets together");
@@ -627,13 +650,13 @@ int main(int argc, char** argv) {
         expect(refuses_cp(q, "config_urban_physics = true without config_lsm_scheme = 'sf_noahmp'"),
                "check_physics_supported refuses config_urban_physics = true with Noah");
         q.config_lsm_scheme = "sf_noahmp";
-        q.noahmp.dveg = 1;
+        rgnm_set(q.noahmp, 0);
         expect(refuses_cp(q, "config_urban_physics = true with non-default config_noahmp_iopt_* values"),
-               "check_physics_supported refuses config_urban_physics = true with RGNMA's dveg");
+               "check_physics_supported refuses config_urban_physics = true with RGNMA's set");
         q.noahmp = phys::NoahmpIopt{};
-        q.noahmp.rsf = 1;
+        rgnm_set(q.noahmp, 7);
         expect(refuses_cp(q, "config_urban_physics = true with non-default config_noahmp_iopt_* values"),
-               "check_physics_supported refuses config_urban_physics = true with config_noahmp_iopt_rsf = 1");
+               "check_physics_supported refuses config_urban_physics = true with RGNMH's set");
       }
       // Noah-MP and Kain-Fritsch are each proven only as the single change to mesoscale_reference
       q = m;
@@ -983,7 +1006,10 @@ int main(int argc, char** argv) {
           q = cth;
           if (s == 0) q.config_mynn_closure = 3.0;
           if (s == 1) q.config_mynn_edmf = q.config_mynn_mixclouds = 0;
-          if (s == 2) q.config_mynn_mixscalars = 0;
+          if (s == 2) {  // RGMYP's whole set
+            q.config_mynn_cloudpdf = q.config_mynn_scaleaware = q.config_mynn_dheat_opt = 0;
+            q.config_mynn_mixscalars = 0;
+          }
           if (s == 3) q.config_mynn_tkeadvect = true;
           all = refuses_cp(q, "with config_microp_scheme = 'mp_thompson_aerosols' (RGCPTHA has MYNN's defaults only)") && all;
         }
@@ -1103,16 +1129,16 @@ int main(int argc, char** argv) {
         // Noah-MP with convection_permitting (RGCPNMP): the Registry defaults of config_noahmp_iopt_* only, and no urban
         // physics (RGNMA ... RGNMH and RGURB run mesoscale_reference)
         q = change(3);
-        q.noahmp.dveg = 1;
+        rgnm_set(q.noahmp, 0);
         expect(refuses_cp(q, "a config_noahmp_iopt_* value other than the Registry default with convection_permitting "
                              "and sf_noahmp"),
-               "check_physics_supported refuses RGNMA's dveg with convection_permitting and sf_noahmp");
+               "check_physics_supported refuses RGNMA's set with convection_permitting and sf_noahmp");
         q = change(3);
-        q.noahmp.snf = 5;
+        rgnm_set(q.noahmp, 3);
         q.config_do_restart = true;
         expect(refuses_cp(q, "a config_noahmp_iopt_* value other than the Registry default with convection_permitting "
                              "and sf_noahmp"),
-               "check_physics_supported refuses RGNMD's snf with convection_permitting and sf_noahmp on a restart");
+               "check_physics_supported refuses RGNMD's set with convection_permitting and sf_noahmp on a restart");
         q = change(3);
         q.config_urban_physics = true;
         expect(refuses_cp(q, "config_urban_physics = true with convection_permitting"),
@@ -1204,6 +1230,24 @@ int main(int argc, char** argv) {
           q = pairs[s];
           q.config_do_DAcycling = true;
           other(!accepts_quiet(q), s, "config_do_DAcycling = true");
+          q = pairs[s];  // RGCPOFF's whole set (RGOFF's, config_ysu_pblmix included, with mesoscale_reference)
+          q.config_convection_scheme = q.config_gwdo_scheme = "off";
+          q.config_radt_cld_scheme = "cld_incidence";
+          q.config_sfc_albedo = q.config_sfc_snowalbedo = false;
+          q.config_ysu_pblmix = s == 2;
+          other(!accepts_quiet(q), s, "RGCPOFF's / RGOFF's switches");
+          q.config_ysu_pblmix = true;
+          other(!accepts_quiet(q), s, "RGCPOFF's / RGOFF's switches and config_ysu_pblmix = true");
+          for (std::string phys::PhysicsConfig::*f : {&phys::PhysicsConfig::config_radt_lw_scheme,
+                                                       &phys::PhysicsConfig::config_microp_scheme,
+                                                       &phys::PhysicsConfig::config_lsm_scheme}) {
+            q = pairs[s];
+            q.*f = "off";
+            other(!accepts_quiet(q), s, "a scheme 'off' (RGX*, RGCPX*)");
+          }
+          q = pairs[s];
+          q.config_mynn_closure = 2.0;
+          other(!accepts_quiet(q), s, "config_mynn_closure = 2.0");
         }
         expect(ok, "check_physics_supported accepts RGCPYSU's, RGCPYSO's and RGMYNN's PBL and surface layer and their "
                    "restarts");

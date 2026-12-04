@@ -3118,6 +3118,24 @@ MUTATIONS += [
 ]
 
 
+# --- strict MYNN and Noah-MP sets (each set only whole, as its reference ran it) and the microphysics off on the
+# references' mesh only (mpas_atmphys_control.cpp, atm_dycore.cpp); 1072 and 1194 are the old forms of the first four
+MUTATIONS += [
+    # any combination of verified MYNN values accepted
+    (CT, '  bool whole = false;\n  for (const auto& set : mynn_sets())', '  bool whole = true;\n  for (const auto& set : mynn_sets())',
+     ["unit_namelist"]),
+    # one value of a MYNN set accepted alone
+    (CT, '  bool whole = false;\n  for (const auto& set : mynn_sets())',
+     '  bool whole = v.size() == 1;\n  for (const auto& set : mynn_sets())', ["unit_namelist"]),
+    # one value of a Noah-MP set accepted alone
+    (CT, '  if (changed == 0) return "";  // the Registry defaults (RGNMP)', '  if (changed <= 1) return "";', ["unit_namelist"]),
+    # any combination of the Noah-MP values accepted
+    (CT, '  if (changed == 0) return "";  // the Registry defaults (RGNMP)', '  if (true) return "";', ["unit_namelist"]),
+    # the microphysics off accepted on any mesh
+    ("src/core_atmosphere/atm_dycore.cpp", '  if (xmp && (m.nCells != 10242 || m.nVertLevels != 55))', '  if (false)',
+     ["unit_dycore"]),
+]
+
 def ctest(build, regex):
     """CTest on the tests the regex selects, one at a time (-j 1 overrides CTEST_PARALLEL_LEVEL)"""
     # without CTEST_OUTPUT_ON_FAILURE: a failing test's own output could hold a line that reads as another test's status

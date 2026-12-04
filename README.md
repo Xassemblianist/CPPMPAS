@@ -80,18 +80,18 @@ At `b4a43b8`, the CPU and CUDA builds both match each case, except the MPI row, 
 | Effective radii | `config_microp_re` passes WSM6 or Thompson radii to RRTMG | RGRE (`mpas842-dbl-rgre-001`), RGCPRE (`mpas842-dbl-rgcpre-001`) |
 | Revised MM5 surface layer | `sf_monin_obukhov_rev` | RG24 (`mpas842-dbl-rg24-001`) |
 | MYNN surface layer | `sf_mynn` | RGCP24 (`mpas842-dbl-rgcp24-001`) |
-| MYNN PBL options | `config_mynn_*` sets with `convection_permitting` (each set whole or one value alone; `edmf_dd` refused) | RGMYL, RGMYP, RGMYM, RGMYB, RGMYC, RGMYT, RGMY2 (closure 2.0) (`mpas842-dbl-rgmy*-001`) |
+| MYNN PBL options | `config_mynn_*` sets with `convection_permitting` (each set only whole; `edmf_dd` refused) | RGMYL, RGMYP, RGMYM, RGMYB, RGMYC, RGMYT, RGMY2 (closure 2.0) (`mpas842-dbl-rgmy*-001`) |
 | Original MM5 surface layer | `sf_monin_obukhov` | RGSFC (`mpas842-dbl-rgsfc-001`) |
 | Noah land surface | `sf_noah` | RG24 (`mpas842-dbl-rg24-001`), RGCP24 (`mpas842-dbl-rgcp24-001`) |
 | Noah-MP land surface | `sf_noahmp` with Registry defaults | RGNMP (`mpas842-dbl-rgnmp-001`) |
-| Noah-MP options | the `config_noahmp_iopt_*` values MPAS runs (not `runsrf` 8, `runsub` 5) | RGNMA ... RGNMH (`mpas842-dbl-rgnm{ab,cd,ef,gh}-001`) |
+| Noah-MP options | the `config_noahmp_iopt_*` values MPAS runs, each case's set only whole (not `runsrf` 8, `runsub` 5) | RGNMA ... RGNMH (`mpas842-dbl-rgnm{ab,cd,ef,gh}-001`) |
 | Urban physics | `config_urban_physics = true` with Noah-MP (Registry defaults; MPAS runs no urban canopy model). CPU match recorded, CUDA checks defined | RGURB (`mpas842-dbl-rgurb-001`) |
 | Surface updates | SST, diurnal SST and deep-soil temperature updates, with either suite | RGSST (`mpas842-dbl-rgsst-001`), RGCPSST (`mpas842-dbl-rgcpsst-001`) |
 | Ocean mixed layer | 1-d ocean mixed layer (`config_oml1d`) with `mesoscale_reference`, with its restart | RGOML (`mpas842-dbl-rgoml-001`) |
 | Cloud overlap and small physics options | RRTMG cloud overlap `none`, `random`, `maximum`, `exponential`, `exponential_random`, the latitude-varying decorrelation length, `config_microphysics_top`, `config_n_microp`, `config_greeness_update` (with its restart), each alone with `mesoscale_reference` | RGOVL* (`mpas842-dbl-rgovl-001`, `mpas842-dbl-rgove-001`), RGMPT, RGNMIC, RGGRN (`mpas842-dbl-rgmpg-001`) |
 | Physics intervals and buckets | Alternate physics intervals and rain and radiation bucket rollover, with either suite | RGOV (`mpas842-dbl-rgov-001`), RGCPOV (`mpas842-dbl-rgcpov-001`) |
 | Scheme and surface switches | Convection and gravity-wave drag off, `cld_incidence`, albedo and YSU mixing switches, with either suite | RGOFF (`mpas842-dbl-rgoff-001`), RGCPOFF (`mpas842-dbl-rgcpoff-001`) |
-| Single schemes off | The longwave radiation, the microphysics or the land surface `off`, each alone with either suite (cold start, one rank; shortwave radiation and PBL off stop MPAS itself and stay refused) | RGXLW, RGXMP, RGXLSM, RGCPXLW, RGCPXMP, RGCPXLSM (`mpas842-dbl-rg{,cp}x*-001`) |
+| Single schemes off | The longwave radiation, the microphysics or the land surface `off`, each alone with either suite (cold start, one rank; the microphysics off on x1.10242 only; shortwave radiation and PBL off stop MPAS itself and stay refused) | RGXLW, RGXMP, RGXLSM, RGCPXLW, RGCPXMP, RGCPXLSM (`mpas842-dbl-rg{,cp}x*-001`) |
 | Global meshes | Quasi-uniform 240 km `x1.10242` and 120 km `x1.40962` | RG24 (`mpas842-dbl-rg24-001`), RG120L (`mpas842-dbl-rg120l-001`) |
 | Variable-resolution mesh | 240–48 km `x5.30210` with mesh scaling | RGV48 (`mpas842-dbl-rgv48-001`), RGV48L (`mpas842-dbl-rgv48l-001`) |
 | Limited-area mesh | 3,621-cell cut of `x1.40962` with `lbc_in`, cold start, with either suite (each with its own schemes) | RGL (`mpas842-dbl-rgl-001`), RGCPL (`mpas842-dbl-rgcpl-001`) |

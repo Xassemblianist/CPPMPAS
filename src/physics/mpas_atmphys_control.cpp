@@ -296,7 +296,9 @@ const std::vector<std::vector<std::string>>& mynn_sets() {
       {"config_mynn_closure = 2.0"}};                            // RGMY2
   return s;
 }
-// "" when the config_mynn_* values are MPAS's defaults, one value of a verified set alone, or a whole set; else why not
+// "" when the config_mynn_* values are MPAS's defaults or exactly one verified set; else why not. A set counts only
+// whole, as its reference ran it: one value of a set alone, a part of a set or values of two sets have no run that
+// verifies them (RGMYL, RGMYT and RGMY2 are sets of one value)
 std::string mynn_options_refused(const PhysicsConfig& c) {
   const std::vector<std::string> v = mynn_changes(c);
   if (v.empty()) return "";
@@ -307,12 +309,13 @@ std::string mynn_options_refused(const PhysicsConfig& c) {
       for (const std::string& y : set) in = in || x == y;
     known = known && in;
   }
-  bool whole = v.size() == 1;
+  bool whole = false;
   for (const auto& set : mynn_sets())
     whole = whole || (set.size() == v.size() && std::is_permutation(set.begin(), set.end(), v.begin()));
   std::string all;
   for (const std::string& x : v) all += (all.empty() ? "" : ", ") + x;
-  if (!known || !whole) return "the MYNN options " + all + " (verified: each value of RGMYL .. RGMYT alone, or a whole set)";
+  if (!known || !whole)
+    return "the MYNN options " + all + " (verified: exactly one whole set of RGMYL .. RGMYT or RGMY2)";
   if (c.config_do_restart && !(v.size() == 1 && v[0] == "config_mynn_tkeadvect = true"))
     return "config_do_restart = true with " + all + " (only RGMYT's tkeadvect has a verified restart)";
   if (c.config_microp_re || c.config_sst_update || c.config_sstdiurn_update || c.config_deepsoiltemp_update ||
@@ -337,7 +340,8 @@ std::string mynn_options_refused(const PhysicsConfig& c) {
 // Verified: the Registry defaults (RGNMP, mpas842-dbl-rgnmp-001) and every other value MPAS's code has, set
 // several at a time where their code is independent (RGNMA ... RGNMH, cppmpas-data ci/rgnm/README.md: every dveg
 // 1-9, crs 2, btr 2-3, runsrf 1-7, runsub 1-4 and 6-8, sfc 2, frz 2, inf 2, rad 1-2, alb 2, snf 2-5, tksno 2-5, tbot 1,
-// stc 2-3, gla 2, rsf 1-3, soil 2-3), each with its restart from 12:00. Refused:
+// stc 2-3, gla 2, rsf 1-3, soil 2-3), each with its restart from 12:00. Each set only whole, as its reference ran it:
+// one value of a set alone, a part of a set or values of two sets have no run that verifies them. Refused:
 //  * soil 4, crop, irr, irrm, tdrn > 0: MPAS stops (mpas_atmphys_lsm_noahmpinit.F:208-212);
 //  * runsrf 8 (and so infdv /= 1, read only there, RunoffSurfaceDynamicVicMod.F90:102-106): the dynamic VIC runoff
 //    reads its local DepthYTmp before setting it when the infiltration capacity is below the water input
@@ -379,8 +383,8 @@ std::string noahmp_options_refused(const NoahmpIopt& o) {
   for (const auto& x : opts)
     if (!x.ok) return std::string("this value of config_noahmp_iopt_") + x.name;
   // the combinations: RGNMA ... RGNMH each verify one set of values together (cppmpas-data ci/rgnm/README.md, the
-  // namelists in tests/namelists/RGNM*), chosen where the options' code is independent, so each value also alone (as
-  // the MYNN sets); a part of a set or values of two sets together have no run that verifies them
+  // namelists in tests/namelists/RGNM*); only a whole set is accepted: a value alone, a part of a set or values of two
+  // sets together have no run that verifies them
   static const int sets[8][17] = {
       // dveg crs btr runsrf runsub sfc frz inf rad alb snf tksno tbot stc gla rsf soil
       {1, 2, 2, 1, 1, 2, 2, 2, 1, 2, 2, 2, 1, 2, 2, 1, 2},  // RGNMA
@@ -398,14 +402,13 @@ std::string noahmp_options_refused(const NoahmpIopt& o) {
                        d.alb,  d.snf, d.tksno, d.tbot, d.stc,    d.gla, d.rsf, d.soil};
   int changed = 0;
   for (int k = 0; k < 17; ++k) changed += have[k] != def[k];
-  if (changed <= 1) return "";  // the Registry defaults, or one value of a set alone (the range checks above)
+  if (changed == 0) return "";  // the Registry defaults (RGNMP)
   for (const auto& s : sets) {
     bool same = true;
     for (int k = 0; k < 17; ++k) same = same && have[k] == s[k];
     if (same) return "";
   }
-  return "this combination of config_noahmp_iopt_* values (verified: each value of RGNMA ... RGNMH alone, or a whole "
-         "set)";
+  return "this combination of config_noahmp_iopt_* values (verified: exactly one whole set of RGNMA ... RGNMH)";
 }
 
 // The soundings only read the state (SD:228-330), but a run with them counts only in a configuration a sounding run
@@ -669,7 +672,7 @@ void check_physics_supported(const PhysicsConfig& c) {
     // a 2 h forecast: MPAS's own stops near 03:00), RGMYP (cloudpdf 0, scaleaware 0, dheat_opt 0, mixscalars 0),
     // RGMYM (mixlength 0, stfunc 0), RGMYB (cloudpdf 1, mixlength 1, topdown 1, edmf_mom 1, edmf_tke 1, edmf_output
     // 1, mixqt 1, tkebudget 1), RGMYC (edmf 0, mixclouds 0) and RGMYT (tkeadvect, with its restart) prove each set
-    // whole; the options of a set switch independent code (none turns another's code off), so each value also alone.
+    // whole, and only whole: a value of a set alone or a part of a set has no run (mynn_options_refused).
     // edmf_dd = 1 is refused: DDMF_JPL's stratocumulus branch, which runs from the first step in RGMYD
     // (mpas842-dbl-rgmyd-002: 57067 "qstar=" lines in its forecast's output), starts condensation_edmf from QCn before
     // QCn is set (BS:6166), a value MPAS's own code does not define. Any other combination, value or restart (but
@@ -887,7 +890,9 @@ void check_physics_supported(const PhysicsConfig& c) {
   // RGSST, RGOV and RGOFF each prove one set of overrides of mesoscale_reference, and RGCPSST, RGCPOV and RGCPOFF the
   // same sets with convection_permitting, all of it at once: a part of a set (e.g. only the convection off) or two
   // sets together have no run that verifies them. RGCPOFF has no config_ysu_pblmix, which MPAS reads only for YSU
-  // (mpas_atmphys_driver_pbl.F:382-393): with convection_permitting its set is the other five switches
+  // (mpas_atmphys_driver_pbl.F:382-393): with convection_permitting its set is the other five switches. (With YSU and
+  // convection_permitting, RGCPYSU and RGCPYSO, config_ysu_pblmix and every override set are refused by the pairs'
+  // own check above: no run verifies them)
   {
     const bool s1 = c.config_sst_update, s2 = c.config_sstdiurn_update, s3 = c.config_deepsoiltemp_update;
     const bool sst = s1 || s2 || s3;
@@ -988,8 +993,8 @@ void check_physics_supported(const PhysicsConfig& c) {
                           : x_mp ? " with config_microp_scheme = 'off'"
                                  : " with config_lsm_scheme = 'off'";
     if (c.config_do_restart) no("config_do_restart = true" + w);
-    if (cu_other || cam || nmp || cft || sfc || tha || c.config_gwdo_scheme == "bl_ugwp_gwdo")
-      no("another scheme change" + w);
+    if (cu_other || cam || nmp || cft || sfc || tha || ysu_cp || mynn_mr || c.config_gwdo_scheme == "bl_ugwp_gwdo")
+      no(std::string("another scheme change") + w);  // (the PBL / surface-layer pairs: RGCPYSU, RGCPYSO, RGMYNN)
     if (c.config_microp_re) no("config_microp_re = true" + w);
     overrides(w);
     if (c.config_oml1d) no(std::string("config_oml1d = true") + w);
