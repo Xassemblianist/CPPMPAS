@@ -23,8 +23,8 @@ namespace cppmpas {
 namespace {
 
 // src/framework/mpas_constants.F:43-56 (rvord = rv / rgas, folded with one correctly rounded division as gfortran does)
-constexpr real kRgas = 287.0;
-constexpr real kRv = 461.6;
+constexpr real kRgas = real(287.0);
+constexpr real kRv = real(461.6);
 constexpr real kRvord = kRv / kRgas;
 
 // The window RGIAU verifies (the Registry default, Registry.xml:428)
@@ -34,11 +34,11 @@ constexpr double kVerifiedWindow = 21600.0;
 
 // IAU:32-85
 real atm_iau_coef(const std::string& iau_opt, real time_window_sec, int itimestep, real dt) {
-  real wgt_iau = 0.;  // IAU:60
+  real wgt_iau = real(0.);  // IAU:60
   if (iau_opt == "on") {  // IAU:75 (trim(iau_opt) == 'on': the namelist value without trailing blanks)
     // IAU:77 nint(time_window_sec / dt): gfortran's nint of a real(8) is lround (half away from zero)
     const long nsteps_iau = std::lround(time_window_sec / dt);
-    if (itimestep <= nsteps_iau) wgt_iau = 1.0 / time_window_sec;  // IAU:80-82
+    if (itimestep <= nsteps_iau) wgt_iau = real(1.0) / time_window_sec;  // IAU:80-82
   }
   return wgt_iau;
 }
@@ -48,7 +48,7 @@ void atm_add_tend_anal_incr(const IauFields& iau, const Mesh& m, const State& s,
                             int itimestep, real dt) {
   // IAU:186-190: the weight of this step; nothing to add when it is essentially zero
   const real wgt_iau = atm_iau_coef(iau.option, iau.window, itimestep, dt);
-  if (wgt_iau <= 1.0e-12) return;
+  if (wgt_iau <= real(1.0e-12)) return;
   const int nVertLevels = m.nVertLevels;
   const int moist_start = f.moist_start, moist_end = f.moist_end, index_qv = f.index_qv;
   // scalars_amb(moist_start:moist_end, k, i) (IAU:262-263) indexes the tend_iau var_array with the state's moist
@@ -75,15 +75,15 @@ void atm_add_tend_anal_incr(const IauFields& iau, const Mesh& m, const State& s,
   // theta and the moist scalars, then tend_th as a tendency of theta_m into tend_rtheta
   parallel_for(1, m.nCellsSolve(), [=] CPPMPAS_LAMBDA(int i) {
     for (int k = 1; k <= nVertLevels; ++k) {
-      const real theta = theta_m(k, i) / (1. + kRvord * scalars(index_qv, k, i));  // IAU:258-262
-      real tend_th = 0.;                                                            // IAU:233
+      const real theta = theta_m(k, i) / (real(1.) + kRvord * scalars(index_qv, k, i));  // IAU:258-262
+      real tend_th = real(0.);                                                            // IAU:233
       // IAU:266-270 (tend_th(k,i) + wgt * (...): 0 + x keeps MPAS's sign of zero)
       tend_th = tend_th + wgt_iau * (theta_amb(k, i) * rho_zz(k, i) + theta * rho_amb(k, i) / zz(k, i));
       for (int n = moist_start; n <= moist_end; ++n)
         tend_scalars(n, k, i) =
             tend_scalars(n, k, i) + wgt_iau * (scalars_amb(n, k, i) * rho_zz(k, i) + scalars(n, k, i) * rho_amb(k, i) / zz(k, i));
       // IAU:274-279 ((1. + rvord*qv) * tend_th + (rvord * theta) * tend_qv, with tend_qv just updated)
-      tend_th = (1. + kRvord * scalars(index_qv, k, i)) * tend_th + kRvord * theta * tend_scalars(index_qv, k, i);
+      tend_th = (real(1.) + kRvord * scalars(index_qv, k, i)) * tend_th + kRvord * theta * tend_scalars(index_qv, k, i);
       tend_rtheta(k, i) = tend_rtheta(k, i) + tend_th;
     }
   });
@@ -143,7 +143,7 @@ void read_iau_stream(const std::string& streams_path, const std::string& dir, co
       throw Error("IAU: scalars_amb's constituent " + a + " is not the state's constituent " + std::to_string(n) +
                   " (a moist group that differs from the state's has no verified port)");
   }
-  iau.scalars.allocate({ns, m.nVertLevels, m.nCells + 1}, 0.0);
+  iau.scalars.allocate({ns, m.nVertLevels, m.nCells + 1}, real(0.0));
   for (int n = 1; n <= ns; ++n) {
     const std::string& a = iau.scalar_names[static_cast<std::size_t>(n - 1)];
     if (!f.has_var(a)) throw Error("Error reading IAU files: " + path + " lacks " + a);

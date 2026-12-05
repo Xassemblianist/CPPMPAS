@@ -51,19 +51,19 @@ CPPMPAS_HD inline const AerosolTables& tables() {
 
 // gt_aod (TA:23-210) for layer k of one column: taod5503d = AOD_wfa + AOD_ifa
 CPPMPAS_HD inline real gt_aod_layer(real p_phy, real dz8w, real t_phy, real qvapor, real nwfa, real nifa) {
-  const real rhoa = p_phy / (287. * t_phy);  // TA:139-176
-  int t_idx = static_cast<int>(std::lround(10.999 - 0.0333 * t_phy));
+  const real rhoa = p_phy / (real(287.) * t_phy);  // TA:139-176
+  int t_idx = static_cast<int>(std::lround(real(10.999) - real(0.0333) * t_phy));
   t_idx = t_idx < 4 ? t_idx : 4;
   t_idx = 1 > t_idx ? 1 : t_idx;
   const real qvsat = rslf(p_phy, t_phy);
-  const real RH = sel_lt(sel_gt(qvapor / qvsat * 100., 10.1), 98.);  // MIN(98., MAX(10.1, ...))
+  const real RH = sel_lt(sel_gt(qvapor / qvsat * real(100.), real(10.1)), real(98.));  // MIN(98., MAX(10.1, ...))
   int RH_idx, RH_idx1, RH_idx2;
   real a_RH, b_RH, rh_d;
   if (RH < 60) {
     RH_idx1 = 1;
     RH_idx2 = 2;
   } else if (RH >= 60 && RH < 80) {
-    a_RH = 0.1;
+    a_RH = real(0.1);
     b_RH = -4;
     RH_idx = static_cast<int>(std::lround(a_RH * RH + b_RH));
     rh_d = RH - tables().rh_arr[RH_idx - 1];
@@ -79,8 +79,8 @@ CPPMPAS_HD inline real gt_aod_layer(real p_phy, real dz8w, real t_phy, real qvap
       }
     }
   } else {
-    a_RH = 0.2;
-    b_RH = -12.;
+    a_RH = real(0.2);
+    b_RH = -real(12.);
     RH_idx = static_cast<int>(std::lround(a_RH * RH + b_RH));
     RH_idx = 8 < RH_idx ? 8 : RH_idx;
     rh_d = RH - tables().rh_arr[RH_idx - 1];
@@ -111,12 +111,12 @@ CPPMPAS_HD inline real gt_aod_layer(real p_phy, real dz8w, real t_phy, real qvap
 
 // calc_relative_humidity (SA:890-921) for layer k (k = 1 .. kte, `lane`: a _ZGVbN2v_exp lane of the vectorised k loop)
 CPPMPAS_HD inline real relative_humidity(real p, real t3d, real qv3d, bool lane) {
-  const real tc = t3d - 273.15;
+  const real tc = t3d - real(273.15);
   const real rv = sel_gt(qv3d, real(0.));
-  const real x = (17.6 * tc) / (tc + 243.5);
-  const real es = 6.112 * (lane ? libm::mvec_exp(x) : libm::exp(x));
-  const real e = 0.01 * rv * p / (rv + 0.62197);
-  return sel_lt(sel_gt(100. * e / es, 0.), 99.);
+  const real x = (real(17.6) * tc) / (tc + real(243.5));
+  const real es = real(6.112) * (lane ? libm::mvec_exp(x) : libm::exp(x));
+  const real e = real(0.01) * rv * p / (rv + real(0.62197));
+  return sel_lt(sel_gt(real(100.) * e / es, real(0.)), real(99.));
 }
 
 // The Lagrange weights of calc_spectral_*_rrtmg_sw (SA:563-578, 685-698, 800-813) for one relative humidity:
@@ -127,7 +127,7 @@ struct LagrangeNodes {
 };
 CPPMPAS_HD inline LagrangeNodes lagrange(real rh) {
   constexpr int N_RH = 8, N_INT_POINTS = 4;
-  const double* rhs = tables().rhs;
+  const real* rhs = tables().rhs;
   int ii = 1;
   while ((ii <= N_RH) && (rh > rhs[ii - 1])) ii = ii + 1;
   LagrangeNodes n;
@@ -136,7 +136,7 @@ CPPMPAS_HD inline LagrangeNodes lagrange(real rh) {
   n.imax = ii + N_INT_POINTS / 2;
   n.imax = N_RH < n.imax ? N_RH : n.imax;
   for (int jj = n.imin; jj <= n.imax; ++jj) {
-    real lj = 1.;
+    real lj = real(1.);
     for (int k = n.imin; k <= n.imax; ++k)
       if (k != jj) lj = lj * (rh - rhs[k - 1]) / (rhs[jj - 1] - rhs[k - 1]);
     n.lj[jj - 1] = lj;
@@ -151,7 +151,7 @@ CPPMPAS_HD inline void spectral_layer(real rh, int aer_t, real aod5503d, Out&& o
   const LagrangeNodes n = lagrange(rh);
   const AerosolTables& T = tables();
   for (int ib = 1; ib <= kBands; ++ib) {
-    real tau = 0., ssa = 0., asy = 0.;  // SA:567, 690, 805
+    real tau = real(0.), ssa = real(0.), asy = real(0.);  // SA:567, 690, 805
     for (int jj = n.imin; jj <= n.imax; ++jj) {
       tau = tau + n.lj[jj - 1] * T.raod_lut[aer_t - 1][jj - 1][ib - 1] * aod5503d;
       ssa = ssa + n.lj[jj - 1] * T.ssa_lut[aer_t - 1][jj - 1][ib - 1];

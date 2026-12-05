@@ -59,7 +59,8 @@ FP64 build does for PRECISION=double (CONSTITUTION.md). This file is the plan an
   err_fp32_* test (tests/fp32.cmake):
   - check_dycore_supported (atm_dycore.cpp): a scheme other than 'suite' with mesoscale_reference (except the
     verified single changes, fp32_single_change: cu_kain_fritsch, cu_tiedtke, sf_noahmp, sf_monin_obukhov,
-    cld_fraction_thompson) or convection_permitting; config_radt_cld_overlap, config_microphysics_top, config_n_microp, config_greeness_update,
+    cld_fraction_thompson, mp_thompson_aerosols, the convection / GWDO / cloud fraction 'off') or
+    convection_permitting; config_radt_cld_overlap, config_microphysics_top, config_n_microp, config_greeness_update,
     config_oml1d (config_radt_cld_dcorrlen and config_urban_physics are refused there too but never reach it alone);
     the LES models; a variable-resolution mesh (meshDensity other than 1 anywhere: every reference has 1, so the
     meshDensity pows are pow(1, x)); a physics suite on another mesh than RG's, x1.40962 or RGL's limited area (nCells 10242, 40962 or 3621,
@@ -70,14 +71,14 @@ FP64 build does for PRECISION=double (CONSTITUTION.md). This file is the plan an
     namelist table first: the SST / skin / deep-soil updates (RGSST), config_microp_re (RGRE), the buckets and the
     convection / PBL intervals (RGOV), the albedo options and config_ysu_pblmix (RGOFF) are verified) and every
     config_mynn_* value off MPAS's default (the option sets RGMYL .. RGMYT have FP64 references only).
-  - the run command (tools/cppmpas.cpp), before any file is read: config_IAU_option = 'on' (the lateral boundaries
-    are verified by RGL and RGLR).
+  - (the lateral boundaries and the IAU are verified by RGL, RGLR and RGIAU: the run command's early refusals are
+    gone)
   - CMake: no FP32 MPI build (CPPMPAS_SINGLE_PRECISION with CPPMPAS_MPI) and no FP32 CUDA build.
   SC's Kessler, RG's mesoscale_reference and RGCP's convection_permitting (every scheme 'suite', the options at their
   defaults, one rank, RG's mesh) and the single changes of mesoscale_reference above are verified; the other physics
   code compiles in FP32 but is unverified, and UGWP and CAM's r8 copies throw.
 - Left as they are (inert under the refusals): atm_compute_mesh_scaling's cell loop keeps the double build's pair
-  rule (meshDensity is 1); the double build's pair rules of CAM and init_thompson_aerosols_forMPAS (refused schemes; each needs its 4-lane rule before its refusal is lifted); a double
+  rule (meshDensity is 1); the double build's pair rules of CAM (refused; each needs its 4-lane rule before its refusal is lifted); a double
   input variable is read and rounded to float (no reference has one; netCDF's NC_ERANGE for a value beyond the float
   range is an error where MPAS gives Inf).
 - Mixed kinds as declared in the convection_permitting schemes: Thompson (mp_thompson.hpp `RK` for MT's REAL, double
@@ -125,7 +126,11 @@ stream and the restart run from 24:00, mpas842-sgl-rgsst-002; physics_update_sst
 executable's, checked by static_assert); RGDT (x1.40962, config_dt = 480 s from 09 UTC, 6 h, mpas842-sgl-rgdt-002); Noah-MP's option sets RGNMC .. RGNMH
 (mpas842-sgl-rgnmcd-002, rgnmef-002, rgnmgh-002); RGDEF (MPAS's default configuration on x1.40962, 24 h,
 mpas842-sgl-rgdef-002); the limited-area mesh with the lateral boundaries, RGL (steps, 24 h forecast,
-mpas842-sgl-rgl-002) and RGLR (the forecast and the restart run from 09:00, mpas842-sgl-rglr-002). AMD and Intel references
+mpas842-sgl-rgl-002) and RGLR (the forecast and the restart run from 09:00, mpas842-sgl-rglr-002); Noah-MP's RGNMA and
+RGNMB (mpas842-sgl-rgnmab-002); RGTHA (Thompson with the aerosols on the single-change package, mpas842-sgl-rgtha-002:
+the aerosol profile's 4-lane expf of init_thompson_aerosols_formpas and the RRTMG shortwave aerosol optics of aer_opt 3
+in REAL, their DATA tables and literals binary32); RGIAU (the IAU, mpas842-sgl-rgiau-002, whose increments the single
+recipe writes in single precision: cppmpas-data 62eec37). AMD and Intel references
 are identical (refcompare). mpas842-sgl-rg-001 / -002 (RG, mesoscale_reference) exist for phase 2. Lane rules read
 from the single executable so far: atm_recover_large_step_variables, atm_init_coupled_diagnostics,
 atm_initialize_deformation_weights (sphere path), Kessler's sedimentation and production loops (n >= 4); the
@@ -198,7 +203,7 @@ unrolled copies), and what verifies each:
 | module_ra_cam_support::trcmix | N2v_cos x2 | open |
 | module_ra_cam_support::trcplk | N2v_exp x9, N2vv_pow x2 | open |
 | module_ra_cam_support::trcpth | N2v_exp x10, N2vv_pow x2 | open |
-| module_ra_rrtmg_sw_aerosols::calc_aerosol_rrtmg_sw | N4v_expf x2, N4v_logf x16 | open |
+| module_ra_rrtmg_sw_aerosols::calc_aerosol_rrtmg_sw | N4v_expf x2, N4v_logf x16 | RGTHA (the expf of the RH loop; the logf are the Angstrom options MPAS does not run) |
 | module_sf_bep_bem::albwindow | N4v_sinf x2, N4vv_powf x4 | open |
 | module_sf_bep_bem::bep1d | N4vv_powf x16 | open |
 | module_sf_bep_bem::bep_bem | N4vv_powf x16 | open |
@@ -208,7 +213,7 @@ unrolled copies), and what verifies each:
 | module_sf_sfclay::sfclayinit | N4v_atanf x1, N4v_logf x3, N4vv_powf x1 | RGSFC |
 | mpas_atmphys_driver_cloudiness::driver_cloudiness | N4vv_powf x1 | RG |
 | mpas_atmphys_driver_convection::driver_convection | N4vv_powf x1 | RG |
-| mpas_atmphys_init_microphysics::init_thompson_aerosols_formpas | N4v_expf x2 | open |
+| mpas_atmphys_init_microphysics::init_thompson_aerosols_formpas | N4v_expf x2 | RGTHA |
 | mpas_atmphys_interface::mpas_to_physics | N4v_expf x1, N4v_logf x2 | RG |
 | mpas_convective_diagnostics::convective_diagnostics_compute | N4v_expf x1, N4v_logf x1, N4vv_powf x1 | RG (diag stream) |
 | mpas_geometry_utils::mpas_unit_test_wachspress_hexagon | N4v_cosf x1, N4v_sinf x1 | unit test only |

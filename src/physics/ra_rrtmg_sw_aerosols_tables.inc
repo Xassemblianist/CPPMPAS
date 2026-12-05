@@ -4,9 +4,9 @@
 // raod_lut / ssa_lut / asy_lut(N_AER_TYPES, N_BANDS, N_RH) (module_ra_rrtmg_sw_aerosols.F DATA), stored
 // [type][rh][band]; gt_aod's lookup_tabl(rind, 4, 2) stored [rh][temp][species]
 struct AerosolTables {
-  double raod_lut[3][8][14], ssa_lut[3][8][14], asy_lut[3][8][14];
-  double gt_aod_lookup[8][4][2];
-  double rh_arr[8], rhs[8];
+  real raod_lut[3][8][14], ssa_lut[3][8][14], asy_lut[3][8][14];
+  real gt_aod_lookup[8][4][2];
+  real rh_arr[8], rhs[8];
 };
 inline constexpr AerosolTables kAerosolTables = {
   // raod_lut

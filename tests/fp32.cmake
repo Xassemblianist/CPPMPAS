@@ -341,8 +341,7 @@ foreach(spec
     "dycore_greeness|physics|config_greeness_update|'05:00:00'|off its default has no verified port in the FP32 build"
     "dycore_oml1d|physics|config_oml1d|true|off its default has no verified port in the FP32 build"
     "physics_sounding|soundings|config_sounding_interval|'01:00:00'|off RG's value has no verified port in the FP32 build"
-    "physics_o3climatology|physics|config_o3climatology|false|off RG's value has no verified port in the FP32 build"
-    "iau|IAU|config_IAU_option|'on'|config_IAU_option = 'on' has no verified port in the FP32 build")
+    "physics_o3climatology|physics|config_o3climatology|false|off RG's value has no verified port in the FP32 build")
   string(REPLACE "|" ";" f "${spec}")
   list(GET f 0 name)
   list(GET f 1 group)
@@ -382,10 +381,10 @@ cppmpas_fp32_rg_case(RGSST mpas842-sgl-rgsst-002 ${_s} 165 28 3336 restart.2026-
   ARGS --sfc-dir '@REF@/sfc' STEPARGS --sfc-streams '@REF@/steps/streams.atmosphere')
 # RGDT (x1.40962, the default configuration with config_dt = 480 s and a 09 UTC start, 6 h: no restart run)
 cppmpas_fp32_rg_case(RGDT mpas842-sgl-rgdt-002 ${_s} 165 6 821 "" 0 0 7200)
-# Noah-MP's option sets RGNMC .. RGNMH (cppmpas-data ci/rgnm: RGNMP's package with other config_noahmp_iopt_*
+# Noah-MP's option sets RGNMA .. RGNMH (cppmpas-data ci/rgnm: RGNMP's package with other config_noahmp_iopt_*
 # values, two cases per reference release)
-foreach(_p cd ef gh)
-  foreach(_c IN ITEMS C D E F G H)
+foreach(_p ab cd ef gh)
+  foreach(_c IN ITEMS A B C D E F G H)
     string(TOLOWER ${_c} _l)
     if(_p MATCHES "${_l}")
       cppmpas_fp32_rg_case(RGNM${_c} mpas842-sgl-rgnm${_p}-002 ${_s} 165 16 2198 ${_r} 9 1193 7200)
@@ -400,3 +399,20 @@ cppmpas_fp32_rg_case(RGL mpas842-sgl-rgl-002 ${_s} 165 15 1772 "" 0 0 7200
   ARGS --lbc-dir '@REF@/lbc' STEPARGS --lbc-streams '@REF@/steps/streams.atmosphere')
 cppmpas_fp32_rg_case(RGLR mpas842-sgl-rglr-002 ${_s} 0 16 2068 restart.2026-10-12_09.00.00.nc 11 1336 7200 NOSTEPS
   ARGS --lbc-dir '@REF@/lbc')
+# RGTHA: Thompson with the aerosols (mp_thompson_aerosols) on the single-change package: scalars ni, nr, nc, nifa, nwfa,
+# the reference run's Thompson tables, the RRTMG shortwave aerosol optics (aer_opt 3)
+cppmpas_fp32_rg_case(RGTHA mpas842-sgl-rgtha-002 qv,qc,qr,qi,qs,qg,ni,nr,nc,nifa,nwfa 220 16 2121 ${_r} 9 1162 7200
+  ARGS --thompson '@REF@/tables')
+# RGIAU: the IAU ('on', the 6 h window) on RG's package (mpas842-sgl-rgiau-002: its increments x1.10242.AmB.*.nc in
+# single precision, linked under the start and the restart time as the reference runs read them): steps 0-10, the
+# 12 h forecast (the restarts at 03:10, 06:20, 09:30) and the restart run from 03:10, inside the window
+set(REF32_RGIAU ${CPPMPAS_REFS_DIR}/mpas842-sgl-rgiau-002/RGIAU)
+set(RGIAU32_LINKS ${W}/fp32_iau_RGIAU)
+add_test(NAME fp32_iau_links_RGIAU COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${RGIAU32_LINKS}' && mkdir -p '${RGIAU32_LINKS}' && test -f '${REF32_RGIAU}/iau/${RGIAU_AMB}' && ln -s '${REF32_RGIAU}/iau/${RGIAU_AMB}' '${RGIAU32_LINKS}/${RGIAU_AMB}' && ln -s '${REF32_RGIAU}/iau/${RGIAU_AMB}' '${RGIAU32_LINKS}/x1.10242.AmB.2026-10-12_03.10.00.nc'")
+set_tests_properties(fp32_iau_links_RGIAU PROPERTIES FIXTURES_SETUP fp32_iau_RGIAU FIXTURES_REQUIRED work_dir)
+cppmpas_fp32_rg_case(RGIAU mpas842-sgl-rgiau-002 ${_s} 165 13 1928 restart.2026-10-12_03.10.00.nc 5 712 7200
+  ARGS --iau-dir '${RGIAU32_LINKS}' STEPARGS --iau-streams '@REF@/steps/streams.atmosphere')
+foreach(_t fp32_dycore_run_RGIAU fp32_dycore_run_long_RGIAU fp32_dycore_run_RGIAU_restart)
+  set_property(TEST ${_t} APPEND PROPERTY FIXTURES_REQUIRED fp32_iau_RGIAU)
+endforeach()

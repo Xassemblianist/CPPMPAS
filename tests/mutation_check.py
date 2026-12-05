@@ -3155,6 +3155,16 @@ MUTATIONS += [
      "    if (false)", ["err_fp32_mesh_levels", "err_fp32_mesh_cells"]),
 ]
 
+# FP32 RGTHA (Thompson aerosols: the aerosol profile's 4-lane expf, the RRTMG SW aerosol optics in REAL)
+MUTATIONS += [
+    ("src/physics/mpas_atmphys_microphysics_thompson.cpp", "        const bool lane = libm::mvec_lane(i, n);",
+     "        const bool lane = false;", ["fp32_dycore_RGTHA_mpas_compare"]),
+    ("src/physics/ra_rrtmg_sw_aerosols_tables.inc", "  real raod_lut[3][8][14], ssa_lut[3][8][14], asy_lut[3][8][14];",
+     "  double raod_lut[3][8][14], ssa_lut[3][8][14], asy_lut[3][8][14];", ["fp32_dycore_RGTHA_mpas_compare"]),
+    ("src/physics/ra_rrtmg_sw_aerosols.hpp", "  const real e = real(0.01) * rv * p / (rv + real(0.62197));",
+     "  const real e = 0.01 * rv * p / (rv + 0.62197);", ["fp32_dycore_RGTHA_mpas_compare"]),
+]
+
 def ctest(build, regex):
     """CTest on the tests the regex selects, one at a time (-j 1 overrides CTEST_PARALLEL_LEVEL)"""
     # without CTEST_OUTPUT_ON_FAILURE: a failing test's own output could hold a line that reads as another test's status

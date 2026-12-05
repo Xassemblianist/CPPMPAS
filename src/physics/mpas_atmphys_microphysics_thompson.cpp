@@ -115,10 +115,17 @@ bool init_thompson_aerosols_forMPAS(int nCellsSolve, int nVertLevels, FView<cons
       const real e12 = libm::exp(-((H(2, iCell) - H(1, iCell)) / real(1000.)) * ni3);
       scalars(index, 1, iCell) = na1 + na0 * e12;
       scalars(index, 2, iCell) = na1 + na0 * e12;
-      const int n = nVertLevels - 2;  // k = 3 .. nVertLevels: _ZGVbN2v_exp pairs from k = 3, the odd last scalar
+      // k = 3 .. nVertLevels: _ZGVbN2v_exp pairs from k = 3, the odd last scalar; in MPAS single one _ZGVbN4v_expf
+      // per four levels from k = 3 and expf@plt for the n mod 4 last (objdump of the mpas-8.4.2-single asset's
+      // init_thompson_aerosols_formpas: libm::mvec_lane)
+      const int n = nVertLevels - 2;
       for (int k = 3; k <= nVertLevels; ++k) {
         const int i = k - 3;
+#if defined(CPPMPAS_SINGLE_PRECISION)
+        const bool lane = libm::mvec_lane(i, n);
+#else
         const bool lane = n > 1 && !((n & 1) && i == n - 1);
+#endif
         const real x = -((H(k, iCell) - H(1, iCell)) / real(1000.)) * ni3;
         scalars(index, k, iCell) = na1 + na0 * (lane ? libm::mvec_exp(x) : libm::exp(x));
       }

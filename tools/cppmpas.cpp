@@ -368,12 +368,8 @@ int run(int argc, char** argv) {
     if (a.streams.empty() && clock_nml.at("config_stop_time") != "none")
       throw Error("run: config_stop_time without --streams has no verified port (--steps gives the run's length)");
 #if defined(CPPMPAS_SINGLE_PRECISION)
-    // the FP32 build (MPAS PRECISION=single): the lateral boundaries as RGL and RGLR verify them (mpas842-sgl-rgl-002,
-    // rglr-002; the FP64 build's checks below); no single-precision reference runs the IAU: refused before any stream
-    // or file is read
-    if (clock_nml.at("config_iau_option") != "off")
-      throw Error("dycore: config_IAU_option = '" + clock_nml.at("config_iau_option") +
-                  "' has no verified port in the FP32 build (MPAS PRECISION=single)");
+    // the FP32 build (MPAS PRECISION=single): the lateral boundaries (RGL, RGLR: mpas842-sgl-rgl-002, rglr-002) and
+    // the IAU (RGIAU, mpas842-sgl-rgiau-002) as the FP64 build's checks below allow them
 #endif
     const std::vector<std::string> want = active_scalars(cfg);
     if (a.scalars != want) throw Error("--scalars must be the scalars the namelist activates");

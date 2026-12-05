@@ -185,6 +185,7 @@ void check_dycore_supported(const DycoreConfig& c, const Mesh& m, const State& s
     if (x == &c.config_lsm_scheme) return *x == "sf_noahmp";
     if (x == &c.config_sfclayer_scheme) return *x == "sf_monin_obukhov";
     if (x == &c.config_radt_cld_scheme) return *x == "cld_fraction_thompson";
+    if (x == &c.config_microp_scheme) return *x == "mp_thompson_aerosols";  // RGTHA (mpas842-sgl-rgtha-002)
     return false;
   };
   // mesoscale_reference (RG, mpas842-sgl-rg-002) or convection_permitting (RGCP, mpas842-sgl-rgcp-002) with every
