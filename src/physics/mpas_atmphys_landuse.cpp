@@ -80,39 +80,39 @@ int landuse_init_forMPAS(const std::string& table_dir, int julday, const Landuse
   for (int iCell = 1; iCell <= mesh.nCells; ++iCell) {  // LU:233-280
     int isn = 1;
     if (julday < 105 || julday >= 288) isn = 2;
-    if (mesh.latCell(iCell) < 0.) isn = 3 - isn;
+    if (mesh.latCell(iCell) < real(0.)) isn = 3 - isn;
     int is = ivgtyp(iCell);
     if (is == 0) is = iswater;
     if (is < 1 || is > lucats || isice < 1 || isice > lucats)
       throw Error("landuse_init_forMPAS: a land-use category outside the table (MPAS would read out of bounds)");
-    if (!cfg.config_sfc_albedo) albbck(iCell) = A(albd, is, isn) / 100.;
+    if (!cfg.config_sfc_albedo) albbck(iCell) = A(albd, is, isn) / real(100.);
     sfc_albedo(iCell) = albbck(iCell);
-    if (snowc(iCell) > 0.5) {
-      albbck(iCell) = A(albd, isice, isn) / 100.;
+    if (snowc(iCell) > real(0.5)) {
+      albbck(iCell) = A(albd, isice, isn) / real(100.);
       if (cfg.config_sfc_albedo)
         sfc_albedo(iCell) = snoalb(iCell);
       else
         sfc_albedo(iCell) = albbck(iCell) / (1 + A(scfx, is, isn));
     }
-    thc(iCell) = A(therin, is, isn) / 100.;
-    z0(iCell) = A(sfz0, is, isn) / 100.;
+    thc(iCell) = A(therin, is, isn) / real(100.);
+    z0(iCell) = A(sfz0, is, isn) / real(100.);
     znt(iCell) = z0(iCell);
     embck(iCell) = A(sfem, is, isn);
     sfc_emiss(iCell) = embck(iCell);
     if (mavail) (*mavail)(iCell) = A(slmo, is, isn);
-    if (ust) (*ust)(iCell) = 0.0001;
+    if (ust) (*ust)(iCell) = real(0.0001);
     if (xice(iCell) >= cfg.xice_threshold) {
-      albbck(iCell) = A(albd, isice, isn) / 100.;
+      albbck(iCell) = A(albd, isice, isn) / real(100.);
       embck(iCell) = A(sfem, isice, isn);
       if (cfg.config_frac_seaice) {
-        sfc_albedo(iCell) = xice(iCell) * albbck(iCell) + (1 - xice(iCell)) * 0.08;
-        sfc_emiss(iCell) = xice(iCell) * embck(iCell) + (1 - xice(iCell)) * 0.98;
+        sfc_albedo(iCell) = xice(iCell) * albbck(iCell) + (1 - xice(iCell)) * real(0.08);
+        sfc_emiss(iCell) = xice(iCell) * embck(iCell) + (1 - xice(iCell)) * real(0.98);
       } else {
         sfc_albedo(iCell) = albbck(iCell);
         sfc_emiss(iCell) = embck(iCell);
       }
-      thc(iCell) = A(therin, isice, isn) / 100.;
-      z0(iCell) = A(sfz0, isice, isn) / 100.;
+      thc(iCell) = A(therin, isice, isn) / real(100.);
+      z0(iCell) = A(sfz0, isice, isn) / real(100.);
       znt(iCell) = z0(iCell);
       if (mavail) (*mavail)(iCell) = A(slmo, isice, isn);
     }
@@ -148,7 +148,7 @@ int mmd[12] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
 void get_julgmt(const std::string& date_str, int& julyr, int& julday, real& gmt) {
   const int ny = field(date_str, 0, 4), nm = field(date_str, 5, 2), nd = field(date_str, 8, 2);
   const int nh = field(date_str, 11, 2), ni = field(date_str, 14, 2), ns = field(date_str, 17, 2);
-  gmt = nh + real(ni) / 60. + real(ns) / 3600.;  // DT:68 (float: default real, 8 bytes)
+  gmt = nh + real(ni) / real(60.) + real(ns) / real(3600.);  // DT:68 (float: default real, 8 bytes)
   const int my1 = ny % 4, my2 = ny % 100, my3 = ny % 400;
   if ((my1 == 0 && my2 != 0) || my3 == 0) mmd[1] = 29;
   julday = nd;
@@ -221,8 +221,8 @@ void physics_update_surface(const std::string& current_date, bool config_sfc_alb
   if (config_sfc_albedo) {  // US:85-93
     monthly_interp_to_date(nCellsSolve, current_date, albedo12m, sfc_albbck);
     for (int iCell = 1; iCell <= nCellsSolve; ++iCell) {
-      sfc_albbck(iCell) = sfc_albbck(iCell) / 100.;
-      if (landmask(iCell) == 0) sfc_albbck(iCell) = 0.08;
+      sfc_albbck(iCell) = sfc_albbck(iCell) / real(100.);
+      if (landmask(iCell) == 0) sfc_albbck(iCell) = real(0.08);
     }
   }
   monthly_interp_to_date(nCellsSolve, current_date, greenfrac, vegfra);  // US:96

@@ -478,14 +478,20 @@ void dump_thompson_init(const ThompsonTables& t, const std::string& path) {
   put("k_w", &r.k_w, 1); put("pi5", &r.pi5, 1); put("lamda4", &r.lamda4, 1);
   const double mw[2] = {r.m_w_0.re, r.m_w_0.im}, mi[2] = {r.m_i_0.re, r.m_i_0.im};
   put("m_w_0", mw, 2); put("m_i_0", mi, 2);
-  put("xcre", r.xcre, 4); put("xcse", r.xcse, 4); put("xcge", r.xcge, 4); put("xcrg", r.xcrg, 4);
-  put("xcsg", r.xcsg, 4); put("xcgg", r.xcgg, 4);
-  put("xam_r", &r.xam_r, 1); put("xbm_r", &r.xbm_r, 1); put("xmu_r", &r.xmu_r, 1); put("xobmr", &r.xobmr, 1);
-  put("xam_s", &r.xam_s, 1); put("xbm_s", &r.xbm_s, 1); put("xmu_s", &r.xmu_s, 1); put("xoams", &r.xoams, 1);
-  put("xobms", &r.xobms, 1); put("xocms", &r.xocms, 1);
-  put("xam_g", &r.xam_g, 1); put("xbm_g", &r.xbm_g, 1); put("xmu_g", &r.xmu_g, 1); put("xoamg", &r.xoamg, 1);
-  put("xobmg", &r.xobmg, 1); put("xocmg", &r.xocmg, 1);
-  put("xorg2", &r.xorg2, 1); put("xosg2", &r.xosg2, 1); put("xogg2", &r.xogg2, 1);
+  // the real(kind_phys) members (float in the single-precision build) as doubles
+  auto putr = [&](const char* name, const real* a, std::size_t n) {
+    double d[4];
+    for (std::size_t i = 0; i < n; ++i) d[i] = double(a[i]);
+    put(name, d, n);
+  };
+  putr("xcre", r.xcre, 4); putr("xcse", r.xcse, 4); putr("xcge", r.xcge, 4); putr("xcrg", r.xcrg, 4);
+  putr("xcsg", r.xcsg, 4); putr("xcgg", r.xcgg, 4);
+  putr("xam_r", &r.xam_r, 1); putr("xbm_r", &r.xbm_r, 1); putr("xmu_r", &r.xmu_r, 1); putr("xobmr", &r.xobmr, 1);
+  putr("xam_s", &r.xam_s, 1); putr("xbm_s", &r.xbm_s, 1); putr("xmu_s", &r.xmu_s, 1); putr("xoams", &r.xoams, 1);
+  putr("xobms", &r.xobms, 1); putr("xocms", &r.xocms, 1);
+  putr("xam_g", &r.xam_g, 1); putr("xbm_g", &r.xbm_g, 1); putr("xmu_g", &r.xmu_g, 1); putr("xoamg", &r.xoamg, 1);
+  putr("xobmg", &r.xobmg, 1); putr("xocmg", &r.xocmg, 1);
+  putr("xorg2", &r.xorg2, 1); putr("xosg2", &r.xosg2, 1); putr("xogg2", &r.xogg2, 1);
   std::fclose(f);
 }
 

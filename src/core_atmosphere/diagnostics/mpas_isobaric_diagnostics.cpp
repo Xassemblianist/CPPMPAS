@@ -16,6 +16,10 @@
 //  * compute_slp: the t_at_pconst / z_at_pconst loop (IS:1197-1220) calls log twice and pow (scalar,
 //    0x23ece8..0x23edc4); the slp loop (IS:1238-1242) is vectorised over icol, two columns per iteration from
 //    icol = 1, with _ZGVbN2v_exp (0x23f16b) and exp for the last column of an odd ncol (0x23f22f).
+// The single-precision build (mpas-8.4.2-single) vectorises the same loops 4 floats wide: _ZGVbN4v_logf /
+// _ZGVbN4v_expf for the iterations 0 .. 4*(n/4)-1 and up to 3 scalar iterations (logf@plt / expf@plt, 21 and 9 call
+// sites in interp_diagnostics); libm::mvec_lane is the rule of either build (RG's diag stream checks the cells
+// 10241 and 10242 of x1.10242 in single precision).
 #include <algorithm>
 #include <cstddef>
 #include <string>
@@ -115,8 +119,8 @@ void interp_tofixed_pressure(int ncol, int nlev_in, int nlev_out, const FArray<r
 // one thread counts the flags (an integer sum), one thread per column writes slp.
 void compute_slp(int ncol, int nlev_in, const FArray<real>& t_a, const FArray<real>& height_a, const FArray<real>& p_a,
                  int index_qv, const FArray<real>& scalars_a, FArray<real>& slp_a) {
-  constexpr real rr = 287.0, grav = 9.80616, gamma = 0.0065;  // IS:1134
-  constexpr real tc = 273.16 + 17.5, pconst = 100.;           // IS:1137
+  constexpr real rr = real(287.0), grav = real(9.80616), gamma = real(0.0065);  // IS:1134
+  constexpr real tc = real(273.16) + real(17.5), pconst = real(100.);           // IS:1137
   constexpr bool mm5_test = true;                             // IS:1140
   constexpr real gamma_rr_grav = gamma * rr / grav;           // folded by gfortran
   FStorage<int> fail_a(static_cast<std::size_t>(ncol) + 1), nfail_a(1);
@@ -150,17 +154,17 @@ void compute_slp(int ncol, int nlev_in, const FArray<real>& t_a, const FArray<re
   });
   parallel_for(1, ncol, [=] CPPMPAS_LAMBDA(int icol) {
     if (nfail[0] > 0) {  // slp(:) = 0.0 (the dummy's extent: ncol)
-      slp(icol) = 0.0;
+      slp(icol) = real(0.0);
       return;
     }
     int klo = 0, khi = 0;
     (void)levels(icol, klo, khi);
     const real plo = p(klo, icol);  // IS:1189-1220
     const real phi = p(khi, icol);
-    const real tlo = t(klo, icol) * (1. + 0.608 * scalars(index_qv, klo, icol));
-    const real thi = t(khi, icol) * (1. + 0.608 * scalars(index_qv, khi, icol));
-    const real zlo = 0.5 * (height(klo, icol) + height(klo + 1, icol));
-    const real zhi = 0.5 * (height(khi, icol) + height(khi + 1, icol));
+    const real tlo = t(klo, icol) * (real(1.) + real(0.608) * scalars(index_qv, klo, icol));
+    const real thi = t(khi, icol) * (real(1.) + real(0.608) * scalars(index_qv, khi, icol));
+    const real zlo = real(0.5) * (height(klo, icol) + height(klo + 1, icol));
+    const real zhi = real(0.5) * (height(khi, icol) + height(khi + 1, icol));
     const real p_at_pconst = p(1, icol) - pconst;
     const real l1 = libm::log(p_at_pconst / phi), l2 = libm::log(plo / phi);  // log@plt (0x23ece8, 0x23ed03)
     const real t_at_pconst = thi - (thi - tlo) * l1 * l2;
@@ -175,13 +179,13 @@ void compute_slp(int ncol, int nlev_in, const FArray<real>& t_a, const FArray<re
         t_msl = tc;
       } else {
         const real d = t_surf - tc;
-        t_msl = tc - 0.005 * (d * d);
+        t_msl = tc - real(0.005) * (d * d);
       }
     }
     // IS:1238-1242: _ZGVbN2v_exp in pairs from icol = 1, exp for an odd tail
-    const real z_half_lowest = 0.5 * (height(1, icol) + height(2, icol));
-    const real x = (2. * grav * z_half_lowest) / (rr * (t_msl + t_surf));
-    const bool lane = icol <= ncol - ncol % 2;
+    const real z_half_lowest = real(0.5) * (height(1, icol) + height(2, icol));
+    const real x = (real(2.) * grav * z_half_lowest) / (rr * (t_msl + t_surf));
+    const bool lane = libm::mvec_lane(icol - 1, ncol);
     slp(icol) = p(1, icol) * (lane ? libm::mvec_exp(x) : libm::exp(x));
   });
 }
@@ -194,7 +198,7 @@ void compute_layer_mean(FArray<real>& layerMean_a, real p1, real p2, const FArra
   const int nCells = field_in_a.extent(0);
   const int nVertLevels = field_in_a.extent(1);
   if (press_in_a(1, 1) > press_in_a(1, nVertLevels)) {  // 'Error in compute_layer_mean' (log only)
-    for (std::size_t n = 0; n < layerMean_a.size(); ++n) layerMean_a.data()[n] = 0.0;
+    for (std::size_t n = 0; n < layerMean_a.size(); ++n) layerMean_a.data()[n] = real(0.0);
     return;
   }
   const auto field_in = field_in_a.cview(), press_in = press_in_a.cview();
@@ -223,24 +227,24 @@ void compute_layer_mean(FArray<real>& layerMean_a, real p1, real p2, const FArra
       }
     }
     if (k_top == -1 || k_bot == -1) {
-      layerMean(iCell) = 0.0;
+      layerMean(iCell) = real(0.0);
     } else if (k_top == k_bot) {
       layerMean(iCell) = wtop_m * field_in(iCell, k_top) + wtop_p * field_in(iCell, k_top + 1);
       layerMean(iCell) = layerMean(iCell) + wbot_m * field_in(iCell, k_bot) + wbot_p * field_in(iCell, k_bot + 1);
-      layerMean(iCell) = 0.5 * layerMean(iCell);
+      layerMean(iCell) = real(0.5) * layerMean(iCell);
     } else {
       real wtotal = press_in(iCell, k_top + 1) - p_top;
       real temp = wtop_m * field_in(iCell, k_top) + wtop_p * field_in(iCell, k_top + 1);
-      layerMean(iCell) = wtotal * 0.5 * (field_in(iCell, k_top + 1) + temp);
+      layerMean(iCell) = wtotal * real(0.5) * (field_in(iCell, k_top + 1) + temp);
       for (int k = k_top + 1; k <= k_bot - 1; ++k) {
         const real w = press_in(iCell, k + 1) - press_in(iCell, k);
         wtotal = wtotal + w;
-        layerMean(iCell) = layerMean(iCell) + w * 0.5 * (field_in(iCell, k) + field_in(iCell, k + 1));
+        layerMean(iCell) = layerMean(iCell) + w * real(0.5) * (field_in(iCell, k) + field_in(iCell, k + 1));
       }
       const real w = p_bot - press_in(iCell, k_bot);
       wtotal = wtotal + w;
       temp = wbot_m * field_in(iCell, k_bot) + wbot_p * field_in(iCell, k_bot + 1);
-      layerMean(iCell) = layerMean(iCell) + w * 0.5 * (field_in(iCell, k_bot) + temp);
+      layerMean(iCell) = layerMean(iCell) + w * real(0.5) * (field_in(iCell, k_bot) + temp);
       layerMean(iCell) = layerMean(iCell) / wtotal;
     }
   });
@@ -257,7 +261,7 @@ struct Needs {
 void flip_in(FArray<real>& dst_a, const FArray<real>& src_a, int ncol, int nlev, real scale) {
   const auto dst = dst_a.view();
   const auto src = src_a.cview();
-  if (scale == 1.0)
+  if (scale == real(1.0))
     parallel_for(1, ncol, [=] CPPMPAS_LAMBDA(int iCell) {
       for (int k = 1; k <= nlev; ++k) dst(iCell, nlev + 1 - k) = src(k, iCell);
     });
@@ -325,40 +329,39 @@ void interp_diagnostics(DiagnosticsContext& c, const Needs& need) {
              pressure_v = pressure_v_a.view(), temperature = temperature_a.view(), dewpoint = dewpoint_a.view();
 
   if (need.t_isobaric) {  // IS:616-622
-    t_iso_levels_a(1) = 30000.0;
-    t_iso_levels_a(2) = 35000.0;
-    t_iso_levels_a(3) = 40000.0;
-    t_iso_levels_a(4) = 45000.0;
-    t_iso_levels_a(5) = 50000.0;
+    t_iso_levels_a(1) = real(30000.0);
+    t_iso_levels_a(2) = real(35000.0);
+    t_iso_levels_a(3) = real(40000.0);
+    t_iso_levels_a(4) = real(45000.0);
+    t_iso_levels_a(5) = real(50000.0);
   }
   if (need.z_isobaric) {  // IS:624-638
-    for (int k = 1; k <= 13; ++k) z_iso_levels_a(k) = 30000.0 + 5000.0 * (k - 1);  // 30000.0 ... 90000.0, exact
+    for (int k = 1; k <= 13; ++k) z_iso_levels_a(k) = real(30000.0) + real(5000.0) * (k - 1);  // 30000.0 ... 90000.0, exact
   }
 
   // IS:641-651 total pressure at cell centres (mass points), in hPa
   parallel_for(1, nCells, [=] CPPMPAS_LAMBDA(int iCell) {
     for (int k = 1; k <= nVertLevels; ++k) {
-      pressure(k, iCell) = (pressure_p(k, iCell) + pressure_b(k, iCell)) / 100.;
+      pressure(k, iCell) = (pressure_p(k, iCell) + pressure_b(k, iCell)) / real(100.);
       pressureCp1(k, iCell) = pressure(k, iCell);
     }
   });
   parallel_for(nCells + 1, nCells + 1, [=] CPPMPAS_LAMBDA(int iCell) {
     for (int k = 1; k <= nVertLevels; ++k)
-      pressureCp1(k, iCell) = (pressure_p(k, iCell) + pressure_b(k, iCell)) / 100.;
+      pressureCp1(k, iCell) = (pressure_p(k, iCell) + pressure_b(k, iCell)) / real(100.);
   });
 
   // IS:654-688 total pressure at w points; vectorised over iCell (pairs from iCell = 1, odd tail scalar)
-  const int nPair = nCells - nCells % 2;
 #define logexp(iCell, w1, a, w2, b)                                                                     \
-  ((iCell) <= nPair ? libm::mvec_exp((w1) * libm::mvec_log(a) + (w2) * libm::mvec_log(b))              \
+  (libm::mvec_lane((iCell) - 1, nCells) ? libm::mvec_exp((w1) * libm::mvec_log(a) + (w2) * libm::mvec_log(b))              \
                     : libm::exp((w1) * libm::log(a) + (w2) * libm::log(b)))
   parallel_for(1, nCells, [=] CPPMPAS_LAMBDA(int iCell) {
     const int k = nVertLevelsP1;
     const real z0 = height(k, iCell);
-    const real z1 = 0.5 * (height(k, iCell) + height(k - 1, iCell));
-    const real z2 = 0.5 * (height(k - 1, iCell) + height(k - 2, iCell));
+    const real z1 = real(0.5) * (height(k, iCell) + height(k - 1, iCell));
+    const real z2 = real(0.5) * (height(k - 1, iCell) + height(k - 2, iCell));
     const real w1 = (z0 - z2) / (z1 - z2);
-    const real w2 = 1. - w1;
+    const real w2 = real(1.) - w1;
     pressure2(k, iCell) = logexp(iCell, w1, pressure(k - 1, iCell), w2, pressure(k - 2, iCell));
   });
   parallel_for(1, nCells, [=] CPPMPAS_LAMBDA(int iCell) {
@@ -371,17 +374,17 @@ void interp_diagnostics(DiagnosticsContext& c, const Needs& need) {
   parallel_for(1, nCells, [=] CPPMPAS_LAMBDA(int iCell) {
     const int k = 1;
     const real z0 = height(k, iCell);
-    const real z1 = 0.5 * (height(k, iCell) + height(k + 1, iCell));
-    const real z2 = 0.5 * (height(k + 1, iCell) + height(k + 2, iCell));
+    const real z1 = real(0.5) * (height(k, iCell) + height(k + 1, iCell));
+    const real z2 = real(0.5) * (height(k + 1, iCell) + height(k + 2, iCell));
     const real w1 = (z0 - z2) / (z1 - z2);
-    const real w2 = 1. - w1;
+    const real w2 = real(1.) - w1;
     pressure2(k, iCell) = logexp(iCell, w1, pressure(k, iCell), w2, pressure(k + 1, iCell));
   });
 #undef logexp
 
   // IS:691-700 total pressure at vertices (mass points)
   parallel_for(1, nVertices, [=] CPPMPAS_LAMBDA(int iVert) {
-    for (int k = 1; k <= nVertLevels; ++k) pressure_v(k, iVert) = 0.;
+    for (int k = 1; k <= nVertLevels; ++k) pressure_v(k, iVert) = real(0.);
     for (int k = 1; k <= nVertLevels; ++k) {
       for (int iVertD = 1; iVertD <= vertexDegree; ++iVertD)
         pressure_v(k, iVert) = pressure_v(k, iVert) + kiteAreasOnVertex(iVertD, iVert) *
@@ -392,16 +395,15 @@ void interp_diagnostics(DiagnosticsContext& c, const Needs& need) {
 
   // IS:702-716 temperature and dewpoint; vectorised over k (pairs from k = 1, an odd last level scalar)
   if (need.temp || need.relhum || need.dewpoint || need.mslp) {
-    const int kPair = nVertLevels - nVertLevels % 2;
     parallel_for(1, nCells, [=] CPPMPAS_LAMBDA(int iCell) {
       for (int k = 1; k <= nVertLevels; ++k) {
         temperature(k, iCell) =
-            (theta_m(k, iCell) / (1. + rvord * scalars(index_qv, k, iCell))) * exner(k, iCell);
-        real evp = pressure(k, iCell) * scalars(index_qv, k, iCell) / (scalars(index_qv, k, iCell) + 0.622);
-        evp = evp < 1.0e-8 ? 1.0e-8 : evp;  // std::max(evp, 1.0e-8)
-        const real le = k <= kPair ? libm::mvec_log(evp / 6.112) : libm::log(evp / 6.112);
-        dewpoint(k, iCell) = (243.5 * le) / (17.67 - le);
-        dewpoint(k, iCell) = dewpoint(k, iCell) + 273.15;
+            (theta_m(k, iCell) / (real(1.) + rvord * scalars(index_qv, k, iCell))) * exner(k, iCell);
+        real evp = pressure(k, iCell) * scalars(index_qv, k, iCell) / (scalars(index_qv, k, iCell) + real(0.622));
+        evp = evp < real(1.0e-8) ? real(1.0e-8) : evp;  // std::max(evp, 1.0e-8)
+        const real le = libm::mvec_lane(k - 1, nVertLevels) ? libm::mvec_log(evp / real(6.112)) : libm::log(evp / real(6.112));
+        dewpoint(k, iCell) = (real(243.5) * le) / (real(17.67) - le);
+        dewpoint(k, iCell) = dewpoint(k, iCell) + real(273.15);
       }
     });
   }
@@ -409,14 +411,14 @@ void interp_diagnostics(DiagnosticsContext& c, const Needs& need) {
   // IS:719-743 interpolation to fixed pressure levels of fields at cell centres and mass points
   int nIntP = 8;
   FArray<real> field_interp({nCells, nIntP}), press_interp({nCells, nIntP});
-  static const real kPress[8] = {50.0, 100.0, 200.0, 250.0, 500.0, 700.0, 850.0, 925.0};
+  static const real kPress[8] = {real(50.0), real(100.0), real(200.0), real(250.0), real(500.0), real(700.0), real(850.0), real(925.0)};
   fill_levels(press_interp, nCells, 8, kPress);
   {
     FArray<real> press_in({nCells, nVertLevels}), field_in({nCells, nVertLevels});
-    flip_in(press_in, pressure_a, nCells, nVertLevels, 1.0);
+    flip_in(press_in, pressure_a, nCells, nVertLevels, real(1.0));
     auto mass_level = [&](bool needed, const FArray<real>& src, const char* name) {
       if (!needed) return;
-      flip_in(field_in, src, nCells, nVertLevels, 1.0);
+      flip_in(field_in, src, nCells, nVertLevels, real(1.0));
       interp_tofixed_pressure(nCells, nVertLevels, nIntP, press_in, field_in, press_interp, field_interp);
       for (int l = 0; l < 8; ++l) copy_level(lev(name, l), field_interp, nCells, l + 1);
     };
@@ -429,9 +431,9 @@ void interp_diagnostics(DiagnosticsContext& c, const Needs& need) {
 
   if (need.w || need.height) {  // IS:850-902: fields at cell centres and w points
     FArray<real> press_in({nCells, nVertLevelsP1}), field_in({nCells, nVertLevelsP1});
-    flip_in(press_in, pressure2_a, nCells, nVertLevelsP1, 1.0);
+    flip_in(press_in, pressure2_a, nCells, nVertLevelsP1, real(1.0));
     auto w_level = [&](const FArray<real>& src, const char* name) {
-      flip_in(field_in, src, nCells, nVertLevelsP1, 1.0);
+      flip_in(field_in, src, nCells, nVertLevelsP1, real(1.0));
       interp_tofixed_pressure(nCells, nVertLevelsP1, nIntP, press_in, field_in, press_interp, field_interp);
       for (int l = 0; l < 8; ++l) copy_level(lev(name, l), field_interp, nCells, l + 1);
     };
@@ -444,8 +446,8 @@ void interp_diagnostics(DiagnosticsContext& c, const Needs& need) {
     FArray<real> fi({nVertices, nIntP}), pi({nVertices, nIntP});
     fill_levels(pi, nVertices, 8, kPress);
     FArray<real> press_in({nVertices, nVertLevels}), field_in({nVertices, nVertLevels});
-    flip_in(press_in, pressure_v_a, nVertices, nVertLevels, 1.0);
-    flip_in(field_in, d.vorticity, nVertices, nVertLevels, 1.0);
+    flip_in(press_in, pressure_v_a, nVertices, nVertLevels, real(1.0));
+    flip_in(field_in, d.vorticity, nVertices, nVertLevels, real(1.0));
     interp_tofixed_pressure(nVertices, nVertLevels, nIntP, press_in, field_in, pi, fi);
     for (int l = 0; l < 8; ++l) copy_level(lev("vorticity", l), fi, nVertices, l + 1);
   }
@@ -453,7 +455,7 @@ void interp_diagnostics(DiagnosticsContext& c, const Needs& need) {
   if (need.mslp) {  // IS:961-964: mslp(:) = mslp(:) * 100.0 over the whole array (the garbage element too)
     compute_slp(nCells, nVertLevels, temperature_a, m.zgrid, pressure_a, index_qv, s.scalars, mslp_a);
     const auto mslp = mslp_a.view();
-    parallel_for_n(mslp_a.size(), [=] CPPMPAS_LAMBDA(std::size_t n) { mslp.data()[n] = mslp.data()[n] * 100.0; });
+    parallel_for_n(mslp_a.size(), [=] CPPMPAS_LAMBDA(std::size_t n) { mslp.data()[n] = mslp.data()[n] * real(100.0); });
   }
 
   if (need.t_isobaric || need.meanT_500_300) {  // IS:973-1013
@@ -468,8 +470,8 @@ void interp_diagnostics(DiagnosticsContext& c, const Needs& need) {
         for (int k = 1; k <= nIsoLevelsT; ++k) piv(iCell, k) = t_iso_levels(k);
       });
     }
-    flip_in(field_in, temperature_a, nCells, nVertLevels, 1.0);
-    flip_in(press_in, pressure_a, nCells, nVertLevels, 100.0);
+    flip_in(field_in, temperature_a, nCells, nVertLevels, real(1.0));
+    flip_in(press_in, pressure_a, nCells, nVertLevels, real(100.0));
     if (need.t_isobaric) {
       interp_tofixed_pressure(nCells, nVertLevels, nIsoLevelsT, press_in, field_in, pi, fi);
       const auto fiv = fi.cview();
@@ -477,7 +479,7 @@ void interp_diagnostics(DiagnosticsContext& c, const Needs& need) {
         for (int k = 1; k <= nIsoLevelsT; ++k) t_isobaric(k, iCell) = fiv(iCell, k);
       });
     }
-    if (need.meanT_500_300) compute_layer_mean(meanT_500_300, 50000.0, 30000.0, field_in, press_in);
+    if (need.meanT_500_300) compute_layer_mean(meanT_500_300, real(50000.0), real(30000.0), field_in, press_in);
   }
 
   if (need.z_isobaric) {  // IS:1017-1046
@@ -489,8 +491,8 @@ void interp_diagnostics(DiagnosticsContext& c, const Needs& need) {
         for (int k = 1; k <= nIsoLevelsZ; ++k) piv(iCell, k) = z_iso_levels(k);
       });
     }
-    flip_in(field_in, m.zgrid, nCells, nVertLevelsP1, 1.0);
-    flip_in(press_in, pressure2_a, nCells, nVertLevelsP1, 100.0);
+    flip_in(field_in, m.zgrid, nCells, nVertLevelsP1, real(1.0));
+    flip_in(press_in, pressure2_a, nCells, nVertLevelsP1, real(100.0));
     interp_tofixed_pressure(nCells, nVertLevelsP1, nIsoLevelsZ, press_in, field_in, pi, fi);
     const auto fiv = fi.cview();
     parallel_for(1, nCells, [=] CPPMPAS_LAMBDA(int iCell) {

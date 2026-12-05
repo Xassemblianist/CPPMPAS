@@ -26,7 +26,7 @@ namespace cppmpas::phys::noah_ice {
 
 using noah::kFatalSnowDensity;
 using noah::raise_fatal;
-CPPMPAS_HD inline double rpow(double a, double b) { return ::cppmpas::libm::pow(a, b); }
+CPPMPAS_HD inline real rpow(real a, real b) { return ::cppmpas::libm::pow(a, b); }  // powf in the FP32 build
 
 // ---- copied from CPPWRF 7fac5bf src/phys/driver/noah_ice.hpp:17-724 ----
 using noah::kMaxSoilLevels;

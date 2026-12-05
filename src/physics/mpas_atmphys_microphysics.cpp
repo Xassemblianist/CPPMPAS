@@ -26,27 +26,27 @@ CPPMPAS_HD inline real fmax0(real x) { return sel_gt(x, real(0.0)); }  // max(0.
 }  // namespace
 
 CPPMPAS_HD real rslf(real p, real t) {  // mpas_atmphys_functions.F:156-186
-  constexpr real C0 = .611583699E03, C1 = .444606896E02, C2 = .143177157E01, C3 = .264224321E-1,
-                 C4 = .299291081E-3, C5 = .203154182E-5, C6 = .702620698E-8, C7 = .379534310E-11,
-                 C8 = -.321582393E-13;
-  const real xt = t - 273.16;
+  constexpr real C0 = real(.611583699E03), C1 = real(.444606896E02), C2 = real(.143177157E01), C3 = real(.264224321E-1),
+                 C4 = real(.299291081E-3), C5 = real(.203154182E-5), C6 = real(.702620698E-8), C7 = real(.379534310E-11),
+                 C8 = -real(.321582393E-13);
+  const real xt = t - real(273.16);
   const real X = sel_gt(xt, real(-80.));
   real ESL = C0 + X * (C1 + X * (C2 + X * (C3 + X * (C4 + X * (C5 + X * (C6 + X * (C7 + X * C8)))))));
-  const real pc = p * 0.15;
+  const real pc = p * real(0.15);
   ESL = sel_lt(ESL, pc);
-  return .622 * ESL / (p - ESL);
+  return real(.622) * ESL / (p - ESL);
 }
 
 CPPMPAS_HD real rsif(real p, real t) {  // mpas_atmphys_functions.F:191-217
-  constexpr real C0 = .609868993E03, C1 = .499320233E02, C2 = .184672631E01, C3 = .402737184E-1,
-                 C4 = .565392987E-3, C5 = .521693933E-5, C6 = .307839583E-7, C7 = .105785160E-9,
-                 C8 = .161444444E-12;
-  const real xt = t - 273.16;
+  constexpr real C0 = real(.609868993E03), C1 = real(.499320233E02), C2 = real(.184672631E01), C3 = real(.402737184E-1),
+                 C4 = real(.565392987E-3), C5 = real(.521693933E-5), C6 = real(.307839583E-7), C7 = real(.105785160E-9),
+                 C8 = real(.161444444E-12);
+  const real xt = t - real(273.16);
   const real X = sel_gt(xt, real(-80.));
   real ESI = C0 + X * (C1 + X * (C2 + X * (C3 + X * (C4 + X * (C5 + X * (C6 + X * (C7 + X * C8)))))));
-  const real pc = p * 0.15;
+  const real pc = p * real(0.15);
   ESI = sel_lt(ESI, pc);
-  return .622 * ESI / (p - ESI);
+  return real(.622) * ESI / (p - ESI);
 }
 
 // One kernel per loop of DRV / PI (one thread per cell i, the k loops inside the thread in MPAS's order).
@@ -91,21 +91,21 @@ void driver_microphysics_wsm6(const wsm6::Wsm6Params<real>& params, Microphysics
 
   // precip_from_MPAS (DRV:530-562)
   parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {
-    rainncv_p[i - 1] = 0.;
-    rainnc_p[i - 1] = 0.;
+    rainncv_p[i - 1] = real(0.);
+    rainnc_p[i - 1] = real(0.);
   });
-  parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) { m.rainncv(i) = 0.; });
+  parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) { m.rainncv(i) = real(0.); });
   parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {  // mp_wsm6
-    snowncv_p[i - 1] = 0.;
-    graupelncv_p[i - 1] = 0.;
-    snownc_p[i - 1] = 0.;
-    graupelnc_p[i - 1] = 0.;
-    sr_p[i - 1] = 0.;
+    snowncv_p[i - 1] = real(0.);
+    graupelncv_p[i - 1] = real(0.);
+    snownc_p[i - 1] = real(0.);
+    graupelnc_p[i - 1] = real(0.);
+    sr_p[i - 1] = real(0.);
   });
   parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {
-    m.snowncv(i) = 0.;
-    m.graupelncv(i) = 0.;
-    m.sr(i) = 0.;
+    m.snowncv(i) = real(0.);
+    m.graupelncv(i) = real(0.);
+    m.sr(i) = real(0.);
   });
 
   // microphysics_from_MPAS (PI:598-823)
@@ -115,7 +115,7 @@ void driver_microphysics_wsm6(const wsm6::Wsm6Params<real>& params, Microphysics
       P(qc_p, i, k) = qc(k, i);
       P(qr_p, i, k) = qr(k, i);
       P(rho_p, i, k) = m.zz(k, i) * m.rho_zz(k, i);
-      P(th_p, i, k) = m.theta_m(k, i) / (1. + R_v / R_d * fmax0(P(qv_p, i, k)));
+      P(th_p, i, k) = m.theta_m(k, i) / (real(1.) + R_v / R_d * fmax0(P(qv_p, i, k)));
       P(pi_p, i, k) = m.exner(k, i);
       P(pres_p, i, k) = m.pressure_base(k, i) + m.pressure_p(k, i);
       P(z_p, i, k) = m.zgrid(k, i);
@@ -137,7 +137,7 @@ void driver_microphysics_wsm6(const wsm6::Wsm6Params<real>& params, Microphysics
   });
   parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {  // PI:776-786
     for (int k = kts; k <= kte; ++k) {
-      m.rthmpten(k, i) = m.theta_m(k, i) / (1. + R_v / R_d * fmax0(qv(k, i)));
+      m.rthmpten(k, i) = m.theta_m(k, i) / (real(1.) + R_v / R_d * fmax0(qv(k, i)));
       m.rqvmpten(k, i) = qv(k, i);
       m.rqcmpten(k, i) = qc(k, i);
       m.rqrmpten(k, i) = qr(k, i);
@@ -180,7 +180,7 @@ void driver_microphysics_wsm6(const wsm6::Wsm6Params<real>& params, Microphysics
     // compute_radar_reflectivity, mp_wsm6 (DRV:690-730); the column arrays are the thread's own
     parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {
       constexpr int KR = wsm6::kReflMaxLevels;
-      double p1d[KR], t1d[KR], qv1d[KR], qr1d[KR], qs1d[KR], qg1d[KR], dBZ1d[KR], zp[KR];
+      real p1d[KR], t1d[KR], qv1d[KR], qr1d[KR], qs1d[KR], qg1d[KR], dBZ1d[KR], zp[KR];  // real(kind=RKIND) (DRV:672)
       for (int k = kts; k <= kte; ++k) {
         p1d[k - 1] = P(pres_p, i, k);
         t1d[k - 1] = P(th_p, i, k) * P(pi_p, i, k);
@@ -188,15 +188,15 @@ void driver_microphysics_wsm6(const wsm6::Wsm6Params<real>& params, Microphysics
         qr1d[k - 1] = P(qr_p, i, k);
         qs1d[k - 1] = P(qs_p, i, k);
         qg1d[k - 1] = P(qg_p, i, k);
-        dBZ1d[k - 1] = -35.;
-        zp[k - 1] = P(z_p, i, k) - P(z_p, i, 1) + 0.5 * P(dz_p, i, k);  // height AGL
+        dBZ1d[k - 1] = -real(35.);
+        zp[k - 1] = P(z_p, i, k) - P(z_p, i, 1) + real(0.5) * P(dz_p, i, k);  // height AGL
       }
       wsm6::refl10cm_wsm6(*m.radar, qv1d, qr1d, qs1d, qg1d, t1d, p1d, dBZ1d, kte);
       int kp = 1;
       for (int k = kts; k <= kte; ++k) {
-        dBZ1d[k - 1] = -35. > dBZ1d[k - 1] ? -35. : dBZ1d[k - 1];  // max(-35._RKIND, dBZ1d(k))
+        dBZ1d[k - 1] = -real(35.) > dBZ1d[k - 1] ? -real(35.) : dBZ1d[k - 1];  // max(-35._RKIND, dBZ1d(k))
         m.refl10cm(k, i) = dBZ1d[k - 1];
-        if (zp[k - 1] < 1000.) kp = k;
+        if (zp[k - 1] < real(1000.)) kp = k;
       }
       real mx = dBZ1d[0];  // maxval(dBZ1d(:))
       for (int k = kts + 1; k <= kte; ++k)
@@ -205,8 +205,8 @@ void driver_microphysics_wsm6(const wsm6::Wsm6Params<real>& params, Microphysics
       // DRV:722-724 read zp(kp+1) and dBZ1d(kp+1): with no midpoint at or above 1 km AGL (kp = kte, also a 1-level
       // column) that is past the arrays MPAS allocated (kts:kte), undefined in MPAS: refused
       if (kp >= kte) kernel_fail("refl10cm_1km: no level midpoint at or above 1 km AGL (MPAS reads zp(kte+1))");
-      const real w1 = (zp[kp] - 1000.) / (zp[kp] - zp[kp - 1]);
-      const real w2 = 1.0 - w1;
+      const real w1 = (zp[kp] - real(1000.)) / (zp[kp] - zp[kp - 1]);
+      const real w2 = real(1.0) - w1;
       m.refl10cm_1km(i) = w1 * dBZ1d[kp - 1] + w2 * dBZ1d[kp];
       // max(refl10cm_1km_max(i), refl10cm_1km(i)): maxsd keeps the first argument unless the second is greater (a
       // tie of -0.0 / +0.0 and a NaN keep refl10cm_1km_max)
@@ -214,32 +214,32 @@ void driver_microphysics_wsm6(const wsm6::Wsm6Params<real>& params, Microphysics
     });
     // compute_relhum (DRV:798-850)
     parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {
-      for (int k = kts; k <= kte; ++k) m.relhum(k, i) = 0.;
+      for (int k = kts; k <= kte; ++k) m.relhum(k, i) = real(0.);
     });
     parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {
       for (int k = kts; k <= kte; ++k) {
         const real p1 = P(pres_p, i, k);
         const real t1 = P(th_p, i, k) * P(pi_p, i, k);
-        const real tempc = t1 - 273.16;
+        const real tempc = t1 - real(273.16);
         real qvs1 = rslf(p1, t1);
-        if (tempc <= 0.) qvs1 = rsif(p1, t1);
+        if (tempc <= real(0.)) qvs1 = rsif(p1, t1);
         const real qv1 = P(qv_p, i, k);
         m.relhum(k, i) = qv1 / qvs1;
-        m.relhum(k, i) = m.relhum(k, i) * 100.;
+        m.relhum(k, i) = m.relhum(k, i) * real(100.);
       }
     });
   }
 
   // precip_to_MPAS (DRV:567-653)
-  parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) { m.precipw(i) = 0.; });
+  parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) { m.precipw(i) = real(0.); });
   parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {
     for (int k = kts; k <= kte; ++k) {
-      const real rho_a = P(rho_p, i, k) / (1. + P(qv_p, i, k));
+      const real rho_a = P(rho_p, i, k) / (real(1.) + P(qv_p, i, k));
       m.precipw(i) = m.precipw(i) + P(qv_p, i, k) * rho_a * P(dz_p, i, k);
     }
     m.rainncv(i) = rainnc_p[i - 1];
     m.rainnc(i) = m.rainnc(i) + m.rainncv(i);
-    if (m.l_acrain && m.config_bucket_rainnc > 0. && m.rainnc(i) > m.config_bucket_rainnc) {  // DRV:625-629
+    if (m.l_acrain && m.config_bucket_rainnc > real(0.) && m.rainnc(i) > m.config_bucket_rainnc) {  // DRV:625-629
       m.i_rainnc(i) = m.i_rainnc(i) + 1;
       m.rainnc(i) = m.rainnc(i) - m.config_bucket_rainnc;
     }
@@ -247,7 +247,7 @@ void driver_microphysics_wsm6(const wsm6::Wsm6Params<real>& params, Microphysics
   parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {  // DRV:636-648
     m.snowncv(i) = snownc_p[i - 1];
     m.graupelncv(i) = graupelnc_p[i - 1];
-    m.sr(i) = (snownc_p[i - 1] + graupelnc_p[i - 1]) / (rainnc_p[i - 1] + 1.e-12);
+    m.sr(i) = (snownc_p[i - 1] + graupelnc_p[i - 1]) / (rainnc_p[i - 1] + real(1.e-12));
     m.snownc(i) = m.snownc(i) + m.snowncv(i);
     m.graupelnc(i) = m.graupelnc(i) + m.graupelncv(i);
   });
@@ -258,13 +258,13 @@ void driver_microphysics_wsm6(const wsm6::Wsm6Params<real>& params, Microphysics
   parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {  // PI:903-934
     for (int k = kts; k <= mp_top_level; ++k) {
       m.rt_diabatic_tend(k, i) = m.theta_m(k, i);
-      m.dtheta_dt_mp(k, i) = m.theta_m(k, i) / (1. + rvord * qv(k, i));
+      m.dtheta_dt_mp(k, i) = m.theta_m(k, i) / (real(1.) + rvord * qv(k, i));
       qv(k, i) = P(qv_p, i, k);
       qc(k, i) = P(qc_p, i, k);
       qr(k, i) = P(qr_p, i, k);
-      m.theta_m(k, i) = P(th_p, i, k) * (1. + rvord * P(qv_p, i, k));
+      m.theta_m(k, i) = P(th_p, i, k) * (real(1.) + rvord * P(qv_p, i, k));
       m.rt_diabatic_tend(k, i) = (m.theta_m(k, i) - m.rt_diabatic_tend(k, i)) / dt_dyn;
-      m.dtheta_dt_mp(k, i) = (m.theta_m(k, i) / (1. + rvord * qv(k, i)) - m.dtheta_dt_mp(k, i)) / (dt_dyn);
+      m.dtheta_dt_mp(k, i) = (m.theta_m(k, i) / (real(1.) + rvord * qv(k, i)) - m.dtheta_dt_mp(k, i)) / (dt_dyn);
       m.rtheta_p(k, i) = m.rho_zz(k, i) * m.theta_m(k, i) - m.rtheta_base(k, i);
       m.exner(k, i) = libm::pow(m.zz(k, i) * (R_d / P0) * (m.rtheta_p(k, i) + m.rtheta_base(k, i)), rcv);
       m.pressure_p(k, i) = m.zz(k, i) * R_d * (m.exner(k, i) * m.rtheta_p(k, i)
@@ -274,18 +274,18 @@ void driver_microphysics_wsm6(const wsm6::Wsm6Params<real>& params, Microphysics
   if (kte > mp_top_level)  // PI:938-946
     parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {
       for (int k = mp_top_level + 1; k <= kte; ++k) {
-        qc(k, i) = 0.;
-        qr(k, i) = 0.;
-        m.rt_diabatic_tend(k, i) = 0.;
+        qc(k, i) = real(0.);
+        qr(k, i) = real(0.);
+        m.rt_diabatic_tend(k, i) = real(0.);
       }
     });
   parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {  // PI:950-964
     const real tem1 = m.zgrid(2, i) - m.zgrid(1, i);
     const real tem2 = m.zgrid(3, i) - m.zgrid(2, i);
-    const real rho1 = m.rho_zz(1, i) * m.zz(1, i) * (1. + P(qv_p, i, 1));
-    const real rho2 = m.rho_zz(2, i) * m.zz(2, i) * (1. + P(qv_p, i, 2));
+    const real rho1 = m.rho_zz(1, i) * m.zz(1, i) * (real(1.) + P(qv_p, i, 1));
+    const real rho2 = m.rho_zz(2, i) * m.zz(2, i) * (real(1.) + P(qv_p, i, 2));
     m.tend_sfc_pressure(i) = m.surface_pressure(i);
-    m.surface_pressure(i) = 0.5 * gravity * (m.zgrid(2, i) - m.zgrid(1, i)) * (rho1 - 0.5 * (rho2 - rho1) * tem1 / (tem1 + tem2));
+    m.surface_pressure(i) = real(0.5) * gravity * (m.zgrid(2, i) - m.zgrid(1, i)) * (rho1 - real(0.5) * (rho2 - rho1) * tem1 / (tem1 + tem2));
     m.surface_pressure(i) = m.surface_pressure(i) + m.pressure_p(1, i) + m.pressure_base(1, i);
     m.tend_sfc_pressure(i) = (m.surface_pressure(i) - m.tend_sfc_pressure(i)) / dt_dyn;
   });
@@ -304,11 +304,11 @@ void driver_microphysics_wsm6(const wsm6::Wsm6Params<real>& params, Microphysics
   if (kte > mp_top_level)  // PI:1000-1014
     parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {
       for (int k = mp_top_level + 1; k <= kte; ++k) {
-        qi(k, i) = 0.;
-        qs(k, i) = 0.;
-        qg(k, i) = 0.;
-        m.rainprod(k, i) = 0.;
-        m.evapprod(k, i) = 0.;
+        qi(k, i) = real(0.);
+        qs(k, i) = real(0.);
+        qg(k, i) = real(0.);
+        m.rainprod(k, i) = real(0.);
+        m.evapprod(k, i) = real(0.);
         m.re_cloud(k, i) = re_qc_bg;
         m.re_ice(k, i) = re_qi_bg;
         m.re_snow(k, i) = re_qs_bg;
@@ -316,7 +316,7 @@ void driver_microphysics_wsm6(const wsm6::Wsm6Params<real>& params, Microphysics
     });
   parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {  // PI:1076-1086
     for (int k = kts; k <= mp_top_level; ++k) {
-      m.rthmpten(k, i) = (m.theta_m(k, i) / (1. + R_v / R_d * fmax0(qv(k, i))) - m.rthmpten(k, i)) / dt_dyn;
+      m.rthmpten(k, i) = (m.theta_m(k, i) / (real(1.) + R_v / R_d * fmax0(qv(k, i))) - m.rthmpten(k, i)) / dt_dyn;
       m.rqvmpten(k, i) = (qv(k, i) - m.rqvmpten(k, i)) / dt_dyn;
       m.rqcmpten(k, i) = (qc(k, i) - m.rqcmpten(k, i)) / dt_dyn;
       m.rqrmpten(k, i) = (qr(k, i) - m.rqrmpten(k, i)) / dt_dyn;
@@ -328,13 +328,13 @@ void driver_microphysics_wsm6(const wsm6::Wsm6Params<real>& params, Microphysics
   if (kte > mp_top_level)  // PI:1089-1101
     parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {
       for (int k = mp_top_level + 1; k <= kte; ++k) {
-        m.rthmpten(k, i) = 0.;
-        m.rqvmpten(k, i) = 0.;
-        m.rqcmpten(k, i) = 0.;
-        m.rqrmpten(k, i) = 0.;
-        m.rqimpten(k, i) = 0.;
-        m.rqsmpten(k, i) = 0.;
-        m.rqgmpten(k, i) = 0.;
+        m.rthmpten(k, i) = real(0.);
+        m.rqvmpten(k, i) = real(0.);
+        m.rqcmpten(k, i) = real(0.);
+        m.rqrmpten(k, i) = real(0.);
+        m.rqimpten(k, i) = real(0.);
+        m.rqsmpten(k, i) = real(0.);
+        m.rqgmpten(k, i) = real(0.);
       }
     });
 #undef P

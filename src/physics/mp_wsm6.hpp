@@ -47,11 +47,14 @@ namespace cppmpas::phys::wsm6 {
 // CPPWRF's lane rule (CPPWRF 7fac5bf src/core/backend.hpp:197): libmvec's 2-lane function for the pairs of
 // iterations from the start of the loop, the scalar libm for an odd last iteration and a 1-trip loop
 namespace vm {
-CPPMPAS_HD inline bool lane(int i, int n) { return n > 1 && !((n & 1) && i == n - 1); }
-CPPMPAS_HD inline double exp(double a, int i, int n) {
+// In the FP32 build (MPAS PRECISION=single) the same loops call libmvec's 4-lane float functions for
+// i = 0 .. 4*(n/4)-1 and the scalar function for the rest (vectorised for n >= 4 only: cmp $0x2 on n - 1);
+// libm::mvec_lane is that rule, and CPPWRF's pairs (n > 1, an odd last i scalar) in the FP64 build.
+CPPMPAS_HD inline bool lane(int i, int n) { return ::cppmpas::libm::mvec_lane(i, n); }
+CPPMPAS_HD inline real exp(real a, int i, int n) {
   return lane(i, n) ? ::cppmpas::libm::mvec_exp(a) : ::cppmpas::libm::exp(a);
 }
-CPPMPAS_HD inline double log(double a, int i, int n) {
+CPPMPAS_HD inline real log(real a, int i, int n) {
   return lane(i, n) ? ::cppmpas::libm::mvec_log(a) : ::cppmpas::libm::log(a);
 }
 }  // namespace vm

@@ -178,7 +178,17 @@ void check_dycore_supported(const DycoreConfig& c, const Mesh& m, const State& s
   auto no32 = [](const std::string& what) {
     throw Error("dycore: " + what + " has no verified port in the FP32 build (MPAS PRECISION=single)");
   };
-  if (suite) no32("config_physics_suite = '" + c.config_physics_suite + "'");
+  // mesoscale_reference with every scheme 'suite' and the options at their defaults (RG, mpas842-sgl-rg-002)
+  if (cp) no32("config_physics_suite = 'convection_permitting'");
+  if (suite) {
+    for (const std::string* x : {&c.config_microp_scheme, &c.config_convection_scheme, &c.config_pbl_scheme,
+                                 &c.config_gwdo_scheme, &c.config_radt_lw_scheme, &c.config_radt_sw_scheme,
+                                 &c.config_radt_cld_scheme, &c.config_sfclayer_scheme, &c.config_lsm_scheme})
+      if (*x != "suite") no32("a scheme other than 'suite' with config_physics_suite = 'mesoscale_reference'");
+    if (c.physics_option_changed || c.config_oml1d || c.config_urban_physics)
+      no32("config_radt_cld_overlap, config_radt_cld_dcorrlen, config_microphysics_top, config_n_microp, "
+           "config_greeness_update, config_oml1d or config_urban_physics off its default");
+  }
   if (kessler && !kFp32Kessler) no32("config_microp_scheme = 'mp_kessler'");
   if (c.config_les_model != "none") no32("config_les_model = '" + c.config_les_model + "'");
   if (c.config_apply_lbcs) no32("config_apply_lbcs = true");
@@ -603,6 +613,10 @@ namespace {
 // nVertLevels >= 4 (0x10b2e9) the k loop runs 4 levels per iteration over k = 1 .. 4*(nVertLevels/4) calling
 // _ZGVbN2v_cos and _ZGVbN2v_sin with angleEdge(eoe) in both lanes (0x10b543-0x10b575), the remaining levels (and
 // all levels for nVertLevels < 4) use one sincos@plt (0x10b69d).
+// The single-precision executable (mpas-8.4.2-single atm_compute_dyn_tend_work 0x109630) has the same rule: the
+// first j of a pair sincosf@plt (0x10b1d3); the second j _ZGVbN4v_cosf / _ZGVbN4v_sinf (0x10b334, 0x10b346) for
+// k = 1 .. 4*(nVertLevels/4) when nVertLevels - 1 > 2 (0x10b1d8: cmpl $0x2 on nVertLevels - 1, jbe), sincosf@plt
+// for the remaining levels (0x10b405); the tail j sincosf@plt (0x10b635).
 // The sines and cosines the reference_u term takes of angleEdge(e), for every edge e (garbage element included):
 // (1, e) sin and (2, e) cos from sincos@plt, (3, e) sin and (4, e) cos from the libmvec lanes. Each value is the call
 // of the reference on angleEdge(e) alone (the lanes hold the same angle), so a table of them computed once gives the

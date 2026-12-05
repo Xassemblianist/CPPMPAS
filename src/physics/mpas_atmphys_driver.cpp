@@ -354,7 +354,7 @@ void update_radiation_diagnostics(RegistryPools& p, real bucket_radt, real dt_dy
   parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int iCell) {  // :160-179
     for (int n = 0; n < 16; ++n) b.acc[n](iCell) = b.acc[n](iCell) + b.flux[n](iCell) * dt_dyn;
   });
-  if (l_acradt && bucket_radt > 0.)  // :181-252
+  if (l_acradt && bucket_radt > real(0.))  // :181-252
     parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int iCell) {
       for (int n = 0; n < 16; ++n)
         if (b.acc[n](iCell) > bucket_radt) {
@@ -388,10 +388,10 @@ void physics_core_init(PhysicsRun& r, const Mesh& m, State& s, Diag& d, Registry
     auto& dzs = p.R("dzs");
     if (dzs.extent(0) < 4) throw Error("physics_registry_init: nSoilLevels < 4");
     for (int iCell = 1; iCell <= m.nCells; ++iCell) {
-      dzs(1, iCell) = 0.10;
-      dzs(2, iCell) = 0.30;
-      dzs(3, iCell) = 0.60;
-      dzs(4, iCell) = 1.00;
+      dzs(1, iCell) = real(0.10);
+      dzs(2, iCell) = real(0.30);
+      dzs(3, iCell) = real(0.60);
+      dzs(4, iCell) = real(1.00);
     }
   }
   // ---- MG:378-766 physics_run_init
@@ -455,7 +455,7 @@ void physics_core_init(PhysicsRun& r, const Mesh& m, State& s, Diag& d, Registry
   microp_timestep(c.config_microp_scheme, r.dt_dyn, r.dt_microp, r.n_microp);
   r.n_cu = std::max(static_cast<int>(std::lround(r.dt_cu / r.dt_dyn)), 1);  // MG:701-702 (nint)
   r.l_conv = r.l_radtlw = r.l_radtsw = r.l_diags = r.l_acrain = r.l_acradt = false;
-  r.xice_threshold = c.config_frac_seaice ? 0.02 : 0.5;  // MG:740-744
+  r.xice_threshold = c.config_frac_seaice ? real(0.02) : real(0.5);  // MG:740-744
   r.has_reqc = r.has_reqi = r.has_reqs = 0;  // MG:746-760
   if (c.config_microp_re) {
     if (c.config_microp_scheme == "mp_thompson" || c.config_microp_scheme == "mp_thompson_aerosols" ||
@@ -483,9 +483,9 @@ void physics_core_init(PhysicsRun& r, const Mesh& m, State& s, Diag& d, Registry
       const real lon = m.lonCell(iCell), lat = m.latCell(iCell);
       east(1, iCell) = -libm::sin(lon);
       east(2, iCell) = libm::cos(lon);
-      east(3, iCell) = 0.0;
+      east(3, iCell) = real(0.0);
       {  // r3_normalize: mi = 1.0 / sqrt(ax**2 + ay**2 + az**2)
-        const real mi = 1.0 / std::sqrt(east(1, iCell) * east(1, iCell) + east(2, iCell) * east(2, iCell) +
+        const real mi = real(1.0) / std::sqrt(east(1, iCell) * east(1, iCell) + east(2, iCell) * east(2, iCell) +
                                          east(3, iCell) * east(3, iCell));
         east(1, iCell) = east(1, iCell) * mi;
         east(2, iCell) = east(2, iCell) * mi;
@@ -495,7 +495,7 @@ void physics_core_init(PhysicsRun& r, const Mesh& m, State& s, Diag& d, Registry
       north(2, iCell) = -(libm::sin(lon) * libm::sin(lat));
       north(3, iCell) = libm::cos(lat);
       {
-        const real mi = 1.0 / std::sqrt(north(1, iCell) * north(1, iCell) + north(2, iCell) * north(2, iCell) +
+        const real mi = real(1.0) / std::sqrt(north(1, iCell) * north(1, iCell) + north(2, iCell) * north(2, iCell) +
                                          north(3, iCell) * north(3, iCell));
         north(1, iCell) = north(1, iCell) * mi;
         north(2, iCell) = north(2, iCell) * mi;
@@ -535,7 +535,7 @@ void physics_core_init(PhysicsRun& r, const Mesh& m, State& s, Diag& d, Registry
   }
   {  // IN:202-212 mp_top_level
     r.mp_top_level = 0;
-    real layer_height = 0.5 / m.rdzw(1);
+    real layer_height = real(0.5) / m.rdzw(1);
     if (layer_height <= c.config_microphysics_top) r.mp_top_level = 1;
     for (int k = 2; k <= m.nVertLevels; ++k) {
       layer_height = layer_height + m.dzu(k);
@@ -555,7 +555,7 @@ void physics_core_init(PhysicsRun& r, const Mesh& m, State& s, Diag& d, Registry
                           "aclwdnb", "aclwdnbc", "aclwdnt", "aclwdntc", "aclwupb", "aclwupbc", "aclwupt",
                           "aclwuptc"}) {
       auto& a = p.R(n);
-      for (int iCell = 1; iCell <= nCellsSolve; ++iCell) a(iCell) = 0.;
+      for (int iCell = 1; iCell <= nCellsSolve; ++iCell) a(iCell) = real(0.);
     }
   }
   if (!c.config_do_restart) {  // IN:253-262
@@ -570,10 +570,10 @@ void physics_core_init(PhysicsRun& r, const Mesh& m, State& s, Diag& d, Registry
     auto& tlag = p.R("tlag");
     const int nLags = p.dim("nLags", false);
     for (int iCell = 1; iCell <= nCellsSolve; ++iCell) {
-      nsteps_accum(iCell) = 0.;
-      ndays_accum(iCell) = 0.;
-      tday_accum(iCell) = 0.;
-      tyear_accum(iCell) = 0.;
+      nsteps_accum(iCell) = real(0.);
+      ndays_accum(iCell) = real(0.);
+      tday_accum(iCell) = real(0.);
+      tyear_accum(iCell) = real(0.);
       tyear_mean(iCell) = tmn(iCell);
       for (int iLag = 1; iLag <= nLags; ++iLag) tlag(iLag, iCell) = tmn(iCell);
     }
@@ -814,7 +814,7 @@ void physics_driver(PhysicsRun& r, const Mesh& m, State& s, Diag& d, RegistryPoo
       }
     }
   }
-  if (c.config_bucket_update != "none" && c.config_bucket_radt > 0.)  // DR:251-258
+  if (c.config_bucket_update != "none" && c.config_bucket_radt > real(0.))  // DR:251-258
     update_radiation_diagnostics(p, c.config_bucket_radt, r.dt_dyn, r.l_acradt, its, ite);
   SfclayerSeaArrays sea;
   if (c.config_sfclayer_scheme != "off") {  // DR:249-256
@@ -1101,13 +1101,13 @@ void dynamics_tendencies_for_convection(PhysicsRun& r, const Mesh& m, const Stat
   parallel_for(1, m.nCells + 1, [=] CPPMPAS_LAMBDA(int i) {
     const auto& scalars2 = scalars2_v;
     for (int k = 1; k <= nV; ++k)
-      rqvdynten(k, i) = config_monotonic ? (scalars2(qv, k, i) - scalars1_v(qv, k, i)) / dt : 0.;
+      rqvdynten(k, i) = config_monotonic ? (scalars2(qv, k, i) - scalars1_v(qv, k, i)) / dt : real(0.);
   });
   parallel_for(1, m.nCellsSolve(), [=] CPPMPAS_LAMBDA(int iCell) {  // TI:2777-2783
     const auto& scalars2 = scalars2_v;
     const auto& theta_m2 = theta_m2_v;
     for (int k = 1; k <= nV; ++k) {
-      const real fac_m = 1. / (1. + rv / rgas * scalars2(qv, k, iCell));
+      const real fac_m = real(1.) / (real(1.) + rv / rgas * scalars2(qv, k, iCell));
       const real theta_local = theta_m2(k, iCell) * fac_m;
       rthdynten(k, iCell) = fac_m * (rthdynten(k, iCell) - theta_local * rv / rgas * rqvdynten(k, iCell));
     }
@@ -1214,7 +1214,7 @@ void physics_compatibility_check(const PhysicsConfig& c, const Mesh& m, Registry
   for (int iCell = 1; iCell <= m.nCellsSolve(); ++iCell)
     if (ivgtyp(iCell) != iswater) all_water = 0;
   all_water = par::comm().min_int(all_water);  // CT:513 mpas_dmpar_min_int over the ranks
-  if (maxvar2d <= 0.0 && all_water != 1)
+  if (maxvar2d <= real(0.0) && all_water != 1)
     throw Error("The YSU GWDO scheme requires valid var2d, con, oa{1,2,3,4}, and ol{1,2,3,4} fields, but these fields "
                 "appear to be zero everywhere in the model input.");
 }

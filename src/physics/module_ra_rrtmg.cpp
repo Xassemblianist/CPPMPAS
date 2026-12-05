@@ -29,45 +29,45 @@ using rrtmg::SD;
 
 // retab (LW 11547-11566): re(T) of hexagonal columns, 180 K .. 274 K
 constexpr real retab_data[95] = {
-    5.92779, 6.26422, 6.61973, 6.99539, 7.39234, 7.81177, 8.25496, 8.72323, 9.21800, 9.74075, 10.2930,
-    10.8765, 11.4929, 12.1440, 12.8317, 13.5581, 14.2319, 15.0351, 15.8799, 16.7674, 17.6986, 18.6744,
-    19.6955, 20.7623, 21.8757, 23.0364, 24.2452, 25.5034, 26.8125, 27.7895, 28.6450, 29.4167, 30.1088,
-    30.7306, 31.2943, 31.8151, 32.3077, 32.7870, 33.2657, 33.7540, 34.2601, 34.7892, 35.3442, 35.9255,
-    36.5316, 37.1602, 37.8078, 38.4720, 39.1508, 39.8442, 40.5552, 41.2912, 42.0635, 42.8876, 43.7863,
-    44.7853, 45.9170, 47.2165, 48.7221, 50.4710, 52.4980, 54.8315, 57.4898, 60.4785, 63.7898, 65.5604,
-    71.2885, 75.4113, 79.7368, 84.2351, 88.8833, 93.6658, 98.5739, 103.603, 108.752, 114.025, 119.424,
-    124.954, 130.630, 136.457, 142.446, 148.608, 154.956, 161.503, 168.262, 175.248, 182.473, 189.952,
-    197.699, 205.728, 214.055, 222.694, 231.661, 240.971, 250.639};
+    real(5.92779), real(6.26422), real(6.61973), real(6.99539), real(7.39234), real(7.81177), real(8.25496), real(8.72323), real(9.21800), real(9.74075), real(10.2930),
+    real(10.8765), real(11.4929), real(12.1440), real(12.8317), real(13.5581), real(14.2319), real(15.0351), real(15.8799), real(16.7674), real(17.6986), real(18.6744),
+    real(19.6955), real(20.7623), real(21.8757), real(23.0364), real(24.2452), real(25.5034), real(26.8125), real(27.7895), real(28.6450), real(29.4167), real(30.1088),
+    real(30.7306), real(31.2943), real(31.8151), real(32.3077), real(32.7870), real(33.2657), real(33.7540), real(34.2601), real(34.7892), real(35.3442), real(35.9255),
+    real(36.5316), real(37.1602), real(37.8078), real(38.4720), real(39.1508), real(39.8442), real(40.5552), real(41.2912), real(42.0635), real(42.8876), real(43.7863),
+    real(44.7853), real(45.9170), real(47.2165), real(48.7221), real(50.4710), real(52.4980), real(54.8315), real(57.4898), real(60.4785), real(63.7898), real(65.5604),
+    real(71.2885), real(75.4113), real(79.7368), real(84.2351), real(88.8833), real(93.6658), real(98.5739), real(103.603), real(108.752), real(114.025), real(119.424),
+    real(124.954), real(130.630), real(136.457), real(142.446), real(148.608), real(154.956), real(161.503), real(168.262), real(175.248), real(182.473), real(189.952),
+    real(197.699), real(205.728), real(214.055), real(222.694), real(231.661), real(240.971), real(250.639)};
 // the standard profile above the model top (LW 11726-11749)
 constexpr real pprof_data[60] = {
-    1000.00, 855.47, 731.82, 626.05, 535.57, 458.16, 391.94, 335.29, 286.83, 245.38, 209.91, 179.57,
-    153.62,  131.41, 112.42, 96.17,  82.27,  70.38,  60.21,  51.51,  44.06,  37.69,  32.25,  27.59,
-    23.60,   20.19,  17.27,  14.77,  12.64,  10.81,  9.25,   7.91,   6.77,   5.79,   4.95,   4.24,
-    3.63,    3.10,   2.65,   2.27,   1.94,   1.66,   1.42,   1.22,   1.04,   0.89,   0.76,   0.65,
-    0.56,    0.48,   0.41,   0.35,   0.30,   0.26,   0.22,   0.19,   0.16,   0.14,   0.12,   0.10};
+    real(1000.00), real(855.47), real(731.82), real(626.05), real(535.57), real(458.16), real(391.94), real(335.29), real(286.83), real(245.38), real(209.91), real(179.57),
+    real(153.62),  real(131.41), real(112.42), real(96.17),  real(82.27),  real(70.38),  real(60.21),  real(51.51),  real(44.06),  real(37.69),  real(32.25),  real(27.59),
+    real(23.60),   real(20.19),  real(17.27),  real(14.77),  real(12.64),  real(10.81),  real(9.25),   real(7.91),   real(6.77),   real(5.79),   real(4.95),   real(4.24),
+    real(3.63),    real(3.10),   real(2.65),   real(2.27),   real(1.94),   real(1.66),   real(1.42),   real(1.22),   real(1.04),   real(0.89),   real(0.76),   real(0.65),
+    real(0.56),    real(0.48),   real(0.41),   real(0.35),   real(0.30),   real(0.26),   real(0.22),   real(0.19),   real(0.16),   real(0.14),   real(0.12),   real(0.10)};
 constexpr real tprof_data[60] = {
-    286.96, 281.07, 275.16, 268.11, 260.56, 253.02, 245.62, 238.41, 231.57, 225.91, 221.72, 217.79,
-    215.06, 212.74, 210.25, 210.16, 210.69, 212.14, 213.74, 215.37, 216.82, 217.94, 219.03, 220.18,
-    221.37, 222.64, 224.16, 225.88, 227.63, 229.51, 231.50, 233.73, 236.18, 238.78, 241.60, 244.44,
-    247.35, 250.33, 253.32, 256.30, 259.22, 262.12, 264.80, 266.50, 267.59, 268.44, 268.69, 267.76,
-    266.13, 263.96, 261.54, 258.93, 256.15, 253.23, 249.89, 246.67, 243.48, 240.25, 236.66, 233.86};
+    real(286.96), real(281.07), real(275.16), real(268.11), real(260.56), real(253.02), real(245.62), real(238.41), real(231.57), real(225.91), real(221.72), real(217.79),
+    real(215.06), real(212.74), real(210.25), real(210.16), real(210.69), real(212.14), real(213.74), real(215.37), real(216.82), real(217.94), real(219.03), real(220.18),
+    real(221.37), real(222.64), real(224.16), real(225.88), real(227.63), real(229.51), real(231.50), real(233.73), real(236.18), real(238.78), real(241.60), real(244.44),
+    real(247.35), real(250.33), real(253.32), real(256.30), real(259.22), real(262.12), real(264.80), real(266.50), real(267.59), real(268.44), real(268.69), real(267.76),
+    real(266.13), real(263.96), real(261.54), real(258.93), real(256.15), real(253.23), real(249.89), real(246.67), real(243.48), real(240.25), real(236.66), real(233.86)};
 // O3DATA (LW 12345-12384)
 constexpr real o3sum_data[31] = {
-    5.297E-8, 5.852E-8, 6.579E-8, 7.505E-8, 8.577E-8, 9.895E-8, 1.175E-7, 1.399E-7, 1.677E-7, 2.003E-7, 2.571E-7,
-    3.325E-7, 4.438E-7, 6.255E-7, 8.168E-7, 1.036E-6, 1.366E-6, 1.855E-6, 2.514E-6, 3.240E-6, 4.033E-6, 4.854E-6,
-    5.517E-6, 6.089E-6, 6.689E-6, 1.106E-5, 1.462E-5, 1.321E-5, 9.856E-6, 5.960E-6, 5.960E-6};
-constexpr real ppsum_data[31] = {955.890, 850.532, 754.599, 667.742, 589.841, 519.421, 455.480, 398.085,
-                                 347.171, 301.735, 261.310, 225.360, 193.419, 165.490, 141.032, 120.125,
-                                 102.689, 87.829,  75.123,  64.306,  55.086,  47.209,  40.535,  34.795,
-                                 29.865,  19.122,  9.277,   4.660,   2.421,   1.294,   0.647};
+    real(5.297E-8), real(5.852E-8), real(6.579E-8), real(7.505E-8), real(8.577E-8), real(9.895E-8), real(1.175E-7), real(1.399E-7), real(1.677E-7), real(2.003E-7), real(2.571E-7),
+    real(3.325E-7), real(4.438E-7), real(6.255E-7), real(8.168E-7), real(1.036E-6), real(1.366E-6), real(1.855E-6), real(2.514E-6), real(3.240E-6), real(4.033E-6), real(4.854E-6),
+    real(5.517E-6), real(6.089E-6), real(6.689E-6), real(1.106E-5), real(1.462E-5), real(1.321E-5), real(9.856E-6), real(5.960E-6), real(5.960E-6)};
+constexpr real ppsum_data[31] = {real(955.890), real(850.532), real(754.599), real(667.742), real(589.841), real(519.421), real(455.480), real(398.085),
+                                 real(347.171), real(301.735), real(261.310), real(225.360), real(193.419), real(165.490), real(141.032), real(120.125),
+                                 real(102.689), real(87.829),  real(75.123),  real(64.306),  real(55.086),  real(47.209),  real(40.535),  real(34.795),
+                                 real(29.865),  real(19.122),  real(9.277),   real(4.660),   real(2.421),   real(1.294),   real(0.647)};
 constexpr real o3win_data[31] = {
-    4.629E-8, 4.686E-8, 5.017E-8, 5.613E-8, 6.871E-8, 8.751E-8, 1.138E-7, 1.516E-7, 2.161E-7, 3.264E-7, 4.968E-7,
-    7.338E-7, 1.017E-6, 1.308E-6, 1.625E-6, 2.011E-6, 2.516E-6, 3.130E-6, 3.840E-6, 4.703E-6, 5.486E-6, 6.289E-6,
-    6.993E-6, 7.494E-6, 8.197E-6, 9.632E-6, 1.113E-5, 1.146E-5, 9.389E-6, 6.135E-6, 6.135E-6};
-constexpr real ppwin_data[31] = {955.747, 841.783, 740.199, 649.538, 568.404, 495.815, 431.069, 373.464,
-                                 322.354, 277.190, 237.635, 203.433, 174.070, 148.949, 127.408, 108.915,
-                                 93.114,  79.551,  67.940,  58.072,  49.593,  42.318,  36.138,  30.907,
-                                 26.362,  16.423,  7.583,   3.620,   1.807,   0.938,   0.469};
+    real(4.629E-8), real(4.686E-8), real(5.017E-8), real(5.613E-8), real(6.871E-8), real(8.751E-8), real(1.138E-7), real(1.516E-7), real(2.161E-7), real(3.264E-7), real(4.968E-7),
+    real(7.338E-7), real(1.017E-6), real(1.308E-6), real(1.625E-6), real(2.011E-6), real(2.516E-6), real(3.130E-6), real(3.840E-6), real(4.703E-6), real(5.486E-6), real(6.289E-6),
+    real(6.993E-6), real(7.494E-6), real(8.197E-6), real(9.632E-6), real(1.113E-5), real(1.146E-5), real(9.389E-6), real(6.135E-6), real(6.135E-6)};
+constexpr real ppwin_data[31] = {real(955.747), real(841.783), real(740.199), real(649.538), real(568.404), real(495.815), real(431.069), real(373.464),
+                                 real(322.354), real(277.190), real(237.635), real(203.433), real(174.070), real(148.949), real(127.408), real(108.915),
+                                 real(93.114),  real(79.551),  real(67.940),  real(58.072),  real(49.593),  real(42.318),  real(36.138),  real(30.907),
+                                 real(26.362),  real(16.423),  real(7.583),   real(3.620),   real(1.807),   real(0.938),   real(0.469)};
 
 // NINT of a REAL (LW 11822): the reference calls lround
 CPPMPAS_HD inline long nint(double x) {
@@ -168,13 +168,13 @@ struct RadWorkLayout {
 // relcalc (LW 12447-12497) for one column (ncol = pcols = 1): rel(1:pver) from t(1:pver)
 CPPMPAS_HD inline void relcalc(int pver, SD t, real landfrac, real landm, real icefrac, SD rel, real snowh) {
   (void)landfrac;
-  const real tmelt = 273.16, rliqocean = 14.0, rliqice = 14.0, rliqland = 8.0;  // LW 12483-12486
+  const real tmelt = real(273.16), rliqocean = real(14.0), rliqice = real(14.0), rliqland = real(8.0);  // LW 12483-12486
   for (int k = 1; k <= pver; ++k) {
     real r = rel[k - 1];
     const real tk = t[k - 1];
-    r = rliqland + (rliqocean - rliqland) * sel_min(1.0, sel_max(0.0, (tmelt - tk) * 0.05));  // LW 12491
-    r = r + (rliqocean - r) * sel_min(1.0, sel_max(0.0, snowh * 10.));                       // LW 12493
-    r = r + (rliqocean - r) * sel_min(1.0, sel_max(0.0, 1.0 - landm));                       // LW 12495
+    r = rliqland + (rliqocean - rliqland) * sel_min(real(1.0), sel_max(real(0.0), (tmelt - tk) * real(0.05)));  // LW 12491
+    r = r + (rliqocean - r) * sel_min(real(1.0), sel_max(real(0.0), snowh * real(10.)));                       // LW 12493
+    r = r + (rliqocean - r) * sel_min(real(1.0), sel_max(real(0.0), real(1.0) - landm));                       // LW 12495
     r = r + (rliqice - r) * sel_min(real(1.0), sel_max(real(0.0), icefrac));                             // LW 12497
     rel[k - 1] = r;
   }
@@ -184,10 +184,10 @@ CPPMPAS_HD inline void relcalc(int pver, SD t, real landfrac, real landm, real i
 CPPMPAS_HD inline void reicalc(int pver, SD t, SD re, const real* retab) {
   for (int k = 1; k <= pver; ++k) {
     const real tk = t[k - 1];
-    int index = static_cast<int>(tk - 179.);       // LW 12519 (INT truncates)
+    int index = static_cast<int>(tk - real(179.));       // LW 12519 (INT truncates)
     index = sel_min(sel_max(index, 1), 94);      // LW 12520
     const real corr = tk - static_cast<int>(tk);   // LW 12521
-    re[k - 1] = retab[index - 1] * (1. - corr) + retab[index] * corr;  // LW 12522-12523
+    re[k - 1] = retab[index - 1] * (real(1.) - corr) + retab[index] * corr;  // LW 12522-12523
   }
 }
 
@@ -196,27 +196,27 @@ CPPMPAS_HD inline void reicalc(int pver, SD t, SD re, const real* retab) {
 CPPMPAS_HD inline void inirad(SD o3prof, SD plev, int kts, int kte, const RrtmgMpasConsts& kc) {
   auto O3 = [&](int k) -> rb& { return o3prof[k - kts]; };
   auto PR = [&](int k) { return plev[k - kts]; };
-  for (int k = kts; k <= kte + 1; ++k) O3(k) = 0.;  // LW 12326-12328
+  for (int k = kts; k <= kte + 1; ++k) O3(k) = real(0.);  // LW 12326-12328
   real ppann[31], o3ann[31], o3wrk[31], ppwrk[31], ppwrkh[32];
   for (int k = 0; k < 31; ++k) ppann[k] = kc.ppsum[k];  // LW 12386-12388
-  o3ann[0] = 0.5 * (kc.o3sum[0] + kc.o3win[0]);          // LW 12390
+  o3ann[0] = real(0.5) * (kc.o3sum[0] + kc.o3win[0]);          // LW 12390
   for (int k = 1; k < 31; ++k)                            // LW 12392-12395
     o3ann[k] = kc.o3win[k - 1] +
                (kc.o3win[k] - kc.o3win[k - 1]) / (kc.ppwin[k] - kc.ppwin[k - 1]) * (kc.ppsum[k] - kc.ppwin[k - 1]);
-  for (int k = 1; k < 31; ++k) o3ann[k] = 0.5 * (o3ann[k] + kc.o3sum[k]);  // LW 12397-12399
+  for (int k = 1; k < 31; ++k) o3ann[k] = real(0.5) * (o3ann[k] + kc.o3sum[k]);  // LW 12397-12399
   for (int k = 0; k < 31; ++k) {                                            // LW 12401-12404
     o3wrk[k] = o3ann[k];
     ppwrk[k] = ppann[k];
   }
-  ppwrkh[0] = 1100.;                                                       // LW 12416
-  for (int k = 1; k < 31; ++k) ppwrkh[k] = (ppwrk[k] + ppwrk[k - 1]) / 2.;  // LW 12417-12419
-  ppwrkh[31] = 0.;                                                         // LW 12420
+  ppwrkh[0] = real(1100.);                                                       // LW 12416
+  for (int k = 1; k < 31; ++k) ppwrkh[k] = (ppwrk[k] + ppwrk[k - 1]) / real(2.);  // LW 12417-12419
+  ppwrkh[31] = real(0.);                                                         // LW 12420
   for (int k = kts; k <= kte + 1; ++k) {                                   // LW 12421-12442
     for (int jj = 1; jj <= 31; ++jj) {
-      const real pb1 = (-(PR(k) - ppwrkh[jj - 1])) >= 0. ? 0. : PR(k) - ppwrkh[jj - 1];
-      const real pb2 = (-(PR(k) - ppwrkh[jj])) >= 0. ? 0. : PR(k) - ppwrkh[jj];
-      const real pt1 = (-(PR(k + 1) - ppwrkh[jj - 1])) >= 0. ? 0. : PR(k + 1) - ppwrkh[jj - 1];
-      const real pt2 = (-(PR(k + 1) - ppwrkh[jj])) >= 0. ? 0. : PR(k + 1) - ppwrkh[jj];
+      const real pb1 = (-(PR(k) - ppwrkh[jj - 1])) >= real(0.) ? real(0.) : PR(k) - ppwrkh[jj - 1];
+      const real pb2 = (-(PR(k) - ppwrkh[jj])) >= real(0.) ? real(0.) : PR(k) - ppwrkh[jj];
+      const real pt1 = (-(PR(k + 1) - ppwrkh[jj - 1])) >= real(0.) ? real(0.) : PR(k + 1) - ppwrkh[jj - 1];
+      const real pt2 = (-(PR(k + 1) - ppwrkh[jj])) >= real(0.) ? real(0.) : PR(k + 1) - ppwrkh[jj];
       O3(k) = O3(k) + (pb2 - pb1 - pt2 + pt1) * o3wrk[jj - 1];
     }
     O3(k) = O3(k) / (PR(k) - PR(k + 1));
@@ -236,44 +236,45 @@ CPPMPAS_HD bool mcica_subcol(int icld, int permuteseed, int nsubcol, int nlay, S
   // generate_stochastic_clouds: KISS seed from the bottom four layers (LW 2441-2452); with fewer layers MPAS reads
   // pmid past its column (undefined): refused before the pressure view is read
   if (nlay < 4) kernel_fail("MCICA_SUBCOL: fewer than 4 layers (the KISS seed reads the bottom four layers)");
-  if (play[0] * 1.e2 < play[1] * 1.e2)
+  if (play[0] * real(1.e2) < play[1] * real(1.e2))
     kernel_fail("MCICA_SUBCOL: KISSVEC SEED GENERATOR REQUIRES PMID FROM BOTTOM FOUR LAYERS.");
   rrtmg::KissRng rng;
-  rng.init_from_pressure(play[0] * 1.e2, play[1] * 1.e2, play[2] * 1.e2, play[3] * 1.e2);
+  rng.init_from_pressure(play[0] * real(1.e2), play[1] * real(1.e2), play[2] * real(1.e2), play[3] * real(1.e2));
   rng.permute(permuteseed);
   // Zo_inv = 1 / decorr_len (LW 2225-2240, 2420; its exp is scalar in the reference); alpha of the exponential
   // overlap (LW 2549-2554, SW 1857-1862) and of the exponential-random overlap (LW 2594-2604, SW 1903-1913)
-  const real zo_inv = 1. / rrtmg::mcica_decorr_len(idcor, juldat, lat);
-  auto cldf_of = [&](int l) { const real cf = cldfrac[l]; return cf < 1.0e-20 ? 0.0 : cf; };  // LW 2425-2432
+  const real zo_inv = real(1.) / rrtmg::mcica_decorr_len(idcor, juldat, lat);
+  auto cldf_of = [&](int l) { const real cf = cldfrac[l]; return cf < real(1.0e-20) ? real(0.0) : cf; };  // LW 2425-2432
   auto alpha_of = [&](int l) -> real {
-    if (icld == 5 && cldf_of(l) == 0.0 && cldf_of(l - 1) > 0.0) return 0.0;
+    if (icld == 5 && cldf_of(l) == real(0.0) && cldf_of(l - 1) > real(0.0)) return real(0.0);
     const real x = -(hgt[l] - hgt[l - 1]) * zo_inv;
     // icld 4: the reference's -O3 vectorises the alpha loop over ilev = 2..nlay in pairs through libmvec's 2-lane
     // exp (_ZGVbN2v_exp; generate_stochastic_clouds +0x2a02, generate_stochastic_clouds_sw the same), the last
     // ilev of an odd count (and nlay = 2) through the scalar exp. icld 5's loop has the cloud test and stays scalar.
     // 0-based l = ilev - 1, so element j = l - 1 of n = nlay - 1
-    if (icld == 4) {
+    // In the single-precision build the loop is not vectorised (generate_stochastic_clouds calls expf@plt only).
+    if (icld == 4 && libm::kLanes == 2) {
       const int j = l - 1, n = nlay - 1;
       if (n > 1 && !((n & 1) && j == n - 1)) return libm::mvec_exp(x);
     }
     return libm::exp(x);
   };
   rrtmg::mcica_subcolumns(icld, rng, nsubcol, nlay, cldf_of, alpha_of, [&](int isub, int ilev, bool cld) {
-    if (cldf_of(ilev) > 0.0) cldy(isub, ilev, cld);
+    if (cldf_of(ilev) > real(0.0)) cldy(isub, ilev, cld);
   });
   return true;
 }
 
 // ---- rrtmg_lwrad (LW 11574-12305) -------------------------------------------------------------------------------
 // trace gases (LW 11681-11704), molecular weight ratios (LW 11718-11720), buffer layer (LW 11569)
-constexpr real lw_co2 = 379.e-6, lw_ch4 = 1774.e-9, lw_n2o = 319.e-9, lw_cfc11 = 0.251e-9, lw_cfc12 = 0.538e-9,
-               lw_cfc22 = 0.169e-9, lw_ccl4 = 0.093e-9, lw_o2 = 0.209488;
-constexpr real amdw = 1.607793, amdo = 0.603461;
-constexpr real deltap = 4.;
+constexpr real lw_co2 = real(379.e-6), lw_ch4 = real(1774.e-9), lw_n2o = real(319.e-9), lw_cfc11 = real(0.251e-9), lw_cfc12 = real(0.538e-9),
+               lw_cfc22 = real(0.169e-9), lw_ccl4 = real(0.093e-9), lw_o2 = real(0.209488);
+constexpr real amdw = real(1.607793), amdo = real(0.603461);
+constexpr real deltap = real(4.);
 
 // The number of layers of column i (LW 11782-11784, 11822): NINT is lround
 CPPMPAS_HD inline int lw_nlayers(const RrtmgRadIn& in, int i) {
-  const real pw1d_top = in.p8w(i, in.kte + 1) / 100.;  // pw1d(kte+1) (LW 11784)
+  const real pw1d_top = in.p8w(i, in.kte + 1) / real(100.);  // pw1d(kte+1) (LW 11784)
   return in.kte + std::max(static_cast<int>(nint(pw1d_top / deltap)), 1);
 }
 
@@ -281,11 +282,11 @@ CPPMPAS_HD inline int lw_nlayers(const RrtmgRadIn& in, int i) {
 // microns, at least 2.5, and 10.5 over ocean / 7.5 over land where that bound applies in a cloudy layer
 CPPMPAS_HD inline void reliq_from_microphysics(const RrtmgRadIn& in, int i, SD cldfrac, SD reliq) {
   for (int k = 1; k <= in.kte; ++k) {
-    reliq[k - 1] = sel_max(2.5, in.re_cloud(i, k) * 1.e6);
-    if (reliq[k - 1] <= 2.5 && cldfrac[k - 1] > 0. && (in.xland(i) - 1.5) > 0.) {  // ocean
-      reliq[k - 1] = 10.5;
-    } else if (reliq[k - 1] <= 2.5 && cldfrac[k - 1] > 0. && (in.xland(i) - 1.5) < 0.) {  // land
-      reliq[k - 1] = 7.5;
+    reliq[k - 1] = sel_max(real(2.5), in.re_cloud(i, k) * real(1.e6));
+    if (reliq[k - 1] <= real(2.5) && cldfrac[k - 1] > real(0.) && (in.xland(i) - real(1.5)) > real(0.)) {  // ocean
+      reliq[k - 1] = real(10.5);
+    } else if (reliq[k - 1] <= real(2.5) && cldfrac[k - 1] > real(0.) && (in.xland(i) - real(1.5)) < real(0.)) {  // land
+      reliq[k - 1] = real(7.5);
     }
   }
 }
@@ -295,14 +296,14 @@ CPPMPAS_HD inline void reliq_from_microphysics(const RrtmgRadIn& in, int i, SD c
 // truncates (cvttsd2si).
 CPPMPAS_HD inline void reice_from_microphysics(const RrtmgRadIn& in, int i, SD cldfrac, SD reice, const real* retab) {
   for (int k = 1; k <= in.kte; ++k) {
-    reice[k - 1] = sel_max(5., in.re_ice(i, k) * 1.e6);
-    if (reice[k - 1] <= 5. && cldfrac[k - 1] > 0.) {
+    reice[k - 1] = sel_max(real(5.), in.re_ice(i, k) * real(1.e6));
+    if (reice[k - 1] <= real(5.) && cldfrac[k - 1] > real(0.)) {
       const real t = in.t3d(i, k);
-      int idx_rei = static_cast<int>(t - 179.);
+      int idx_rei = static_cast<int>(t - real(179.));
       idx_rei = idx_rei > 1 ? idx_rei : 1;  // min(max(idx_rei, 1), 75)
       idx_rei = idx_rei < 75 ? idx_rei : 75;
       const real corr = t - static_cast<real>(static_cast<int>(t));
-      reice[k - 1] = retab[idx_rei - 1] * (1. - corr) + retab[idx_rei] * corr;
+      reice[k - 1] = retab[idx_rei - 1] * (real(1.) - corr) + retab[idx_rei] * corr;
       reice[k - 1] = sel_max(reice[k - 1], real(5.0));
     }
   }
@@ -312,12 +313,12 @@ CPPMPAS_HD inline void reice_from_microphysics(const RrtmgRadIn& in, int i, SD c
 // (130/resnow)**2 written as MPAS's product
 CPPMPAS_HD inline void snow_path(int kte, SD qs1d, SD pdel, SD cldfrac, SD resnow, SD csnowp, real gravmks) {
   for (int k = 1; k <= kte; ++k) {
-    real snow_mass_factor = 1.0;
-    if (resnow[k - 1] > 130.) {
-      snow_mass_factor = (130.0 / resnow[k - 1]) * (130.0 / resnow[k - 1]);
-      resnow[k - 1] = 130.0;
+    real snow_mass_factor = real(1.0);
+    if (resnow[k - 1] > real(130.)) {
+      snow_mass_factor = (real(130.0) / resnow[k - 1]) * (real(130.0) / resnow[k - 1]);
+      resnow[k - 1] = real(130.0);
     }
-    const real gsnowp = qs1d[k - 1] * pdel[k - 1] * 100.0 / gravmks * 1000.0;
+    const real gsnowp = qs1d[k - 1] * pdel[k - 1] * real(100.0) / gravmks * real(1000.0);
     csnowp[k - 1] = snow_mass_factor * gsnowp / sel_max(real(0.01), cldfrac[k - 1]);
   }
 }
@@ -337,18 +338,18 @@ CPPMPAS_HD void rrtmg_lwrad_column(const RrtmgRadIn& in, PCView emiss, int i, in
   const real lat = in.xlat(i);  // LW 11771
   // column sounding (LW 11782-11800)
   for (int k = kts; k <= kte + 1; ++k) {
-    w.pw1d[K(k)] = in.p8w(i, k) / 100.;
+    w.pw1d[K(k)] = in.p8w(i, k) / real(100.);
     w.tw1d[K(k)] = in.t8w(i, k);
   }
   for (int k = kts; k <= kte; ++k) {
-    w.p1d[K(k)] = in.p3d(i, k) / 100.;
+    w.p1d[K(k)] = in.p3d(i, k) / real(100.);
     w.dz1d[K(k)] = in.dz8w(i, k);
     w.t1d[K(k)] = in.t3d(i, k);
     w.qv1d[K(k)] = sel_max(in.qv3d(i, k), real(1.e-12));
-    w.qc1d[K(k)] = 0.;
-    w.qi1d[K(k)] = 0.;
-    w.qs1d[K(k)] = 0.;
-    w.cldfra1d[K(k)] = 0.;
+    w.qc1d[K(k)] = real(0.);
+    w.qi1d[K(k)] = real(0.);
+    w.qs1d[K(k)] = real(0.);
+    w.cldfra1d[K(k)] = real(0.);
   }
   if (in.icloud > 0) {  // LW 11803-11812 (qr3d is not passed: qr1d stays 0 and is not used)
     for (int k = kts; k <= kte; ++k) {
@@ -361,12 +362,12 @@ CPPMPAS_HD void rrtmg_lwrad_column(const RrtmgRadIn& in, PCView emiss, int i, in
   // buffer layers (LW 11822): lw_nlayers, passed in
   // LW 11872-11914: local arrays (reliq.. on kts:kte, the rest 0)
   for (int k = kts; k <= kte; ++k) {
-    w.reliq[K(k)] = 10.;
-    w.reice[K(k)] = 10.;
-    w.resnow[K(k)] = 10.;
-    w.cliqwp[K(k)] = 0.;
-    w.cicewp[K(k)] = 0.;
-    w.csnowp[K(k)] = 0.;
+    w.reliq[K(k)] = real(10.);
+    w.reice[K(k)] = real(10.);
+    w.resnow[K(k)] = real(10.);
+    w.cliqwp[K(k)] = real(0.);
+    w.cicewp[K(k)] = real(0.);
+    w.csnowp[K(k)] = real(0.);
   }
   // input sounding (LW 11917-11937)
   v.pz[K(1)] = w.pw1d[K(1)];
@@ -388,22 +389,22 @@ CPPMPAS_HD void rrtmg_lwrad_column(const RrtmgRadIn& in, PCView emiss, int i, in
     v.wx[0][K(k)] = lw_ccl4;
   }
   // layer mid-point heights (LW 11942-11950)
-  real dzsum = 0.;
+  real dzsum = real(0.);
   for (int k = kts; k <= kte; ++k) {
-    w.hlay[K(k)] = dzsum + 0.5 * w.dz1d[K(k)];
+    w.hlay[K(k)] = dzsum + real(0.5) * w.dz1d[K(k)];
     dzsum = dzsum + w.dz1d[K(k)];
   }
   for (int k = kte + 1; k <= nlayers; ++k) {
-    w.hlay[K(k)] = dzsum + 0.5 * w.dz1d[K(kte)];
+    w.hlay[K(k)] = dzsum + real(0.5) * w.dz1d[K(kte)];
     dzsum = dzsum + w.dz1d[K(kte)];
   }
   // buffer pressures (LW 11955-11964)
   for (int k = kte + 1; k <= nlayers; ++k) {
     v.pz[K(k + 1)] = sel_max(v.pz[K(k)] - deltap, real(0.00));
-    v.pavel[K(k)] = 0.5 * (v.pz[K(k)] + v.pz[K(k + 1)]);
+    v.pavel[K(k)] = real(0.5) * (v.pz[K(k)] + v.pz[K(k + 1)]);
   }
-  v.pz[K(nlayers + 1)] = 0.00;
-  v.pavel[K(nlayers)] = 0.5 * (v.pz[K(nlayers)] + v.pz[K(nlayers + 1)]);
+  v.pz[K(nlayers + 1)] = real(0.00);
+  v.pavel[K(nlayers)] = real(0.5) * (v.pz[K(nlayers)] + v.pz[K(nlayers + 1)]);
   // table temperatures at the column pressures (LW 11967-11989)
   constexpr int nproflevs = 60;
   for (int k = 1; k <= nlayers + 1; ++k) {
@@ -426,13 +427,13 @@ CPPMPAS_HD void rrtmg_lwrad_column(const RrtmgRadIn& in, PCView emiss, int i, in
     } else {
       vark = kc.tprof[klev - 1];
       vark1 = kc.tprof[klev - 1];
-      wght = 0.0;
+      wght = real(0.0);
     }
     w.varint[K(k)] = wght * (vark1 - vark) + vark;
   }
   for (int k = kte + 1; k <= nlayers + 1; ++k) {  // LW 11992-11997
     v.tz[K(k)] = w.varint[K(k)] + (v.tz[K(kte)] - w.varint[K(kte)]);
-    v.tavel[K(k - 1)] = 0.5 * (v.tz[K(k)] + v.tz[K(k - 1)]);
+    v.tavel[K(k - 1)] = real(0.5) * (v.tz[K(k)] + v.tz[K(k - 1)]);
   }
   for (int k = kte + 1; k <= nlayers; ++k) {  // LW 12000-12010
     v.wkl[0][K(k)] = v.wkl[0][K(kte)];
@@ -463,9 +464,9 @@ CPPMPAS_HD void rrtmg_lwrad_column(const RrtmgRadIn& in, PCView emiss, int i, in
     inflglw = 3;
     reliq_from_microphysics(in, i, v.cldfrac, w.reliq);
   } else {  // LW 12064-12075: relcalc below the model top
-    const real landfrac = 2. - in.xland(i);
+    const real landfrac = real(2.) - in.xland(i);
     const real landm = landfrac;
-    const real snowh = 0.001 * in.snow(i);
+    const real snowh = real(0.001) * in.snow(i);
     const real icefrac = in.xice(i);
     relcalc(kte - kts + 1, v.tavel, landfrac, landm, icefrac, w.reliq, snowh);
   }
@@ -477,7 +478,7 @@ CPPMPAS_HD void rrtmg_lwrad_column(const RrtmgRadIn& in, PCView emiss, int i, in
     reicalc(kte - kts + 1, v.tavel, w.reice, kc.retab);  // LW 12093-12107
     if (iceflglw == 3) {
       for (int k = kts; k <= kte; ++k) {
-        w.reice[K(k)] = w.reice[K(k)] * 1.0315;
+        w.reice[K(k)] = w.reice[K(k)] * real(1.0315);
         w.reice[K(k)] = sel_min(real(140.0), w.reice[K(k)]);
       }
     }
@@ -485,22 +486,22 @@ CPPMPAS_HD void rrtmg_lwrad_column(const RrtmgRadIn& in, PCView emiss, int i, in
   if (in.has_reqs != 0) {  // LW 12109-12116: the microphysics' radius of snow
     inflglw = 5;
     iceflglw = 5;
-    for (int k = kts; k <= kte; ++k) w.resnow[K(k)] = sel_max(10., in.re_snow(i, k) * 1.e6);
+    for (int k = kts; k <= kte; ++k) w.resnow[K(k)] = sel_max(real(10.), in.re_snow(i, k) * real(1.e6));
   } else {
-    for (int k = kts; k <= kte; ++k) w.resnow[K(k)] = 10.;  // LW 12117-12121
+    for (int k = kts; k <= kte; ++k) w.resnow[K(k)] = real(10.);  // LW 12117-12121
   }
   for (int k = kts; k <= kte; ++k) {  // LW 12124-12127
-    const real gliqwp = w.qc1d[K(k)] * w.pdel[K(k)] * 100.0 / gravmks * 1000.0;
+    const real gliqwp = w.qc1d[K(k)] * w.pdel[K(k)] * real(100.0) / gravmks * real(1000.0);
     w.cliqwp[K(k)] = gliqwp / sel_max(real(0.01), v.cldfrac[K(k)]);
   }
   if (iceflglw == 3) {  // LW 12130-12135
     for (int k = kts; k <= kte; ++k) {
-      const real gicewp = (w.qi1d[K(k)] + w.qs1d[K(k)]) * w.pdel[K(k)] * 100.0 / gravmks * 1000.0;
+      const real gicewp = (w.qi1d[K(k)] + w.qs1d[K(k)]) * w.pdel[K(k)] * real(100.0) / gravmks * real(1000.0);
       w.cicewp[K(k)] = gicewp / sel_max(real(0.01), v.cldfrac[K(k)]);
     }
   } else if (iceflglw >= 4) {  // LW 12136-12140
     for (int k = kts; k <= kte; ++k) {
-      const real gicewp = w.qi1d[K(k)] * w.pdel[K(k)] * 100.0 / gravmks * 1000.0;
+      const real gicewp = w.qi1d[K(k)] * w.pdel[K(k)] * real(100.0) / gravmks * real(1000.0);
       w.cicewp[K(k)] = gicewp / sel_max(real(0.01), v.cldfrac[K(k)]);
     }
   }
@@ -514,21 +515,21 @@ CPPMPAS_HD void rrtmg_lwrad_column(const RrtmgRadIn& in, PCView emiss, int i, in
     v.resnmc[K(k)] = w.resnow[K(k)];
   }
   for (int k = kte + 1; k <= nlayers; ++k) {  // LW 12165-12175
-    v.clwpth[K(k)] = 0.;
-    v.ciwpth[K(k)] = 0.;
-    v.cswpth[K(k)] = 0.;
-    v.relqmc[K(k)] = 10.;
-    v.reicmc[K(k)] = 10.;
-    v.resnmc[K(k)] = 10.;
-    v.cldfrac[K(k)] = 0.;
+    v.clwpth[K(k)] = real(0.);
+    v.ciwpth[K(k)] = real(0.);
+    v.cswpth[K(k)] = real(0.);
+    v.relqmc[K(k)] = real(10.);
+    v.reicmc[K(k)] = real(10.);
+    v.resnmc[K(k)] = real(10.);
+    v.cldfrac[K(k)] = real(0.);
   }
 
   // rrtmg_lw (LW 10705-11194): inatm's inputs (LW 11197-11533) besides the wrapper's arrays above
   for (int l = 0; l < nlayers; ++l) {
-    v.wkl[4][l] = rb(0.0);           // co
+    v.wkl[4][l] = rb(real(0.0));           // co
     for (int g = 0; g < 140; ++g) {  // cldfmcl, taucmcl = 0 (LW 11899-11903)
-      v.cldfmc[g][l] = rb(0.0);
-      v.taucmc[g][l] = rb(0.0);
+      v.cldfmc[g][l] = rb(real(0.0));
+      v.taucmc[g][l] = rb(real(0.0));
     }
   }
   for (int nb = 0; nb < 16; ++nb) v.semiss[nb] = emiss(i);  // emis (LW 11774-11776), semiss (inatm)
@@ -536,7 +537,7 @@ CPPMPAS_HD void rrtmg_lwrad_column(const RrtmgRadIn& in, PCView emiss, int i, in
   std::uint64_t mask_lo = 0, mask_hi = 0;
   mcica_subcol(icld, 150, 140, nlayers, v.pavel, v.cldfrac, w.hlay, in.idcor, in.julday, lat,
                [&](int isub, int ilev, bool cld) {
-                 v.cldfmc[isub][ilev] = cld ? rb(1.0) : rb(0.0);
+                 v.cldfmc[isub][ilev] = cld ? rb(real(1.0)) : rb(real(0.0));
                  if (cld) {
                    if (ilev < 64) mask_lo |= (std::uint64_t(1) << ilev);
                    else mask_hi |= (std::uint64_t(1) << (ilev - 64));
@@ -575,12 +576,12 @@ CPPMPAS_HD void rrtmg_lwrad_finish(const RrtmgRadIn& in, const RrtmgLwradOut& ou
   out.lwdnb(i) = v.totdflux[0];
   out.lwdnbc(i) = v.totdclfl[0];
   for (int k = kts; k <= kte; ++k) {  // LW 12241-12244
-    const real tten1d = v.htr[k - 1] / 86400.;
+    const real tten1d = v.htr[k - 1] / real(86400.);
     out.rthratenlw(i, k) = tten1d / in.pi3d(i, k);
   }
   if (in.icloud > 0) {  // LW 12247-12255
     for (int k = kts; k <= kte; ++k) {
-      if (in.cldfra3d(i, k) > 0.) {
+      if (in.cldfra3d(i, k) > real(0.)) {
         out.rre_cloud(i, k) = v.relqmc[k - 1];
         out.rre_ice(i, k) = v.reicmc[k - 1];
         out.rre_snow(i, k) = v.resnmc[k - 1];
@@ -590,7 +591,7 @@ CPPMPAS_HD void rrtmg_lwrad_finish(const RrtmgRadIn& in, const RrtmgLwradOut& ou
 }
 
 // ---- rrtmg_swrad (SW 10025-10667) -------------------------------------------------------------------------------
-constexpr real sw_co2 = 379.e-6, sw_ch4 = 1774.e-9, sw_n2o = 319.e-9, sw_o2 = 0.209488;  // SW 10137-10148
+constexpr real sw_co2 = real(379.e-6), sw_ch4 = real(1774.e-9), sw_n2o = real(319.e-9), sw_o2 = real(0.209488);  // SW 10137-10148
 
 // Column i of rrtmg_swrad's column loop (SW 10194-10549) up to rrtmg_sw's McICA subcolumns; a night column
 // (coszrs <= 0) gets its zero outputs (SW 10649-10661) and iscal[0] = 0, which every later stage skips. inatm_sw,
@@ -608,42 +609,42 @@ CPPMPAS_HD void rrtmg_swrad_column(const RrtmgRadIn& in, PCView albedo, PCView x
 
   // zenith angle (SW 10196-10206): sincos of xxlat and of declin, cos of hrang (the reference's calls)
   bool dorrsw = true;
-  const real xt24 = std::fmod(xtime + radt * 0.5, 1440.);
-  const real tloctm = gmt + xt24 / 60. + xlong(i) / 15.;
-  const real hrang = 15. * (tloctm - 12.) * degrad;
+  const real xt24 = std::fmod(xtime + radt * real(0.5), real(1440.));
+  const real tloctm = gmt + xt24 / real(60.) + xlong(i) / real(15.);
+  const real hrang = real(15.) * (tloctm - real(12.)) * degrad;
   const real xxlat = in.xlat(i) * degrad;
   real sinlat, coslat, sindec, cosdec;
   libm::sincos(xxlat, &sinlat, &coslat);
   libm::sincos(declin, &sindec, &cosdec);
   const real coszrs = sinlat * sindec + coslat * cosdec * libm::cos(hrang);
   out.coszr(i) = coszrs;
-  if (coszrs <= 0.0) dorrsw = false;
+  if (coszrs <= real(0.0)) dorrsw = false;
   if (!dorrsw) {  // SW 10649-10661
-    out.swupt(i) = 0.;
-    out.swuptc(i) = 0.;
-    out.swdnt(i) = 0.;
-    out.swdntc(i) = 0.;
-    out.swupb(i) = 0.;
-    out.swupbc(i) = 0.;
-    out.swdnb(i) = 0.;
-    out.swdnbc(i) = 0.;
+    out.swupt(i) = real(0.);
+    out.swuptc(i) = real(0.);
+    out.swdnt(i) = real(0.);
+    out.swdntc(i) = real(0.);
+    out.swupb(i) = real(0.);
+    out.swupbc(i) = real(0.);
+    out.swdnb(i) = real(0.);
+    out.swdnbc(i) = real(0.);
     v.iscal[0] = 0;
     return;
   }
   const real lat = in.xlat(i);            // SW 10212
   for (int k = kts; k <= kte + 1; ++k) {  // SW 10216-10219
-    w.pw1d[K(k)] = in.p8w(i, k) / 100.;
+    w.pw1d[K(k)] = in.p8w(i, k) / real(100.);
     w.tw1d[K(k)] = in.t8w(i, k);
   }
   for (int k = kts; k <= kte; ++k) {  // SW 10221-10234
-    w.p1d[K(k)] = in.p3d(i, k) / 100.;
+    w.p1d[K(k)] = in.p3d(i, k) / real(100.);
     w.dz1d[K(k)] = in.dz8w(i, k);
     w.t1d[K(k)] = in.t3d(i, k);
     w.qv1d[K(k)] = sel_max(in.qv3d(i, k), real(1.e-12));
-    w.qc1d[K(k)] = 0.;
-    w.qi1d[K(k)] = 0.;
-    w.qs1d[K(k)] = 0.;
-    w.cldfra1d[K(k)] = 0.;
+    w.qc1d[K(k)] = real(0.);
+    w.qi1d[K(k)] = real(0.);
+    w.qs1d[K(k)] = real(0.);
+    w.cldfra1d[K(k)] = real(0.);
   }
   if (in.icloud > 0) {  // SW 10237-10246
     for (int k = kts; k <= kte; ++k) {
@@ -654,16 +655,16 @@ CPPMPAS_HD void rrtmg_swrad_column(const RrtmgRadIn& in, PCView albedo, PCView x
     }
   }
   for (int k = kts; k <= kte; ++k) {  // SW 10262-10270
-    w.reliq[K(k)] = 10.;
-    w.reice[K(k)] = 10.;
-    w.resnow[K(k)] = 10.;
-    w.cliqwp[K(k)] = 0.;
-    w.cicewp[K(k)] = 0.;
-    w.csnowp[K(k)] = 0.;
+    w.reliq[K(k)] = real(10.);
+    w.reice[K(k)] = real(10.);
+    w.resnow[K(k)] = real(10.);
+    w.cliqwp[K(k)] = real(0.);
+    w.cicewp[K(k)] = real(0.);
+    w.csnowp[K(k)] = real(0.);
   }
   for (int k = 1; k <= nlay; ++k) {
-    v.clwpth[K(k)] = v.ciwpth[K(k)] = v.cswpth[K(k)] = 0.;
-    v.relqmc[K(k)] = v.reicmc[K(k)] = v.resnmc[K(k)] = v.cldfrac[K(k)] = 0.;
+    v.clwpth[K(k)] = v.ciwpth[K(k)] = v.cswpth[K(k)] = real(0.);
+    v.relqmc[K(k)] = v.reicmc[K(k)] = v.resnmc[K(k)] = v.cldfrac[K(k)] = real(0.);
   }
   // input sounding (SW 10325-10354)
   v.pz[K(1)] = w.pw1d[K(1)];
@@ -680,21 +681,21 @@ CPPMPAS_HD void rrtmg_swrad_column(const RrtmgRadIn& in, PCView albedo, PCView x
     v.wkl[5][K(k)] = sw_ch4;
     v.wkl[3][K(k)] = sw_n2o;
   }
-  v.pz[K(kte + 2)] = 1.0e-5;
-  v.tz[K(kte + 2)] = v.tz[K(kte + 1)] + 0.0;
-  v.pavel[K(kte + 1)] = 0.5 * v.pz[K(kte + 1)];
-  v.tavel[K(kte + 1)] = v.tz[K(kte + 1)] + 0.0;
+  v.pz[K(kte + 2)] = real(1.0e-5);
+  v.tz[K(kte + 2)] = v.tz[K(kte + 1)] + real(0.0);
+  v.pavel[K(kte + 1)] = real(0.5) * v.pz[K(kte + 1)];
+  v.tavel[K(kte + 1)] = v.tz[K(kte + 1)] + real(0.0);
   v.wkl[0][K(kte + 1)] = v.wkl[0][K(kte)];
   v.wkl[1][K(kte + 1)] = v.wkl[1][K(kte)];
   v.wkl[6][K(kte + 1)] = v.wkl[6][K(kte)];
   v.wkl[5][K(kte + 1)] = v.wkl[5][K(kte)];
   v.wkl[3][K(kte + 1)] = v.wkl[3][K(kte)];
-  real dzsum = 0.;  // SW 10359-10364
+  real dzsum = real(0.);  // SW 10359-10364
   for (int k = kts; k <= kte; ++k) {
-    w.hlay[K(k)] = dzsum + 0.5 * w.dz1d[K(k)];
+    w.hlay[K(k)] = dzsum + real(0.5) * w.dz1d[K(k)];
     dzsum = dzsum + w.dz1d[K(k)];
   }
-  w.hlay[K(kte + 1)] = dzsum + 0.5 * w.dz1d[K(kte)];
+  w.hlay[K(kte + 1)] = dzsum + real(0.5) * w.dz1d[K(kte)];
   // ozone (SW 10367-10381)
   inirad(w.o3mmr, v.pz, kts, kte, kc);
   if (in.o3input == 2) {
@@ -717,9 +718,9 @@ CPPMPAS_HD void rrtmg_swrad_column(const RrtmgRadIn& in, PCView albedo, PCView x
     inflgsw = 3;
     reliq_from_microphysics(in, i, v.cldfrac, w.reliq);
   } else {  // SW 10431-10442: relcalc below the model top
-    const real landfrac = 2. - in.xland(i);
+    const real landfrac = real(2.) - in.xland(i);
     const real landm = landfrac;
-    const real snowh = 0.001 * in.snow(i);
+    const real snowh = real(0.001) * in.snow(i);
     const real icefrac = in.xice(i);
     relcalc(kte - kts + 1, v.tavel, landfrac, landm, icefrac, w.reliq, snowh);
   }
@@ -731,7 +732,7 @@ CPPMPAS_HD void rrtmg_swrad_column(const RrtmgRadIn& in, PCView albedo, PCView x
     reicalc(kte - kts + 1, v.tavel, w.reice, kc.retab);  // SW 10460-10474
     if (iceflgsw == 3) {
       for (int k = kts; k <= kte; ++k) {
-        w.reice[K(k)] = w.reice[K(k)] * 1.0315;
+        w.reice[K(k)] = w.reice[K(k)] * real(1.0315);
         w.reice[K(k)] = sel_min(real(140.0), w.reice[K(k)]);
       }
     }
@@ -739,22 +740,22 @@ CPPMPAS_HD void rrtmg_swrad_column(const RrtmgRadIn& in, PCView albedo, PCView x
   if (in.has_reqs != 0) {  // SW 10476-10483: the microphysics' radius of snow
     inflgsw = 5;
     iceflgsw = 5;
-    for (int k = kts; k <= kte; ++k) w.resnow[K(k)] = sel_max(10., in.re_snow(i, k) * 1.e6);
+    for (int k = kts; k <= kte; ++k) w.resnow[K(k)] = sel_max(real(10.), in.re_snow(i, k) * real(1.e6));
   } else {
-    for (int k = kts; k <= kte; ++k) w.resnow[K(k)] = 10.;  // SW 10484-10488
+    for (int k = kts; k <= kte; ++k) w.resnow[K(k)] = real(10.);  // SW 10484-10488
   }
   for (int k = kts; k <= kte; ++k) {  // SW 10488-10491
-    const real gliqwp = w.qc1d[K(k)] * w.pdel[K(k)] * 100.0 / gravmks * 1000.0;
+    const real gliqwp = w.qc1d[K(k)] * w.pdel[K(k)] * real(100.0) / gravmks * real(1000.0);
     w.cliqwp[K(k)] = gliqwp / sel_max(real(0.01), v.cldfrac[K(k)]);
   }
   if (iceflgsw == 3) {  // SW 10494-10499
     for (int k = kts; k <= kte; ++k) {
-      const real gicewp = (w.qi1d[K(k)] + w.qs1d[K(k)]) * w.pdel[K(k)] * 100.0 / gravmks * 1000.0;
+      const real gicewp = (w.qi1d[K(k)] + w.qs1d[K(k)]) * w.pdel[K(k)] * real(100.0) / gravmks * real(1000.0);
       w.cicewp[K(k)] = gicewp / sel_max(real(0.01), v.cldfrac[K(k)]);
     }
   } else if (iceflgsw >= 4) {  // SW 10502-10507
     for (int k = kts; k <= kte; ++k) {
-      const real gicewp = w.qi1d[K(k)] * w.pdel[K(k)] * 100.0 / gravmks * 1000.0;
+      const real gicewp = w.qi1d[K(k)] * w.pdel[K(k)] * real(100.0) / gravmks * real(1000.0);
       w.cicewp[K(k)] = gicewp / sel_max(real(0.01), v.cldfrac[K(k)]);
     }
   }
@@ -767,13 +768,13 @@ CPPMPAS_HD void rrtmg_swrad_column(const RrtmgRadIn& in, PCView albedo, PCView x
     v.reicmc[K(k)] = w.reice[K(k)];
     v.resnmc[K(k)] = w.resnow[K(k)];
   }
-  v.clwpth[K(kte + 1)] = 0.;  // SW 10531-10537
-  v.ciwpth[K(kte + 1)] = 0.;
-  v.cswpth[K(kte + 1)] = 0.;
-  v.relqmc[K(kte + 1)] = 10.;
-  v.reicmc[K(kte + 1)] = 10.;
-  v.resnmc[K(kte + 1)] = 10.;
-  v.cldfrac[K(kte + 1)] = 0.;
+  v.clwpth[K(kte + 1)] = real(0.);  // SW 10531-10537
+  v.ciwpth[K(kte + 1)] = real(0.);
+  v.cswpth[K(kte + 1)] = real(0.);
+  v.relqmc[K(kte + 1)] = real(10.);
+  v.reicmc[K(kte + 1)] = real(10.);
+  v.resnmc[K(kte + 1)] = real(10.);
+  v.cldfrac[K(kte + 1)] = real(0.);
 
   if (in.aer) {  // SW 10562-10573 and inatm_sw (SW 9947-9957): taua / ssaa / asma of layers 1..kte, (0, 1, 0) above
     for (int nb = 1; nb <= 14; ++nb) {
@@ -782,15 +783,15 @@ CPPMPAS_HD void rrtmg_swrad_column(const RrtmgRadIn& in, PCView albedo, PCView x
         v.ssaa[K(k)][nb - 1] = in.ssaaer(i, (nb - 1) * kte + k);
         v.asma[K(k)][nb - 1] = in.asyaer(i, (nb - 1) * kte + k);
       }
-      v.taua[K(kte + 1)][nb - 1] = 0.;
-      v.ssaa[K(kte + 1)][nb - 1] = 1.;
-      v.asma[K(kte + 1)][nb - 1] = 0.;
+      v.taua[K(kte + 1)][nb - 1] = real(0.);
+      v.ssaa[K(kte + 1)][nb - 1] = real(1.);
+      v.asma[K(kte + 1)][nb - 1] = real(0.);
     }
   }
   // rrtmg_sw (SW 8857-9665) on CPPWRF's stages: the inputs besides the wrapper's arrays above
   for (int l = 0; l < nlay; ++l) {
-    v.wkl[4][l] = rb(0.0);                                   // co
-    for (int g = 0; g < 112; ++g) v.cldfmc[l][g] = rb(0.0);  // cldfmcl = 0 (SW 10292)
+    v.wkl[4][l] = rb(real(0.0));                                   // co
+    for (int g = 0; g < 112; ++g) v.cldfmc[l][g] = rb(real(0.0));  // cldfmcl = 0 (SW 10292)
   }
   v.iscal[2] = inflgsw;
   v.iscal[3] = iceflgsw;
@@ -799,7 +800,7 @@ CPPMPAS_HD void rrtmg_swrad_column(const RrtmgRadIn& in, PCView albedo, PCView x
   int any_cld_subcol = 0;
   mcica_subcol(icld, 1, 112, nlay, v.pavel, v.cldfrac, w.hlay, in.idcor, in.julday, lat,
                [&](int isub, int ilev, bool cld) {
-                 v.cldfmc[ilev][isub] = cld ? rb(1.0) : rb(0.0);
+                 v.cldfmc[ilev][isub] = cld ? rb(real(1.0)) : rb(real(0.0));
                  if (cld) any_cld_subcol = 1;
                });
   v.iscal[5] = any_cld_subcol;
@@ -818,8 +819,8 @@ CPPMPAS_HD void rrtmg_swrad_finish(const RrtmgRadIn& in, const RrtmgSwradOut& ou
     v.swhrc[l] = ((v.cd[l + 1] - v.cu[l + 1]) - (v.cd[l] - v.cu[l])) * zdpgcp;
     v.swhr[l] = ((v.fd[l + 1] - v.fu[l + 1]) - (v.fd[l] - v.fu[l])) * zdpgcp;
   }
-  v.swhrc[nlay - 1] = rb(0.);
-  v.swhr[nlay - 1] = rb(0.);
+  v.swhrc[nlay - 1] = rb(real(0.));
+  v.swhr[nlay - 1] = rb(real(0.));
   const real coszrs = out.coszr(i);  // the zenith angle of rrtmg_swrad_column (SW 10206)
   out.gsw(i) = v.fd[0] - v.fu[0];
   out.swcf(i) = (v.fd[kte + 1] - v.fu[kte + 1]) - (v.cd[kte + 1] - v.cu[kte + 1]);
@@ -835,7 +836,7 @@ CPPMPAS_HD void rrtmg_swrad_finish(const RrtmgRadIn& in, const RrtmgSwradOut& ou
   out.swddni(i) = out.swddir(i) / coszrs;
   out.swddif(i) = v.fd[0] - v.fddir[0];
   for (int k = kts; k <= kte; ++k) {  // SW 10640-10644
-    const real tten1d = v.swhr[k - 1] / 86400.;
+    const real tten1d = v.swhr[k - 1] / real(86400.);
     out.rthratensw(i, k) = tten1d / in.pi3d(i, k);
   }
 }
@@ -872,7 +873,7 @@ void rrtmg_lwrad(const RrtmgRadIn& in, PCView emiss, const RrtmgLwradOut& out, c
   check_effective_radii(in, "rrtmg_lwrad");
   if (ite < its) return;
   const int ncol = ite - its + 1;
-  const rb heatfac = rb(9.8066) * rb(8.6400e4) / (cp * rb(1.e2));  // rrtmg_lw_ini: lwdatinit (LW 8187, 8207, 8244)
+  const rb heatfac = rb(real(9.8066)) * rb(real(8.6400e4)) / (cp * rb(real(1.e2)));  // rrtmg_lw_ini: lwdatinit (LW 8187, 8207, 8244)
   const RrtmgRadIn a = in;
   // the layers of each column (LW 11822)
   FStorage<int> nlay_s(static_cast<std::size_t>(ncol), 0);
@@ -959,10 +960,10 @@ void rrtmg_swrad(const RrtmgRadIn& in, PCView albedo, PCView xlong, real xtime, 
   if (ite < its) return;
   const int ncol = ite - its + 1;
   // rrsw_con heatfac (rrtmg_sw_ini: swdatinit, SW 4856, 4876, 4912); rrsw_scon (SW 123)
-  const rb heatfac = rb(9.8066) * rb(8.6400e4) / (cp * rb(1.e2));
-  const rb rrsw_scon = rb(1.36822e+03);
+  const rb heatfac = rb(real(9.8066)) * rb(real(8.6400e4)) / (cp * rb(real(1.e2)));
+  const rb rrsw_scon = rb(real(1.36822e+03));
   const real scon = solcon;  // SW 10396-10397
-  const real adjes = 1.0;
+  const real adjes = real(1.0);
   rrtmg::RrtmgSwCallConfig cfg{};
   cfg.num_levels = nlay - 1;
   cfg.nlayers = nlay;

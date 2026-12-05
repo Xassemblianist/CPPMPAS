@@ -51,7 +51,7 @@ namespace {
 CPPMPAS_HD inline void effect_rad_cell(const phys::wsm6::Wsm6Params<real>& p, real t, real qc, real qi, real qs,
                                        real rho, real& re_qc, real& re_qi, real& re_qs) {
   namespace c = physics_constants;
-  const real R1 = 1.e-12, R2 = 1.e-6, obmr = 1.0 / 3.0, nc0 = 3.e8;  // :106-111 (bm_r = 3.0)
+  const real R1 = real(1.e-12), R2 = real(1.e-6), obmr = real(1.0) / real(3.0), nc0 = real(3.e8);  // :106-111 (bm_r = 3.0)
   real rc = c::re_qc_bg, ri = c::re_qi_bg, rs = c::re_qs_bg;           // :117-124
   const real rqc = sel_max(R1, qc * rho);                              // :134
   const real rqi = sel_max(R1, qi * rho);                              // :137
@@ -65,7 +65,7 @@ CPPMPAS_HD inline void effect_rad_cell(const phys::wsm6::Wsm6Params<real>& p, re
     rc = sel_max(real(2.51E-6), sel_min(real(1.5) * (real(1.0) / lamdac), c::re_qc_max));
   }
   if (rqi > R1 && rni > R2) {  // :159-167
-    const real diai = 11.9 * std::sqrt(rqi / ni);
+    const real diai = real(11.9) * std::sqrt(rqi / ni);
     ri = sel_max(real(10.01E-6), sel_min(real(0.75) * real(0.163) * diai, c::re_qi_max));
   }
   if (rqs > R1) {  // :169-179

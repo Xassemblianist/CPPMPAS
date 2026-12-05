@@ -260,8 +260,8 @@ std::vector<std::string> mynn_changes(const PhysicsConfig& c) {
   };
   if (c.config_mynn_tkeadvect) v.push_back("config_mynn_tkeadvect = true");
   i("config_mynn_tkebudget", c.config_mynn_tkebudget, 0);
-  if (c.config_mynn_closure != 2.5)
-    v.push_back(c.config_mynn_closure == 3.0 ? "config_mynn_closure = 3.0" : "config_mynn_closure not 2.5 or 3.0");
+  if (c.config_mynn_closure != real(2.5))
+    v.push_back(c.config_mynn_closure == real(3.0) ? "config_mynn_closure = 3.0" : "config_mynn_closure not 2.5 or 3.0");
   i("config_mynn_cloudpdf", c.config_mynn_cloudpdf, 2);
   i("config_mynn_mixlength", c.config_mynn_mixlength, 2);
   i("config_mynn_stfunc", c.config_mynn_stfunc, 1);
@@ -569,9 +569,9 @@ void check_physics_supported(const PhysicsConfig& c) {
   // mesoscale_reference: not with convection_permitting, another single change, an override or the soundings
   if (c.config_oml1d) {
     if (cp) no("config_oml1d = true with convection_permitting");
-    if (c.config_oml_hml0 != 30.0) no("config_oml_hml0 /= 30 with config_oml1d = true");
-    if (c.config_oml_gamma != 0.14) no("config_oml_gamma /= 0.14 with config_oml1d = true");
-    if (c.config_oml_relaxation_time != 864000.) no("config_oml_relaxation_time /= 864000 with config_oml1d = true");
+    if (c.config_oml_hml0 != real(30.0)) no("config_oml_hml0 /= 30 with config_oml1d = true");
+    if (c.config_oml_gamma != real(0.14)) no("config_oml_gamma /= 0.14 with config_oml1d = true");
+    if (c.config_oml_relaxation_time != real(864000.)) no("config_oml_relaxation_time /= 864000 with config_oml1d = true");
     if (c.config_microp_scheme == "mp_thompson_aerosols" || c.config_convection_scheme == "cu_kain_fritsch" ||
         c.config_convection_scheme == "cu_tiedtke" || c.config_radt_cld_scheme == "cld_fraction_thompson" ||
         c.config_sfclayer_scheme == "sf_monin_obukhov" || c.config_lsm_scheme == "sf_noahmp" || c.config_microp_re)
@@ -589,7 +589,7 @@ void check_physics_supported(const PhysicsConfig& c) {
       no(std::string("bl_ugwp_gwdo with config_ngw_scheme = ") + (c.config_ngw_scheme ? "true" : "false") +
          " and config_ugwp_diags = " + (c.config_ugwp_diags ? "true" : "false") +
          " (verified: both false, RGUGWP; both true, RGNGW)");
-    if (c.config_knob_ugwp_tauamp != 0.13e-3) no("config_knob_ugwp_tauamp /= 0.13e-3");
+    if (c.config_knob_ugwp_tauamp != real(0.13e-3)) no("config_knob_ugwp_tauamp /= 0.13e-3");
     if (ugwp && (c.config_microp_scheme != "mp_wsm6" || c.config_convection_scheme != "cu_ntiedtke" ||
                  c.config_radt_cld_scheme != "cld_fraction" || c.config_lsm_scheme != "sf_noah" ||
                  c.config_sfclayer_scheme != "sf_monin_obukhov_rev" || c.config_oml1d || c.config_sst_update ||
@@ -898,7 +898,7 @@ void check_physics_supported_on_ranks(const PhysicsConfig& c, int nranks, bool l
   if (c.config_radt_cld_overlap != "maximum_random")
     no("config_radt_cld_overlap = '" + c.config_radt_cld_overlap + "'");
   if (c.config_radt_cld_dcorrlen != "constant") no("config_radt_cld_dcorrlen = '" + c.config_radt_cld_dcorrlen + "'");
-  if (c.config_microphysics_top != 45000.0) no("config_microphysics_top /= 45000");
+  if (c.config_microphysics_top != real(45000.0)) no("config_microphysics_top /= 45000");
   if (c.config_n_microp != 1) no("config_n_microp = " + std::to_string(c.config_n_microp));
   if (c.config_greeness_update != "24:00:00") no("config_greeness_update = '" + c.config_greeness_update + "'");
   // the config_noahmp_iopt_* options (Registry_noahmp.xml:52-166, every option of &physics_lsm_noahmp) other than the

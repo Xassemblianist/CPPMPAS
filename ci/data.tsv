@@ -2,7 +2,8 @@
 # item: a cache entry (the reference tags as tests/CMakeLists.txt names them; "common" is what every job needs).
 # source: release:<tag> (an asset of Xassemblianist/cppmpas-data), parts:<tag> (the joined <file>.part* assets of
 # that release; the SHA-256 is that of the joined archive, docs/REFERENCES.md), url:<address>.
-# The rrtmg tables are CPPWRF data/rrtmg at the commit in the address (CPPMPAS_CPPWRF_RRTMG).
+# The rrtmg tables are CPPWRF data/rrtmg at the commit in the address (CPPMPAS_CPPWRF_RRTMG; the _r4 images: the FP32
+# build's, WRF real*4's reduction).
 # item	file	sha256	bytes	source
 common	mountain_wave.tar.gz	5fa30c2976668d4207110b5873221cff614e1ea301a8cec10f219c17874f9f6b	203865	release:inputs
 common	supercell.tar.gz	4d17c93d1305b577954fca27ce78e39168d5619d91d52ba25cd07592c7fdad97	3507814	release:inputs
@@ -12,11 +13,15 @@ common	mmm-physics-a4baf7f.tar.gz	a7bbe605594000952f0b865853e97acde6cdb6813cb8a3
 common	mpas-8.4.2-double-7be24aab56bb8e3b7ffa87bf9fa03e1b7a1ba9e8b751e9e9ad77300e3866b43e.tar.zst	40313ccf86994cfa8c6e97f1982378e80232850e0c9332c4c6acb775600d66c4	22735624	release:mpas-build
 common	rrtmg_lw_tables.bin	64b16150bf5f138d2e7091e7e5df164403ce7931a2e3eedaedce46fa563aea84	1435576	url:https://raw.githubusercontent.com/Xassemblianist/CPPWRF/9fc925b632e22fb8229c23c3bef1a0ef296ce577/data/rrtmg/rrtmg_lw_tables.bin
 common	rrtmg_sw_tables.bin	21b48f5f0ee1583e0ac4ccccd38615c43821b4cdaf9fa3baeb693ff754e7a0f9	841044	url:https://raw.githubusercontent.com/Xassemblianist/CPPWRF/9fc925b632e22fb8229c23c3bef1a0ef296ce577/data/rrtmg/rrtmg_sw_tables.bin
+common	rrtmg_lw_tables_r4.bin	98824557012a90e10e7854a796a9a7de1dd031885ea232bb548a6de410842988	718924	url:https://raw.githubusercontent.com/Xassemblianist/CPPWRF/48a5292ed0a81dfdc8f86cd4471217e5fd7654fa/data/rrtmg/rrtmg_lw_tables_r4.bin
+common	rrtmg_sw_tables_r4.bin	856987110847252ae68d573a619bd3675a62eb464ee4768bba115f1e5c7b0e78	421500	url:https://raw.githubusercontent.com/Xassemblianist/CPPWRF/48a5292ed0a81dfdc8f86cd4471217e5fd7654fa/data/rrtmg/rrtmg_sw_tables_r4.bin
 mpas842-dbl-mw-001	mpas842-dbl-mw-001.tar.zst	264e7da4a84df30762b8802f8db5c0218183e025a722d17ca0f9948855507235	26920295	parts:mpas842-dbl-mw-001
 mpas842-dbl-mw-003	mpas842-dbl-mw-003.tar.zst	40decbd87b26ac699236f369c0d4952457f55530ceb65d6d96a8ef799f0ca43d	27488159	parts:mpas842-dbl-mw-003
 mpas842-sgl-mw-001	mpas842-sgl-mw-001.tar.zst	f629c832aaba5b252f7b7e1b2aa74346f41f970959c25fad253c6f51d8d0a1b3	19717142	parts:mpas842-sgl-mw-001
 mpas842-sgl-jw-002	mpas842-sgl-jw-002.tar.zst	7de27268e5a2d1ea4bb0b99a5bf7ebd3200085f935f7cc6a8574993ab6d5d497	653303816	parts:mpas842-sgl-jw-002
 mpas842-sgl-sc-002	mpas842-sgl-sc-002.tar.zst	4cd77f4c1bc327ab2c40dd166472d6bb0f03e2277db7fdf7390b27b5bfde1f9e	227401236	parts:mpas842-sgl-sc-002
+mpas842-sgl-rg-002	mpas842-sgl-rg-002.tar.zst	7b4be0e246dd204b261ee15c9c5ba5d999bde2515ee11263ca3ef6a58b030502	911732600	parts:mpas842-sgl-rg-002
+mpas842-sgl-rgr-001	mpas842-sgl-rgr-001.tar.zst	8a74eae4f95246dafb83631ef4a0f79b9fe2dac8da1ec576e19299d31cc493b6	775575749	parts:mpas842-sgl-rgr-001
 mpas842-dbl-mwp2-001	mpas842-dbl-mwp2-001.tar.zst	db1131601f6113056268770563603a014c733b5446498d6b6122e313813c8e25	27674541	parts:mpas842-dbl-mwp2-001
 mpas842-dbl-mwp4-001	mpas842-dbl-mwp4-001.tar.zst	d32722b978e62410b1b776f3407e0e79ac4c50ace06ba94be201d7c1090ef209	27662729	parts:mpas842-dbl-mwp4-001
 mpas842-dbl-sc-001	mpas842-dbl-sc-001.tar.zst	ea47e824a970973f05e907e0ef1cc912ffe816b60df2e59df3360bceca674f39	403858595	parts:mpas842-dbl-sc-001

@@ -26,7 +26,9 @@
 namespace cppmpas::phys::radar {
 
 inline constexpr int nrbins = 50;
-inline constexpr double lamda_radar = 0.10;
+// RD:47 `double precision, parameter :: lamda_radar = 0.10`: a default REAL literal, so the float nearest 0.1 in the
+// single-precision build
+inline constexpr double lamda_radar = double(real(0.10));
 inline constexpr double melt_outside = 0.9;  // melt_outside_s, melt_outside_g
 inline constexpr double PIx = 3.1415926535897932384626434;
 
@@ -72,25 +74,30 @@ CPPMPAS_HD inline Cplx csqrt_(Cplx z) {
   return r;
 }
 
-// radar_init's results (REAL = DOUBLE PRECISION = double in the -fdefault-real-8 -fdefault-double-8 build)
+// radar_init's results (REAL = DOUBLE PRECISION = double in the -fdefault-real-8 -fdefault-double-8 build). In the
+// single-precision build (FP32: real = float) the real(kind=kind_phys) members (RD:54-58) are float and the double
+// precision ones (RD:43-50) stay double.
 struct RadarTables {
   double xxDs[nrbins], xdts[nrbins], xxDg[nrbins], xdtg[nrbins], simpson[nrbins + 1];
   double k_w, pi5, lamda4;
   Cplx m_w_0, m_i_0;
-  double xcre[4], xcse[4], xcge[4], xcrg[4], xcsg[4], xcgg[4];
-  double xam_r, xbm_r, xmu_r, xobmr;
-  double xam_s, xbm_s, xmu_s, xoams, xobms, xocms;
-  double xam_g, xbm_g, xmu_g, xoamg, xobmg, xocmg;
-  double xorg2, xosg2, xogg2;
+  real xcre[4], xcse[4], xcge[4], xcrg[4], xcsg[4], xcgg[4];
+  real xam_r, xbm_r, xmu_r, xobmr;
+  real xam_s, xbm_s, xmu_s, xoams, xobms, xocms;
+  real xam_g, xbm_g, xmu_g, xoamg, xobmg, xocmg;
+  real xorg2, xosg2, xogg2;
 };
 
 // wgamma(y) = exp(gammln(y)) (RD:295-342) as the vectorised 4-value loops of MPAS's radar_init compute it: every
-// value is a lane of a pair (n = 1-2, 3-4), so log and exp are libmvec's
-inline double wgamma_lane(double xx) {
+// value is a lane of a pair (n = 1-2, 3-4), so log and exp are libmvec's. In the single-precision build gammln's
+// double precision locals and logs are the same (two _ZGVbN2v_log calls per log for the four values, 12 in all),
+// gammln's result is a real(kind_phys) (float) and wgamma's exp is the 4-lane _ZGVbN4v_expf of that float (3 calls,
+// one per loop; mpas-8.4.2-single __mp_radar_MOD_radar_init)
+inline real wgamma_lane(real xx) {
   constexpr double stp = 2.5066282746310005;
   constexpr double cof[6] = {76.18009172947146, -86.50532032941677, 24.01409824083091,
                              -1.231739572450155, .1208650973866179e-2, -.5395239384953e-5};
-  const double x = xx;
+  const double x = double(xx);
   double y = x;
   double tmp = x + 5.5;
   tmp = (x + 0.5) * ::cppmpas::libm::mvec_log(tmp) - tmp;
@@ -99,7 +106,8 @@ inline double wgamma_lane(double xx) {
     y = y + 1.0;
     ser = ser + cof[j] / y;
   }
-  return ::cppmpas::libm::mvec_exp(tmp + ::cppmpas::libm::mvec_log(stp * ser / x));
+  const real gammln = real(tmp + ::cppmpas::libm::mvec_log(stp * ser / x));
+  return ::cppmpas::libm::mvec_exp(gammln);
 }
 
 // radar_init (RD:72-189), with the caller's m(D) = am D**bm and shape parameters mu (mp_wsm6_init:174-182).
@@ -107,14 +115,25 @@ inline double wgamma_lane(double xx) {
 // m_complex_water_ray(0.1 m, 0 C), m_i_0 = m_complex_ice_maetzler(0.1 m, 0 C), K_w, xxDx(2) and the exp
 // arguments of the bin loops (log(xxDx(51) / xxDx(1)), log(xxDx(1))). Bins 3 ... 50 come from libmvec's 2-lane
 // exp (pairs 3-4, ..., 49-50).
-inline RadarTables radar_init(double xam_r, double xbm_r, double xmu_r, double xam_s, double xbm_s, double xmu_s,
-                              double xam_g, double xbm_g, double xmu_g) {
+inline RadarTables radar_init(real xam_r, real xbm_r, real xmu_r, real xam_s, real xbm_s, real xmu_s, real xam_g,
+                              real xbm_g, real xmu_g) {
   RadarTables t{};
-  t.pi5 = 3.14159 * 3.14159 * 3.14159 * 3.14159 * 3.14159;
+  // RD:93: default REAL literals, folded in the working precision (a float product in the single-precision build)
+  t.pi5 = double(real(3.14159) * real(3.14159) * real(3.14159) * real(3.14159) * real(3.14159));
   t.lamda4 = lamda_radar * lamda_radar * lamda_radar * lamda_radar;
+#if defined(CPPMPAS_SINGLE_PRECISION)
+  // The single-precision build folds the same calls with default REAL literals in single precision (273.16, 1e-2,
+  // 1.25664, 1.88496, 0.0207, 10.02, 0.0364, 3.1884, 9.1e-4 and lamda_radar), and m_complex_water_ray's
+  // sqrt(cmplx(epsr, -epsi)) is a default (single) COMPLEX: the values radar_init stores (mpas-8.4.2-single
+  // __mp_radar_MOD_radar_init 0x4bfa3f-0x4bfa8d: the constants at 0x73dbc0, 0x73dbd0, 0x73ad18)
+  t.m_w_0 = {0x1.213d1a0000000p+3, -0x1.634d6c0000000p+0};
+  t.m_i_0 = {0x1.c91dae74d3b24p+0, -0x1.1acb622ae704dp-13};
+  t.k_w = 0x1.de4b5a79d9de5p-1;
+#else
   t.m_w_0 = {0x1.213d1a5047315p+3, -0x1.634d6f1c00d6dp+0};
   t.m_i_0 = {0x1.c91dae5095597p+0, -0x1.1acb617ef252cp-13};
   t.k_w = 0x1.de4b5a94b4103p-1;  // (ABS((m_w_0**2 - 1) / (m_w_0**2 + 2)))**2
+#endif
   constexpr double basis[3] = {1.0 / 3.0, 4.0 / 3.0, 1.0 / 3.0};
   for (int n = 0; n <= nrbins; ++n) t.simpson[n] = 0.0;
   for (int n = 0; n < nrbins - 1; n += 2) {
@@ -142,30 +161,30 @@ inline RadarTables radar_init(double xam_r, double xbm_r, double xmu_r, double x
   t.xam_r = xam_r; t.xbm_r = xbm_r; t.xmu_r = xmu_r;
   t.xam_s = xam_s; t.xbm_s = xbm_s; t.xmu_s = xmu_s;
   t.xam_g = xam_g; t.xbm_g = xbm_g; t.xmu_g = xmu_g;
-  t.xcre[0] = 1. + xbm_r;
-  t.xcre[1] = 1. + xmu_r;
-  t.xcre[2] = 4. + xmu_r;
-  t.xcre[3] = 7. + xmu_r;
+  t.xcre[0] = real(1.) + xbm_r;
+  t.xcre[1] = real(1.) + xmu_r;
+  t.xcre[2] = real(4.) + xmu_r;
+  t.xcre[3] = real(7.) + xmu_r;
   for (int n = 0; n < 4; ++n) t.xcrg[n] = wgamma_lane(t.xcre[n]);
-  t.xorg2 = 1. / t.xcrg[1];
-  t.xcse[0] = 1. + xbm_s;
-  t.xcse[1] = 1. + xmu_s;
-  t.xcse[2] = 4. + xmu_s;
-  t.xcse[3] = 7. + xmu_s;
+  t.xorg2 = real(1.) / t.xcrg[1];
+  t.xcse[0] = real(1.) + xbm_s;
+  t.xcse[1] = real(1.) + xmu_s;
+  t.xcse[2] = real(4.) + xmu_s;
+  t.xcse[3] = real(7.) + xmu_s;
   for (int n = 0; n < 4; ++n) t.xcsg[n] = wgamma_lane(t.xcse[n]);
-  t.xosg2 = 1. / t.xcsg[1];
-  t.xcge[0] = 1. + xbm_g;
-  t.xcge[1] = 1. + xmu_g;
-  t.xcge[2] = 4. + xmu_g;
-  t.xcge[3] = 7. + xmu_g;
+  t.xosg2 = real(1.) / t.xcsg[1];
+  t.xcge[0] = real(1.) + xbm_g;
+  t.xcge[1] = real(1.) + xmu_g;
+  t.xcge[2] = real(4.) + xmu_g;
+  t.xcge[3] = real(7.) + xmu_g;
   for (int n = 0; n < 4; ++n) t.xcgg[n] = wgamma_lane(t.xcge[n]);
-  t.xogg2 = 1. / t.xcgg[1];
-  t.xobmr = 1. / xbm_r;
-  t.xoams = 1. / xam_s;
-  t.xobms = 1. / xbm_s;
+  t.xogg2 = real(1.) / t.xcgg[1];
+  t.xobmr = real(1.) / xbm_r;
+  t.xoams = real(1.) / xam_s;
+  t.xobms = real(1.) / xbm_s;
   t.xocms = ::cppmpas::libm::pow(t.xoams, t.xobms);
-  t.xoamg = 1. / xam_g;
-  t.xobmg = 1. / xbm_g;
+  t.xoamg = real(1.) / xam_g;
+  t.xobmg = real(1.) / xbm_g;
   t.xocmg = ::cppmpas::libm::pow(t.xoamg, t.xobmg);
   return t;
 }
@@ -216,7 +235,8 @@ CPPMPAS_HD inline double rayleigh_soak_wetgraupel(double x_g, double a_geo, doub
     if (fm <= fmgrenz) volg = (1.0 - mra * fm) * vg;
     else volg = (x_g - x_w) / 900.0 + x_w / 1000.;
   }
-  const double D_large = ::cppmpas::libm::pow(6.0 / PIx * volg, 1. / 3.);
+  // (1./3.): default REAL literals, a float quotient in the single-precision build
+  const double D_large = ::cppmpas::libm::pow(6.0 / PIx * volg, double(real(1.) / real(3.)));
   const double volice = (x_g - x_w) / (volg * 900.0);
   const double volwater = x_w / (1000. * volg);
   const double volair = 1.0 - volice - volwater;

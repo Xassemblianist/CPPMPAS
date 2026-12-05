@@ -356,11 +356,11 @@ int run(int argc, char** argv) {
     InitConfig cfg = read_init_config(a.namelist);
 #if defined(CPPMPAS_SINGLE_PRECISION)
     {
-      // the FP32 build refuses the physics suites before anything is read (atm_dycore.cpp check_dycore_supported
-      // has the full list of what it runs)
+      // the FP32 build refuses the physics suites but mesoscale_reference before anything is read
+      // (atm_dycore.cpp check_dycore_supported has the full list of what it runs)
       std::vector<std::string> unused_log;
       const std::string suite = phys::read_physics_config(a.namelist, cfg, unused_log).config_physics_suite;
-      if (suite != "none")
+      if (suite != "none" && suite != "mesoscale_reference")
         throw Error("dycore: config_physics_suite = '" + suite +
                     "' has no verified port in the FP32 build (MPAS PRECISION=single)");
     }
@@ -512,8 +512,14 @@ int run(int argc, char** argv) {
       } else if (!a.ugwp_streams.empty() || !a.ugwp_oro_dir.empty() || !a.ugwp_ngw_dir.empty()) {
         throw Error("run: --ugwp-streams / --ugwp-oro-dir / --ugwp-ngw-dir without config_gwdo_scheme = 'bl_ugwp_gwdo'");
       }
+#if defined(CPPMPAS_SINGLE_PRECISION)
+      // MPAS single reads RRTMG_LW_DATA / RRTMG_SW_DATA and reduces them in single precision: CPPWRF's real*4 images
+      pr.rrtmg_lw_tables = a.rrtmg + "/rrtmg_lw_tables_r4.bin";
+      pr.rrtmg_sw_tables = a.rrtmg + "/rrtmg_sw_tables_r4.bin";
+#else
       pr.rrtmg_lw_tables = a.rrtmg + "/rrtmg_lw_tables.bin";
       pr.rrtmg_sw_tables = a.rrtmg + "/rrtmg_sw_tables.bin";
+#endif
     }
     // the lbc_in stream (mpas_atm_bdy_checks, mpas_atm_boundaries.F:852-868, runs in atm_core_init: the stream's
     // interval is checked here, before it)

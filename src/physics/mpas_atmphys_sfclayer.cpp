@@ -270,8 +270,8 @@ void sfclay_mynn_call(const sfmynn::PsiTables* tables, SfcSet& s, WorkArray& ch,
     o.br = p.br[j];
     o.psim = p.psim[j];
     o.psih = p.psih[j];
-    o.u10 = o.v10 = o.th2 = o.t2 = o.q2 = 0.;  // MS:288-295
-    o.ck = o.cka = o.cd = o.cda = 0.;      // MS:298-305
+    o.u10 = o.v10 = o.th2 = o.t2 = o.q2 = real(0.);  // MS:288-295
+    o.ck = o.cka = o.cd = o.cda = real(0.);      // MS:298-305
     o.ustm = p.ustm[j];                     // MS:306-310
     sfmynn::sf_mynn_column(in, o, c, itimestep, i - its, n, *tables);
     p.regime[j] = o.regime;  // MS:335-359
@@ -382,7 +382,7 @@ void driver_sfclayer(int itimestep, const sfclayrev::SFClayRevTables<real>& tabl
 
   // sfclayer_from_MPAS (SL:352-592)
   parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {  // SL:422-470
-    dx_p[I(i)] = m.config_len_disp / libm::pow(m.meshDensity(i), 0.25);
+    dx_p[I(i)] = m.config_len_disp / libm::pow(m.meshDensity(i), real(0.25));
     hpbl_p[I(i)] = m.hpbl(i);
     p.mavail[I(i)] = m.mavail(i);
     p.tsk[I(i)] = m.skintemp(i);
@@ -409,15 +409,15 @@ void driver_sfclayer(int itimestep, const sfclayrev::SFClayRevTables<real>& tabl
     p.wspd[I(i)] = m.wspd(i);
     p.znt[I(i)] = m.znt(i);
     p.zol[I(i)] = m.zol(i);
-    p.q2[I(i)] = 0.;
-    p.t2m[I(i)] = 0.;
-    p.th2m[I(i)] = 0.;
-    p.u10[I(i)] = 0.;
-    p.v10[I(i)] = 0.;
-    p.cd[I(i)] = 0.;
-    p.cda[I(i)] = 0.;
-    p.ck[I(i)] = 0.;
-    p.cka[I(i)] = 0.;
+    p.q2[I(i)] = real(0.);
+    p.t2m[I(i)] = real(0.);
+    p.th2m[I(i)] = real(0.);
+    p.u10[I(i)] = real(0.);
+    p.v10[I(i)] = real(0.);
+    p.cd[I(i)] = real(0.);
+    p.cda[I(i)] = real(0.);
+    p.ck[I(i)] = real(0.);
+    p.cka[I(i)] = real(0.);
     p.ustm[I(i)] = m.ustm(i);
   });
   if (seaice)  // SL:471-534
@@ -450,20 +450,20 @@ void driver_sfclayer(int itimestep, const sfclayrev::SFClayRevTables<real>& tabl
       sea.zol[I(i)] = m.zol(i);
       sea.znt[I(i)] = m.znt(i);
       regime_hold[I(i)] = m.regime(i);
-      sea.cd[I(i)] = 0.;
-      sea.cda[I(i)] = 0.;
-      sea.ck[I(i)] = 0.;
-      sea.cka[I(i)] = 0.;
-      sea.qsfc[I(i)] = 0.;
-      sea.q2[I(i)] = 0.;
-      sea.t2m[I(i)] = 0.;
-      sea.th2m[I(i)] = 0.;
-      sea.u10[I(i)] = 0.;
-      sea.v10[I(i)] = 0.;
-      if (xice_p[I(i)] >= m.xice_threshold && xice_p[I(i)] <= 1.) {  // SL:520-530
-        sea.xland[I(i)] = 2.;
-        sea.mavail[I(i)] = 1.;
-        sea.znt[I(i)] = 0.0001;
+      sea.cd[I(i)] = real(0.);
+      sea.cda[I(i)] = real(0.);
+      sea.ck[I(i)] = real(0.);
+      sea.cka[I(i)] = real(0.);
+      sea.qsfc[I(i)] = real(0.);
+      sea.q2[I(i)] = real(0.);
+      sea.t2m[I(i)] = real(0.);
+      sea.th2m[I(i)] = real(0.);
+      sea.u10[I(i)] = real(0.);
+      sea.v10[I(i)] = real(0.);
+      if (xice_p[I(i)] >= m.xice_threshold && xice_p[I(i)] <= real(1.)) {  // SL:520-530
+        sea.xland[I(i)] = real(2.);
+        sea.mavail[I(i)] = real(1.);
+        sea.znt[I(i)] = real(0.0001);
         sea.tsk[I(i)] = sfclayrev::c_max(sst_p[I(i)], real(271.4));
       } else {
         sea.xland[I(i)] = p.xland[I(i)];
@@ -484,9 +484,9 @@ void driver_sfclayer(int itimestep, const sfclayrev::SFClayRevTables<real>& tabl
   }
   if (rev) {
     parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {  // SL:556-562 (sf_monin_obukhov_rev only)
-      waterdepth_p[I(i)] = 0.;
-      lakedepth_p[I(i)] = 0.;
-      lakemask_p[I(i)] = 0.;
+      waterdepth_p[I(i)] = real(0.);
+      lakedepth_p[I(i)] = real(0.);
+      lakemask_p[I(i)] = real(0.);
     });
   }
   if (mynn)
@@ -591,8 +591,8 @@ void driver_sfclayer(int itimestep, const sfclayrev::SFClayRevTables<real>& tabl
   if (seaice)  // SL:715-748
     parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {
       const real x = m.xice(i);
-      if (x >= m.xice_threshold && x <= 1.) {
-        auto mix = [&](const real* a, const real* b) { return a[I(i)] * x + (1. - x) * b[I(i)]; };
+      if (x >= m.xice_threshold && x <= real(1.)) {
+        auto mix = [&](const real* a, const real* b) { return a[I(i)] * x + (real(1.) - x) * b[I(i)]; };
         m.br(i) = mix(p.br, sea.br);
         m.flhc(i) = mix(p.flhc, sea.flhc);
         m.flqc(i) = mix(p.flqc, sea.flqc);
@@ -604,7 +604,7 @@ void driver_sfclayer(int itimestep, const sfclayrev::SFClayRevTables<real>& tabl
         m.ust(i) = mix(p.ust, sea.ust);
         m.wspd(i) = mix(p.wspd, sea.wspd);
         m.zol(i) = mix(p.zol, sea.zol);
-        if (x >= 0.5) m.regime(i) = regime_hold[I(i)];  // SL:731
+        if (x >= real(0.5)) m.regime(i) = regime_hold[I(i)];  // SL:731
         m.q2(i) = mix(p.q2, sea.q2);
         m.t2m(i) = mix(p.t2m, sea.t2m);
         m.th2m(i) = mix(p.th2m, sea.th2m);
@@ -625,9 +625,9 @@ void driver_sfclayer(int itimestep, const sfclayrev::SFClayRevTables<real>& tabl
     if (seaice)  // SL:761-772
       parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {
         const real x = m.xice(i);
-        if (x >= m.xice_threshold && x <= 1.) {
-          m.fh(i) = p.fh[I(i)] * x + (1. - x) * sea.fh[I(i)];
-          m.fm(i) = p.fm[I(i)] * x + (1. - x) * sea.fm[I(i)];
+        if (x >= m.xice_threshold && x <= real(1.)) {
+          m.fh(i) = p.fh[I(i)] * x + (real(1.) - x) * sea.fh[I(i)];
+          m.fm(i) = p.fm[I(i)] * x + (real(1.) - x) * sea.fm[I(i)];
         }
       });
   }
@@ -636,7 +636,7 @@ void driver_sfclayer(int itimestep, const sfclayrev::SFClayRevTables<real>& tabl
     if (seaice)  // SL:781-790
       parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {
         const real x = m.xice(i);
-        if (x >= m.xice_threshold && x <= 1.) m.ch(i) = ch_p[I(i)] * x + (1. - x) * ch_sea[I(i)];
+        if (x >= m.xice_threshold && x <= real(1.)) m.ch(i) = ch_p[I(i)] * x + (real(1.) - x) * ch_sea[I(i)];
       });
   }
   if (seaice && sea_out) {  // the module arrays the sea-ice driver reads next
