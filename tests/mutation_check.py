@@ -3092,6 +3092,22 @@ MUTATIONS += [
      "      if (*x != \"suite\") no32(\"a scheme other than 'suite' with config_physics_suite = '\" + c.config_physics_suite + \"'\");",
      "      if (*x != \"suite\") no32(\"a scheme other than 'suite' with config_physics_suite = 'mesoscale_reference'\");",
      ["err_fp32_physics_suite"]),
+    # the FP32 refusals of the MYNN option sets, of a variable-resolution mesh, of a physics suite on another mesh, of
+    # the LES models, the LBCs and the IAU, and of the dycore option list (each with its err_fp32_* test)
+    ("src/physics/mpas_atmphys_control.cpp", "  if (const std::vector<std::string> v = mynn_changes(c); !v.empty())\n    throw Error(\"physics: the MYNN option \"",
+     "  if (const std::vector<std::string> v = mynn_changes(c); false)\n    throw Error(\"physics: the MYNN option \"", ["err_fp32_mynn"]),
+    ("src/core_atmosphere/atm_dycore.cpp", "      if (m.meshDensity(iCell) != real(1.0)) no32m(", "      if (false) no32m(",
+     ["err_fp32_mesh_density"]),
+    ("src/core_atmosphere/atm_dycore.cpp", "    if (suite && (m.nCells != 10242 || m.nVertLevels != 55))",
+     "    if (suite && (m.nCells != 10242))", ["err_fp32_mesh_levels"]),
+    ("src/core_atmosphere/atm_dycore.cpp", "    if (suite && (m.nCells != 10242 || m.nVertLevels != 55))",
+     "    if (suite && (m.nVertLevels != 55))", ["err_fp32_mesh_cells"]),
+    ("src/core_atmosphere/atm_dycore.cpp", '  if (c.config_les_model != "none") no32(', '  if (false) no32(', ["err_fp32_les"]),
+    ("tools/cppmpas.cpp", "    if (cfg.config_apply_lbcs)\n      throw Error(\"dycore: config_apply_lbcs = true has no verified port in the FP32",
+     "    if (false)\n      throw Error(\"dycore: config_apply_lbcs = true has no verified port in the FP32", ["err_fp32_lbcs"]),
+    ("tools/cppmpas.cpp", '    if (clock_nml.at("config_iau_option") != "off")', "    if (false)", ["err_fp32_iau"]),
+    ("src/core_atmosphere/atm_dycore.cpp", "    if (c.physics_option_changed || c.config_oml1d || c.config_urban_physics)",
+     "    if (false)", ["err_fp32_dycore_overlap", "err_fp32_dycore_oml1d"]),
 ]
 
 def ctest(build, regex):

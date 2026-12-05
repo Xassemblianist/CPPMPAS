@@ -55,11 +55,28 @@ FP64 build does for PRECISION=double (CONSTITUTION.md). This file is the plan an
 - I/O: `kNcReal` (NC_FLOAT in FP32), `NcFile::get_real` / `put_float` / `put_att_real`; the reader takes double
   input variables in FP32 and rounds them as MPAS does; namelist and Registry-default reals go through
   `c_strtoreal` (strtof in FP32).
-- Refusals: the FP32 build refuses every configuration the single references do not verify
-  (atm_dycore.cpp check_dycore_supported: mesoscale_reference or convection_permitting with a scheme other than
-  'suite' or an option off its default, LES, LBCs, the IAU; SC's Kessler, RG's mesoscale_reference and RGCP's
-  convection_permitting are verified); the other physics code compiles in FP32 but is unverified, and UGWP,
+- Refusals: the FP32 build refuses every configuration the single references do not verify, each with an
+  err_fp32_* test (tests/fp32.cmake):
+  - check_dycore_supported (atm_dycore.cpp): a scheme other than 'suite' with mesoscale_reference or
+    convection_permitting; config_radt_cld_overlap, config_microphysics_top, config_n_microp, config_greeness_update,
+    config_oml1d (config_radt_cld_dcorrlen and config_urban_physics are refused there too but never reach it alone);
+    the LES models; a variable-resolution mesh (meshDensity other than 1 anywhere: every reference has 1, so the
+    meshDensity pows are pow(1, x)); a physics suite on another mesh than RG's (nCells 10242, nVertLevels 55: the
+    physics' 4-lane loop guards are the generic n >= 4 rule, read for those sizes only).
+  - check_physics_supported (mpas_atmphys_control.cpp): the physics options off RG's value (SST / skin / deep-soil
+    updates, config_microp_re, buckets, soundings, convection / PBL intervals, albedo options, ozone climatology,
+    config_ysu_pblmix; config_frac_seaice and config_do_DAcycling are refused by the namelist table first) and every
+    config_mynn_* value off MPAS's default (the option sets RGMYL .. RGMYT have FP64 references only).
+  - the run command (tools/cppmpas.cpp), before any file is read: config_apply_lbcs = true, config_IAU_option = 'on'.
+  - CMake: no FP32 MPI build (CPPMPAS_SINGLE_PRECISION with CPPMPAS_MPI) and no FP32 CUDA build.
+  SC's Kessler, RG's mesoscale_reference and RGCP's convection_permitting (every scheme 'suite', the options at their
+  defaults, one rank, RG's mesh) are verified; the other physics code compiles in FP32 but is unverified, and UGWP,
   Kain-Fritsch tables and CAM's r8 copies throw.
+- Left as they are (inert under the refusals): atm_compute_mesh_scaling's cell loop keeps the double build's pair
+  rule (meshDensity is 1); the double build's pair rules of Tiedtke, Kain-Fritsch, the MM5 surface layer, CAM and
+  init_thompson_aerosols_forMPAS (refused schemes; each needs its 4-lane rule before its refusal is lifted); a double
+  input variable is read and rounded to float (no reference has one; netCDF's NC_ERANGE for a value beyond the float
+  range is an error where MPAS gives Inf).
 - Mixed kinds as declared in the convection_permitting schemes: Thompson (mp_thompson.hpp `RK` for MT's REAL, double
   for its DOUBLE PRECISION process rates, slopes and size bins and the R8SIZE tables; every untyped literal `RK(..)`,
   the d0 literals double, x**y and MIN / MAX of two kinds in the wider kind as gfortran converts them; GAMMLN's
@@ -102,7 +119,6 @@ k <= 4*(nVertLevels/4) when nVertLevels >= 4); the physics: sf_sfclayrev_run loo
 sf_sfclayrev_init table loop (250 iterations of 4 lanes), refl10cm_wsm6's log10 (two 2-lane calls per four levels),
 radar_init's wgamma (12 _ZGVbN2v_log, 3 _ZGVbN4v_expf), the isobaric / convective diagnostics' loops; the other
 4-lane physics sites (mpas_to_physics, driver_convection, driver_cloudiness, cu_ntiedtke_run, mp_wsm6_run) take the
-<<<<<<< HEAD
 same libm::mvec_lane rule and are proven by RG's steps and forecast. RGCP (mpas842-sgl-rgcp-002,
 convection_permitting: Thompson, Grell-Freitas, MYNN PBL and surface layer, Noah, RRTMG, cloud fraction): steps
 0-10, initdump and the 2 h forecast's every stream file; its lane rules: MYNN's dissipative heating loop (4-lane powf /
@@ -114,8 +130,6 @@ four levels (libm::mvec_lane in double; the vector and the scalar log10 agree on
 column checks reach, so no test tells this rule from another). RGCPR (mpas842-sgl-rgcpr-001): RGCP's 24 h forecast
 and its restart run from 12:10 to 24:00 (label long). The Thompson and MYNN column checks (tests/thompson_column, mynn_column)
 run in FP32 against MPAS's own code built with MPAS single's flags (fp32_thompson_column, fp32_mynn_column).
-=======
-same libm::mvec_lane rule and are proven by RG's steps and forecast.
 
 ## libmvec call sites of the single executable (all schemes)
 
@@ -206,4 +220,3 @@ module_ra_cam.F, mpas_atmphys_camrad_init.F (1 each). GWDO, RRTMG, the radar and
 verified by RG. Constants gfortran folds at compile time (a Fortran parameter expression, an intrinsic of constants,
 e.g. mp_radar's m_complex_water_ray, mpas_atmphys_update_surface's sqrt(rho/rhow) and f1) are read from the single
 executable's .rodata, never recomputed in another precision.
->>>>>>> a192159

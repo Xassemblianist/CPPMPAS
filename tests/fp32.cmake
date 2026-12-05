@@ -256,3 +256,64 @@ set_tests_properties(fp32_mynn_column PROPERTIES FIXTURES_REQUIRED work_dir)
 # check_physics_supported): RG's steps namelist with config_sst_update = true is refused
 add_test(NAME err_fp32_physics_option COMMAND ${CMAKE_COMMAND} -E env sh -c
   "mkdir -p '${W}' && sed 's/config_sst_update = false/config_sst_update = true/' '${REF32_RG}/steps/namelist.atmosphere' > '${W}/err_fp32_physics_option.nml' && grep -q 'config_sst_update = true' '${W}/err_fp32_physics_option.nml' && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"off RG's value has no verified port in the FP32 build\" '${EXE32}' run '${INIT32_RG}' '${W}/err_fp32_physics_option' --namelist '${W}/err_fp32_physics_option.nml' --scalars qv,qc,qr,qi,qs,qg --steps 1 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
+
+# Every refusal of the FP32 build has a test (an input a single-precision reference does not run, refused with the FP32
+# message). tests/fp32_edit_namelist.py sets one option of a reference's steps namelist, tests/fp32_edit_init.py writes
+# an init file with a variable-resolution meshDensity or another level count. Not tested because nothing reaches them
+# alone: config_radt_cld_dcorrlen (accepted only with an exponential overlap, refused for the overlap),
+# config_urban_physics (needs Noah-MP, a scheme other than 'suite'), config_frac_seaice = false and
+# config_do_DAcycling = true (the namelist table refuses them first).
+set(ERR32 ${CMAKE_COMMAND} -E env sh -c)
+set(EDIT_NML ${Python3_EXECUTABLE} -I ${T}/fp32_edit_namelist.py)
+set(RG32_ARGS --scalars qv,qc,qr,qi,qs,qg --steps 1 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}')
+string(REPLACE ";" " " RG32_ARGS "${RG32_ARGS}")
+string(REPLACE ";" " " EDIT_NML_S "${EDIT_NML}")
+# RG's namelist with one option: the dycore list of check_dycore_supported, the physics list of check_physics_supported
+# (config_sst_update: err_fp32_physics_option), LBCs and the IAU (refused before any file is read)
+foreach(spec
+    "dycore_overlap|physics|config_radt_cld_overlap|'random'|off its default has no verified port in the FP32 build"
+    "dycore_microphysics_top|physics|config_microphysics_top|15000.0|off its default has no verified port in the FP32 build"
+    "dycore_n_microp|physics|config_n_microp|3|off its default has no verified port in the FP32 build"
+    "dycore_greeness|physics|config_greeness_update|'05:00:00'|off its default has no verified port in the FP32 build"
+    "dycore_oml1d|physics|config_oml1d|true|off its default has no verified port in the FP32 build"
+    "physics_sstdiurn|physics|config_sstdiurn_update|true|off RG's value has no verified port in the FP32 build"
+    "physics_deepsoiltemp|physics|config_deepsoiltemp_update|true|off RG's value has no verified port in the FP32 build"
+    "physics_microp_re|physics|config_microp_re|true|off RG's value has no verified port in the FP32 build"
+    "physics_bucket|physics|config_bucket_update|'00:50:00'|off RG's value has no verified port in the FP32 build"
+    "physics_sounding|soundings|config_sounding_interval|'01:00:00'|off RG's value has no verified port in the FP32 build"
+    "physics_conv_interval|physics|config_conv_interval|'00:30:00'|off RG's value has no verified port in the FP32 build"
+    "physics_pbl_interval|physics|config_pbl_interval|'00:24:00'|off RG's value has no verified port in the FP32 build"
+    "physics_sfc_albedo|physics|config_sfc_albedo|false|off RG's value has no verified port in the FP32 build"
+    "physics_sfc_snowalbedo|physics|config_sfc_snowalbedo|false|off RG's value has no verified port in the FP32 build"
+    "physics_o3climatology|physics|config_o3climatology|false|off RG's value has no verified port in the FP32 build"
+    "physics_ysu_pblmix|physics|config_ysu_pblmix|true|off RG's value has no verified port in the FP32 build"
+    "lbcs|limited_area|config_apply_lbcs|true|config_apply_lbcs = true has no verified port in the FP32 build"
+    "iau|IAU|config_IAU_option|'on'|config_IAU_option = 'on' has no verified port in the FP32 build")
+  string(REPLACE "|" ";" f "${spec}")
+  list(GET f 0 name)
+  list(GET f 1 group)
+  list(GET f 2 opt)
+  list(GET f 3 val)
+  list(GET f 4 msg)
+  add_test(NAME err_fp32_${name} COMMAND ${ERR32}
+    "mkdir -p '${W}' && ${EDIT_NML_S} '${REF32_RG}/steps/namelist.atmosphere' '${W}/err_fp32_${name}.nml' ${group} ${opt} \"${val}\" && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"${msg}\" '${EXE32}' run '${INIT32_RG}' '${W}/err_fp32_${name}' --namelist '${W}/err_fp32_${name}.nml' ${RG32_ARGS}")
+endforeach()
+# the LES models (SC's namelist, suite 'none' with Kessler)
+add_test(NAME err_fp32_les COMMAND ${ERR32}
+  "mkdir -p '${W}' && ${EDIT_NML_S} '${REF32_SC}/steps/namelist.atmosphere' '${W}/err_fp32_les.nml' nhyd_model config_les_model \"'3d_smagorinsky'\" && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"config_les_model = '3d_smagorinsky' has no verified port in the FP32 build\" '${EXE32}' run '${INIT32_SC}' '${W}/err_fp32_les' --namelist '${W}/err_fp32_les.nml' --scalars qv,qc,qr,tke --steps 1")
+# the MYNN option sets with convection_permitting (RGCP's namelist with config_mynn_closure = 3.0, RGMYL's FP64 value)
+add_test(NAME err_fp32_mynn COMMAND ${ERR32}
+  "mkdir -p '${W}' && ${EDIT_NML_S} '${REF32_RGCP}/steps/namelist.atmosphere' '${W}/err_fp32_mynn.nml' physics config_mynn_closure 3.0 && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"the MYNN option config_mynn_closure = 3.0 (a config_mynn_* value off MPAS's default) has no verified port in the FP32 build\" '${EXE32}' run '${REF32_RGCP}/init/x1.10242.init.nc' '${W}/err_fp32_mynn' --namelist '${W}/err_fp32_mynn.nml' ${RGCP32_ARGS} --steps 1")
+# meshes: RGCP's init with one cell of meshDensity 0.5; with 54 levels; MW's mesh (1600 cells) cut to 55 levels with
+# RGCP's namelist
+foreach(spec "mesh_density|density|${REF32_RGCP}/init/x1.10242.init.nc|a variable-resolution mesh (meshDensity other than 1) has no verified port in the FP32 build"
+             "mesh_levels|levels 54|${REF32_RGCP}/init/x1.10242.init.nc|a physics suite on a mesh other than RG's (nCells 10242, nVertLevels 54"
+             "mesh_cells|levels 55|${INIT32_MW}|a physics suite on a mesh other than RG's (nCells 1600, nVertLevels 55")
+  string(REPLACE "|" ";" f "${spec}")
+  list(GET f 0 name)
+  list(GET f 1 mode)
+  list(GET f 2 init)
+  list(GET f 3 msg)
+  add_test(NAME err_fp32_${name} COMMAND ${ERR32}
+    "mkdir -p '${W}' && rm -f '${W}/err_fp32_${name}.nc' && '${Python3_EXECUTABLE}' -I '${T}/fp32_edit_init.py' '${init}' '${W}/err_fp32_${name}.nc' ${mode} && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"${msg}\" '${EXE32}' run '${W}/err_fp32_${name}.nc' '${W}/err_fp32_${name}' --namelist '${REF32_RGCP}/steps/namelist.atmosphere' ${RGCP32_ARGS} --steps 1")
+endforeach()

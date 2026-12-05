@@ -67,14 +67,19 @@ void check_microp(const RadiationPools& m) {
     throw Error("config_microp_re = true: the radiation has no re_cloud / re_ice / re_snow");
 }
 
-// list-directed READ of one real per record (gfortran's list-directed real input is correctly rounded, as strtod)
+// list-directed READ of one real per record (gfortran's list-directed real input is correctly rounded: strtod for a
+// real(8), strtof for a real(4) in MPAS single, one rounding)
 real read_real(std::ifstream& f, const std::string& name) {
   std::string line;
   while (std::getline(f, line)) {
     const char* s = line.c_str();
     char* end = nullptr;
     errno = 0;
+#if defined(CPPMPAS_SINGLE_PRECISION)
+    const real x = std::strtof(s, &end);
+#else
     const double x = std::strtod(s, &end);
+#endif
     if (end == s) continue;  // a blank record: list-directed input reads on
     return x;
   }

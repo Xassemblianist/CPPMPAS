@@ -814,7 +814,14 @@ std::vector<std::string> init_block_verified_fields(int nVertLevels, bool scaled
   for (const auto& n : all) {
     if (std::find(v.begin(), v.end(), n) != v.end()) continue;
     if (scaled_mesh && std::find(scaling.begin(), scaling.end(), n) != scaling.end()) continue;
+#if defined(CPPMPAS_SINGLE_PRECISION)
+    // FP32: the exner loop's 4-lane powf (nVertLevels >= 33) and its scalar powf (the tail, and every level below 33)
+    // are both exercised by the single references (RG 55 levels, MW 70, SC 40, JW 26: all scalar)
+    (void)nVertLevels;
+    (void)pow_tail;
+#else
     if ((nVertLevels % 2 != 0 || nVertLevels <= 2) && std::find(pow_tail.begin(), pow_tail.end(), n) != pow_tail.end()) continue;
+#endif
     v.push_back(n);
   }
   return v;

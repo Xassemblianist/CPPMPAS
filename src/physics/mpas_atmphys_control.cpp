@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "core/namelist.hpp"
 #include "core/error.hpp"
 #include "io/mpas_streams.hpp"
 
@@ -22,7 +23,8 @@ PhysicsConfig read_physics_config(const std::string& namelist_path, const InitCo
     if (it == kv.end()) throw Error(std::string("read_physics_config: option ") + k + " is not in the Registry table");
     return it->second;
   };
-  auto r = [&](const char* k) { return std::strtod(get(k).c_str(), nullptr); };
+  // a namelist real as MPAS's RKIND holds it: one rounding, strtod / strtof (core/namelist.cpp c_strtoreal)
+  auto r = [&](const char* k) { return c_strtoreal(get(k)); };
   auto i = [&](const char* k) { return static_cast<int>(std::strtol(get(k).c_str(), nullptr, 10)); };
   auto l = [&](const char* k) { return get(k) == "true"; };
   PhysicsConfig c;
@@ -496,6 +498,11 @@ void check_physics_supported(const PhysicsConfig& c) {
                 "config_bucket_update, config_sounding_interval, config_conv_interval, config_pbl_interval, "
                 "config_frac_seaice, config_sfc_albedo, config_sfc_snowalbedo, config_o3climatology, config_ysu_pblmix "
                 "or config_do_DAcycling off RG's value has no verified port in the FP32 build");
+  // the config_mynn_* option sets (RGMYL .. RGMYT) have FP64 references only: in FP32 every MYNN option at MPAS's
+  // default (RGCP, mpas842-sgl-rgcp-002)
+  if (const std::vector<std::string> v = mynn_changes(c); !v.empty())
+    throw Error("physics: the MYNN option " + v[0] + " (a config_mynn_* value off MPAS's default) has no verified port "
+                "in the FP32 build");
 #endif
   auto want = [&](const std::string& v, const char* name, const char* value) {
     if (v != value) no(std::string(name) + " = '" + v + "' (" + suite + ": '" + value + "')");
