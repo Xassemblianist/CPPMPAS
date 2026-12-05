@@ -14,20 +14,20 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   builds match `mpas842-dbl-rg24-001` bit for bit across all 19 history, diagnostics and restart files and
   all 2168 variables. The comparison excludes only the value of the random `file_id` global attribute.
   It compares the attribute's presence, type and position, and it compares `parent_id`.
-- **GPU.** At `b4a43b8`, all 2,309 GPU tests passed on an NVIDIA A100-SXM4-40GB (`sm_80`), and the
-  delayed-launch sweep passed 1,813 checks. The Release build used nvcc 13.0.48 and g++ 14; the run used CUDA 13.0
-  and driver 590.48.01. These include the CUDA comparisons that the cases below define: RGCAM (with
-  `gpu_cam_column`), RGCPR, RGCPRRE, RGCPTHA, RGOML, RGOVL*, RGMPT, RGNMIC, RGGRN, RGIAU, RGMY*, RGLR, RGCPL,
-  RGCPLR, RGLY, RGSND, SCLES and SCTKE. The CUDA build has no MPI: the several-rank cases run on the CPU build.
+- **GPU.** At `01e9511`: **TODO(GPU)** of **TODO(GPU)** one-rank GPU tests passed on an NVIDIA A100-SXM4-40GB
+  (`sm_80`), and the delayed-launch sweep passed **TODO(GPU)** checks. The last complete run, at `1d7b5d7`, passed
+  all 2,435 one-rank GPU tests and 1,845 sweep checks on the same GPU model. Where a case below says that CTest
+  defines CUDA comparisons, those comparisons are part of this suite. RGXT, RGCPTHAG and RGTHAGP4 have no GPU test.
+  `cppmpas_gpu` has no MPI: several ranks on the GPU run `cppmpas_mpi_gpu` (below).
   See [verification results](VERIFICATION.md).
   The dycore, physics schemes, radiation kernels and diagnostics kernels run on the device. Physics
   initialization, the greenness update, scalar solar setup (`radconst`), the isobaric level arrays,
   the `refl10cm_1km_max` reset, the clock and stream I/O (including LBC and surface updates) run on the host.
   See [tests/gpu_test.py](../tests/gpu_test.py).
-- **GPU timing.** On one A100-SXM4-40GB VM, CPPMPAS `c072a36` ran the 6 h RG120 and RGCP120 forecasts
-  6.4× and 3.3× as fast as earlier CPPMPAS `ab21efb`, respectively. Each comparison uses the mean of
-  three whole-run wall times with history and diagnostics output enabled.
-  See [timing conditions and results](../tools/timing/README.md#cppmpas-a100-timing).
+- **Timing.** The one measurement with MPAS and CPPMPAS on the same machine is RG24 at `3ca63da`: the GPU was 4.06
+  times as fast as MPAS on one rank, and MPAS on 24 ranks was 2.84 times as fast as the GPU. Every timed run
+  matched its reference at tolerance 0.
+  See [speed measurements](VERIFICATION.md#speed) and the [timing report](../tools/timing/README.md).
 - **RG.** Both builds match `mpas842-dbl-rg-004` for the checked fields at steps 0 through 10 and all
   702 variables in the 5 forecast stream files.
 - **RGCP, RGCP24.** RG and RG24 with the `convection_permitting` suite (Thompson, Grell-Freitas, MYNN
@@ -229,7 +229,7 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   6 h forecast per set (RGMYL, closure 3.0: 2 h, as MPAS's own 6 h forecast with it stops near 03:00), RGMYT also
   its restart run; the history also writes the MYNN fields and the TKE budget. Each set is accepted only whole, as
   its reference ran it (a value of a set alone or a part of a set is refused); `config_mynn_edmf_dd = 1` is refused (MPAS's DDMF_JPL starts from an unset value at every
-  stratocumulus top), as are closure 2.0, other combinations, and restarts other than RGMYT's. The column check
+  stratocumulus top), as are other combinations and restarts other than RGMYT's (closure 2.0: RGMY2, above). The column check
   (`tests/mynn_column`) runs the sets and single options against MPAS's own code. CTest also defines CUDA
   comparisons.
 - **RGUGWP and RGNGW (NOAA-GSL UGWP drag).** RG24 with `config_gwdo_scheme = 'bl_ugwp_gwdo'`: `bl_ugwp_run` of the
@@ -242,6 +242,10 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   are compared with `mpas842-dbl-rgugwp-001` and `mpas842-dbl-rgngw-001`. Accepted only with `mesoscale_reference`
   and RG24's options, the NGW only together with the diagnostics, `config_knob_ugwp_tauamp` at its default and grid
   spacings of at least 13 km (the tapered branch has no reference). CTest also defines CUDA comparisons.
+- **RGXT (the physics clock past 24 h).** RG's package with a 588 s time step, run for 24:10:24. MPAS passes the
+  physics the seconds since the start modulo one day (`mpas_atm_core.F:1027-1029`), and the port does the same.
+  The CPU build matches `mpas842-dbl-rgxt-001` at steps 0 through 10 (165 variables) and in all 1,475 variables of
+  the forecast's 12 files. CTest defines no CUDA comparison for RGXT.
 - **RGR (restart with physics).** A restart run with `mesoscale_reference` physics from the 01:10 checkpoint
   matches `mpas842-dbl-rgr-001` in all 712 variables of its 5 stream files (history and diagnostics at 02:00 and
   02:50, restart at 02:10) on the CPU and the GPU. RGR24, the long restart from RG24's 12:10 checkpoint to 24:00,
@@ -390,7 +394,11 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   driver reserves for every resident thread (WSM6: 10382 MiB per rank on an A100-40GB, which 4 ranks could not hold);
   one process on its device runs them as before. Under the budget the launches go in chunks. tests/column_budget.cmake
   runs RG and RGP4 under a 4 MiB budget against MPAS at tolerance 0 (CPU and GPU) and checks the 4-rank stack
-  reservation (the GPU tests have not run yet).
+  reservation. At `72b3a1f` all 68 tests of tests/mpi_gpu.cmake passed with every rank on one A100-SXM4-40GB, the
+  4-rank RG runs included (2,626 MiB per rank at the peak of RG24 on 4 ranks, sampled once a second), and the
+  one-rank runs of RGCP, RGRE and RGL under the 4 MiB budget passed 604 of 604 comparisons. At `01e9511`:
+  **TODO(GPU)** of **TODO(GPU)** tests passed. No run has used several GPUs, and no GPU run reaches the refusal of
+  a stack reservation larger than a rank's share (`stack_fits`, unit-tested).
 - **Refused configurations.** The clock refuses a `config_stop_time` that disagrees with `config_run_duration`, one
   that is not a positive whole number of steps after the start, a stop time in a run without `--streams`, and a
   `restart_timestamp` file in any form other than the one MPAS writes. The streams: a run that would write one file
@@ -446,7 +454,8 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   run with a step one day or more after its start is refused (MPAS zeroes the absorptivities again there; no CAM
   reference runs that long).
 - **CPU suites.** With the Intel `libmvec` preload, run `ctest -LE long` and `ctest -L long` for the short and
-  long suites, respectively. The CPU build skips the GPU tests. At `b4a43b8`, the CPU workflow passed all 4,099
-  CPU tests (2,741 short, 1,358 long), the several-rank tests included.
+  long suites, respectively. The CPU build skips the GPU tests. At `01e9511`, the CPU workflow (run 47456695388)
+  passed all 4,946 CPU tests (2,860 short, 2,086 long), the several-rank tests included.
 
-Open work includes MPI with CUDA (not yet on main), multi-GPU runs and performance work.
+Open work includes the GPU proof of `01e9511`, FP32 identity (in progress), larger meshes, more MPI ranks, runs on
+several GPUs and performance work. See the [known gaps](VERIFICATION.md#known-gaps).

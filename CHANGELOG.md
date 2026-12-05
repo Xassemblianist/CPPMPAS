@@ -1,9 +1,36 @@
 # Changelog
 
-CPPMPAS is in pre-release development. The current development version is 0.0.1.
+The FP64 1.0 release is in preparation. Until the tag, the build reports version 0.0.1.
 The dates below are milestone commit dates.
 
-## Unreleased
+## 1.0.0 (draft, not yet tagged; target 2026-12-20)
+
+Candidate `01e9511`. The claim is a verification method: no unexplained bit of difference from the pinned
+MPAS-Atmosphere v8.4.2 `PRECISION=double` executable, in every verified configuration.
+[Verification results](docs/VERIFICATION.md)
+
+Limits, before the features: meshes up to 40,962 cells are verified; MPI runs on 2 and 4 ranks only; one GPU;
+scheme and option changes one at a time; FP64 only. An FP32 identity build is in progress and is not in 1.0.
+[Known gaps](docs/VERIFICATION.md#known-gaps)
+
+- **Release proof.** At `01e9511`, the CPU workflow passed all 4,946 CPU tests (run 47456695388). The GPU run on
+  `01e9511`: **TODO(GPU)**. The full CPU mutation sweep at `1d7b5d7` ran 1,184 mutants: 1,149 killed, 2 survive
+  (601, 751), 33 retired.
+- **2026-12-05** — Merged the review fixes (`01e9511`): the physics clock modulo one day (RGXT), GOCART aerosols
+  with `convection_permitting` and on 4 ranks (RGCPTHAG, RGTHAGP4), only 2 and 4 MPI ranks accepted, output files
+  that exist are left as MPAS leaves them, and refusals of branches no reference reaches. Merged the mutation
+  sweep's stronger tests (`0e607e8`).
+- **2026-12-04** — Added the PBL and surface-layer pairs no suite runs (RGCPYSU, RGCPYSO, RGMYNN; `5c523c2`), one
+  scheme off with either suite and MYNN closure 2.0 (RGX*, RGCPX*, RGMY2; `c6dfb3c`), and the refusal audit of
+  the configuration checks (`e32e86b`). MPI ranks that share one GPU now keep to their share of its memory
+  (`f121d44`): at `72b3a1f`, all 68 MPI with CUDA tests passed on one A100-SXM4-40GB, the 4-rank RG runs included.
+- **2026-12-03** — Added the NOAA-GSL UGWP drag (RGUGWP, RGNGW; `4a52779`), urban physics with Noah-MP (RGURB;
+  `72a3e52`), the single scheme changes of `convection_permitting` (`cdee9ec`) and GOCART-initialised aerosols
+  (RGTHAG; `823d9cd`). At `1d7b5d7`, the full A100 GPU suite passed 2,435 one-rank GPU tests.
+- **2026-12-02** — Added MPI with CUDA (`cppmpas_mpi_gpu`, `8dea7ea`) and the Noah-MP options (RGNMA ... RGNMH;
+  `834d05a`).
+
+## Before 1.0
 
 - **2026-12-02** — Added MPI runs on the CPU (`cppmpas_mpi`, `2cf85f6`): MW, JW, SC, RG and its physics
   configurations, RGCP and the limited-area cases on 2 or 4 ranks. Added the clock (`bee16d0`), soundings

@@ -1,8 +1,11 @@
 # CPPMPAS
 
 CPPMPAS is a C++20 port of MPAS-Atmosphere v8.4.2 in FP64 (`PRECISION=double`). One source tree builds `cppmpas`
-for the CPU with optional OpenMP, `cppmpas_mpi` for several MPI ranks on the CPU, and `cppmpas_gpu` for one NVIDIA
-GPU. The GPU backend is CUDA. The project is in pre-release development (0.0.1).
+for the CPU with optional OpenMP, `cppmpas_mpi` for several MPI ranks on the CPU, `cppmpas_gpu` for one NVIDIA
+GPU, and `cppmpas_mpi_gpu` for several ranks on a GPU. The GPU backend is CUDA.
+
+This page is a draft for the FP64 1.0 tag and describes the candidate `01e9511`. The build reports version 0.0.1
+until the tag. Placeholders marked **TODO(GPU)** wait for the GPU run on that commit.
 
 `cppmpas run` reads MPAS initial-condition or restart NetCDF files, `namelist.atmosphere`, and `streams.atmosphere`.
 It also reads lateral-boundary and surface-update files for the configurations that use them. It accepts CDF-1,
@@ -13,20 +16,55 @@ CPPMPAS follows the same statement-by-statement method as its sister project, CP
 CPPWRF v1.6.1 passed 465 CUDA FP64 checks and 63 CUDA FP32 identity checks on Colab G4, and all 40 CPU CI jobs.
 CPPWRF v1.6.0 passed 567 CPU suite checks (519 FP64 and 48 FP32). [CPPWRF verification results](https://github.com/Xassemblianist/CPPWRF#how-it-is-verified)
 
+## What is claimed
+
+CPPMPAS claims a verification method, not a result: for every verified configuration, its output has **no
+unexplained bit of difference from a pinned MPAS executable**. Every compared value is equal at tolerance 0, and
+`-0.0` differs from `+0.0`.
+
+The reference recipe is MPAS-Atmosphere v8.4.2's own `gfortran` Makefile target with MPAS's own flags
+(`PRECISION=double`: `-O3 -fdefault-real-8 -fdefault-double-8`), built with gfortran 14.2 on Debian 13 (glibc 2.41)
+from a published recipe, with nothing tuned. Tolerance 0 is the one test of a port that needs no judgment, because
+any tolerance can hide a real error behind the growth of rounding differences. Because the bits are equal, the
+port's results for exactly the verified configurations are MPAS's results.
+
+- **One executable, not every build.** The port follows the code that this compiler generated, including which
+  loops call the 2-lane `libmvec` routines. Another compiler or other flags change MPAS's own bits, and the port
+  does not match that build.
+- **Double precision.** MPAS's default build is single precision. An FP32 identity build is in progress and is
+  not part of 1.0.
+- **The preload.** Unmodified MPAS gives different results on Intel and AMD CPUs, because glibc's vector `log`
+  uses `rcpps`. The real-data references run with a preload that provides the Intel result for vector `log` and
+  `log10` on either vendor. [Why the preload is part of the reference](docs/STATUS.md)
+- **Several ranks.** MPAS's own results depend on the number of ranks and on the partition. The port matches
+  MPAS's own run on the same number of ranks and the same partition.
+
 ## Status
 
-- **CPU.** Verified configurations match the pinned single-rank MPAS-Atmosphere v8.4.2 FP64 reference at tolerance 0.
-  The reference uses gfortran 14.2 with `-O3 -fdefault-real-8 -fdefault-double-8` on Debian 13 (glibc 2.41).
-  Real-data references use the Intel `libmvec` preload for vector `log` and `log10`. At `b4a43b8`, the CPU
-  workflow passed all 4,099 CPU tests. [Reference releases](docs/REFERENCES.md)
+- **CPU.** At `01e9511`, the CPU workflow passed all 4,946 CPU tests (run 47456695388). Every reference comparison
+  uses tolerance 0. [Verification results](docs/VERIFICATION.md) · [Reference releases](docs/REFERENCES.md)
 - **MPI.** `cppmpas_mpi` runs the CPU build on several ranks. The verified runs use 2 and 4 ranks and match MPAS's
-  own runs on the same number of ranks at tolerance 0; only 2 and 4 ranks are accepted, and on 2 ranks only the
-  configurations the 2-rank references run.
-- **CUDA.** At `b4a43b8`, all 2,309 GPU tests passed on one NVIDIA A100-SXM4-40GB (`sm_80`).
-  Reference comparisons used tolerance 0. [Verification results](docs/VERIFICATION.md)
-- **Scope.** Builds are FP64 only. The CPU build runs on one rank, or on several with MPI. CUDA builds use one
-  NVIDIA GPU on one rank. MPI with CUDA, multi-GPU runs and HIP are not yet supported. The startup checks reject
-  unported namelist values and enforce scheme restrictions. [Case catalog and configuration limits](docs/STATUS.md)
+  own runs on the same number of ranks at tolerance 0. Only 2 and 4 ranks are accepted, and on 2 ranks only the
+  configurations the 2-rank references run. The 4,946 CPU tests include these.
+- **CUDA.** At `01e9511`: **TODO(GPU)** of **TODO(GPU)** one-rank GPU tests passed on one NVIDIA A100-SXM4-40GB
+  (`sm_80`). The last complete run, at `1d7b5d7`, passed all 2,435 one-rank GPU tests.
+  [Verification results](docs/VERIFICATION.md)
+- **MPI with CUDA.** `cppmpas_mpi_gpu` runs MW, JW, SC and RG's options on 2 and 4 ranks and RGCP on 4 ranks, with
+  every rank on one GPU. At `01e9511`: **TODO(GPU)** of **TODO(GPU)** tests passed. At `72b3a1f`, all 68 passed on
+  one A100-SXM4-40GB.
+- **Mutation tests.** The full CPU sweep of 1,184 mutants at `1d7b5d7` killed 1,149. Two survive (601 and 751) and
+  33 are retired. [Mutation results and known gaps](docs/VERIFICATION.md#mutation-tests)
+
+## Limits
+
+- **Mesh size.** The largest verified meshes are x1.40962 (40,962 cells, 120 km) and x5.30210 (30,210 cells,
+  240-48 km). No larger mesh is in the test suite.
+- **Ranks.** Only 2 and 4 MPI ranks. A variable-resolution mesh runs on one rank only.
+- **GPUs.** One GPU. No run has used several GPUs. HIP is not supported.
+- **Combinations.** Scheme and option changes are verified one at a time. The startup checks refuse every
+  unverified value and combination. [Case catalog and configuration limits](docs/STATUS.md)
+- **Precision.** FP64 only.
+- **Initialization.** `init_atmosphere` is not ported. Use MPAS's own; CPPMPAS reads its files unchanged.
 
 ## Quick build
 
@@ -42,7 +80,8 @@ cmake --build build-cuda --parallel
 ./build-cuda/cppmpas_gpu device
 ```
 
-Set `-DCPPMPAS_OPENMP=ON` for OpenMP on the CPU and `-DCPPMPAS_MPI=ON` to also build `cppmpas_mpi`.
+Set `-DCPPMPAS_OPENMP=ON` for OpenMP on the CPU and `-DCPPMPAS_MPI=ON` to also build `cppmpas_mpi`. With both
+`CPPMPAS_MPI` and `CPPMPAS_ENABLE_CUDA`, the build also makes `cppmpas_mpi_gpu`.
 `CMAKE_CUDA_ARCHITECTURES` defaults to `native`.
 
 Run a published MPAS case and compare the output at tolerance 0. [Quick start](docs/QUICKSTART.md)
@@ -50,7 +89,9 @@ Run a published MPAS case and compare the output at tolerance 0. [Quick start](d
 ## What is ported
 
 The table gives representative verification cases. Release tags point to the [reference catalog](docs/REFERENCES.md).
-At `b4a43b8`, the CPU and CUDA builds both match each case, except the MPI row, which is the CPU build alone.
+At `01e9511`, the CPU build matches every case in the table (run 47456695388). The CUDA build has GPU tests for
+every row except RGXT, RGCPTHAG and the 4-rank RGTHAGP4; their result at `01e9511` is **TODO(GPU)**. The MPI row is
+the CPU build, and the MPI with CUDA row lists what `cppmpas_mpi_gpu` runs.
 
 | Capability | Verified configuration | Case and reference release |
 | --- | --- | --- |
@@ -60,10 +101,10 @@ At `b4a43b8`, the CPU and CUDA builds both match each case, except the MPI row, 
 | `none` suite | Idealized dynamics, including the Kessler option in SC | MW (`mpas842-dbl-mw-001`), JW (`mpas842-dbl-jw-001`), SC (`mpas842-dbl-sc-001`) |
 | WSM6 microphysics | `mp_wsm6` | RG24 (`mpas842-dbl-rg24-001`) |
 | Thompson microphysics | `mp_thompson` | RGCP24 (`mpas842-dbl-rgcp24-001`) |
-| Aerosol-aware Thompson microphysics | `mp_thompson_aerosols` with RRTMG shortwave aerosol optics (`aer_opt = 3`) | RGTHA (`mpas842-dbl-rgtha-001`), RGTHAG with GOCART aerosols (`mpas842-dbl-rgthag-001`; RGTHAG: CPU match recorded, CUDA checks defined) |
+| Aerosol-aware Thompson microphysics | `mp_thompson_aerosols` with RRTMG shortwave aerosol optics (`aer_opt = 3`) | RGTHA (`mpas842-dbl-rgtha-001`), RGTHAG with GOCART aerosols (`mpas842-dbl-rgthag-001`), RGCPTHAG with `convection_permitting` and its restart (`mpas842-dbl-rgcpthag-001`) |
 | Aerosol-aware Thompson with `convection_permitting` | `mp_thompson_aerosols` with the MYNN PBL mixing `nc`, `nifa` and `nwfa`, and its restart from 12:10 | RGCPTHA (`mpas842-dbl-rgcptha-001`) |
-| Single scheme changes with `convection_permitting` | Kain-Fritsch, Tiedtke, New Tiedtke, Noah-MP, the Thompson cloud fraction or CAM radiation in place of the suite's scheme, each with its restart. CPU match recorded, CUDA checks defined | RGCPKF, RGCPTDK, RGCPNTK, RGCPNMP, RGCPCFT, RGCPCAM (`mpas842-dbl-rgcp*-001`) |
-| PBL / surface-layer pairs no suite runs | `convection_permitting` with the YSU PBL and the revised or the original MM5 surface layer; `mesoscale_reference` with the MYNN PBL (and so the MYNN surface layer), each with its restart. CPU match recorded, CUDA checks defined | RGCPYSU, RGCPYSO, RGMYNN (`mpas842-dbl-rgcpysu-001`, `-rgcpyso-001`, `-rgmynn-001`) |
+| Single scheme changes with `convection_permitting` | Kain-Fritsch, Tiedtke, New Tiedtke, Noah-MP, the Thompson cloud fraction or CAM radiation in place of the suite's scheme, each with its restart | RGCPKF, RGCPTDK, RGCPNTK, RGCPNMP, RGCPCFT, RGCPCAM (`mpas842-dbl-rgcp*-001`) |
+| PBL / surface-layer pairs no suite runs | `convection_permitting` with the YSU PBL and the revised or the original MM5 surface layer; `mesoscale_reference` with the MYNN PBL (and so the MYNN surface layer), each with its restart | RGCPYSU, RGCPYSO, RGMYNN (`mpas842-dbl-rgcpysu-001`, `-rgcpyso-001`, `-rgmynn-001`) |
 | Kessler microphysics | `mp_kessler` | SC (`mpas842-dbl-sc-001`) |
 | New Tiedtke convection | `cu_ntiedtke` | RG24 (`mpas842-dbl-rg24-001`) |
 | Grell–Freitas convection | `cu_grell_freitas` | RGCP24 (`mpas842-dbl-rgcp24-001`) |
@@ -86,7 +127,7 @@ At `b4a43b8`, the CPU and CUDA builds both match each case, except the MPI row, 
 | Noah land surface | `sf_noah` | RG24 (`mpas842-dbl-rg24-001`), RGCP24 (`mpas842-dbl-rgcp24-001`) |
 | Noah-MP land surface | `sf_noahmp` with Registry defaults | RGNMP (`mpas842-dbl-rgnmp-001`) |
 | Noah-MP options | the `config_noahmp_iopt_*` values MPAS runs, each case's set only whole (not `runsrf` 8, `runsub` 5) | RGNMA ... RGNMH (`mpas842-dbl-rgnm{ab,cd,ef,gh}-001`) |
-| Urban physics | `config_urban_physics = true` with Noah-MP (Registry defaults; MPAS runs no urban canopy model). CPU match recorded, CUDA checks defined | RGURB (`mpas842-dbl-rgurb-001`) |
+| Urban physics | `config_urban_physics = true` with Noah-MP (Registry defaults; MPAS runs no urban canopy model) | RGURB (`mpas842-dbl-rgurb-001`) |
 | Surface updates | SST, diurnal SST and deep-soil temperature updates, with either suite | RGSST (`mpas842-dbl-rgsst-001`), RGCPSST (`mpas842-dbl-rgcpsst-001`) |
 | Ocean mixed layer | 1-d ocean mixed layer (`config_oml1d`) with `mesoscale_reference`, with its restart | RGOML (`mpas842-dbl-rgoml-001`) |
 | Cloud overlap and small physics options | RRTMG cloud overlap `none`, `random`, `maximum`, `exponential`, `exponential_random`, the latitude-varying decorrelation length, `config_microphysics_top`, `config_n_microp`, `config_greeness_update` (with its restart), each alone with `mesoscale_reference` | RGOVL* (`mpas842-dbl-rgovl-001`, `mpas842-dbl-rgove-001`), RGMPT, RGNMIC, RGGRN (`mpas842-dbl-rgmpg-001`) |
@@ -98,25 +139,37 @@ At `b4a43b8`, the CPU and CUDA builds both match each case, except the MPI row, 
 | Limited-area mesh | 3,621-cell cut of `x1.40962` with `lbc_in`, cold start, with either suite (each with its own schemes) | RGL (`mpas842-dbl-rgl-001`), RGCPL (`mpas842-dbl-rgcpl-001`) |
 | Idealized meshes | Mountain wave, baroclinic wave and supercell | MW (`mpas842-dbl-mw-001`), JW (`mpas842-dbl-jw-001`), SC (`mpas842-dbl-sc-001`) |
 | Namelist and output streams | MPAS-generated defaults, with tested changes to time step and start time. History, diagnostics and restart output | RGDEF (`mpas842-dbl-rgdef-001`), RGDT (`mpas842-dbl-rgdt-001`) |
-| Clock | A leap-year run across February 29 that ends by `config_stop_time`, and a restart whose start time comes from `restart_timestamp` (`config_start_time = 'file'`) | RGLY (`mpas842-dbl-rgly-001`) |
+| Clock | A leap-year run across February 29 that ends by `config_stop_time`, and a restart whose start time comes from `restart_timestamp` (`config_start_time = 'file'`); a run past 24 h with a 588 s time step (the physics clock modulo one day) | RGLY (`mpas842-dbl-rgly-001`), RGXT (`mpas842-dbl-rgxt-001`) |
 | Restart | Mountain wave and `mesoscale_reference`, including the supported single-scheme overrides | MW (`mpas842-dbl-mw-001`), RGR24 (`mpas842-dbl-rgr24-001`), RGNMP (`mpas842-dbl-rgnmp-001`) |
 | Limited-area restart | Restart of RGL and RGCPL from 09:00, between two boundary records (`lbc_in` with `reference_time`) | RGLR (`mpas842-dbl-rglr-001`), RGCPLR (`mpas842-dbl-rgcplr-001`) |
 | `convection_permitting` restart | Restart from RGCP24’s 12:10 checkpoint with its options and Thompson tables, and from RGCPRE’s with `config_microp_re = true` | RGCPR (`mpas842-dbl-rgcpr-001`), RGCPRRE (`mpas842-dbl-rgcprre-001`) |
 | Incremental analysis update | `config_IAU_option = 'on'` with the default 6 h window, a 12 h forecast and a restart inside the window | RGIAU (`mpas842-dbl-rgiau-001`) |
 | LES models | `config_les_model = '3d_smagorinsky'`, and `'prognostic_1.5_order'` with the `tke` scalar, specified surface fluxes and `config_mix_scalars`, on the supercell; restart from the 00:30:03 checkpoint | SCLES (`mpas842-dbl-scles-001`), SCTKE (`mpas842-dbl-sctke-001`) |
-| Soundings | `config_sounding_interval` with the stations of `sounding_locations.txt`, text files byte for byte, with `mesoscale_reference` (its own schemes or Kain-Fritsch) and `convection_permitting` and the other options at their defaults. CPU match recorded, CUDA checks defined | RGSND (`mpas842-dbl-rgsnd-001`), RGKFSND (`mpas842-dbl-rgkfsnd-001`), RGCPSND (`mpas842-dbl-rgcpsnd-001`) |
-| Several MPI ranks | `cppmpas_mpi` on 2 or 4 ranks: MW, JW and SC, and MW's restart; RG with `mesoscale_reference`, its single scheme changes and restart; the override sets with either suite; RGCP with `convection_permitting` and its restart; RGL and RGLR; CAM, OML, IAU and soundings. CPU build | RGP2, RGP4 (`mpas842-dbl-rgp{2,4}-001`), RGR24P4 (`mpas842-dbl-rgr24p4-001`), RGCPRP4 (`mpas842-dbl-rgcprp4-001`), RGLRP4 (`mpas842-dbl-rglrp4-001`) and the other `*p2` / `*p4` releases |
-| GPU status | One NVIDIA GPU. The A100 suite at `b4a43b8` includes steps, forecasts and restarts, and a sweep with delayed kernel launches | RGTHA (`mpas842-dbl-rgtha-001`), RG24 (`mpas842-dbl-rg24-001`), RGR24 (`mpas842-dbl-rgr24-001`) |
+| Soundings | `config_sounding_interval` with the stations of `sounding_locations.txt`, text files byte for byte, with `mesoscale_reference` (its own schemes or Kain-Fritsch) and `convection_permitting` and the other options at their defaults | RGSND (`mpas842-dbl-rgsnd-001`), RGKFSND (`mpas842-dbl-rgkfsnd-001`), RGCPSND (`mpas842-dbl-rgcpsnd-001`) |
+| Several MPI ranks | `cppmpas_mpi` on 2 or 4 ranks: MW, JW and SC, and MW's restart; RG with `mesoscale_reference`, its single scheme changes and restart; the override sets with either suite; RGCP with `convection_permitting` and its restart; RGL and RGLR; CAM, OML, IAU and soundings; RGTHAG's GOCART init. CPU build | RGP2, RGP4 (`mpas842-dbl-rgp{2,4}-001`), RGR24P4 (`mpas842-dbl-rgr24p4-001`), RGCPRP4 (`mpas842-dbl-rgcprp4-001`), RGLRP4 (`mpas842-dbl-rglrp4-001`) and the other `*p2` / `*p4` releases |
+| MPI with CUDA | `cppmpas_mpi_gpu` on 2 or 4 ranks that share one GPU: MW, JW and SC without restart; RG, RG24 and RGR24; RGCP on 4 ranks. Every other several-rank configuration is refused there | RGP2, RGP4 (`mpas842-dbl-rgp{2,4}-001`), RGR24P2, RGR24P4 (`mpas842-dbl-rgr24p{2,4}-001`), RGCPP4 (`mpas842-dbl-rgcpp4-001`) |
+| GPU suite | One NVIDIA GPU. The suite includes steps, forecasts and restarts, and a sweep with delayed kernel launches | RGTHA (`mpas842-dbl-rgtha-001`), RG24 (`mpas842-dbl-rg24-001`), RGR24 (`mpas842-dbl-rgr24-001`) |
 
 The single-scheme overrides are verified one at a time with `mesoscale_reference`. RGSST, RGOV and RGOFF each
 verify a complete set of switches, and RGCPSST, RGCPOV and RGCPOFF the same sets with `convection_permitting`. See the [case catalog](docs/STATUS.md) for exact options and restart limits.
+
+## Speed
+
+Correctness has priority, and the timing record is small. The one measurement with MPAS and CPPMPAS on the same
+machine is RG24 on the 10,242-cell mesh at `3ca63da`, on a VM with 24 CPU cores and one NVIDIA RTX PRO 6000
+Blackwell. There the GPU was 4.06 times as fast as MPAS on one rank, and MPAS on 24 ranks was 2.84 times as fast as
+the GPU. Later measurements on a 40,962-cell mesh used different machines for MPAS and CPPMPAS and are labelled as
+such. [Speed measurements and their conditions](docs/VERIFICATION.md#speed) · [Timing report](tools/timing/README.md)
 
 ## Documentation
 
 - [Quick start](docs/QUICKSTART.md) runs the two-hour RG forecast and compares all five NetCDF stream files with MPAS.
 - [Case catalog](docs/STATUS.md) lists the results and refused configurations.
 - [Reference releases](docs/REFERENCES.md) lists the data, mesh sizes and archive checksums.
-- [Verification results](docs/VERIFICATION.md) and the [timing report](tools/timing/README.md) record the measured runs.
+- [Verification results](docs/VERIFICATION.md) records the measured runs, the mutation tests and the known gaps.
+- [Timing report](tools/timing/README.md) gives the timing method and conditions.
+- [1.0 scope](docs/ROADMAP_1.0.md) says what 1.0 contains and what comes after it.
+- [Changelog](CHANGELOG.md) lists the changes by date.
 - [Contributing](CONTRIBUTING.md) covers local tests and the maintainer CI workflow.
 
 ## Design
@@ -128,8 +181,9 @@ including gravity of 9.80616 m s⁻². [Shared code ledger](SHARED_WITH_CPPWRF.m
 CPU and CUDA builds use strict floating-point settings. CUDA uses device ports of the reference’s glibc math and
 preserves the reference’s min/max operand order. The dycore, physics, radiation and diagnostics kernels run on
 the GPU. Physics initialization, scalar setup and stream I/O run on the host. CUDA pools managed allocations
-and uses a chunked device buffer for column work. Where the device supports concurrent managed access,
-`AsyncRegion` queues kernels on one stream and waits at the end. [CUDA test coverage](docs/STATUS.md)
+and uses a chunked device buffer for column work. Ranks that share a GPU each keep to their share of its memory.
+Where the device supports concurrent managed access, `AsyncRegion` queues kernels on one stream and waits at the
+end. [CUDA test coverage](docs/STATUS.md)
 
 ## License
 

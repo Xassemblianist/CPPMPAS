@@ -1,10 +1,10 @@
 # CPPMPAS 1.0
 
-CPPMPAS 1.0 is the first release that a user can take as "MPAS-Atmosphere v8.4.2, bit for bit, in C++". This page
-says what 1.0 contains, what comes after it, and what is left. Every item counts only when a test compares it with
-an MPAS reference at tolerance 0.
+CPPMPAS 1.0 is the FP64 release. Its claim is a verification method: no unexplained bit of difference from the
+pinned MPAS-Atmosphere v8.4.2 `PRECISION=double` executable. This page says what 1.0 contains, what comes after
+it, and what is left. Every item counts only when a test compares it with an MPAS reference at tolerance 0.
 
-Target date: **2026-12-20**.
+Target date: **2026-12-20**. The candidate is `01e9511`. [Verification results](VERIFICATION.md)
 
 ## 1.0 contains
 
@@ -13,19 +13,19 @@ Target date: **2026-12-20**.
 | Precision and backends | FP64. CPU (with optional OpenMP) and one NVIDIA GPU (CUDA). | Verified |
 | Dycore | Idealized MW, JW and SC. Global uniform and variable-resolution meshes, limited-area meshes with lateral boundaries. | Verified |
 | Physics suites | `mesoscale_reference` and `convection_permitting`, each with its own schemes. | Verified |
-| Scheme options | Every scheme MPAS v8.4.2 offers in each selector, one change at a time from either suite where MPAS allows it: microphysics, convection, PBL, gravity-wave drag (YSU, UGWP), radiation (RRTMG, CAM), cloud fraction, surface layer, land surface (Noah, Noah-MP and its options, urban). | Mostly verified (checklist) |
+| Scheme options | Every scheme MPAS v8.4.2 offers in each selector, one change at a time from either suite where MPAS allows it: microphysics, convection, PBL, gravity-wave drag (YSU, UGWP), radiation (RRTMG, CAM), cloud fraction, surface layer, land surface (Noah, Noah-MP and its options, urban). | Verified, one at a time |
 | Other options | The override sets (surface updates, cadences and buckets, scheme switches), effective radii, cloud overlap and decorrelation length, MYNN options, OML, IAU, LES, soundings, GOCART aerosol init, the clock (`config_stop_time`, `'file'`, leap years). | Verified, one at a time |
 | Restart | Every verified configuration that has state, restarted as MPAS does. | Verified |
 | MPI | CPU on several ranks, matching MPAS's own run on the same number of ranks. | Verified on 2 and 4 ranks |
-| MPI with CUDA | Several ranks, each on the GPU. | Code done; proof on an L4 only |
-| Refusals | Every unverified option or combination stops with a clear error. | In place, reviewed at each merge |
-| Release proof | Full CPU CI and full GPU suite on one sha, the full mutation sweep, docs, CHANGELOG, a tagged release and a Zenodo DOI. | To do |
+| MPI with CUDA | 2 or 4 ranks that share one GPU: MW, JW, SC, RG's options, RGCP on 4 ranks. | Verified on one A100 at `72b3a1f` (68 of 68 tests); at `01e9511` TODO(GPU) |
+| Refusals | Every unverified option or combination stops with a clear error. | In place; audited over every accepted single change and pair |
+| Release proof | Full CPU CI and full GPU suite on one sha, the full mutation sweep, docs, CHANGELOG, a tagged release and a Zenodo DOI. | CPU CI passed at `01e9511` (4,946 tests, run 47456695388); CPU sweep done at `1d7b5d7`; GPU suite TODO(GPU); docs drafted; tag to do |
 
 ## After 1.0
 
 - Combinations of several changes (for example two scheme changes together, or an option set plus a scheme change).
   1.0 refuses them unless one is verified.
-- FP32 builds (MPAS's single-precision build).
+- FP32 builds (MPAS's single-precision build). FP32 identity is in progress.
 - Several GPUs, HIP, and performance work beyond correctness.
 - `init_atmosphere` (CPPMPAS reads MPAS's init and boundary files; it does not make them).
 - DA cycling with JEDI, `config_frac_seaice = false` (MPAS 8.4.2 itself fails on it), MYNN `edmf_dd`, and the Noah-MP
@@ -33,14 +33,11 @@ Target date: **2026-12-20**.
 
 ## Left for 1.0
 
-| Item | Effort |
+| Item | State |
 | --- | --- |
-| GPU proof of main after the UGWP merge (A100, full suite and GPU mutants) | about 1 day, running |
-| MPI with CUDA on an A100 (the L4 proof repeated) | half a day of GPU |
-| The last scheme options per selector: YSU with `convection_permitting` (two changes in MPAS), radiation and PBL `off` where MPAS allows them, MYNN closure 2.0 | 1-2 days |
-| A refusal review of the whole check (every pair of accepted changes is either verified or refused) | half a day |
-| Full mutation sweep (CPU and GPU) and fixing what survives | 1-2 days |
-| Docs: README, STATUS, VERIFICATION, QUICKSTART and CHANGELOG at the release sha | half a day |
-| Release: tag, GitHub release, Zenodo DOI | half a day |
-
-The GPU steps depend on Colab capacity (FP64 correctness on A100, H100 or G4).
+| GPU proof of `01e9511` on an A100: the full one-rank suite, the delayed-launch sweep, MPI with CUDA and the GPU mutants | Running; TODO(GPU) |
+| The last scheme options per selector: YSU with `convection_permitting`, MYNN with `mesoscale_reference`, one scheme `off` where MPAS runs it, MYNN closure 2.0 | Done (`5c523c2`, `c6dfb3c`) |
+| A refusal review of the whole check (every pair of accepted changes is either verified or refused) | Done (`e32e86b`, `3247740`) |
+| Full CPU mutation sweep and fixing what survives | Done at `1d7b5d7`: 1,149 killed, 2 survive (601, 751), 33 retired |
+| Docs: README, STATUS, VERIFICATION, QUICKSTART and CHANGELOG at the release sha | Drafted at `01e9511`; the GPU counts wait for the GPU proof |
+| Release: tag, GitHub release, Zenodo DOI | To do |
