@@ -4,7 +4,7 @@ CPPMPAS is a C++20 port of MPAS-Atmosphere v8.4.2 in FP64 (`PRECISION=double`). 
 for the CPU with optional OpenMP, `cppmpas_mpi` for several MPI ranks on the CPU, `cppmpas_gpu` for one NVIDIA
 GPU, and `cppmpas_mpi_gpu` for several ranks on a GPU. The GPU backend is CUDA.
 
-This page describes CPPMPAS 1.0.0, the FP64 release. Its verified code is `01e9511`; the tag adds only these
+This page describes CPPMPAS 1.0.1, the FP64 release (1.0.0 with archive metadata). Its verified code is `01e9511`; the tag adds only these
 documents and the version number.
 
 `cppmpas run` reads MPAS initial-condition or restart NetCDF files, `namelist.atmosphere`, and `streams.atmosphere`.

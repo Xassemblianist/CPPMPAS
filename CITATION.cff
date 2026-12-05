@@ -5,7 +5,8 @@ type: software
 authors:
   - family-names: "Yılmaz"
     given-names: "Ömer Kaan"
-version: "0.0.1"
+version: "1.0.1"
+date-released: "2026-12-06"
 license: GPL-3.0-or-later
 repository-code: "https://github.com/Xassemblianist/CPPMPAS"
 keywords:

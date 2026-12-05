@@ -2,6 +2,11 @@
 
 The dates below are milestone commit dates.
 
+## 1.0.1 (2026-12-06)
+
+Documents only, for the archived release: `CITATION.cff` with the version and date. The code and every result are
+those of 1.0.0.
+
 ## 1.0.0 (2026-12-06)
 
 Verified code `01e9511` (the tag adds only the documents and the version number). The claim is a verification method: no unexplained bit of difference from the pinned
