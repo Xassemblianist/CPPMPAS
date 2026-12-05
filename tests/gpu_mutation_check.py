@@ -455,17 +455,36 @@ MPI_GPU_MUTATIONS = [
      "  FStorage<real> rbuf(flat.size());\n  std::copy(flat.begin(), flat.end(), rbuf.begin());", MPI_DELAY),
 ]
 
+# FP32 on CUDA (cppmpas_fp32_gpu, tests/fp32.cmake): the device's float libm dispatch (core/libm.hpp) and its float
+# selections (core/minmax.hpp). Build with GPU_MUT_TARGETS="cppmpas_fp32_cli cppmpas_fp32_gpu test_gpu_libm_fp32".
+MM = "src/core/minmax.hpp"
+FP32_GPU_MUTATIONS = [
+    # CUDA's expf in place of glibc's (__expf_fma) on the device only: its result differs, and its PTX has ex2.approx
+    (L, "CPPMPAS_FORCEINLINE float exp(float x) { return ::cppwrf::glibcf::expf(arg(x)); }",
+     dev("CPPMPAS_FORCEINLINE float exp(float x) { return ::cppwrf::glibcf::expf(arg(x)); }",
+         "CPPMPAS_FORCEINLINE float exp(float x) { return ::expf(x); }"), ["gpu_libm_fp32", "gpu_no_approx_fp32"]),
+    # the device's 4-lane powf lane is the scalar powf (the dycore's exner of atm_compute_dyn_tend / init)
+    (L, "  return ::cppwrf::mvec4::powf(arg(x), arg(y));",
+     dev("  return ::cppwrf::mvec4::powf(arg(x), arg(y));", "  return ::cppwrf::glibcf::powf(arg(x), arg(y));"),
+     ["gpu_libm_fp32", "gpu_dycore_fp32_MW_vs_cpu", "gpu_dycore_fp32_MW_mpas_compare"]),
+    # the float a < b ? a : b as C++ on the device: nvcc makes min.f32 of it (FMNMX in the SASS)
+    (MM, "    return detail::sel_f32<true>(a, b);", "    return a < b ? a : b;", ["gpu_no_fp_minmax_fp32"]),
+]
+
+
 def mutants():
     return ([m for m in GPU_MUTATIONS] + [cpu_mutant(p) + (t,) for p, t in CPU_MUTANTS] + PHYSICS_MUTATIONS +
             HARDENING_MUTATIONS + [cpu_mutant(p) + (t,) for p, t in RESTART_MUTANTS] + CP_GPU_MUTATIONS +
             PERF_GPU_MUTATIONS + ASYNC_GPU_MUTATIONS + ASYNC2_GPU_MUTATIONS + THA_GPU_MUTATIONS + CAM_GPU_MUTATIONS +
-            MPI_GPU_MUTATIONS)
+            MPI_GPU_MUTATIONS + FP32_GPU_MUTATIONS)
 
 
 def build(b):
-    # -j4 on the shared workstation; GPU_MUT_JOBS on a machine of its own
-    return subprocess.run(["cmake", "--build", str(b), "-j" + os.environ.get("GPU_MUT_JOBS", "4")],
-                          capture_output=True, text=True)
+    # -j4 on the shared workstation; GPU_MUT_JOBS on a machine of its own; GPU_MUT_TARGETS: only these targets (e.g.
+    # the FP32 ones for the FP32 mutants, so a mutant of a common header does not rebuild the FP64 CUDA library too)
+    targets = os.environ.get("GPU_MUT_TARGETS", "").split()
+    return subprocess.run(["cmake", "--build", str(b), "-j" + os.environ.get("GPU_MUT_JOBS", "4")] +
+                          (["--target"] + targets if targets else []), capture_output=True, text=True)
 
 
 def main():
