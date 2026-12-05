@@ -1,6 +1,6 @@
 # Verification at `01e9511`
 
-`01e9511` is the candidate for the FP64 1.0 tag. This page is a draft for that tag. The CPU and GPU results below
+`01e9511` is the verified code of the FP64 1.0.0 release (the tag adds only the documents and the version number). The CPU and GPU results below
 are final for this sha. Earlier complete GPU runs are listed under [Earlier GPU runs](#earlier-gpu-runs).
 
 ## The claim

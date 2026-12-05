@@ -1,11 +1,10 @@
 # Changelog
 
-The FP64 1.0 release is in preparation. Until the tag, the build reports version 0.0.1.
 The dates below are milestone commit dates.
 
-## 1.0.0 (draft, not yet tagged; target 2026-12-20)
+## 1.0.0 (2026-12-06)
 
-Candidate `01e9511`. The claim is a verification method: no unexplained bit of difference from the pinned
+Verified code `01e9511` (the tag adds only the documents and the version number). The claim is a verification method: no unexplained bit of difference from the pinned
 MPAS-Atmosphere v8.4.2 `PRECISION=double` executable, in every verified configuration.
 [Verification results](docs/VERIFICATION.md)
 

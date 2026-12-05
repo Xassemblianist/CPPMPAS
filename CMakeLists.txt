@@ -74,7 +74,7 @@ endfunction()
 # before project(): a refused flag fails here, not in the compiler checks project() runs with it (-m32 without a
 # 32-bit library); again after the languages are enabled and at the end of this file with every target
 cppmpas_check_fp_variables()
-project(CPPMPAS VERSION 0.0.1 LANGUAGES CXX)
+project(CPPMPAS VERSION 1.0.0 LANGUAGES CXX)
 cppmpas_check_fp_variables()
 
 set(CMAKE_CXX_STANDARD 20)

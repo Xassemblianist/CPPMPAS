@@ -2,7 +2,7 @@
 
 RG is a two-hour real-data forecast on the global 240 km `x1.10242` mesh with the `mesoscale_reference` physics
 suite. This guide uses the CPU FP64 build and the published MPAS-Atmosphere v8.4.2 inputs and outputs. The same
-steps apply at the 1.0 candidate `01e9511`. Sections at the end cover the GPU and several MPI ranks.
+steps apply at CPPMPAS 1.0.0 (verified code `01e9511`). Sections at the end cover the GPU and several MPI ranks.
 [RG reference release](https://github.com/Xassemblianist/cppmpas-data/releases/tag/mpas842-dbl-rg-004)
 
 ## Get the inputs
