@@ -200,10 +200,12 @@ add_test(NAME err_fp32_physics_option COMMAND ${CMAKE_COMMAND} -E env sh -c
 # (cppmpas run --streams: every file of its forecast/ directory, label long) and the restart run from the forecast's
 # checkpoint (every file of its restart/ directory, label long).
 #   cppmpas_fp32_rg_case(<case> <tag> <scalars> <steps vars> <forecast files> <forecast vars> <restart file>
-#                        <restart files> <restart vars> <timeout> [ARGS <run options>...] [STEPARGS <options>...])
-# (<restart file> "": no restart run; ARGS: options of every run, e.g. --sfc-dir; STEPARGS: of the steps run only)
+#                        <restart files> <restart vars> <timeout> [NOSTEPS] [ARGS <run options>...]
+#                        [STEPARGS <options>...])
+# (<restart file> "": no restart run; NOSTEPS: no steps phase; ARGS: options of every run, e.g. --sfc-dir; STEPARGS:
+# of the steps run only)
 function(cppmpas_fp32_rg_case case tag scalars nsteps nfc_files nfc_vars rst nrst_files nrst_vars tmo)
-  cmake_parse_arguments(O "" "" "ARGS;STEPARGS" ${ARGN})
+  cmake_parse_arguments(O "NOSTEPS" "" "ARGS;STEPARGS" ${ARGN})
   string(REPLACE ";" " " O_ARGS "${O_ARGS}")
   string(REPLACE ";" " " O_STEPARGS "${O_STEPARGS}")
   set(ref ${CPPMPAS_REFS_DIR}/${tag}/${case})
@@ -212,14 +214,18 @@ function(cppmpas_fp32_rg_case case tag scalars nsteps nfc_files nfc_vars rst nrs
   set(init "${ref}/init/x1.10242.init.nc")
   if(case MATCHES "^RG(DEF|DT|URB)$")
     set(init "${ref}/init/x1.40962.init.nc")
+  elseif(case MATCHES "^RGLR?$")
+    set(init "${ref}/init/rgl.init.nc")
   endif()
   set(args "--scalars ${scalars} --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' ${O_ARGS}")
-  add_test(NAME fp32_dycore_run_${case} COMMAND ${CMAKE_COMMAND} -E env sh -c
-    "rm -rf '${W}/fp32_dycore_${case}' && mkdir -p '${W}/fp32_dycore_${case}' && '${EXE32}' run '${init}' '${W}/fp32_dycore_${case}' --namelist '${ref}/steps/namelist.atmosphere' --steps 10 ${args} ${O_STEPARGS}")
-  set_tests_properties(fp32_dycore_run_${case} PROPERTIES FIXTURES_SETUP fp32_dycore_${case} TIMEOUT 3600)
-  add_test(NAME fp32_dycore_${case}_mpas_compare COMMAND ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE}
-    ${ref}/steps ${W}/fp32_dycore_${case} ${W}/fp32_dycore_${case}_compare.json ${nsteps})
-  set_tests_properties(fp32_dycore_${case}_mpas_compare PROPERTIES FIXTURES_REQUIRED fp32_dycore_${case})
+  if(NOT O_NOSTEPS)
+    add_test(NAME fp32_dycore_run_${case} COMMAND ${CMAKE_COMMAND} -E env sh -c
+      "rm -rf '${W}/fp32_dycore_${case}' && mkdir -p '${W}/fp32_dycore_${case}' && '${EXE32}' run '${init}' '${W}/fp32_dycore_${case}' --namelist '${ref}/steps/namelist.atmosphere' --steps 10 ${args} ${O_STEPARGS}")
+    set_tests_properties(fp32_dycore_run_${case} PROPERTIES FIXTURES_SETUP fp32_dycore_${case} TIMEOUT 3600)
+    add_test(NAME fp32_dycore_${case}_mpas_compare COMMAND ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE}
+      ${ref}/steps ${W}/fp32_dycore_${case} ${W}/fp32_dycore_${case}_compare.json ${nsteps})
+    set_tests_properties(fp32_dycore_${case}_mpas_compare PROPERTIES FIXTURES_REQUIRED fp32_dycore_${case})
+  endif()
   add_test(NAME fp32_dycore_run_long_${case} COMMAND ${CMAKE_COMMAND} -E env sh -c
     "rm -rf '${W}/fp32_dycore_long_${case}' && mkdir -p '${W}/fp32_dycore_long_${case}' && '${EXE32}' run '${init}' '${W}/fp32_dycore_long_${case}' --namelist '${ref}/forecast/namelist.atmosphere' --streams '${ref}/forecast/streams.atmosphere' --every 0 ${args}")
   set_tests_properties(fp32_dycore_run_long_${case} PROPERTIES FIXTURES_SETUP fp32_dycore_long_${case} LABELS long
@@ -336,7 +342,6 @@ foreach(spec
     "dycore_oml1d|physics|config_oml1d|true|off its default has no verified port in the FP32 build"
     "physics_sounding|soundings|config_sounding_interval|'01:00:00'|off RG's value has no verified port in the FP32 build"
     "physics_o3climatology|physics|config_o3climatology|false|off RG's value has no verified port in the FP32 build"
-    "lbcs|limited_area|config_apply_lbcs|true|config_apply_lbcs = true has no verified port in the FP32 build"
     "iau|IAU|config_IAU_option|'on'|config_IAU_option = 'on' has no verified port in the FP32 build")
   string(REPLACE "|" ";" f "${spec}")
   list(GET f 0 name)
@@ -377,3 +382,21 @@ cppmpas_fp32_rg_case(RGSST mpas842-sgl-rgsst-002 ${_s} 165 28 3336 restart.2026-
   ARGS --sfc-dir '@REF@/sfc' STEPARGS --sfc-streams '@REF@/steps/streams.atmosphere')
 # RGDT (x1.40962, the default configuration with config_dt = 480 s and a 09 UTC start, 6 h: no restart run)
 cppmpas_fp32_rg_case(RGDT mpas842-sgl-rgdt-002 ${_s} 165 6 821 "" 0 0 7200)
+# Noah-MP's option sets RGNMC .. RGNMH (cppmpas-data ci/rgnm: RGNMP's package with other config_noahmp_iopt_*
+# values, two cases per reference release)
+foreach(_p cd ef gh)
+  foreach(_c IN ITEMS C D E F G H)
+    string(TOLOWER ${_c} _l)
+    if(_p MATCHES "${_l}")
+      cppmpas_fp32_rg_case(RGNM${_c} mpas842-sgl-rgnm${_p}-002 ${_s} 165 16 2198 ${_r} 9 1193 7200)
+    endif()
+  endforeach()
+endforeach()
+# RGDEF: MPAS's default configuration on x1.40962 (24 h, the forecast's every stream file; no restart run)
+cppmpas_fp32_rg_case(RGDEF mpas842-sgl-rgdef-002 ${_s} 165 15 1772 "" 0 0 14400)
+# The limited-area mesh with lateral boundaries: RGL (steps with the lbc_in stream of the steps run, the 24 h forecast)
+# and RGLR (its 24 h forecast and the restart run from 09:00)
+cppmpas_fp32_rg_case(RGL mpas842-sgl-rgl-002 ${_s} 165 15 1772 "" 0 0 7200
+  ARGS --lbc-dir '@REF@/lbc' STEPARGS --lbc-streams '@REF@/steps/streams.atmosphere')
+cppmpas_fp32_rg_case(RGLR mpas842-sgl-rglr-002 ${_s} 0 16 2068 restart.2026-10-12_09.00.00.nc 11 1336 7200 NOSTEPS
+  ARGS --lbc-dir '@REF@/lbc')

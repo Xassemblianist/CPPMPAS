@@ -62,14 +62,16 @@ FP64 build does for PRECISION=double (CONSTITUTION.md). This file is the plan an
     cld_fraction_thompson) or convection_permitting; config_radt_cld_overlap, config_microphysics_top, config_n_microp, config_greeness_update,
     config_oml1d (config_radt_cld_dcorrlen and config_urban_physics are refused there too but never reach it alone);
     the LES models; a variable-resolution mesh (meshDensity other than 1 anywhere: every reference has 1, so the
-    meshDensity pows are pow(1, x)); a physics suite on another mesh than RG's or x1.40962 (nCells 10242 or 40962, nVertLevels 55: the
+    meshDensity pows are pow(1, x)); a physics suite on another mesh than RG's, x1.40962 or RGL's limited area (nCells 10242, 40962 or 3621,
+    nVertLevels 55: the
     physics' 4-lane loop guards are the generic n >= 4 rule, read for those sizes only).
   - check_physics_supported (mpas_atmphys_control.cpp): the physics options off RG's value that no option set
     verifies (the soundings, the ozone climatology off; config_frac_seaice and config_do_DAcycling are refused by the
     namelist table first: the SST / skin / deep-soil updates (RGSST), config_microp_re (RGRE), the buckets and the
     convection / PBL intervals (RGOV), the albedo options and config_ysu_pblmix (RGOFF) are verified) and every
     config_mynn_* value off MPAS's default (the option sets RGMYL .. RGMYT have FP64 references only).
-  - the run command (tools/cppmpas.cpp), before any file is read: config_apply_lbcs = true, config_IAU_option = 'on'.
+  - the run command (tools/cppmpas.cpp), before any file is read: config_IAU_option = 'on' (the lateral boundaries
+    are verified by RGL and RGLR).
   - CMake: no FP32 MPI build (CPPMPAS_SINGLE_PRECISION with CPPMPAS_MPI) and no FP32 CUDA build.
   SC's Kessler, RG's mesoscale_reference and RGCP's convection_permitting (every scheme 'suite', the options at their
   defaults, one rank, RG's mesh) and the single changes of mesoscale_reference above are verified; the other physics
@@ -120,7 +122,10 @@ same package: RGRE (config_microp_re, mpas842-sgl-rgre-002), RGOV (the buckets, 
 intervals, mpas842-sgl-rgov-002), RGOFF (the convection, GWDO and cloud fraction 'off', the albedo options off,
 config_ysu_pblmix, mpas842-sgl-rgoff-002) and RGSST (the SST / skin / deep-soil updates, 48 h with the surface
 stream and the restart run from 24:00, mpas842-sgl-rgsst-002; physics_update_sstskin's folded constants are the single
-executable's, checked by static_assert); RGDT (x1.40962, config_dt = 480 s from 09 UTC, 6 h, mpas842-sgl-rgdt-002). AMD and Intel references
+executable's, checked by static_assert); RGDT (x1.40962, config_dt = 480 s from 09 UTC, 6 h, mpas842-sgl-rgdt-002); Noah-MP's option sets RGNMC .. RGNMH
+(mpas842-sgl-rgnmcd-002, rgnmef-002, rgnmgh-002); RGDEF (MPAS's default configuration on x1.40962, 24 h,
+mpas842-sgl-rgdef-002); the limited-area mesh with the lateral boundaries, RGL (steps, 24 h forecast,
+mpas842-sgl-rgl-002) and RGLR (the forecast and the restart run from 09:00, mpas842-sgl-rglr-002). AMD and Intel references
 are identical (refcompare). mpas842-sgl-rg-001 / -002 (RG, mesoscale_reference) exist for phase 2. Lane rules read
 from the single executable so far: atm_recover_large_step_variables, atm_init_coupled_diagnostics,
 atm_initialize_deformation_weights (sphere path), Kessler's sedimentation and production loops (n >= 4); the

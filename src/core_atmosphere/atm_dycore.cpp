@@ -309,10 +309,11 @@ void check_dycore_supported(const DycoreConfig& c, const Mesh& m, const State& s
     // the physics suites' 4-lane loops over levels and cells take libm::mvec_lane (vectorised for n >= 4) as read for
     // RG / RGCP's sizes only (x1.10242: nCells = 10242, nVertLevels = 55); a loop with another vectorisation
     // threshold (e.g. atm_init_coupled_diagnostics' nVertLevels >= 33) would differ for other sizes
-    // (and x1.40962's, nCells = 40962: RGDT, mpas842-sgl-rgdt-002)
-    if (suite && ((m.nCells != 10242 && m.nCells != 40962) || m.nVertLevels != 55))
+    // (and x1.40962's, nCells = 40962: RGDT, mpas842-sgl-rgdt-002; the limited-area mesh of RGL / RGLR, nCells =
+    // 3621: mpas842-sgl-rgl-002, rglr-002)
+    if (suite && ((m.nCells != 10242 && m.nCells != 40962 && m.nCells != 3621) || m.nVertLevels != 55))
       no32m("a physics suite on a mesh other than RG's (nCells " + std::to_string(m.nCells) + ", nVertLevels " +
-            std::to_string(m.nVertLevels) + "; the references: 10242 or 40962, 55)");
+            std::to_string(m.nVertLevels) + "; the references: 10242, 40962 or 3621, 55)");
   }
 #endif
   check_mesh_density_on_ranks(m);

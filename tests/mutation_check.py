@@ -3151,7 +3151,7 @@ MUTATIONS += [
 MUTATIONS += [
     ("src/core_atmosphere/atm_dycore.cpp", '      if (*x != "suite" && !(!cp && fp32_single_change(x)))',
      "      if (false)", ["err_fp32_physics_suite", "err_fp32_physics_scheme"]),
-    ("src/core_atmosphere/atm_dycore.cpp", "    if (suite && ((m.nCells != 10242 && m.nCells != 40962) || m.nVertLevels != 55))",
+    ("src/core_atmosphere/atm_dycore.cpp", "    if (suite && ((m.nCells != 10242 && m.nCells != 40962 && m.nCells != 3621) || m.nVertLevels != 55))",
      "    if (false)", ["err_fp32_mesh_levels", "err_fp32_mesh_cells"]),
 ]
 

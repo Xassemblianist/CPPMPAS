@@ -368,10 +368,9 @@ int run(int argc, char** argv) {
     if (a.streams.empty() && clock_nml.at("config_stop_time") != "none")
       throw Error("run: config_stop_time without --streams has no verified port (--steps gives the run's length)");
 #if defined(CPPMPAS_SINGLE_PRECISION)
-    // the FP32 build (MPAS PRECISION=single): no single-precision reference runs the lateral boundaries or the IAU;
-    // refused before any stream or file is read
-    if (cfg.config_apply_lbcs)
-      throw Error("dycore: config_apply_lbcs = true has no verified port in the FP32 build (MPAS PRECISION=single)");
+    // the FP32 build (MPAS PRECISION=single): the lateral boundaries as RGL and RGLR verify them (mpas842-sgl-rgl-002,
+    // rglr-002; the FP64 build's checks below); no single-precision reference runs the IAU: refused before any stream
+    // or file is read
     if (clock_nml.at("config_iau_option") != "off")
       throw Error("dycore: config_IAU_option = '" + clock_nml.at("config_iau_option") +
                   "' has no verified port in the FP32 build (MPAS PRECISION=single)");
