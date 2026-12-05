@@ -99,3 +99,39 @@ set_tests_properties(fp32_initdump_run_JW PROPERTIES FIXTURES_SETUP fp32_initdum
 add_test(NAME fp32_initdump_JW_all COMMAND ${PY} ${T}/compare_arrays.py ${REF32_JW}/steps/initdump.nc
   ${W}/fp32_initdump_JW.nc ${INITDUMP_LIST})
 set_tests_properties(fp32_initdump_JW_all PROPERTIES FIXTURES_REQUIRED fp32_initdump_JW)
+
+set(REF32_SC ${CPPMPAS_REFS_DIR}/mpas842-sgl-sc-002/SC)
+set(INIT32_SC ${REF32_SC}/init/supercell_init.nc)
+# SC (Kessler): steps 0-10 (132 variables), initdump, the forecast (601 steps, label long: output.nc record 1 at
+# 30 min and the restart file at 00:30:03) and the restart run from that checkpoint (599 steps: record 2)
+add_test(NAME fp32_dycore_run_SC COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/fp32_dycore_SC' && mkdir -p '${W}/fp32_dycore_SC' && '${EXE32}' run '${INIT32_SC}' '${W}/fp32_dycore_SC' --namelist '${REF32_SC}/steps/namelist.atmosphere' --scalars qv,qc,qr --steps 10")
+set_tests_properties(fp32_dycore_run_SC PROPERTIES FIXTURES_SETUP fp32_dycore_SC TIMEOUT 900)
+add_test(NAME fp32_dycore_SC_mpas_compare COMMAND ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE} ${REF32_SC}/steps
+  ${W}/fp32_dycore_SC ${W}/fp32_dycore_SC_compare.json 132)
+set_tests_properties(fp32_dycore_SC_mpas_compare PROPERTIES FIXTURES_REQUIRED fp32_dycore_SC)
+add_test(NAME fp32_initdump_run_SC COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "mkdir -p '${W}' && rm -f '${W}/fp32_initdump_SC.nc' && '${EXE32}' init '${INIT32_SC}' '${W}/fp32_initdump_SC.nc' --namelist '${REF32_SC}/steps/namelist.atmosphere' --scalars qv,qc,qr --fields ${INITDUMP_LIST}")
+set_tests_properties(fp32_initdump_run_SC PROPERTIES FIXTURES_SETUP fp32_initdump_SC)
+add_test(NAME fp32_initdump_SC_all COMMAND ${PY} ${T}/compare_arrays.py ${REF32_SC}/steps/initdump.nc
+  ${W}/fp32_initdump_SC.nc ${INITDUMP_LIST})
+set_tests_properties(fp32_initdump_SC_all PROPERTIES FIXTURES_REQUIRED fp32_initdump_SC)
+string(REPLACE ";" "," DYCORE_SC_RESTART_LIST "${DYCORE_SC_RESTART_FIELDS}")
+string(REPLACE ";" "," DYCORE_SC_OUTPUT_LIST "${DYCORE_SC_OUTPUT_FIELDS}")
+add_test(NAME fp32_dycore_run_long_SC COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/fp32_dycore_long_SC' && mkdir -p '${W}/fp32_dycore_long_SC' && '${EXE32}' run '${INIT32_SC}' '${W}/fp32_dycore_long_SC' --namelist '${REF32_SC}/steps/namelist.atmosphere' --scalars qv,qc,qr --steps 601 --every 0 --write-at 600,601 --write-fields ${DYCORE_SC_LONG_LIST}")
+set_tests_properties(fp32_dycore_run_long_SC PROPERTIES FIXTURES_SETUP fp32_dycore_long_SC LABELS long TIMEOUT 7200)
+add_test(NAME fp32_dycore_SC_restart_all COMMAND ${PY} ${T}/compare_arrays.py
+  ${REF32_SC}/forecast/restart.0000-01-01_00.30.03.nc ${W}/fp32_dycore_long_SC/state.0000-01-01_00.30.03.nc
+  ${DYCORE_SC_RESTART_LIST})
+add_test(NAME fp32_dycore_SC_output30_all COMMAND ${PY} ${T}/compare_arrays.py ${REF32_SC}/forecast/output.nc
+  ${W}/fp32_dycore_long_SC/state.0000-01-01_00.30.00.nc ${DYCORE_SC_OUTPUT_LIST} --record 1)
+set_tests_properties(fp32_dycore_SC_restart_all fp32_dycore_SC_output30_all PROPERTIES
+  FIXTURES_REQUIRED fp32_dycore_long_SC LABELS long)
+add_test(NAME fp32_dycore_restart_run_long_SC COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/fp32_dycore_restart_long_SC' && mkdir -p '${W}/fp32_dycore_restart_long_SC' && '${EXE32}' run '${REF32_SC}/forecast/restart.0000-01-01_00.30.03.nc' '${W}/fp32_dycore_restart_long_SC' --namelist '${NML_RST_SC}' --scalars qv,qc,qr --steps 599 --every 0 --write-at 599 --write-fields ${DYCORE_SC_RST_OUTPUT_LIST}")
+set_tests_properties(fp32_dycore_restart_run_long_SC PROPERTIES FIXTURES_SETUP fp32_dycore_restart_long_SC LABELS long
+  TIMEOUT 7200)
+add_test(NAME fp32_dycore_restart_SC_all COMMAND ${PY} ${T}/compare_arrays.py ${REF32_SC}/forecast/output.nc
+  ${W}/fp32_dycore_restart_long_SC/state.0000-01-01_01.00.00.nc ${DYCORE_SC_RST_OUTPUT_LIST} --record 2)
+set_tests_properties(fp32_dycore_restart_SC_all PROPERTIES FIXTURES_REQUIRED fp32_dycore_restart_long_SC LABELS long)

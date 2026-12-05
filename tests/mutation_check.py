@@ -3040,6 +3040,9 @@ MUTATIONS += [
      ["unit_fp32_double_rounding"]),
     (X, "      if (suite != \"none\")\n        throw Error(\"dycore: config_physics_suite = '\" + suite +",
      "      if (false)\n        throw Error(\"dycore: config_physics_suite = '\" + suite +", ["err_fp32_physics_suite"]),
+    # Kessler's libmvec lanes (4 floats wide in the FP32 build)
+    ("src/physics/mp_kessler.hpp", "CPPMPAS_HD inline bool lane(int i, int n) { return ::cppmpas::libm::mvec_lane(i, n); }",
+     "CPPMPAS_HD inline bool lane(int i, int n) { return false; }", ["fp32_dycore_SC_output30_all", "fp32_dycore_SC_restart_all"]),
 ]
 
 def ctest(build, regex):

@@ -56,7 +56,7 @@ FP64 build does for PRECISION=double (CONSTITUTION.md). This file is the plan an
   input variables in FP32 and rounds them as MPAS does; namelist and Registry-default reals go through
   `c_strtoreal` (strtof in FP32).
 - Refusals: the FP32 build refuses every configuration the single references do not verify
-  (atm_dycore.cpp check_dycore_supported: the physics suites, LES, LBCs, the IAU; Kessler until SC is verified);
+  (atm_dycore.cpp check_dycore_supported: the physics suites, LES, LBCs, the IAU; SC's Kessler is verified);
   the physics code compiles in FP32 but is unverified, and UGWP, Kain-Fritsch tables and CAM's r8 copies throw.
 
 ## Order of cases and effort (one worker; honest estimates)
@@ -74,4 +74,9 @@ constants); the remaining compile-only physics paths. FP32 breadth equal to FP64
 
 ## State
 
-See the OPM98 report (`cppwrf_scratch/portmap/cppmpas/OPM98_report.md`) for the cases verified so far.
+Verified on the CPU at tolerance 0 (tests/fp32.cmake): MW (mpas842-sgl-mw-001: steps 0-10, initdump, the 1 h
+forecast's history and restart files, the restart run), JW (mpas842-sgl-jw-002: steps, initdump, 24 h forecast)
+and SC with Kessler (mpas842-sgl-sc-002: steps, initdump, 30 min forecast, restart run). AMD and Intel references
+are identical (refcompare). mpas842-sgl-rg-001 / -002 (RG, mesoscale_reference) exist for phase 2. Lane rules read
+from the single executable so far: atm_recover_large_step_variables, atm_init_coupled_diagnostics,
+atm_initialize_deformation_weights (sphere path), Kessler's sedimentation and production loops (n >= 4).

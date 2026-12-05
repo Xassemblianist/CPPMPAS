@@ -85,7 +85,7 @@ void microphysics_init(const std::string& namelist_path, const Mesh& m, real dt,
   const auto i_rainnc = mp.i_rainnc.view();
   if (option(namelist_path, "config_do_restart") == "false")  // INIT:268-273
     parallel_for(1, m.nCellsSolve(), [=] CPPMPAS_LAMBDA(int iCell) { i_rainnc(iCell) = 0; });
-  const real config_microphysics_top = std::strtod(option(namelist_path, "config_microphysics_top").c_str(), nullptr);
+  const real config_microphysics_top = c_strtoreal(option(namelist_path, "config_microphysics_top"));
   mp.mp_top_level = 0;  // INIT:276-282
   real layer_height = real(0.5) / m.rdzw(1);
   if (layer_height <= config_microphysics_top) mp.mp_top_level = 1;

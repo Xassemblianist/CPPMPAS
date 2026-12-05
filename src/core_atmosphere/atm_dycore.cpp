@@ -128,8 +128,8 @@ DycoreConfig read_dycore_config(const std::string& namelist_path, const InitConf
 }
 
 #if defined(CPPMPAS_SINGLE_PRECISION)
-// SC's Kessler microphysics in the FP32 build: not verified against mpas842-sgl-sc yet
-constexpr bool kFp32Kessler = false;
+// SC's Kessler microphysics in the FP32 build (verified against mpas842-sgl-sc-002, tests/fp32.cmake)
+constexpr bool kFp32Kessler = true;
 #endif
 
 void check_dycore_supported(const DycoreConfig& c, const Mesh& m, const State& s) {

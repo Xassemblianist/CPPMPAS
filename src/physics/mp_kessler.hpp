@@ -51,13 +51,19 @@ template <class T> struct View2 {
   CPPMPAS_HD std::ptrdiff_t offset(int i, int j) const { return std::ptrdiff_t(i) + std::ptrdiff_t(j) * sj; }
   CPPMPAS_HD T& operator()(int i, int j) const { return p[offset(i, j)]; }
 };
-CPPMPAS_HD inline double rpow(double a, double b) { return ::cppmpas::libm::pow(a, b); }
+CPPMPAS_HD inline real rpow(real a, real b) { return ::cppmpas::libm::pow(a, b); }
 namespace vm {
-CPPMPAS_HD inline bool lane(int i, int n) { return n > 1 && !((n & 1) && i == n - 1); }
-CPPMPAS_HD inline double pow(double a, double b, int i, int n) {
+// libmvec's kLanes-wide function for iterations 0 .. kLanes*(n/kLanes)-1, the scalar libm for the rest (core/libm.hpp
+// mvec_lane; 2 lanes: CPPWRF's lane(i, n), the pairs from the start and an odd last iteration). The single-precision
+// reference vectorises the same loops four floats wide, each for n >= 4 only (cmpl $0x2 on n - 1 before the
+// sedimentation loop at +0x14ec and the production / evaporation loop at +0x1af0 of __module_mp_kessler_MOD_kessler in
+// the mpas-build asset mpas-8.4.2-single-7be24aab; _ZGVbN4vv_powf at +0x15a3, +0x1c2b, +0x1cf3, +0x1e4e, +0x1e77,
+// _ZGVbN4v_expf at +0x1d52), which 4*(n/4) = 0 gives for n < 4
+CPPMPAS_HD inline bool lane(int i, int n) { return ::cppmpas::libm::mvec_lane(i, n); }
+CPPMPAS_HD inline real pow(real a, real b, int i, int n) {
   return lane(i, n) ? ::cppmpas::libm::mvec_pow(a, b) : ::cppmpas::libm::pow(a, b);
 }
-CPPMPAS_HD inline double exp(double a, int i, int n) {
+CPPMPAS_HD inline real exp(real a, int i, int n) {
   return lane(i, n) ? ::cppmpas::libm::mvec_exp(a) : ::cppmpas::libm::exp(a);
 }
 }  // namespace vm
