@@ -134,10 +134,10 @@ unrolled copies), and what verifies each:
 | atm_time_integration::atm_compute_dyn_tend_work | N4v_cosf x1, N4v_sinf x1 | rule read (OPM100), term +-0 in all cases |
 | atm_time_integration::atm_init_coupled_diagnostics | N4vv_powf x2 | MW (OPM98) |
 | atm_time_integration::atm_recover_large_step_variables_work | N4vv_powf x1 | MW (OPM98) |
-| bl_mynn::bl_mynn_run | N4v_expf x1, N4vv_powf x1 | open |
-| bl_mynn_subroutines::dmp_mf | N4vv_powf x2 | open |
-| bl_mynn_subroutines::mym_turbulence | N4v_expf x1 | open |
-| bl_mynn_subroutines::topdown_cloudrad | N4vv_powf x1 | open |
+| bl_mynn::bl_mynn_run | N4v_expf x1, N4vv_powf x1 | RGCP (dissipative heating, n >= 4) |
+| bl_mynn_subroutines::dmp_mf | N4vv_powf x2 | RGCP (the first plume loop's l**d, used by both loops) |
+| bl_mynn_subroutines::mym_turbulence | N4v_expf x1 | refused (spp_pbl branch) |
+| bl_mynn_subroutines::topdown_cloudrad | N4vv_powf x1 | open (bl_mynn_topdown = 0 in RGCP) |
 | cires_ugwpv1_module::cires_ugwpv1_init | N4v_expf x1 | open |
 | cires_ugwpv1_solv2::cires_ugwpv1_ngw_solv2 | N4v_expf x2, N4v_sinf x1 | open |
 | cu_ntiedtke::cu_ntiedtke_run | N4v_expf x4 | RG |
@@ -145,12 +145,12 @@ unrolled copies), and what verifies each:
 | module_cu_kfeta::kf_eta_para | N4v_expf x1, N4vv_powf x3 | open |
 | module_cu_tiedtke::tiecnv | N4v_expf x1 | open |
 | module_mp_kessler::kessler | N4v_expf x1, N4vv_powf x6 | SC (OPM98) |
-| module_mp_thompson::calc_refl10cm | N2v_log10 x2 | open |
-| module_mp_thompson::freezeh2o | N2vv_pow x2 | open |
-| module_mp_thompson::qr_acr_qg | N2v_exp x2, N2vv_pow x2 | open |
-| module_mp_thompson::qr_acr_qs | N2v_exp x4, N2vv_pow x2 | open |
-| module_mp_thompson::table_dropevap | N2vv_pow x1 | open |
-| module_mp_thompson::thompson_init | N2v_exp x10 | open |
+| module_mp_thompson::calc_refl10cm | N2v_log10 x2 | rule read (two calls per four levels); no test distinguishes it |
+| module_mp_thompson::freezeh2o | N2vv_pow x2 | build_tables only (the tables are the reference's files) |
+| module_mp_thompson::qr_acr_qg | N2v_exp x2, N2vv_pow x2 | build_tables only (the tables are the reference's files) |
+| module_mp_thompson::qr_acr_qs | N2v_exp x4, N2vv_pow x2 | build_tables only (the tables are the reference's files) |
+| module_mp_thompson::table_dropevap | N2vv_pow x1 | fp32_thompson_column (thompson_init dump) |
+| module_mp_thompson::thompson_init | N2v_exp x10 | fp32_thompson_column (thompson_init dump) |
 | module_ra_cam::aer_trn | N2v_exp x1 | open |
 | module_ra_cam::camrad | N2v_log x8, N4v_cosf x2, N4v_sinf x1 | open |
 | module_ra_cam::radabs | N2v_exp x10, N2v_log x8, N2vv_pow x2 | open |
@@ -186,8 +186,8 @@ unrolled copies), and what verifies each:
 | pedotransfersr2006mod::pedotransfersr2006 | N4v_logf x2, N4vv_powf x1 | open |
 | resistanceabovecanopymostmod::resistanceabovecanopymost | N4v_logf x1 | open |
 | resistancebaregroundmostmod::resistancebaregroundmost | N4v_logf x1 | open |
-| sf_mynn::sf_mynn_init | N4v_atanf x3, N4v_logf x7, N4vv_powf x7 | open |
-| sf_mynn::sf_mynn_run | N4vv_powf x2 | open |
+| sf_mynn::sf_mynn_init | N4v_atanf x3, N4v_logf x7, N4vv_powf x7 | RGCP |
+| sf_mynn::sf_mynn_run | N4vv_powf x2 | RGCP |
 | sf_sfclayrev::sf_sfclayrev_init | N4v_atanf x3, N4v_logf x7, N4vv_powf x7 | RG |
 | sf_sfclayrev::sf_sfclayrev_run | N4vv_powf x2 | RG |
 | snowthermalpropertymod::snowthermalproperty | N4vv_powf x1 | open |
