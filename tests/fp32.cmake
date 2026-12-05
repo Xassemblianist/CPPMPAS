@@ -200,16 +200,22 @@ add_test(NAME err_fp32_physics_option COMMAND ${CMAKE_COMMAND} -E env sh -c
 # (cppmpas run --streams: every file of its forecast/ directory, label long) and the restart run from the forecast's
 # checkpoint (every file of its restart/ directory, label long).
 #   cppmpas_fp32_rg_case(<case> <tag> <scalars> <steps vars> <forecast files> <forecast vars> <restart file>
-#                        <restart files> <restart vars> <timeout>)
+#                        <restart files> <restart vars> <timeout> [ARGS <run options>...] [STEPARGS <options>...])
+# (<restart file> "": no restart run; ARGS: options of every run, e.g. --sfc-dir; STEPARGS: of the steps run only)
 function(cppmpas_fp32_rg_case case tag scalars nsteps nfc_files nfc_vars rst nrst_files nrst_vars tmo)
+  cmake_parse_arguments(O "" "" "ARGS;STEPARGS" ${ARGN})
+  string(REPLACE ";" " " O_ARGS "${O_ARGS}")
+  string(REPLACE ";" " " O_STEPARGS "${O_STEPARGS}")
   set(ref ${CPPMPAS_REFS_DIR}/${tag}/${case})
+  string(REPLACE "@REF@" "${ref}" O_ARGS "${O_ARGS}")  # @REF@: the case's reference directory
+  string(REPLACE "@REF@" "${ref}" O_STEPARGS "${O_STEPARGS}")
   set(init "${ref}/init/x1.10242.init.nc")
   if(case MATCHES "^RG(DEF|DT|URB)$")
     set(init "${ref}/init/x1.40962.init.nc")
   endif()
-  set(args "--scalars ${scalars} --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
+  set(args "--scalars ${scalars} --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' ${O_ARGS}")
   add_test(NAME fp32_dycore_run_${case} COMMAND ${CMAKE_COMMAND} -E env sh -c
-    "rm -rf '${W}/fp32_dycore_${case}' && mkdir -p '${W}/fp32_dycore_${case}' && '${EXE32}' run '${init}' '${W}/fp32_dycore_${case}' --namelist '${ref}/steps/namelist.atmosphere' --steps 10 ${args}")
+    "rm -rf '${W}/fp32_dycore_${case}' && mkdir -p '${W}/fp32_dycore_${case}' && '${EXE32}' run '${init}' '${W}/fp32_dycore_${case}' --namelist '${ref}/steps/namelist.atmosphere' --steps 10 ${args} ${O_STEPARGS}")
   set_tests_properties(fp32_dycore_run_${case} PROPERTIES FIXTURES_SETUP fp32_dycore_${case} TIMEOUT 3600)
   add_test(NAME fp32_dycore_${case}_mpas_compare COMMAND ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE}
     ${ref}/steps ${W}/fp32_dycore_${case} ${W}/fp32_dycore_${case}_compare.json ${nsteps})
@@ -320,24 +326,16 @@ set(RG32_ARGS --scalars qv,qc,qr,qi,qs,qg --steps 1 --tables '${CPPMPAS_MPAS_TAB
 string(REPLACE ";" " " RG32_ARGS "${RG32_ARGS}")
 string(REPLACE ";" " " EDIT_NML_S "${EDIT_NML}")
 # RG's namelist with one option: the dycore list of check_dycore_supported, the physics list of check_physics_supported
-# (config_sst_update: err_fp32_physics_option), LBCs and the IAU (refused before any file is read)
+# (the options the option sets RGSST, RGRE, RGOV and RGOFF verify are accepted), LBCs and the IAU (refused before any
+# file is read)
 foreach(spec
     "dycore_overlap|physics|config_radt_cld_overlap|'random'|off its default has no verified port in the FP32 build"
     "dycore_microphysics_top|physics|config_microphysics_top|15000.0|off its default has no verified port in the FP32 build"
     "dycore_n_microp|physics|config_n_microp|3|off its default has no verified port in the FP32 build"
     "dycore_greeness|physics|config_greeness_update|'05:00:00'|off its default has no verified port in the FP32 build"
     "dycore_oml1d|physics|config_oml1d|true|off its default has no verified port in the FP32 build"
-    "physics_sstdiurn|physics|config_sstdiurn_update|true|off RG's value has no verified port in the FP32 build"
-    "physics_deepsoiltemp|physics|config_deepsoiltemp_update|true|off RG's value has no verified port in the FP32 build"
-    "physics_microp_re|physics|config_microp_re|true|off RG's value has no verified port in the FP32 build"
-    "physics_bucket|physics|config_bucket_update|'00:50:00'|off RG's value has no verified port in the FP32 build"
     "physics_sounding|soundings|config_sounding_interval|'01:00:00'|off RG's value has no verified port in the FP32 build"
-    "physics_conv_interval|physics|config_conv_interval|'00:30:00'|off RG's value has no verified port in the FP32 build"
-    "physics_pbl_interval|physics|config_pbl_interval|'00:24:00'|off RG's value has no verified port in the FP32 build"
-    "physics_sfc_albedo|physics|config_sfc_albedo|false|off RG's value has no verified port in the FP32 build"
-    "physics_sfc_snowalbedo|physics|config_sfc_snowalbedo|false|off RG's value has no verified port in the FP32 build"
     "physics_o3climatology|physics|config_o3climatology|false|off RG's value has no verified port in the FP32 build"
-    "physics_ysu_pblmix|physics|config_ysu_pblmix|true|off RG's value has no verified port in the FP32 build"
     "lbcs|limited_area|config_apply_lbcs|true|config_apply_lbcs = true has no verified port in the FP32 build"
     "iau|IAU|config_IAU_option|'on'|config_IAU_option = 'on' has no verified port in the FP32 build")
   string(REPLACE "|" ";" f "${spec}")
@@ -368,3 +366,14 @@ foreach(spec "mesh_density|density|${REF32_RGCP}/init/x1.10242.init.nc|a variabl
   add_test(NAME err_fp32_${name} COMMAND ${ERR32}
     "mkdir -p '${W}' && rm -f '${W}/err_fp32_${name}.nc' && '${Python3_EXECUTABLE}' -I '${T}/fp32_edit_init.py' '${init}' '${W}/err_fp32_${name}.nc' ${mode} && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"${msg}\" '${EXE32}' run '${W}/err_fp32_${name}.nc' '${W}/err_fp32_${name}' --namelist '${REF32_RGCP}/steps/namelist.atmosphere' ${RGCP32_ARGS} --steps 1")
 endforeach()
+# The option sets on the same package: config_microp_re (RGRE), the buckets and the convection / PBL / radiation
+# intervals (RGOV), the convection, GWDO and cloud fraction 'off' with the albedo options off and config_ysu_pblmix
+# (RGOFF), and the SST / skin / deep-soil updates (RGSST: 48 h with the surface stream of the reference's sfc/
+# directory, the restart run from 24:00 to 48:00)
+cppmpas_fp32_rg_case(RGRE mpas842-sgl-rgre-002 ${_s} 165 16 2068 ${_r} 9 1128 7200)
+cppmpas_fp32_rg_case(RGOV mpas842-sgl-rgov-002 ${_s} 165 16 2068 ${_r} 9 1128 7200)
+cppmpas_fp32_rg_case(RGOFF mpas842-sgl-rgoff-002 ${_s} 165 16 2022 ${_r} 9 1101 7200)
+cppmpas_fp32_rg_case(RGSST mpas842-sgl-rgsst-002 ${_s} 165 28 3336 restart.2026-10-13_00.00.00.nc 17 1960 14400
+  ARGS --sfc-dir '@REF@/sfc' STEPARGS --sfc-streams '@REF@/steps/streams.atmosphere')
+# RGDT (x1.40962, the default configuration with config_dt = 480 s and a 09 UTC start, 6 h: no restart run)
+cppmpas_fp32_rg_case(RGDT mpas842-sgl-rgdt-002 ${_s} 165 6 821 "" 0 0 7200)

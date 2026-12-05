@@ -130,6 +130,15 @@ void physics_update_sstskin(real dt, int nCellsSolve, RegistryPools& p) {
   // doubles of the reference are written out
   constexpr real sqrt_rho_rhow = 0x1.184c0ffddaa3cp-5;
   constexpr real f1 = 0x1.4535d67ccd09bp-1;
+#if defined(CPPMPAS_SINGLE_PRECISION)
+  // MPAS single folds the same expressions in binary32 (one rounding per operation, the intrinsics correctly
+  // rounded); the .rodata floats of the single executable's physics_update_sstskin (objdump of the mpas-8.4.2-single
+  // asset) are the doubles above rounded to float, and the float products of the parameters
+  static_assert(sqrt_rho_rhow == 0x1.184c10p-5f && f1 == 0x1.4535d6p-1f);
+  static_assert(rhow_cw == 0x1.062178p+22f && one_over_rhow_cw == 0x1.f4067ap-23f && g16 == 0x1.39999ap+7f &&
+                znuw3 == 0x1.2725dcp-60f && zkw2 == 0x1.61150ap-46f && g5z1 == 147.0f && zkg == 0x1.f5c290p+1f &&
+                an1 == 0x1.4cccccp+0f && an1_an == 0x1.155554p+2f);
+#endif
 
   for (int iCell = 1; iCell <= nCellsSolve; ++iCell)  // US:384-387
     if (xland(iCell) >= real(1.5)) tsk(iCell) = sst(iCell);

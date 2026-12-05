@@ -486,18 +486,14 @@ void check_physics_supported(const PhysicsConfig& c) {
     no("config_physics_suite = '" + c.config_physics_suite + "'");
   const char* suite = cp ? "convection_permitting" : "mesoscale_reference";
 #if defined(CPPMPAS_SINGLE_PRECISION)
-  // The FP32 build: the options of RG, RGR and RG24 only (mpas842-sgl-rg-002, rgr-001, rg24-001). The SST / skin /
-  // deep-soil updates, the effective radii, the buckets, the soundings, the convection / PBL intervals, the sea-ice and
-  // albedo options and the DA cycling run code no single-precision reference verifies (mpas_atmphys_update_surface's
-  // folded constants among it).
-  if (c.config_sst_update || c.config_sstdiurn_update || c.config_deepsoiltemp_update || c.config_microp_re ||
-      c.config_bucket_update != "none" || c.config_sounding_interval != "none" || c.config_conv_interval != "none" ||
-      c.config_pbl_interval != "none" || !c.config_frac_seaice || !c.config_sfc_albedo || !c.config_sfc_snowalbedo ||
-      !c.config_o3climatology || c.config_ysu_pblmix || c.config_do_DAcycling)
-    throw Error("physics: config_sst_update, config_sstdiurn_update, config_deepsoiltemp_update, config_microp_re, "
-                "config_bucket_update, config_sounding_interval, config_conv_interval, config_pbl_interval, "
-                "config_frac_seaice, config_sfc_albedo, config_sfc_snowalbedo, config_o3climatology, config_ysu_pblmix "
-                "or config_do_DAcycling off RG's value has no verified port in the FP32 build");
+  // The FP32 build: the options the single-precision references run (RG, RGR, RG24 and the option sets: the SST /
+  // skin / deep-soil updates RGSST, mpas842-sgl-rgsst-002; config_microp_re RGRE, rgre-002; the buckets and the
+  // convection / PBL intervals RGOV, rgov-002; config_sfc_albedo, config_sfc_snowalbedo and config_ysu_pblmix RGOFF,
+  // rgoff-002). The soundings, the sea-ice fraction off, the ozone climatology off and the DA cycling run code no
+  // single-precision reference verifies.
+  if (c.config_sounding_interval != "none" || !c.config_frac_seaice || !c.config_o3climatology || c.config_do_DAcycling)
+    throw Error("physics: config_sounding_interval, config_frac_seaice, config_o3climatology or config_do_DAcycling "
+                "off RG's value has no verified port in the FP32 build");
   // the config_mynn_* option sets (RGMYL .. RGMYT) have FP64 references only: in FP32 every MYNN option at MPAS's
   // default (RGCP, mpas842-sgl-rgcp-002)
   if (const std::vector<std::string> v = mynn_changes(c); !v.empty())

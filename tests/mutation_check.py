@@ -3117,25 +3117,42 @@ MUTATIONS += [
     ("src/physics/cu_kf.hpp", "CPPMPAS_HD inline float pow(float a, float b, int i, int n) {\n  return ::cppmpas::libm::mvec_lane(i, n) ?",
      "CPPMPAS_HD inline float pow(float a, float b, int i, int n) {\n  return false ?", ["fp32_dycore_RGKF_mpas_compare"]),
     ("src/physics/cu_kf.hpp", "CPPMPAS_HD inline float exp4(float a, int i, int n) {\n  return ::cppmpas::libm::mvec_lane(i, n) ?",
-     "CPPMPAS_HD inline float exp4(float a, int i, int n) {\n  return (i < 2 * (n / 2)) ?", ["fp32_dycore_RGKF_mpas_compare"]),
+     "CPPMPAS_HD inline float exp4(float a, int i, int n) {\n  return false ?", ["fp32_dycore_RGKF_mpas_compare"]),
     ("src/physics/module_cu_tiedtke.cpp", "CPPMPAS_HD inline bool lane(int i, int n) { return libm::mvec_lane(i, n); }",
      "CPPMPAS_HD inline bool lane(int i, int n) { return n > 1 && !((n & 1) && i == n - 1); }", ["fp32_dycore_RGTDK_mpas_compare"]),
     ("src/physics/module_cu_tiedtke.cpp", "const real dot = -real(0.5) * g *", "const real dot = -0.5 * g *",
      ["fp32_dycore_RGTDK_mpas_compare"]),
-    ("src/physics/noahmp/noahmp_common.hpp", "CPPMPAS_HD inline bool lane(int i, int n) { return ::cppmpas::libm::mvec_lane(i, n); }",
-     "CPPMPAS_HD inline bool lane(int i, int n) { return n > 1 && !((n & 1) && i == n - 1); }", ["fp32_dycore_RGNMP_mpas_compare"]),
+    # (the pair rule and the 4-lane rule select the same lanes for Noah-MP's 4 soil layers and 4 MOST logarithms, and
+    # for the MM5 surface layer's last two columns the vector and the scalar powf agree: those mutants are equivalent
+    # on the references; the lanes against the scalar functions are tested)
+    ("src/physics/noahmp/noahmp_energy.hpp", "inline constexpr int kMostLogN = std::is_same_v<real, float> ? 4 : 2;",
+     "inline constexpr int kMostLogN = std::is_same_v<real, float> ? 2 : 2;", ["fp32_dycore_RGNMP_mpas_compare"]),
+    ("src/physics/noahmp/noahmp_water.hpp", "vm::exp(-SoilImpPara * (real(1.0) - SoilIceFrac(LoopInd1)),\n                                                        LoopInd1 - 1, NumSoilLayer)",
+     "rexp(-SoilImpPara * (real(1.0) - SoilIceFrac(LoopInd1)))", ["fp32_dycore_RGNMP_mpas_compare"]),
     ("src/physics/sf_sfclay.hpp", "  return libm::mvec_lane(i, n) ? libm::mvec_pow(a, b) : libm::pow(a, b);",
-     "  return (n > 1 && !((n & 1) && i == n - 1)) ? libm::mvec_pow(a, b) : libm::pow(a, b);", ["fp32_dycore_RGSFC_mpas_compare"]),
+     "  return libm::pow(a, b);", ["fp32_dycore_RGSFC_mpas_compare"]),
     ("src/physics/sf_sfclay.hpp", "const real ZOLN = -real(N) * real(0.01);", "const real ZOLN = -real(N) * 0.01;",
      ["fp32_dycore_RGSFC_mpas_compare"]),
     ("src/physics/sf_sfclay.hpp", "const real VISC = (real(1.32) + real(0.009) * (SCR3 - real(273.15))) * real(1.E-5);",
      "const real VISC = (1.32 + 0.009 * (SCR3 - 273.15)) * 1.E-5;", ["fp32_dycore_RGSFC_mpas_compare"]),
-    ("src/physics/mp_thompson_cldfra3.hpp", "libm::pow(real(100000.0) / P1d[k], real(287.05) / real(1004.));",
-     "libm::pow(real(100000.0) / P1d[k], real(287.05 / 1004.));", ["fp32_dycore_RGCFT_mpas_compare"]),
     ("src/physics/mp_thompson_cldfra3.hpp", "qvs1d[k] = qvsw - (qvsw - qvsi) * (-real(12.0) - TC) / (-real(12.0) + real(20.));",
      "qvs1d[k] = qvsw - (qvsw - qvsi) * (-12.0 - TC) / (-12.0 + 20.);", ["fp32_dycore_RGCFT_mpas_compare"]),
     ("src/core_atmosphere/atm_dycore.cpp", "    if (x == &c.config_radt_cld_scheme) return *x == \"cld_fraction_thompson\";\n    return false;",
      "    if (x == &c.config_radt_cld_scheme) return *x == \"cld_fraction_thompson\";\n    return true;", ["err_fp32_physics_scheme"]),
+]
+
+# FP32 option sets (RGSST, RGRE, RGOV, RGOFF verified): the options no single reference runs stay refused
+MUTATIONS += [
+    ("src/physics/mpas_atmphys_control.cpp", '  if (c.config_sounding_interval != "none" || !c.config_frac_seaice',
+     '  if (!c.config_frac_seaice', ["err_fp32_physics_option", "err_fp32_physics_sounding"]),
+]
+# the lines of mutants 1210, 1213 and 1214 changed by the single changes and the x1.40962 cases (their fragments are
+# stale): the same checks on the new lines
+MUTATIONS += [
+    ("src/core_atmosphere/atm_dycore.cpp", '      if (*x != "suite" && !(!cp && fp32_single_change(x)))',
+     "      if (false)", ["err_fp32_physics_suite", "err_fp32_physics_scheme"]),
+    ("src/core_atmosphere/atm_dycore.cpp", "    if (suite && ((m.nCells != 10242 && m.nCells != 40962) || m.nVertLevels != 55))",
+     "    if (false)", ["err_fp32_mesh_levels", "err_fp32_mesh_cells"]),
 ]
 
 def ctest(build, regex):
