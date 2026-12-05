@@ -23,10 +23,10 @@ unexplained bit of difference from a pinned MPAS executable**. Every compared va
 `-0.0` differs from `+0.0`.
 
 The reference recipe is MPAS-Atmosphere v8.4.2's own `gfortran` Makefile target with MPAS's own flags
-(`PRECISION=double`: `-O3 -fdefault-real-8 -fdefault-double-8`), built with gfortran 14.2 on Debian 13 (glibc 2.41)
-from a published recipe, with nothing tuned. Tolerance 0 is the one test of a port that needs no judgment, because
-any tolerance can hide a real error behind the growth of rounding differences. Because the bits are equal, the
-port's results for exactly the verified configurations are MPAS's results.
+(`PRECISION=double`: `-O3 -fdefault-real-8 -fdefault-double-8`), built with gfortran 14.2 in a Debian 13 container
+(glibc 2.41) whose image and package snapshot are pinned, with nothing tuned. Tolerance 0 is the one test of a port
+that needs no judgment, because any tolerance can hide a real error behind the growth of rounding differences.
+Because the bits are equal, the port's results for exactly the verified configurations are MPAS's results.
 
 - **One executable, not every build.** The port follows the code that this compiler generated, including which
   loops call the 2-lane `libmvec` routines. Another compiler or other flags change MPAS's own bits, and the port
@@ -50,9 +50,9 @@ port's results for exactly the verified configurations are MPAS's results.
 - **CUDA.** At `01e9511`: **TODO(GPU)** of **TODO(GPU)** one-rank GPU tests passed on one NVIDIA A100-SXM4-40GB
   (`sm_80`). The last complete run, at `1d7b5d7`, passed all 2,435 one-rank GPU tests.
   [Verification results](docs/VERIFICATION.md)
-- **MPI with CUDA.** `cppmpas_mpi_gpu` runs MW, JW, SC and RG's options on 2 and 4 ranks and RGCP on 4 ranks, with
-  every rank on one GPU. At `01e9511`: **TODO(GPU)** of **TODO(GPU)** tests passed. At `72b3a1f`, all 68 passed on
-  one A100-SXM4-40GB.
+- **MPI with CUDA.** `cppmpas_mpi_gpu` runs MW, JW and SC (without restart) and RG's options on 2 and 4 ranks and
+  RGCP on 4 ranks, with every rank on one GPU. At `01e9511`: **TODO(GPU)** of **TODO(GPU)** tests passed. At
+  `72b3a1f`, all 68 passed on one A100-SXM4-40GB.
 - **Mutation tests.** The full CPU sweep of 1,184 mutants at `1d7b5d7` killed 1,149. Two survive (601 and 751) and
   33 are retired. [Mutation results and known gaps](docs/VERIFICATION.md#mutation-tests)
 
@@ -159,8 +159,8 @@ verify a complete set of switches, and RGCPSST, RGCPOV and RGCPOFF the same sets
 Correctness has priority, and the timing record is small. The one measurement with MPAS and CPPMPAS on the same
 machine is RG24 on the 10,242-cell mesh at `3ca63da`, on a VM with 24 CPU cores and one NVIDIA RTX PRO 6000
 Blackwell. There the GPU was 4.06 times as fast as MPAS on one rank, and MPAS on 24 ranks was 2.84 times as fast as
-the GPU. Later measurements on a 40,962-cell mesh used different machines for MPAS and CPPMPAS and are labelled as
-such. [Speed measurements and their conditions](docs/VERIFICATION.md#speed) · [Timing report](tools/timing/README.md)
+the GPU. On the 40,962-cell mesh only CPPMPAS was timed on one A100, so no MPAS comparison is given for it.
+[Speed measurements and their conditions](docs/VERIFICATION.md#speed) · [Timing report](tools/timing/README.md)
 
 ## Documentation
 

@@ -24,7 +24,7 @@ single-precision build change MPAS's own bits. An FP32 identity build is in prog
 ## CPU
 
 Run [47456695388](https://github.com/Xassemblianist/CPPMPAS/actions/runs/47456695388) is the full CPU workflow on
-`01e9511`. It passed. No test failed, was skipped, or did not run.
+`01e9511`. It passed. No CPU test failed, was skipped, or did not run.
 
 | CTest label | CPU tests passed | GPU tests skipped (CPU build) |
 | --- | ---: | ---: |
@@ -81,7 +81,7 @@ All four commits are ancestors of `01e9511`.
 | Commit | One-rank GPU tests | Delayed-launch sweep | MPI with CUDA | GPU mutants killed |
 | --- | ---: | ---: | --- | --- |
 | `b4a43b8` | 2,309 / 2,309 | 1,813 / 1,813 | not built | 21 / 21 (64-69, 71-85) |
-| `7cd9176` | 2,427 / 2,427 | 1,845 / 1,845 | 32 / 38 short, 21 / 28 long: the 4-rank RG runs ran out of memory | 23 / 23 (64-69, 71-87) |
+| `7cd9176` | 2,427 / 2,427 | 1,845 / 1,845 | 32 / 38 short, 21 / 28 long: the 4-rank RG runs ran out of memory; 3 SC long tests on 4 ranks left out | 23 / 23 (64-69, 71-87) |
 | `1d7b5d7` | 2,435 / 2,435 | 1,845 / 1,845 | 2 ranks: 19 / 19 short, 19 / 19 delayed, 14 / 14 long; 4 ranks left out | 23 / 23 (64-69, 71-87) |
 | `72b3a1f` | 1,619 / 1,619 (a selection) | not run | 68 / 68 | 10 / 10 (88-97) |
 
@@ -109,11 +109,11 @@ A test counts only if a deliberate one-line bug makes it fail. A mutant is such 
 
 ## Speed
 
-These are whole-run wall times, including initialization and output. Every timed run's output matched its reference
-at tolerance 0. No number here compares CPPMPAS with an older CPPMPAS.
+These are whole-run wall times, including initialization and output. Each table compares runs on one machine only.
+Every timed CPPMPAS run's output matched its reference at tolerance 0.
 
-**Same machine.** One VM with an AMD EPYC 9B45 (24 cores, 48 threads) and one NVIDIA RTX PRO 6000 Blackwell.
-RG24 (24 h, 10,242 cells), CPPMPAS at `3ca63da`, median of three runs.
+**MPAS and CPPMPAS on the same machine.** One VM with an AMD EPYC 9B45 (24 cores, 48 threads) and one NVIDIA RTX
+PRO 6000 Blackwell. RG24 (24 h, 10,242 cells), CPPMPAS at `3ca63da`, median of three runs.
 [Source: timing report](../tools/timing/README.md#first-measurement-2026-11-27-main-3ca63da)
 
 | Configuration | Median wall time (s) |
@@ -124,26 +124,28 @@ RG24 (24 h, 10,242 cells), CPPMPAS at `3ca63da`, median of three runs.
 | MPAS, 24 ranks | 61.2 |
 
 On this small mesh the GPU was 4.06 times as fast as MPAS on one rank, and MPAS on 24 cores was 2.84 times as fast
-as the GPU. `3ca63da` still waited for the device after every kernel launch.
+as the GPU. `3ca63da` still waited for the device after every kernel launch. MPAS's 24-rank output differs from its
+one-rank output, as MPAS's results depend on the number of ranks.
 
-**Different machines.** This is not a same-hardware comparison. CPPMPAS at `c91f240` ran on one NVIDIA
-A100-SXM4-80GB. MPAS ran on a 40-core, 80-thread cloud VM that other jobs shared. Both are 6 h forecasts on
-x1.40962 (40,962 cells). Source: the maintainer's timing record of 2026-11-29, not yet in the timing report.
+**CPPMPAS on one A100.** One VM with one NVIDIA A100-SXM4-40GB. 6 h forecasts on x1.40962 (40,962 cells), mean of
+three runs. Only CPPMPAS was timed on this VM.
+[Source: timing report](../tools/timing/README.md#cppmpas-a100-timing)
 
-| Case | CPPMPAS, GPU (s) | MPAS, 1 rank (s) | MPAS, 24 ranks (s) | MPAS, 80 ranks (s) |
-| --- | --- | --- | --- | --- |
-| RG120 | 30.4, 30.4, 30.4 | 1165, 1197 | 68.8, 75.5, 70.0 | 86.3 (two more runs disturbed) |
-| RGCP120 | 48.0, 48.0, 48.0 | 1312, 1325 | 81.5, 80.7, 88.0 | 128, 133, 153 |
+| Case | `ab21efb` (s) | `c072a36` (s) | Ratio |
+| --- | ---: | ---: | ---: |
+| RG120 | 219.26 | 34.07 | 6.4 |
+| RGCP120 | 256.20 | 76.77 | 3.3 |
 
-No timing was taken at `01e9511`.
+MPAS has no timing on the same hardware for the 40,962-cell mesh, so no MPAS comparison is given for it. No timing
+was taken at `01e9511`.
 
 ## Known gaps
 
 | Gap | Detail |
 | --- | --- |
 | GPU proof of `01e9511` | Not complete. See the TODO(GPU) placeholders above. |
-| GPU mutants 0-63 | Not run in the GPU runs at `b4a43b8`, `7cd9176`, `1d7b5d7` or `72b3a1f`. Those ran only the mutants of new device code. |
-| Stale GPU mutants | 15 of the 98 match no single source line at `01e9511`: 3, 11, 13, 14, 15, 38, 40, 43, 44, 48, 49, 50, 53, 63, 70. Mutants 94-97 repeat 40, 43, 44 and 50 on the new lines. |
+| GPU mutants 0-63 | They predate `b4a43b8`. The GPU runs at `b4a43b8`, `7cd9176`, `1d7b5d7` and `72b3a1f` ran only the mutants of new device code, not these. The run on `01e9511` includes the live ones among 0-97: TODO(GPU). |
+| Stale GPU mutants | 15 of the 98 do not match exactly one source line at `01e9511` (3 and 38 match two, 63 three, the rest none): 3, 11, 13, 14, 15, 38, 40, 43, 44, 48, 49, 50, 53, 63, 70. Mutants 94-97 repeat 40, 43, 44 and 50 on the new lines. |
 | GPU code without a mutant | The UGWP device code and the device code added for RGCPTHA and the MYNN options have no GPU mutant. Their comparisons with the references and the CPU build cover them. |
 | CPU survivors | 601 and 751 survive and are not proven equivalent. |
 | Stale CPU mutants | 7 match no source line at `01e9511` and are not retired: 398, 540, 1072, 1134, 1165, 1166, 1194. Later mutants repeat 398 (1243), 540 (1226), 1134 (1229), and 1072 and 1194 (1211-1214). The refusal that 1165 and 1166 tested was removed. |
@@ -154,7 +156,7 @@ No timing was taken at `01e9511`.
 | A 4-rank report check | `mpi_gpu_dycore_RGP4_budget` failed once on its report check while its outputs were identical: the ranks' report lines can interleave in the shared log. |
 | Mesh sizes | Verified meshes: x1.10242 (10,242 cells, 240 km), x1.40962 (40,962 cells, 120 km), x5.30210 (30,210 cells, 240-48 km), a 3,621-cell regional mesh, and the idealized mountain-wave and supercell meshes. No larger mesh is in the suite. |
 | Variable resolution | x5.30210 is verified with `mesoscale_reference` on one rank only. |
-| Forecast length | The longest verified forecasts are 48 h (RGSST, RG120L). |
+| Forecast length | The longest verified forecasts are 48 h (RGSST, RGCPSST and their 4-rank runs, RG120L). |
 | Cases without GPU tests | RGXT, RGCPTHAG, RGTHAGP4. |
 | Combinations | Scheme and option changes are verified one at a time. Other combinations are refused. |
 

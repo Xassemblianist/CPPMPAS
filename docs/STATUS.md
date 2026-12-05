@@ -25,8 +25,9 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   the `refl10cm_1km_max` reset, the clock and stream I/O (including LBC and surface updates) run on the host.
   See [tests/gpu_test.py](../tests/gpu_test.py).
 - **Timing.** The one measurement with MPAS and CPPMPAS on the same machine is RG24 at `3ca63da`: the GPU was 4.06
-  times as fast as MPAS on one rank, and MPAS on 24 ranks was 2.84 times as fast as the GPU. Every timed run
-  matched its reference at tolerance 0.
+  times as fast as MPAS on one rank, and MPAS on 24 ranks was 2.84 times as fast as the GPU. On one A100-SXM4-40GB
+  VM, CPPMPAS `c072a36` ran the 6 h RG120 and RGCP120 forecasts 6.4 and 3.3 times as fast as CPPMPAS `ab21efb`.
+  Every timed CPPMPAS run matched its reference at tolerance 0.
   See [speed measurements](VERIFICATION.md#speed) and the [timing report](../tools/timing/README.md).
 - **RG.** Both builds match `mpas842-dbl-rg-004` for the checked fields at steps 0 through 10 and all
   702 variables in the 5 forecast stream files.
