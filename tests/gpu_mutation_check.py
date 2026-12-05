@@ -468,8 +468,7 @@ FP32_GPU_MUTATIONS = [
      dev("  return ::cppwrf::mvec4::powf(arg(x), arg(y));", "  return ::cppwrf::glibcf::powf(arg(x), arg(y));"),
      ["gpu_libm_fp32", "gpu_dycore_fp32_MW_vs_cpu", "gpu_dycore_fp32_MW_mpas_compare"]),
     # the float a < b ? a : b as C++ on the device: nvcc makes min.f32 of it (FMNMX in the SASS)
-    (MM, '    asm("{\\n\\t.reg .pred p;\\n\\tsetp.lt.f32 p, %1, %2;\\n\\tselp.f32 %0, %1, %2, p;\\n\\t}" : "=f"(r) : "f"(a), "f"(b));',
-     "    r = a < b ? a : b;", ["gpu_no_fp_minmax_fp32"]),
+    (MM, "    return detail::sel_f32<true>(a, b);", "    return a < b ? a : b;", ["gpu_no_fp_minmax_fp32"]),
 ]
 
 

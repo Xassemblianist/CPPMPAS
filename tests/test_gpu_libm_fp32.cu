@@ -7,7 +7,8 @@
 // cppmpas_fp32_gpu call exactly these wrappers (nvcc --fmad=false, no CUDA math function: gpu_fp32_no_approx).
 // Arguments: special values (+-0, +-Inf, NaN, subnormals, the range limits of each function's fast path), a sweep
 // over the float bit patterns (a Weyl sequence of n distinct 32-bit patterns: every sign, exponent and mantissa
-// region), and pseudo-random pairs in the ranges the model calls powf / atan2f with.
+// region), and pseudo-random pairs in the ranges the model calls powf / atan2f with. Also core/minmax.hpp's float
+// selections sel_lt / sel_gt / sel_max (with a constant operand too), whose results must be the host's bits exactly.
 // Rule: every non-NaN result bit-identical (signed zero included), NaN on both sides or neither. NaN signs and payloads
 // are counted and printed, not required (no field the FP32 GPU tests compare holds a NaN).
 //
@@ -24,6 +25,7 @@
 
 #include "core/backend.hpp"
 #include "core/libm.hpp"
+#include "core/minmax.hpp"
 
 #if !defined(CPPMPAS_SINGLE_PRECISION)
 #error "test_gpu_libm_fp32 is built against cppmpas_fp32_cuda (CPPMPAS_SINGLE_PRECISION)"
@@ -33,11 +35,13 @@ using namespace cppmpas;
 
 namespace {
 
-constexpr int kFuncs = 22;
+constexpr int kFuncs = 26;
+constexpr int kFirstSel = 22;  // the selections: bit-identical, NaN results too
 const char* kName[kFuncs] = {"sinf",       "cosf",       "sincosf.sin", "sincosf.cos", "asinf",      "acosf",
                              "atanf",      "atan2f(y,x)", "tanf",       "tanhf",       "erff",       "powf(x,y)",
                              "expf",       "logf",        "log10f",     "mvec_sinf",   "mvec_cosf",  "mvec_powf(x,y)",
-                             "mvec_expf",  "mvec_logf",   "mvec_atanf", "mvec_lane"};
+                             "mvec_expf",  "mvec_logf",   "mvec_atanf", "mvec_lane",
+                             "sel_lt(x,y)", "sel_gt(x,y)", "sel_lt(x,0)", "sel_max(0,x)"};
 
 static_assert(libm::kLanes == 4, "the FP32 build's libmvec vectors are 4 floats wide");
 
@@ -64,6 +68,12 @@ CPPMPAS_HD void eval(float x, float y, int i, float* out) {
   out[20] = libm::mvec_atan(x);
   // the lane rule of a loop of n = i % 23 iterations at iteration i % 7 (1 when a libmvec lane), as the kernels ask it
   out[21] = libm::mvec_lane(i % 7, i % 23) ? 1.0f : 0.0f;
+  // core/minmax.hpp's float selections (the CPU's minss / maxss: b on a tie of +-0 and for a NaN operand), with
+  // variables and with a constant operand (the pattern ptxas 13 folds into FMNMX when written as setp + selp)
+  out[22] = sel_lt(x, y);
+  out[23] = sel_gt(x, y);
+  out[24] = sel_lt(x, 0.0f);
+  out[25] = sel_max(0.0f, x);
 }
 
 __global__ void kern(const float* xs, const float* ys, int n, float* out) {
@@ -153,7 +163,14 @@ int main(int argc, char** argv) {
       for (int f = 0; f < kFuncs; ++f) {
         const float h = host[f], g = gpu[std::size_t(k) * kFuncs + f];
         ++compared;
-        if (std::isnan(h) != std::isnan(g)) {
+        if (f >= kFirstSel) {  // a selection returns one operand's bits: identical, NaN sign and payload included
+          if (bits(h) != bits(g)) {
+            ++bad_by_func[f];
+            if (++finite_bad <= 20)
+              std::printf("DIFF %s x=%08x y=%08x host %08x gpu %08x\n", kName[f], bits(xs[b0 + k]), bits(ys[b0 + k]),
+                          bits(h), bits(g));
+          }
+        } else if (std::isnan(h) != std::isnan(g)) {
           ++bad_by_func[f];
           if (++nanness_bad <= 10)
             std::printf("NaN-ness differs: %s x=%a y=%a host %08x gpu %08x\n", kName[f], double(xs[b0 + k]),
