@@ -469,6 +469,12 @@ FP32_GPU_MUTATIONS = [
      ["gpu_libm_fp32", "gpu_dycore_fp32_MW_vs_cpu", "gpu_dycore_fp32_MW_mpas_compare"]),
     # the float a < b ? a : b as C++ on the device: nvcc makes min.f32 of it (FMNMX in the SASS)
     (MM, "    return detail::sel_f32<true>(a, b);", "    return a < b ? a : b;", ["gpu_no_fp_minmax_fp32"]),
+    # the GPU twins of the real-data cases (tests/fp32.cmake fp32_add_test): the revised MM5 surface layer's 4-lane
+    # rule scalar on the device only, so RG's steps differ from MPAS single and from the CPU FP32 run
+    ("src/physics/sf_sfclayrev.hpp", "CPPMPAS_HD inline bool lane(int i, int n) { return ::cppmpas::libm::mvec_lane(i, n); }",
+     dev("CPPMPAS_HD inline bool lane(int i, int n) { return ::cppmpas::libm::mvec_lane(i, n); }",
+         "CPPMPAS_HD inline bool lane(int i, int n) { return false; }"),
+     ["gpu_fp32_dycore_RG_mpas_compare", "gpu_fp32_dycore_RG_vs_cpu"]),
 ]
 
 

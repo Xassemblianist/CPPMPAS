@@ -7,6 +7,74 @@ if(NOT TARGET cppmpas_fp32_cli)
   return()
 endif()
 set(EXE32 $<TARGET_FILE:cppmpas_fp32_cli>)
+# the CUDA build of the FP32 sources (cppmpas_fp32_gpu, below) for the GPU tests
+if(TARGET cppmpas_fp32_gpu)
+  set(GEXE32 $<TARGET_FILE:cppmpas_fp32_gpu>)
+else()
+  set(GEXE32 NONE)
+endif()
+set(GPU32 ${PY} ${T}/gpu_test.py ${GEXE32})
+
+# fp32_add_test / fp32_set_props: add_test / set_tests_properties of a CPU FP32 test of the real-data cases and of its
+# GPU twin gpu_<name> (labels gpu; tests/gpu_test.py: skipped without a CUDA build or device, failed with
+# CPPMPAS_GPU_REQUIRED): the same command with cppmpas_fp32_gpu for cppmpas_fp32 and its outputs under
+# ${W}/gpu_fp32_dycore* / gpu_fp32_initdump* for ${W}/fp32_dycore* / fp32_initdump* (a run's output, named with
+# gpu_test.py --clean, is removed before the device probe); the twin of a fixture set up by a twinned test is
+# gpu_<fixture>, every other fixture (work_dir, inputs, fp32_iau_RGIAU's links) is the same
+set_property(GLOBAL PROPERTY FP32_TWIN_FIXTURES "")
+function(fp32_add_test NAME name COMMAND)
+  add_test(NAME ${name} COMMAND ${ARGN})
+  set(g "${ARGN}")
+  string(REPLACE "${EXE32}" "${GEXE32}" g "${g}")
+  string(REPLACE "${W}/fp32_dycore" "${W}/gpu_fp32_dycore" g "${g}")
+  string(REPLACE "${W}/fp32_initdump" "${W}/gpu_fp32_initdump" g "${g}")
+  if(g MATCHES "rm -r?f '([^']+)'")
+    add_test(NAME gpu_${name} COMMAND ${GPU32} --clean ${CMAKE_MATCH_1} -- ${g})
+  else()
+    add_test(NAME gpu_${name} COMMAND ${GPU32} -- ${g})
+  endif()
+  cppmpas_gpu_props(gpu_${name})
+endfunction()
+function(fp32_set_props name PROPERTIES)
+  set_tests_properties(${name} PROPERTIES ${ARGN})
+  cmake_parse_arguments(P "" "FIXTURES_SETUP;LABELS;TIMEOUT" "FIXTURES_REQUIRED" ${ARGN})
+  get_property(twins GLOBAL PROPERTY FP32_TWIN_FIXTURES)
+  set(labels gpu)
+  if(P_LABELS)
+    list(APPEND labels ${P_LABELS})
+  endif()
+  set_tests_properties(gpu_${name} PROPERTIES LABELS "${labels}")
+  if(P_FIXTURES_SETUP)
+    set_property(GLOBAL APPEND PROPERTY FP32_TWIN_FIXTURES ${P_FIXTURES_SETUP})
+    set_tests_properties(gpu_${name} PROPERTIES FIXTURES_SETUP gpu_${P_FIXTURES_SETUP})
+  endif()
+  if(P_FIXTURES_REQUIRED)
+    set(req "")
+    foreach(f IN LISTS P_FIXTURES_REQUIRED)
+      if(f IN_LIST twins)
+        list(APPEND req gpu_${f})
+      else()
+        list(APPEND req ${f})
+      endif()
+    endforeach()
+    set_tests_properties(gpu_${name} PROPERTIES FIXTURES_REQUIRED "${req}")
+  endif()
+  if(P_TIMEOUT)
+    set_tests_properties(gpu_${name} PROPERTIES TIMEOUT ${P_TIMEOUT})
+  endif()
+endfunction()
+# the GPU's steps against the CPU FP32 run's (every variable of the step files) and the GPU's init block against the
+# CPU FP32 build's: gpu_fp32_dycore_<case>_vs_cpu, gpu_fp32_initdump_<case>_vs_cpu
+function(fp32_gpu_vs_cpu case nvars)
+  add_test(NAME gpu_fp32_dycore_${case}_vs_cpu COMMAND ${GPU32} -- ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE}
+    ${W}/fp32_dycore_${case} ${W}/gpu_fp32_dycore_${case} ${W}/gpu_fp32_dycore_${case}_vs_cpu.json ${nvars})
+  cppmpas_gpu_props(gpu_fp32_dycore_${case}_vs_cpu FIXTURES_REQUIRED "fp32_dycore_${case};gpu_fp32_dycore_${case}")
+endfunction()
+function(fp32_gpu_initdump_vs_cpu case)
+  add_test(NAME gpu_fp32_initdump_${case}_vs_cpu COMMAND ${GPU32} -- ${PY} ${T}/compare_arrays.py
+    ${W}/fp32_initdump_${case}.nc ${W}/gpu_fp32_initdump_${case}.nc ${INITDUMP_LIST})
+  cppmpas_gpu_props(gpu_fp32_initdump_${case}_vs_cpu FIXTURES_REQUIRED "fp32_initdump_${case};gpu_fp32_initdump_${case}")
+endfunction()
 
 # cppmpas_fp32 imports none of the C library's float functions and no libmvec function: every one is glibc 2.41's
 # port (core/glibc_mathf_host.cpp, core/libmvec_f4.hpp), whatever the host's libm is
@@ -146,33 +214,35 @@ set_tests_properties(fp32_dycore_restart_SC_all PROPERTIES FIXTURES_REQUIRED fp3
 # 01:10, restart_timestamp, every variable and attribute)
 set(REF32_RG ${CPPMPAS_REFS_DIR}/mpas842-sgl-rg-002/RG)
 set(INIT32_RG ${REF32_RG}/init/x1.10242.init.nc)
-add_test(NAME fp32_dycore_run_RG COMMAND ${CMAKE_COMMAND} -E env sh -c
+fp32_add_test(NAME fp32_dycore_run_RG COMMAND ${CMAKE_COMMAND} -E env sh -c
   "rm -rf '${W}/fp32_dycore_RG' && mkdir -p '${W}/fp32_dycore_RG' && '${EXE32}' run '${INIT32_RG}' '${W}/fp32_dycore_RG' --namelist '${REF32_RG}/steps/namelist.atmosphere' --scalars qv,qc,qr,qi,qs,qg --steps 10 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
-set_tests_properties(fp32_dycore_run_RG PROPERTIES FIXTURES_SETUP fp32_dycore_RG TIMEOUT 1800)
-add_test(NAME fp32_dycore_RG_mpas_compare COMMAND ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE} ${REF32_RG}/steps
+fp32_set_props(fp32_dycore_run_RG PROPERTIES FIXTURES_SETUP fp32_dycore_RG TIMEOUT 1800)
+fp32_add_test(NAME fp32_dycore_RG_mpas_compare COMMAND ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE} ${REF32_RG}/steps
   ${W}/fp32_dycore_RG ${W}/fp32_dycore_RG_compare.json 165)
-set_tests_properties(fp32_dycore_RG_mpas_compare PROPERTIES FIXTURES_REQUIRED fp32_dycore_RG)
-add_test(NAME fp32_initdump_run_RG COMMAND ${CMAKE_COMMAND} -E env sh -c
+fp32_set_props(fp32_dycore_RG_mpas_compare PROPERTIES FIXTURES_REQUIRED fp32_dycore_RG)
+fp32_add_test(NAME fp32_initdump_run_RG COMMAND ${CMAKE_COMMAND} -E env sh -c
   "mkdir -p '${W}' && rm -f '${W}/fp32_initdump_RG.nc' && '${EXE32}' init '${INIT32_RG}' '${W}/fp32_initdump_RG.nc' --namelist '${REF32_RG}/steps/namelist.atmosphere' --scalars qv,qc,qr,qi,qs,qg --fields ${INITDUMP_LIST} --unverified")
-set_tests_properties(fp32_initdump_run_RG PROPERTIES FIXTURES_SETUP fp32_initdump_RG)
-add_test(NAME fp32_initdump_RG_all COMMAND ${PY} ${T}/compare_arrays.py ${REF32_RG}/steps/initdump.nc
+fp32_set_props(fp32_initdump_run_RG PROPERTIES FIXTURES_SETUP fp32_initdump_RG)
+fp32_add_test(NAME fp32_initdump_RG_all COMMAND ${PY} ${T}/compare_arrays.py ${REF32_RG}/steps/initdump.nc
   ${W}/fp32_initdump_RG.nc ${INITDUMP_LIST})
-set_tests_properties(fp32_initdump_RG_all PROPERTIES FIXTURES_REQUIRED fp32_initdump_RG)
-add_test(NAME fp32_dycore_run_RG_streams COMMAND ${CMAKE_COMMAND} -E env sh -c
+fp32_set_props(fp32_initdump_RG_all PROPERTIES FIXTURES_REQUIRED fp32_initdump_RG)
+fp32_gpu_vs_cpu(RG 165)
+fp32_gpu_initdump_vs_cpu(RG)
+fp32_add_test(NAME fp32_dycore_run_RG_streams COMMAND ${CMAKE_COMMAND} -E env sh -c
   "rm -rf '${W}/fp32_dycore_RG_streams' && mkdir -p '${W}/fp32_dycore_RG_streams' && '${EXE32}' run '${INIT32_RG}' '${W}/fp32_dycore_RG_streams' --namelist '${REF32_RG}/forecast/namelist.atmosphere' --streams '${REF32_RG}/forecast/streams.atmosphere' --scalars qv,qc,qr,qi,qs,qg --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
-set_tests_properties(fp32_dycore_run_RG_streams PROPERTIES FIXTURES_SETUP fp32_dycore_RG_streams TIMEOUT 1800)
-add_test(NAME fp32_dycore_RG_streams_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+fp32_set_props(fp32_dycore_run_RG_streams PROPERTIES FIXTURES_SETUP fp32_dycore_RG_streams TIMEOUT 1800)
+fp32_add_test(NAME fp32_dycore_RG_streams_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
   ${REF32_RG}/forecast ${W}/fp32_dycore_RG_streams ${W}/fp32_dycore_RG_streams.json 5 702)
-set_tests_properties(fp32_dycore_RG_streams_all PROPERTIES FIXTURES_REQUIRED fp32_dycore_RG_streams)
+fp32_set_props(fp32_dycore_RG_streams_all PROPERTIES FIXTURES_REQUIRED fp32_dycore_RG_streams)
 # RGR (mpas842-sgl-rgr-001): RG's forecast restarted from its 01:10 checkpoint to 02:50 (history and diagnostics every
 # 50 min from the restart, a checkpoint at 02:10): every file of the reference's restart/ directory
 set(REF32_RGR ${CPPMPAS_REFS_DIR}/mpas842-sgl-rgr-001/RGR)
-add_test(NAME fp32_dycore_run_RGR_restart COMMAND ${CMAKE_COMMAND} -E env sh -c
+fp32_add_test(NAME fp32_dycore_run_RGR_restart COMMAND ${CMAKE_COMMAND} -E env sh -c
   "rm -rf '${W}/fp32_dycore_RGR' && mkdir -p '${W}/fp32_dycore_RGR' && '${EXE32}' run '${REF32_RGR}/forecast/restart.2026-10-12_01.10.00.nc' '${W}/fp32_dycore_RGR' --namelist '${REF32_RGR}/restart/namelist.atmosphere' --streams '${REF32_RGR}/restart/streams.atmosphere' --scalars qv,qc,qr,qi,qs,qg --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
-set_tests_properties(fp32_dycore_run_RGR_restart PROPERTIES FIXTURES_SETUP fp32_dycore_RGR TIMEOUT 1800)
-add_test(NAME fp32_dycore_RGR_restart_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+fp32_set_props(fp32_dycore_run_RGR_restart PROPERTIES FIXTURES_SETUP fp32_dycore_RGR TIMEOUT 1800)
+fp32_add_test(NAME fp32_dycore_RGR_restart_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
   ${REF32_RGR}/restart ${W}/fp32_dycore_RGR ${W}/fp32_dycore_RGR.json 5 712)
-set_tests_properties(fp32_dycore_RGR_restart_all PROPERTIES FIXTURES_REQUIRED fp32_dycore_RGR)
+fp32_set_props(fp32_dycore_RGR_restart_all PROPERTIES FIXTURES_REQUIRED fp32_dycore_RGR)
 # mesoscale_reference in the FP32 build: only with every scheme 'suite' or one of the single changes the single
 # references verify (atm_dycore.cpp fp32_single_change; RG's steps namelist with the CAM radiation, which the FP64
 # build runs (RGCAM): refused before the run)
@@ -182,12 +252,12 @@ add_test(NAME err_fp32_physics_scheme COMMAND ${CMAKE_COMMAND} -E env sh -c
 # RG24 (mpas842-sgl-rg24-001, label long): RG's 24 h forecast as the reference made it (history and diagnostics every
 # 3 h, the restart file at 12:10): every file of its forecast directory, every variable and attribute
 set(REF32_RG24 ${CPPMPAS_REFS_DIR}/mpas842-sgl-rg24-001/RG24)
-add_test(NAME fp32_dycore_run_long_RG24 COMMAND ${CMAKE_COMMAND} -E env sh -c
+fp32_add_test(NAME fp32_dycore_run_long_RG24 COMMAND ${CMAKE_COMMAND} -E env sh -c
   "rm -rf '${W}/fp32_dycore_long_RG24' && mkdir -p '${W}/fp32_dycore_long_RG24' && '${EXE32}' run '${REF32_RG24}/init/x1.10242.init.nc' '${W}/fp32_dycore_long_RG24' --namelist '${REF32_RG24}/forecast/namelist.atmosphere' --streams '${REF32_RG24}/forecast/streams.atmosphere' --scalars qv,qc,qr,qi,qs,qg --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
-set_tests_properties(fp32_dycore_run_long_RG24 PROPERTIES FIXTURES_SETUP fp32_dycore_long_RG24 LABELS long TIMEOUT 7200)
-add_test(NAME fp32_dycore_RG24_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+fp32_set_props(fp32_dycore_run_long_RG24 PROPERTIES FIXTURES_SETUP fp32_dycore_long_RG24 LABELS long TIMEOUT 7200)
+fp32_add_test(NAME fp32_dycore_RG24_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
   ${REF32_RG24}/forecast ${W}/fp32_dycore_long_RG24 ${W}/fp32_dycore_long_RG24.json 19 2168)
-set_tests_properties(fp32_dycore_RG24_all PROPERTIES FIXTURES_REQUIRED fp32_dycore_long_RG24 LABELS long)
+fp32_set_props(fp32_dycore_RG24_all PROPERTIES FIXTURES_REQUIRED fp32_dycore_long_RG24 LABELS long)
 # the physics options off RG's value that no single-precision reference runs (physics/mpas_atmphys_control.cpp
 # check_physics_supported): RG's steps namelist with the soundings of the FP64 build's RGSND is refused
 set(edit32o "s/config_sounding_interval = 'none'/config_sounding_interval = '01:00:00'/")
@@ -219,28 +289,29 @@ function(cppmpas_fp32_rg_case case tag scalars nsteps nfc_files nfc_vars rst nrs
   endif()
   set(args "--scalars ${scalars} --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' ${O_ARGS}")
   if(NOT O_NOSTEPS)
-    add_test(NAME fp32_dycore_run_${case} COMMAND ${CMAKE_COMMAND} -E env sh -c
+    fp32_add_test(NAME fp32_dycore_run_${case} COMMAND ${CMAKE_COMMAND} -E env sh -c
       "rm -rf '${W}/fp32_dycore_${case}' && mkdir -p '${W}/fp32_dycore_${case}' && '${EXE32}' run '${init}' '${W}/fp32_dycore_${case}' --namelist '${ref}/steps/namelist.atmosphere' --steps 10 ${args} ${O_STEPARGS}")
-    set_tests_properties(fp32_dycore_run_${case} PROPERTIES FIXTURES_SETUP fp32_dycore_${case} TIMEOUT 3600)
-    add_test(NAME fp32_dycore_${case}_mpas_compare COMMAND ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE}
+    fp32_set_props(fp32_dycore_run_${case} PROPERTIES FIXTURES_SETUP fp32_dycore_${case} TIMEOUT 3600)
+    fp32_add_test(NAME fp32_dycore_${case}_mpas_compare COMMAND ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE}
       ${ref}/steps ${W}/fp32_dycore_${case} ${W}/fp32_dycore_${case}_compare.json ${nsteps})
-    set_tests_properties(fp32_dycore_${case}_mpas_compare PROPERTIES FIXTURES_REQUIRED fp32_dycore_${case})
+    fp32_set_props(fp32_dycore_${case}_mpas_compare PROPERTIES FIXTURES_REQUIRED fp32_dycore_${case})
+    fp32_gpu_vs_cpu(${case} ${nsteps})
   endif()
-  add_test(NAME fp32_dycore_run_long_${case} COMMAND ${CMAKE_COMMAND} -E env sh -c
+  fp32_add_test(NAME fp32_dycore_run_long_${case} COMMAND ${CMAKE_COMMAND} -E env sh -c
     "rm -rf '${W}/fp32_dycore_long_${case}' && mkdir -p '${W}/fp32_dycore_long_${case}' && '${EXE32}' run '${init}' '${W}/fp32_dycore_long_${case}' --namelist '${ref}/forecast/namelist.atmosphere' --streams '${ref}/forecast/streams.atmosphere' --every 0 ${args}")
-  set_tests_properties(fp32_dycore_run_long_${case} PROPERTIES FIXTURES_SETUP fp32_dycore_long_${case} LABELS long
+  fp32_set_props(fp32_dycore_run_long_${case} PROPERTIES FIXTURES_SETUP fp32_dycore_long_${case} LABELS long
     TIMEOUT ${tmo})
-  add_test(NAME fp32_dycore_${case}_streams_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+  fp32_add_test(NAME fp32_dycore_${case}_streams_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
     ${ref}/forecast ${W}/fp32_dycore_long_${case} ${W}/fp32_dycore_long_${case}.json ${nfc_files} ${nfc_vars})
-  set_tests_properties(fp32_dycore_${case}_streams_all PROPERTIES FIXTURES_REQUIRED fp32_dycore_long_${case} LABELS long)
+  fp32_set_props(fp32_dycore_${case}_streams_all PROPERTIES FIXTURES_REQUIRED fp32_dycore_long_${case} LABELS long)
   if(NOT rst STREQUAL "")
-    add_test(NAME fp32_dycore_run_${case}_restart COMMAND ${CMAKE_COMMAND} -E env sh -c
+    fp32_add_test(NAME fp32_dycore_run_${case}_restart COMMAND ${CMAKE_COMMAND} -E env sh -c
       "rm -rf '${W}/fp32_dycore_${case}_restart' && mkdir -p '${W}/fp32_dycore_${case}_restart' && '${EXE32}' run '${ref}/forecast/${rst}' '${W}/fp32_dycore_${case}_restart' --namelist '${ref}/restart/namelist.atmosphere' --streams '${ref}/restart/streams.atmosphere' --every 0 ${args}")
-    set_tests_properties(fp32_dycore_run_${case}_restart PROPERTIES FIXTURES_SETUP fp32_dycore_${case}_restart
+    fp32_set_props(fp32_dycore_run_${case}_restart PROPERTIES FIXTURES_SETUP fp32_dycore_${case}_restart
       LABELS long TIMEOUT ${tmo})
-    add_test(NAME fp32_dycore_${case}_restart_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+    fp32_add_test(NAME fp32_dycore_${case}_restart_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
       ${ref}/restart ${W}/fp32_dycore_${case}_restart ${W}/fp32_dycore_${case}_restart.json ${nrst_files} ${nrst_vars})
-    set_tests_properties(fp32_dycore_${case}_restart_all PROPERTIES FIXTURES_REQUIRED fp32_dycore_${case}_restart
+    fp32_set_props(fp32_dycore_${case}_restart_all PROPERTIES FIXTURES_REQUIRED fp32_dycore_${case}_restart
       LABELS long)
   endif()
 endfunction()
@@ -262,42 +333,44 @@ cppmpas_fp32_rg_case(RGSFC mpas842-sgl-rgsfc-002 ${_s} 165 16 2068 ${_r} 9 1128 
 # (diag 00:00, history 00:00 / 01:00 / 02:00, the restart file at 01:10, every variable and attribute)
 set(RGCP32_ARGS --scalars qv,qc,qr,qi,qs,qg,ni,nr --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' --thompson '${REF32_RGCP}/tables')
 string(REPLACE ";" " " RGCP32_ARGS "${RGCP32_ARGS}")
-add_test(NAME fp32_dycore_run_RGCP COMMAND ${CMAKE_COMMAND} -E env sh -c
+fp32_add_test(NAME fp32_dycore_run_RGCP COMMAND ${CMAKE_COMMAND} -E env sh -c
   "rm -rf '${W}/fp32_dycore_RGCP' && mkdir -p '${W}/fp32_dycore_RGCP' && '${EXE32}' run '${REF32_RGCP}/init/x1.10242.init.nc' '${W}/fp32_dycore_RGCP' --namelist '${REF32_RGCP}/steps/namelist.atmosphere' ${RGCP32_ARGS} --steps 10")
-set_tests_properties(fp32_dycore_run_RGCP PROPERTIES FIXTURES_SETUP fp32_dycore_RGCP TIMEOUT 1800)
-add_test(NAME fp32_dycore_RGCP_mpas_compare COMMAND ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE}
+fp32_set_props(fp32_dycore_run_RGCP PROPERTIES FIXTURES_SETUP fp32_dycore_RGCP TIMEOUT 1800)
+fp32_add_test(NAME fp32_dycore_RGCP_mpas_compare COMMAND ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE}
   ${REF32_RGCP}/steps ${W}/fp32_dycore_RGCP ${W}/fp32_dycore_RGCP_compare.json 187)
-set_tests_properties(fp32_dycore_RGCP_mpas_compare PROPERTIES FIXTURES_REQUIRED fp32_dycore_RGCP)
-add_test(NAME fp32_initdump_run_RGCP COMMAND ${CMAKE_COMMAND} -E env sh -c
+fp32_set_props(fp32_dycore_RGCP_mpas_compare PROPERTIES FIXTURES_REQUIRED fp32_dycore_RGCP)
+fp32_add_test(NAME fp32_initdump_run_RGCP COMMAND ${CMAKE_COMMAND} -E env sh -c
   "mkdir -p '${W}' && rm -f '${W}/fp32_initdump_RGCP.nc' && '${EXE32}' init '${REF32_RGCP}/init/x1.10242.init.nc' '${W}/fp32_initdump_RGCP.nc' --namelist '${REF32_RGCP}/steps/namelist.atmosphere' --scalars qv,qc,qr,qi,qs,qg,ni,nr --fields ${INITDUMP_LIST} --unverified")
-set_tests_properties(fp32_initdump_run_RGCP PROPERTIES FIXTURES_SETUP fp32_initdump_RGCP)
-add_test(NAME fp32_initdump_RGCP_all COMMAND ${PY} ${T}/compare_arrays.py ${REF32_RGCP}/steps/initdump.nc
+fp32_set_props(fp32_initdump_run_RGCP PROPERTIES FIXTURES_SETUP fp32_initdump_RGCP)
+fp32_add_test(NAME fp32_initdump_RGCP_all COMMAND ${PY} ${T}/compare_arrays.py ${REF32_RGCP}/steps/initdump.nc
   ${W}/fp32_initdump_RGCP.nc ${INITDUMP_LIST})
-set_tests_properties(fp32_initdump_RGCP_all PROPERTIES FIXTURES_REQUIRED fp32_initdump_RGCP)
-add_test(NAME fp32_dycore_run_RGCP_streams COMMAND ${CMAKE_COMMAND} -E env sh -c
+fp32_set_props(fp32_initdump_RGCP_all PROPERTIES FIXTURES_REQUIRED fp32_initdump_RGCP)
+fp32_gpu_vs_cpu(RGCP 187)
+fp32_gpu_initdump_vs_cpu(RGCP)
+fp32_add_test(NAME fp32_dycore_run_RGCP_streams COMMAND ${CMAKE_COMMAND} -E env sh -c
   "rm -rf '${W}/fp32_dycore_RGCP_streams' && mkdir -p '${W}/fp32_dycore_RGCP_streams' && '${EXE32}' run '${REF32_RGCP}/init/x1.10242.init.nc' '${W}/fp32_dycore_RGCP_streams' --namelist '${REF32_RGCP}/forecast/namelist.atmosphere' --streams '${REF32_RGCP}/forecast/streams.atmosphere' ${RGCP32_ARGS} --every 0")
-set_tests_properties(fp32_dycore_run_RGCP_streams PROPERTIES FIXTURES_SETUP fp32_dycore_RGCP_streams TIMEOUT 1800)
-add_test(NAME fp32_dycore_RGCP_streams_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+fp32_set_props(fp32_dycore_run_RGCP_streams PROPERTIES FIXTURES_SETUP fp32_dycore_RGCP_streams TIMEOUT 1800)
+fp32_add_test(NAME fp32_dycore_RGCP_streams_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
   ${REF32_RGCP}/forecast ${W}/fp32_dycore_RGCP_streams ${W}/fp32_dycore_RGCP_streams.json 5 749)
-set_tests_properties(fp32_dycore_RGCP_streams_all PROPERTIES FIXTURES_REQUIRED fp32_dycore_RGCP_streams)
+fp32_set_props(fp32_dycore_RGCP_streams_all PROPERTIES FIXTURES_REQUIRED fp32_dycore_RGCP_streams)
 
 # RGCPR (mpas842-sgl-rgcpr-001, label long): RGCP's 24 h forecast (history and diagnostics every 3 h, the restart file
 # at 12:10: every file of its forecast directory) and the restart run from that 12:10 checkpoint to 24:00 (every file
 # of restart/)
 set(REF32_RGCPR ${CPPMPAS_REFS_DIR}/mpas842-sgl-rgcpr-001/RGCPR)
 string(REPLACE "${REF32_RGCP}/tables" "${REF32_RGCPR}/tables" RGCPR32_ARGS "${RGCP32_ARGS}")
-add_test(NAME fp32_dycore_run_long_RGCP24 COMMAND ${CMAKE_COMMAND} -E env sh -c
+fp32_add_test(NAME fp32_dycore_run_long_RGCP24 COMMAND ${CMAKE_COMMAND} -E env sh -c
   "rm -rf '${W}/fp32_dycore_long_RGCP24' && mkdir -p '${W}/fp32_dycore_long_RGCP24' && '${EXE32}' run '${REF32_RGCPR}/init/x1.10242.init.nc' '${W}/fp32_dycore_long_RGCP24' --namelist '${REF32_RGCPR}/forecast/namelist.atmosphere' --streams '${REF32_RGCPR}/forecast/streams.atmosphere' ${RGCPR32_ARGS} --every 0")
-set_tests_properties(fp32_dycore_run_long_RGCP24 PROPERTIES FIXTURES_SETUP fp32_dycore_long_RGCP24 LABELS long TIMEOUT 7200)
-add_test(NAME fp32_dycore_RGCP24_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+fp32_set_props(fp32_dycore_run_long_RGCP24 PROPERTIES FIXTURES_SETUP fp32_dycore_long_RGCP24 LABELS long TIMEOUT 7200)
+fp32_add_test(NAME fp32_dycore_RGCP24_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
   ${REF32_RGCPR}/forecast ${W}/fp32_dycore_long_RGCP24 ${W}/fp32_dycore_long_RGCP24.json 19 2227)
-set_tests_properties(fp32_dycore_RGCP24_all PROPERTIES FIXTURES_REQUIRED fp32_dycore_long_RGCP24 LABELS long)
-add_test(NAME fp32_dycore_run_long_RGCPR COMMAND ${CMAKE_COMMAND} -E env sh -c
+fp32_set_props(fp32_dycore_RGCP24_all PROPERTIES FIXTURES_REQUIRED fp32_dycore_long_RGCP24 LABELS long)
+fp32_add_test(NAME fp32_dycore_run_long_RGCPR COMMAND ${CMAKE_COMMAND} -E env sh -c
   "rm -rf '${W}/fp32_dycore_long_RGCPR' && mkdir -p '${W}/fp32_dycore_long_RGCPR' && '${EXE32}' run '${REF32_RGCPR}/forecast/restart.2026-10-12_12.10.00.nc' '${W}/fp32_dycore_long_RGCPR' --namelist '${REF32_RGCPR}/restart/namelist.atmosphere' --streams '${REF32_RGCPR}/restart/streams.atmosphere' ${RGCPR32_ARGS} --every 0")
-set_tests_properties(fp32_dycore_run_long_RGCPR PROPERTIES FIXTURES_SETUP fp32_dycore_long_RGCPR LABELS long TIMEOUT 7200)
-add_test(NAME fp32_dycore_RGCPR_restart_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+fp32_set_props(fp32_dycore_run_long_RGCPR PROPERTIES FIXTURES_SETUP fp32_dycore_long_RGCPR LABELS long TIMEOUT 7200)
+fp32_add_test(NAME fp32_dycore_RGCPR_restart_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
   ${REF32_RGCPR}/restart ${W}/fp32_dycore_long_RGCPR ${W}/fp32_dycore_long_RGCPR.json 7 967)
-set_tests_properties(fp32_dycore_RGCPR_restart_all PROPERTIES FIXTURES_REQUIRED fp32_dycore_long_RGCPR LABELS long)
+fp32_set_props(fp32_dycore_RGCPR_restart_all PROPERTIES FIXTURES_REQUIRED fp32_dycore_long_RGCPR LABELS long)
 
 # The Thompson column check in FP32 (tests/thompson_column/run_check.sh with CPPMPAS_COLUMN_FP32=1): MPAS's own
 # Thompson path built with MPAS single's flags (build_ref.sh single) and test_thompson_column built on cppmpas_fp32,
@@ -409,7 +482,8 @@ add_test(NAME fp32_iau_links_RGIAU COMMAND ${CMAKE_COMMAND} -E env sh -c
 set_tests_properties(fp32_iau_links_RGIAU PROPERTIES FIXTURES_SETUP fp32_iau_RGIAU FIXTURES_REQUIRED work_dir)
 cppmpas_fp32_rg_case(RGIAU mpas842-sgl-rgiau-002 ${_s} 165 13 1928 restart.2026-10-12_03.10.00.nc 5 712 7200
   ARGS --iau-dir '${RGIAU32_LINKS}' STEPARGS --iau-streams '@REF@/steps/streams.atmosphere')
-foreach(_t fp32_dycore_run_RGIAU fp32_dycore_run_long_RGIAU fp32_dycore_run_RGIAU_restart)
+foreach(_t fp32_dycore_run_RGIAU fp32_dycore_run_long_RGIAU fp32_dycore_run_RGIAU_restart
+    gpu_fp32_dycore_run_RGIAU gpu_fp32_dycore_run_long_RGIAU gpu_fp32_dycore_run_RGIAU_restart)
   set_property(TEST ${_t} APPEND PROPERTY FIXTURES_REQUIRED fp32_iau_RGIAU)
 endforeach()
 # RGUGWP: the NOAA-GSL UGWP orographic drag alone on RG24's package (the init's orographic statistics; the restart run
@@ -430,26 +504,27 @@ foreach(case SCLES SCTKE)
   string(TOLOWER ${case} _l)
   set(ref ${CPPMPAS_REFS_DIR}/mpas842-sgl-${_l}-002/${case})
   set(_nml ${CMAKE_SOURCE_DIR}/tests/namelists/${case}_restart/namelist.atmosphere)
-  add_test(NAME fp32_dycore_run_${case} COMMAND ${CMAKE_COMMAND} -E env sh -c
+  fp32_add_test(NAME fp32_dycore_run_${case} COMMAND ${CMAKE_COMMAND} -E env sh -c
     "rm -rf '${W}/fp32_dycore_${case}' && mkdir -p '${W}/fp32_dycore_${case}' && '${EXE32}' run '${ref}/init/supercell_init.nc' '${W}/fp32_dycore_${case}' --namelist '${ref}/steps/namelist.atmosphere' --scalars ${LES_SCALARS} --steps 10")
-  set_tests_properties(fp32_dycore_run_${case} PROPERTIES FIXTURES_SETUP fp32_dycore_${case} TIMEOUT 900)
-  add_test(NAME fp32_dycore_${case}_mpas_compare COMMAND ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE}
+  fp32_set_props(fp32_dycore_run_${case} PROPERTIES FIXTURES_SETUP fp32_dycore_${case} TIMEOUT 900)
+  fp32_add_test(NAME fp32_dycore_${case}_mpas_compare COMMAND ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE}
     ${ref}/steps ${W}/fp32_dycore_${case} ${W}/fp32_dycore_${case}_compare.json 143)
-  set_tests_properties(fp32_dycore_${case}_mpas_compare PROPERTIES FIXTURES_REQUIRED fp32_dycore_${case})
-  add_test(NAME fp32_dycore_run_long_${case} COMMAND ${CMAKE_COMMAND} -E env sh -c
+  fp32_set_props(fp32_dycore_${case}_mpas_compare PROPERTIES FIXTURES_REQUIRED fp32_dycore_${case})
+  fp32_gpu_vs_cpu(${case} 143)
+  fp32_add_test(NAME fp32_dycore_run_long_${case} COMMAND ${CMAKE_COMMAND} -E env sh -c
     "rm -rf '${W}/fp32_dycore_long_${case}' && mkdir -p '${W}/fp32_dycore_long_${case}' && '${EXE32}' run '${ref}/init/supercell_init.nc' '${W}/fp32_dycore_long_${case}' --namelist '${ref}/steps/namelist.atmosphere' --scalars ${LES_SCALARS} --steps 601 --every 0 --write-at 600,601 --write-fields ${DYCORE_LES_LONG_LIST}")
-  set_tests_properties(fp32_dycore_run_long_${case} PROPERTIES FIXTURES_SETUP fp32_dycore_long_${case} LABELS long
+  fp32_set_props(fp32_dycore_run_long_${case} PROPERTIES FIXTURES_SETUP fp32_dycore_long_${case} LABELS long
     TIMEOUT 7200)
-  add_test(NAME fp32_dycore_${case}_all COMMAND ${CMAKE_COMMAND} -E env sh -c
+  fp32_add_test(NAME fp32_dycore_${case}_all COMMAND ${CMAKE_COMMAND} -E env sh -c
     "${Python3_EXECUTABLE} -I '${T}/compare_arrays.py' '${ref}/forecast/restart.0000-01-01_00.30.03.nc' '${W}/fp32_dycore_long_${case}/state.0000-01-01_00.30.03.nc' ${DYCORE_LES_RESTART_LIST} && ${Python3_EXECUTABLE} -I '${T}/compare_arrays.py' '${ref}/forecast/output.nc' '${W}/fp32_dycore_long_${case}/state.0000-01-01_00.30.00.nc' ${DYCORE_LES_OUTPUT_LIST} --record 1")
-  set_tests_properties(fp32_dycore_${case}_all PROPERTIES FIXTURES_REQUIRED fp32_dycore_long_${case} LABELS long)
-  add_test(NAME fp32_dycore_restart_run_long_${case} COMMAND ${CMAKE_COMMAND} -E env sh -c
+  fp32_set_props(fp32_dycore_${case}_all PROPERTIES FIXTURES_REQUIRED fp32_dycore_long_${case} LABELS long)
+  fp32_add_test(NAME fp32_dycore_restart_run_long_${case} COMMAND ${CMAKE_COMMAND} -E env sh -c
     "rm -rf '${W}/fp32_dycore_restart_long_${case}' && mkdir -p '${W}/fp32_dycore_restart_long_${case}' && '${EXE32}' run '${ref}/forecast/restart.0000-01-01_00.30.03.nc' '${W}/fp32_dycore_restart_long_${case}' --namelist '${_nml}' --scalars ${LES_SCALARS} --steps 599 --every 0 --write-at 599 --write-fields ${DYCORE_LES_OUTPUT_LIST}")
-  set_tests_properties(fp32_dycore_restart_run_long_${case} PROPERTIES FIXTURES_SETUP fp32_dycore_restart_long_${case}
+  fp32_set_props(fp32_dycore_restart_run_long_${case} PROPERTIES FIXTURES_SETUP fp32_dycore_restart_long_${case}
     LABELS long TIMEOUT 7200)
-  add_test(NAME fp32_dycore_restart_${case}_all COMMAND ${PY} ${T}/compare_arrays.py ${ref}/forecast/output.nc
+  fp32_add_test(NAME fp32_dycore_restart_${case}_all COMMAND ${PY} ${T}/compare_arrays.py ${ref}/forecast/output.nc
     ${W}/fp32_dycore_restart_long_${case}/state.0000-01-01_01.00.00.nc ${DYCORE_LES_OUTPUT_LIST} --record 2)
-  set_tests_properties(fp32_dycore_restart_${case}_all PROPERTIES FIXTURES_REQUIRED fp32_dycore_restart_long_${case}
+  fp32_set_props(fp32_dycore_restart_${case}_all PROPERTIES FIXTURES_REQUIRED fp32_dycore_restart_long_${case}
     LABELS long)
 endforeach()
 # RGURB: Noah-MP with the urban physics (config_urban_physics = true) on RGDEF's package (x1.40962, 24 h, the restart
@@ -461,12 +536,6 @@ cppmpas_fp32_rg_case(RGURB mpas842-sgl-rgurb-002 ${_s} 165 16 2198 ${_r} 9 1193 
 # runs as the CPU FP32 tests above against the same single-precision references at tolerance 0, and the steps and
 # the initdump against the CPU FP32 build's own output. Names gpu_<kind>_fp32_*, labels gpu (tests/gpu_test.py:
 # skipped without a CUDA build or device, failed with CPPMPAS_GPU_REQUIRED).
-if(TARGET cppmpas_fp32_gpu)
-  set(GEXE32 $<TARGET_FILE:cppmpas_fp32_gpu>)
-else()
-  set(GEXE32 NONE)
-endif()
-set(GPU32 ${PY} ${T}/gpu_test.py ${GEXE32})
 add_test(NAME gpu_device_fp32 COMMAND ${GPU32} device)
 cppmpas_gpu_props(gpu_device_fp32)
 # the float libm / libmvec wrappers and the lane rule on the device against the host (the CPU FP32 path)

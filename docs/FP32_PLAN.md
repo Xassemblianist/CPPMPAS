@@ -106,7 +106,8 @@ glibc 2.41's float ports (core/glibc_mathf.hpp: expf, logf, powf, sinf, cosf as 
 multiply-adds as fma(), the CORE-MATH functions) and one lane of libmvec's 4-lane float functions (core/libmvec_f4.hpp,
 Intel's rcpps in powf, the masked lanes through the scalar ports), with the same lane rule `libm::mvec_lane` (kLanes =
 4). These headers are CPPWRF's, whose CUDA FP32 identity build proved them on the device against the host for every
-float input (CPPWRF docs/FP32_IDENTITY.md). The float selections are core/minmax.hpp's setp + selp. The host code of
+float input (CPPWRF docs/FP32_IDENTITY.md). The float selections are core/minmax.hpp's integer-domain selections (ptxas 13 folds a float setp + selp into FMNMX).
+The host code of
 `cppmpas_fp32_gpu` defines the C library's float functions with the same ports (core/glibc_mathf_host.cpp), as
 `cppmpas_fp32` does.
 
@@ -116,6 +117,13 @@ instruction in the FP32 device code) and `gpu_no_approx_fp32` (no approximate PT
 function), and MW, JW and SC on the GPU as on the CPU: `gpu_dycore_fp32_<case>_mpas_compare` / `_vs_cpu` (ten steps
 against mpas842-sgl-* and against the CPU FP32 run), `gpu_initdump_fp32_<case>_all` / `_vs_cpu`, and (label long) the
 forecasts' history and restart files and the restart runs (`gpu_dycore_fp32_*_all`).
+The real-data cases (RG, RGR, RG24, RGCP, RGCP24, RGCPR and the single changes and option sets of mesoscale_reference:
+every case of the `fp32_` tests) have a GPU twin of every CPU FP32 test, `gpu_<name>` (tests/fp32.cmake
+`fp32_add_test` / `fp32_set_props`: the same command with `cppmpas_fp32_gpu`, outputs under `gpu_fp32_*`), and their
+steps and init blocks are compared with the CPU FP32 run's (`gpu_fp32_dycore_<case>_vs_cpu`,
+`gpu_fp32_initdump_<case>_vs_cpu`). The physics needed no device change: the schemes are the CPU FP32 build's kernels,
+their lane rules take MPAS's chunk (`its`, `ite`) on both sides, and a launch split by the column budget changes only
+the storage.
 
 ## Order of cases and effort (one worker; honest estimates)
 
