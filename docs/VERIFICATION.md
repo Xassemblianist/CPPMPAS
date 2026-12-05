@@ -1,8 +1,7 @@
 # Verification at `01e9511`
 
-`01e9511` is the candidate for the FP64 1.0 tag. This page is a draft for that tag. The CPU results are final for
-this sha. The GPU run on this sha is not complete: its counts are placeholders marked **TODO(GPU)**, and the last
-complete GPU runs are listed under [Earlier GPU runs](#earlier-gpu-runs).
+`01e9511` is the candidate for the FP64 1.0 tag. This page is a draft for that tag. The CPU and GPU results below
+are final for this sha. Earlier complete GPU runs are listed under [Earlier GPU runs](#earlier-gpu-runs).
 
 ## The claim
 
@@ -41,22 +40,28 @@ The suite reads 119 reference archives, each checked against its SHA-256 before 
 
 ## CUDA
 
-**TODO(GPU): every count in this section is a placeholder until the GPU run on `01e9511` is complete.** The run
-uses one NVIDIA A100-SXM4-40GB (`sm_80`). Fill in the driver, the CUDA version and the nvcc version with the counts.
+The FP64 CUDA build at `01e9511` passed every GPU test, with reference comparisons at tolerance 0. No bit
+differed. The runs used one NVIDIA A100-SXM4-40GB (`sm_80`) on a GCP VM, driver 590.48.01. The Release build used
+nvcc 13.0.48, g++ 14 and Open MPI, with `-DCPPMPAS_GPU_REQUIRED=ON -DCPPMPAS_MPI=ON`, built fresh on each VM.
 
 | CTest group | GPU tests passed | CPU fixtures passed |
 | --- | ---: | ---: |
-| Device and backend checks | TODO(GPU) | TODO(GPU) |
-| Small-mesh short suite | TODO(GPU) | TODO(GPU) |
-| Small-mesh long suite | TODO(GPU) | TODO(GPU) |
-| Large-mesh forecasts | TODO(GPU) | TODO(GPU) |
-| Large-mesh comparisons | TODO(GPU) | TODO(GPU) |
-| **One-rank total** | **TODO(GPU)** | **TODO(GPU)** |
-| Delayed-launch sweep (`CPPMPAS_ASYNC_DELAY=20000`) | TODO(GPU) | TODO(GPU) |
-| One-rank runs under `CPPMPAS_COLUMN_BUDGET_MIB=4` (RGCP, RGRE, RGL) | TODO(GPU) | TODO(GPU) |
-| MPI with CUDA, 2 and 4 ranks on the one GPU | TODO(GPU) | TODO(GPU) |
-| MPI with CUDA, delayed launches | TODO(GPU) | TODO(GPU) |
-| GPU mutants killed | TODO(GPU) | |
+| Device and backend checks | 6 / 6 | 0 / 0 |
+| Small-mesh short suite | 1,943 / 1,943 | 73 / 73 |
+| Small-mesh long suite | 452 / 452 | 37 / 37 |
+| Large-mesh forecasts | 10 / 10 | 0 / 0 |
+| Large-mesh comparisons | 89 / 89 | 4 / 4 |
+| **One-rank total** | **2,500 / 2,500** | **114 / 114** |
+| Delayed-launch sweep (`CPPMPAS_ASYNC_DELAY=20000`) | 1,867 / 1,867 | 2 / 2 |
+| One-rank runs under `CPPMPAS_COLUMN_BUDGET_MIB=4` (RGCP, RGRE, RGL) | 604 / 604 | 3 / 3 |
+| MPI with CUDA, 2 and 4 ranks on the one GPU | 70 / 70 | 9 / 9 |
+| MPI with CUDA, delayed launches | 42 / 42 | 0 / 0 |
+| GPU mutants killed (live mutants) | 82 / 83 | |
+
+The GPU mutants are 0-97: 83 live, 15 stale. Mutant 35 skips the Noah land-surface kernel on the device. Its
+fixture, `gpu_dycore_run_RG`, failed under it ("z/L outside the psim / psih lookup"), so its target tests did not
+run. The bug is caught, but by the fixture, so it is not counted as killed. Its target list should name the fixture.
+Under every budget run, every column call ran in chunks.
 
 The device checks include `gpu_no_fp_minmax`: the device code holds no FP64 `min` / `max` instruction.
 RGXT, RGCPTHAG and RGTHAGP4 have no GPU test at `01e9511`.
@@ -65,7 +70,8 @@ RGXT, RGCPTHAG and RGTHAGP4 have no GPU test at `01e9511`.
 
 `cppmpas_mpi_gpu` runs each rank's kernels on a GPU of its node. Every verified run had all ranks on one GPU.
 
-- **Result at `01e9511`.** TODO(GPU).
+- **Result at `01e9511`.** All 70 MPI with CUDA tests passed on one A100-SXM4-40GB, the 4-rank RG runs included
+  (42 short, 28 long), and 42 of 42 short tests with delayed launches. No bit differed.
 - **Result at `72b3a1f`** (the per-rank device shares, merged into `01e9511`). All 68 MPI with CUDA tests
   passed on one A100-SXM4-40GB: MW, JW, SC and RG on 2 and 4 ranks, RG24 and RGR24 on 2 and 4 ranks, and RGCP on
   4 ranks. No bit differed.
@@ -97,7 +103,7 @@ A test counts only if a deliberate one-line bug makes it fail. A mutant is such 
 | --- | ---: | ---: | ---: | ---: | --- |
 | CPU 0-1183, full sweep at `1d7b5d7` | 1,184 | 1,149 | 2 | 33 | Complete |
 | CPU 1184-1243, added after the sweep | 60 | 60 | 0 | 0 | Each run once, on the branch that added it |
-| GPU 0-97 at `01e9511` | 98 | TODO(GPU) | TODO(GPU) | | 83 live, 15 stale |
+| GPU 0-97 at `01e9511` | 98 | 82 | 1 (35, caught by its fixture) | | Complete: 83 live, 15 stale |
 
 - **Survivors.** Mutant 601 turns off the writer's branch for the pool fields' input attributes. The fallback writes
   the same values unless an input file's attributes are not the Registry's keys in order. Mutant 751 lowers MYNN's
@@ -143,8 +149,9 @@ was taken at `01e9511`.
 
 | Gap | Detail |
 | --- | --- |
-| GPU proof of `01e9511` | Not complete. See the TODO(GPU) placeholders above. |
-| GPU mutants 0-63 | They predate `b4a43b8`. The GPU runs at `b4a43b8`, `7cd9176`, `1d7b5d7` and `72b3a1f` ran only the mutants of new device code, not these. The run on `01e9511` includes the live ones among 0-97: TODO(GPU). |
+| GPU proof over several builds | The small-mesh long suite ran on two builds of `01e9511` (92 tests on one VM, 360 on another). The MPI with CUDA, budget and small-mesh short sets ran on the first of these builds; the sweep, the large meshes and the mutants on the second. Each was a clean build of the same sha; the executables' checksums differ between the two builds. |
+| GPU mutant 35 | Caught only by its fixture's failure, not by a target test, so not counted as killed. Its target list lacks the fixture. |
+| GPU mutants 0-63 | They predate `b4a43b8`. The GPU runs at `b4a43b8`, `7cd9176`, `1d7b5d7` and `72b3a1f` ran only the mutants of new device code, not these. The run on `01e9511` ran every live one among 0-97 (83). |
 | Stale GPU mutants | 15 of the 98 do not match exactly one source line at `01e9511` (3 and 38 match two, 63 three, the rest none): 3, 11, 13, 14, 15, 38, 40, 43, 44, 48, 49, 50, 53, 63, 70. Mutants 94-97 repeat 40, 43, 44 and 50 on the new lines. |
 | GPU code without a mutant | The UGWP device code and the device code added for RGCPTHA and the MYNN options have no GPU mutant. Their comparisons with the references and the CPU build cover them. |
 | CPU survivors | 601 and 751 survive and are not proven equivalent. |
@@ -153,7 +160,7 @@ was taken at `01e9511`.
 | GPU stack check | `stack_fits` refuses a stack reservation larger than a rank's share of the device. It is unit-tested, but no GPU run reaches its call. The managed cache's per-rank limit is unit-tested only. |
 | MPI rank counts | Only 2 and 4 ranks are verified and accepted, each on the partition its reference names. On 2 ranks only MW, JW, SC, RG, RG24 and RGR24 are verified. |
 | MPI with CUDA scope | MW, JW and SC without restart, RG's options on 2 and 4 ranks, RGCP on 4 ranks. All ranks shared one GPU. No run used several GPUs. |
-| A 4-rank report check | `mpi_gpu_dycore_RGP4_budget` failed once on its report check while its outputs were identical: the ranks' report lines can interleave in the shared log. |
+| A 4-rank report check | `mpi_gpu_dycore_RGP4_budget` failed once, in a run not counted above, on its report check while its outputs were identical: the 4 ranks' report lines are not single atomic writes, so in the shared log one line can land inside another and the check misses that rank. It passed on rerun. |
 | Mesh sizes | Verified meshes: x1.10242 (10,242 cells, 240 km), x1.40962 (40,962 cells, 120 km), x5.30210 (30,210 cells, 240-48 km), a 3,621-cell regional mesh, and the idealized mountain-wave and supercell meshes. No larger mesh is in the suite. |
 | Variable resolution | x5.30210 is verified with `mesoscale_reference` on one rank only. |
 | Forecast length | The longest verified forecasts are 48 h (RGSST, RGCPSST and their 4-rank runs, RG120L). |

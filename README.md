@@ -5,7 +5,7 @@ for the CPU with optional OpenMP, `cppmpas_mpi` for several MPI ranks on the CPU
 GPU, and `cppmpas_mpi_gpu` for several ranks on a GPU. The GPU backend is CUDA.
 
 This page is a draft for the FP64 1.0 tag and describes the candidate `01e9511`. The build reports version 0.0.1
-until the tag. Placeholders marked **TODO(GPU)** wait for the GPU run on that commit.
+until the tag.
 
 `cppmpas run` reads MPAS initial-condition or restart NetCDF files, `namelist.atmosphere`, and `streams.atmosphere`.
 It also reads lateral-boundary and surface-update files for the configurations that use them. It accepts CDF-1,
@@ -47,12 +47,12 @@ Because the bits are equal, the port's results for exactly the verified configur
 - **MPI.** `cppmpas_mpi` runs the CPU build on several ranks. The verified runs use 2 and 4 ranks and match MPAS's
   own runs on the same number of ranks at tolerance 0. Only 2 and 4 ranks are accepted, and on 2 ranks only the
   configurations the 2-rank references run. The 4,946 CPU tests include these.
-- **CUDA.** At `01e9511`: **TODO(GPU)** of **TODO(GPU)** one-rank GPU tests passed on one NVIDIA A100-SXM4-40GB
-  (`sm_80`). The last complete run, at `1d7b5d7`, passed all 2,435 one-rank GPU tests.
+- **CUDA.** At `01e9511`, all 2,500 one-rank GPU tests passed on one NVIDIA A100-SXM4-40GB (`sm_80`), and 82 of
+  the 83 live GPU mutants were killed.
   [Verification results](docs/VERIFICATION.md)
 - **MPI with CUDA.** `cppmpas_mpi_gpu` runs MW, JW and SC (without restart) and RG's options on 2 and 4 ranks and
-  RGCP on 4 ranks, with every rank on one GPU. At `01e9511`: **TODO(GPU)** of **TODO(GPU)** tests passed. At
-  `72b3a1f`, all 68 passed on one A100-SXM4-40GB.
+  RGCP on 4 ranks, with every rank on one GPU. At `01e9511`, all 70 tests passed on one
+  A100-SXM4-40GB.
 - **Mutation tests.** The full CPU sweep of 1,184 mutants at `1d7b5d7` killed 1,149. Two survive (601 and 751) and
   33 are retired. [Mutation results and known gaps](docs/VERIFICATION.md#mutation-tests)
 
@@ -91,8 +91,8 @@ Run a published MPAS case and compare the output at tolerance 0. [Quick start](d
 
 The table gives representative verification cases. Release tags point to the [reference catalog](docs/REFERENCES.md).
 At `01e9511`, the CPU build matches every case in the table (run 47456695388). The CUDA build has GPU tests for
-every row except RGXT, RGCPTHAG and the 4-rank RGTHAGP4; their result at `01e9511` is **TODO(GPU)**. The MPI row is
-the CPU build, and the MPI with CUDA row lists what `cppmpas_mpi_gpu` runs.
+every row except RGXT, RGCPTHAG and the 4-rank RGTHAGP4, and at `01e9511` it matches every case it tests. The MPI
+row is the CPU build, and the MPI with CUDA row lists what `cppmpas_mpi_gpu` runs.
 
 | Capability | Verified configuration | Case and reference release |
 | --- | --- | --- |

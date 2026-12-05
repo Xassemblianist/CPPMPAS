@@ -13,8 +13,9 @@ Limits, before the features: meshes up to 40,962 cells are verified; MPI runs on
 scheme and option changes one at a time; FP64 only. An FP32 identity build is in progress and is not in 1.0.
 [Known gaps](docs/VERIFICATION.md#known-gaps)
 
-- **Release proof.** At `01e9511`, the CPU workflow passed all 4,946 CPU tests (run 47456695388). The GPU run on
-  `01e9511`: **TODO(GPU)**. The full CPU mutation sweep at `1d7b5d7` ran 1,184 mutants: 1,149 killed, 2 survive
+- **Release proof.** At `01e9511`, the CPU workflow passed all 4,946 CPU tests (run 47456695388). On one A100, all
+  2,500 one-rank GPU tests, 1,867 delayed-launch checks and 70 MPI with CUDA tests passed, and 82 of the 83 live GPU
+  mutants were killed. The full CPU mutation sweep at `1d7b5d7` ran 1,184 mutants: 1,149 killed, 2 survive
   (601, 751), 33 retired.
 - **2026-12-05** — Merged the review fixes (`01e9511`): the physics clock modulo one day (RGXT), GOCART aerosols
   with `convection_permitting` and on 4 ranks (RGCPTHAG, RGTHAGP4), only 2 and 4 MPI ranks accepted, output files

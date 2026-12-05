@@ -17,9 +17,9 @@ Target date: **2026-12-20**. The candidate is `01e9511`. [Verification results](
 | Other options | The override sets (surface updates, cadences and buckets, scheme switches), effective radii, cloud overlap and decorrelation length, MYNN options, OML, IAU, LES, soundings, GOCART aerosol init, the clock (`config_stop_time`, `'file'`, leap years). | Verified, one at a time |
 | Restart | Every verified configuration that has state, restarted as MPAS does. | Verified |
 | MPI | CPU on several ranks, matching MPAS's own run on the same number of ranks. | Verified on 2 and 4 ranks |
-| MPI with CUDA | 2 or 4 ranks that share one GPU: MW, JW, SC, RG's options, RGCP on 4 ranks. | Verified on one A100 at `72b3a1f` (68 of 68 tests); at `01e9511` TODO(GPU) |
+| MPI with CUDA | 2 or 4 ranks that share one GPU: MW, JW, SC, RG's options, RGCP on 4 ranks. | Verified on one A100 at `01e9511` (70 of 70 tests) |
 | Refusals | Every unverified option or combination stops with a clear error. | In place; audited over every accepted single change and pair |
-| Release proof | Full CPU CI and full GPU suite on one sha, the full mutation sweep, docs, CHANGELOG, a tagged release and a Zenodo DOI. | CPU CI passed at `01e9511` (4,946 tests, run 47456695388); CPU sweep done at `1d7b5d7`; GPU suite TODO(GPU); docs drafted; tag to do |
+| Release proof | Full CPU CI and full GPU suite on one sha, the full mutation sweep, docs, CHANGELOG, a tagged release and a Zenodo DOI. | CPU CI passed at `01e9511` (4,946 tests, run 47456695388); CPU sweep done at `1d7b5d7`; GPU suite passed at `01e9511` (2,500 one-rank tests, 70 MPI with CUDA, 82 of 83 live GPU mutants killed); docs drafted; tag to do |
 
 ## After 1.0
 
@@ -35,9 +35,9 @@ Target date: **2026-12-20**. The candidate is `01e9511`. [Verification results](
 
 | Item | State |
 | --- | --- |
-| GPU proof of `01e9511` on an A100: the full one-rank suite, the delayed-launch sweep, MPI with CUDA and the GPU mutants | Running; TODO(GPU) |
+| GPU proof of `01e9511` on an A100: the full one-rank suite, the delayed-launch sweep, MPI with CUDA and the GPU mutants | Done: every test passed; 82 of 83 live mutants killed (35 caught by its fixture) |
 | The last scheme options per selector: YSU with `convection_permitting`, MYNN with `mesoscale_reference`, one scheme `off` where MPAS runs it, MYNN closure 2.0 | Done (`5c523c2`, `c6dfb3c`) |
 | A refusal review of the whole check (every pair of accepted changes is either verified or refused) | Done (`e32e86b`, `3247740`) |
 | Full CPU mutation sweep and fixing what survives | Done at `1d7b5d7`: 1,149 killed, 2 survive (601, 751), 33 retired |
-| Docs: README, STATUS, VERIFICATION, QUICKSTART and CHANGELOG at the release sha | Drafted at `01e9511`; the GPU counts wait for the GPU proof |
+| Docs: README, STATUS, VERIFICATION, QUICKSTART and CHANGELOG at the release sha | Drafted at `01e9511`, with the GPU results |
 | Release: tag, GitHub release, Zenodo DOI | To do |

@@ -14,9 +14,8 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   builds match `mpas842-dbl-rg24-001` bit for bit across all 19 history, diagnostics and restart files and
   all 2168 variables. The comparison excludes only the value of the random `file_id` global attribute.
   It compares the attribute's presence, type and position, and it compares `parent_id`.
-- **GPU.** At `01e9511`: **TODO(GPU)** of **TODO(GPU)** one-rank GPU tests passed on an NVIDIA A100-SXM4-40GB
-  (`sm_80`), and the delayed-launch sweep passed **TODO(GPU)** checks. The last complete run, at `1d7b5d7`, passed
-  all 2,435 one-rank GPU tests and 1,845 sweep checks on the same GPU model. Where a case below says that CTest
+- **GPU.** At `01e9511`, all 2,500 one-rank GPU tests passed on an NVIDIA A100-SXM4-40GB (`sm_80`), and the
+  delayed-launch sweep passed 1,867 checks. Where a case below says that CTest
   defines CUDA comparisons, those comparisons are part of this suite. RGXT, RGCPTHAG and RGTHAGP4 have no GPU test.
   `cppmpas_gpu` has no MPI: several ranks on the GPU run `cppmpas_mpi_gpu` (below).
   See [verification results](VERIFICATION.md).
@@ -398,8 +397,8 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   reservation. At `72b3a1f` all 68 tests of tests/mpi_gpu.cmake passed with every rank on one A100-SXM4-40GB, the
   4-rank RG runs included (2,626 MiB per rank at the peak of RG24 on 4 ranks, sampled once a second), and the
   one-rank runs of RGCP, RGRE and RGL under the 4 MiB budget passed 604 of 604 comparisons. At `01e9511`:
-  **TODO(GPU)** of **TODO(GPU)** tests passed. No run has used several GPUs, and no GPU run reaches the refusal of
-  a stack reservation larger than a rank's share (`stack_fits`, unit-tested).
+  all 70 tests passed, and 42 of 42 with delayed launches. No run has used several GPUs, and no GPU run reaches the
+  refusal of a stack reservation larger than a rank's share (`stack_fits`, unit-tested).
 - **Refused configurations.** The clock refuses a `config_stop_time` that disagrees with `config_run_duration`, one
   that is not a positive whole number of steps after the start, a stop time in a run without `--streams`, and a
   `restart_timestamp` file in any form other than the one MPAS writes. The streams: a run that would write one file
@@ -458,5 +457,5 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   long suites, respectively. The CPU build skips the GPU tests. At `01e9511`, the CPU workflow (run 47456695388)
   passed all 4,946 CPU tests (2,860 short, 2,086 long), the several-rank tests included.
 
-Open work includes the GPU proof of `01e9511`, FP32 identity (in progress), larger meshes, more MPI ranks, runs on
+Open work includes FP32 identity (in progress), larger meshes, more MPI ranks, runs on
 several GPUs and performance work. See the [known gaps](VERIFICATION.md#known-gaps).
