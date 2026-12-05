@@ -185,3 +185,7 @@ set_tests_properties(fp32_dycore_run_long_RG24 PROPERTIES FIXTURES_SETUP fp32_dy
 add_test(NAME fp32_dycore_RG24_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
   ${REF32_RG24}/forecast ${W}/fp32_dycore_long_RG24 ${W}/fp32_dycore_long_RG24.json 19 2168)
 set_tests_properties(fp32_dycore_RG24_all PROPERTIES FIXTURES_REQUIRED fp32_dycore_long_RG24 LABELS long)
+# the physics options off RG's value run code no single-precision reference verifies (physics/mpas_atmphys_control.cpp
+# check_physics_supported): RG's steps namelist with config_sst_update = true is refused
+add_test(NAME err_fp32_physics_option COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "mkdir -p '${W}' && sed 's/config_sst_update = false/config_sst_update = true/' '${REF32_RG}/steps/namelist.atmosphere' > '${W}/err_fp32_physics_option.nml' && grep -q 'config_sst_update = true' '${W}/err_fp32_physics_option.nml' && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"off RG's value has no verified port in the FP32 build\" '${EXE32}' run '${INIT32_RG}' '${W}/err_fp32_physics_option' --namelist '${W}/err_fp32_physics_option.nml' --scalars qv,qc,qr,qi,qs,qg --steps 1 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
