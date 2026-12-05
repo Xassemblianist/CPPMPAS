@@ -3177,8 +3177,8 @@ MUTATIONS += [
     ("src/physics/mpas_atmphys_driver_ugwp.cpp", "    const real rad2deg = real(180.) / real(3.1415926);  // GD:303",
      "    const real rad2deg = 180. / 3.1415926;  // GD:303", ["fp32_dycore_RGNGW_mpas_compare"]),
     # mutant 1218's line with config_oml1d verified: the remaining options off their defaults stay refused
-    ("src/core_atmosphere/atm_dycore.cpp", "    if (c.physics_option_changed || c.config_urban_physics)\n      no32(",
-     "    if (false)\n      no32(", ["err_fp32_dycore_overlap"]),
+    ("src/core_atmosphere/atm_dycore.cpp", "    if (c.physics_option_changed)\n      no32(\"config_radt_cld_overlap",
+     "    if (false)\n      no32(\"config_radt_cld_overlap", ["err_fp32_dycore_overlap"]),
 ]
 
 def ctest(build, regex):

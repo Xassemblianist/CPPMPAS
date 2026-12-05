@@ -197,10 +197,11 @@ void check_dycore_supported(const DycoreConfig& c, const Mesh& m, const State& s
                                  &c.config_radt_cld_scheme, &c.config_sfclayer_scheme, &c.config_lsm_scheme})
       if (*x != "suite" && !(!cp && fp32_single_change(x)))
         no32("a scheme other than 'suite' with config_physics_suite = '" + c.config_physics_suite + "'");
-    // the 1-d ocean mixed layer is verified (RGOML, mpas842-sgl-rgoml-002)
-    if (c.physics_option_changed || c.config_urban_physics)
-      no32("config_radt_cld_overlap, config_radt_cld_dcorrlen, config_microphysics_top, config_n_microp, "
-           "config_greeness_update or config_urban_physics off its default");
+    // the 1-d ocean mixed layer (RGOML, mpas842-sgl-rgoml-002) and the urban physics with Noah-MP (RGURB,
+    // mpas842-sgl-rgurb-002) are verified
+    if (c.physics_option_changed)
+      no32("config_radt_cld_overlap, config_radt_cld_dcorrlen, config_microphysics_top, config_n_microp or "
+           "config_greeness_update off its default");
   }
   // the LES models: SCLES, SCTKE (mpas842-sgl-scles-002, sctke-002) as check_les_supported below allows them
   // the lateral boundaries and the IAU: refused before any file is read (tools/cppmpas.cpp run)

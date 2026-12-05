@@ -452,3 +452,6 @@ foreach(case SCLES SCTKE)
   set_tests_properties(fp32_dycore_restart_${case}_all PROPERTIES FIXTURES_REQUIRED fp32_dycore_restart_long_${case}
     LABELS long)
 endforeach()
+# RGURB: Noah-MP with the urban physics (config_urban_physics = true) on RGDEF's package (x1.40962, 24 h, the restart
+# run from 12:00)
+cppmpas_fp32_rg_case(RGURB mpas842-sgl-rgurb-002 ${_s} 165 16 2198 ${_r} 9 1193 14400)

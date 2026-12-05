@@ -61,8 +61,8 @@ FP64 build does for PRECISION=double (CONSTITUTION.md). This file is the plan an
     verified single changes, fp32_single_change: cu_kain_fritsch, cu_tiedtke, sf_noahmp, sf_monin_obukhov,
     cld_fraction_thompson, mp_thompson_aerosols, bl_ugwp_gwdo, the convection / GWDO / cloud fraction 'off') or
     convection_permitting; config_radt_cld_overlap, config_microphysics_top, config_n_microp, config_greeness_update
-    (config_radt_cld_dcorrlen and config_urban_physics are refused there too but never reach it alone; config_oml1d
-    and the LES models are verified by RGOML, SCLES and SCTKE); a variable-resolution mesh (meshDensity other than 1
+    (config_radt_cld_dcorrlen is refused there too but never reaches it alone; config_oml1d, config_urban_physics and
+    the LES models are verified by RGOML, RGURB, SCLES and SCTKE); a variable-resolution mesh (meshDensity other than 1
     anywhere: every reference has 1, so the meshDensity pows are pow(1, x)); a physics suite on another mesh than
     RG's, x1.40962 or RGL's limited area (nCells 10242, 40962 or 3621, nVertLevels 55: the physics' 4-lane loop guards
     are the generic n >= 4 rule, read for those sizes only).
@@ -133,7 +133,8 @@ in REAL, their DATA tables and literals binary32); RGIAU (the IAU, mpas842-sgl-r
 recipe writes in single precision: cppmpas-data 62eec37); the NOAA-GSL UGWP drag, RGUGWP (the orographic drag,
 mpas842-sgl-rgugwp-002) and RGNGW (with the non-stationary drag and its diagnostics, mpas842-sgl-rgngw-002: kind_phys is
 RKIND, so the NGW's state and arithmetic are binary32; its exp / sin loops 4-lane); RGOML (the 1-d ocean mixed layer,
-mpas842-sgl-rgoml-002); the LES models SCLES and SCTKE (mpas842-sgl-scles-002, sctke-002). AMD and Intel references
+mpas842-sgl-rgoml-002); the LES models SCLES and SCTKE (mpas842-sgl-scles-002, sctke-002); RGURB (Noah-MP with the
+urban physics on x1.40962, mpas842-sgl-rgurb-002). AMD and Intel references
 are identical (refcompare). mpas842-sgl-rg-001 / -002 (RG, mesoscale_reference) exist for phase 2. Lane rules read
 from the single executable so far: atm_recover_large_step_variables, atm_init_coupled_diagnostics,
 atm_initialize_deformation_weights (sphere path), Kessler's sedimentation and production loops (n >= 4); the

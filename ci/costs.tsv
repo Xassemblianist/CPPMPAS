@@ -586,3 +586,8 @@ fp32_dycore_restart_run_long_SCLES	1500
 fp32_dycore_run_SCTKE	30
 fp32_dycore_run_long_SCTKE	1500
 fp32_dycore_restart_run_long_SCTKE	1500
+fp32_dycore_run_RGURB	300
+fp32_dycore_run_long_RGURB	5400
+fp32_dycore_run_RGURB_restart	3000
+fp32_dycore_RGURB_streams_all	300
+fp32_dycore_RGURB_restart_all	200
