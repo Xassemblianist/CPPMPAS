@@ -5,11 +5,12 @@
 ! Noah-MP type, and the four time variables of mpas_atmphys_manager the radiation drivers use (the harness sets them
 ! as physics_run_init / physics_timetracker do, mpas_atmphys_manager.F:205-212, 457-463).
 module mpas_log
+  use mpas_kind_types, only: RKIND
 contains
   subroutine mpas_log_write(msg, intArgs, realArgs, logicArgs, messageType)
     character(len=*), intent(in) :: msg
     integer, intent(in), optional :: intArgs(:), messageType
-    real(kind=8), intent(in), optional :: realArgs(:)
+    real(kind=RKIND), intent(in), optional :: realArgs(:)  ! mpas_log.F:496
     logical, intent(in), optional :: logicArgs(:)
     print *, 'mpas_log_write: ', trim(msg)
     ! MPAS_LOG_CRIT (= 4, mpas_log_types.inc:8) aborts the run as MPAS's mpas_log_write does; a nonzero exit

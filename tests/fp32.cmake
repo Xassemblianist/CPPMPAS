@@ -173,12 +173,9 @@ set_tests_properties(fp32_dycore_run_RGR_restart PROPERTIES FIXTURES_SETUP fp32_
 add_test(NAME fp32_dycore_RGR_restart_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
   ${REF32_RGR}/restart ${W}/fp32_dycore_RGR ${W}/fp32_dycore_RGR.json 5 712)
 set_tests_properties(fp32_dycore_RGR_restart_all PROPERTIES FIXTURES_REQUIRED fp32_dycore_RGR)
-# mesoscale_reference in the FP32 build: only with every scheme 'suite' or one of the single changes the single
-# references verify (atm_dycore.cpp fp32_single_change; RG's steps namelist with the CAM radiation, which the FP64
-# build runs (RGCAM): refused before the run)
-set(edit32 "s/config_physics_suite = 'mesoscale_reference'/&\\n    config_radt_lw_scheme = 'cam_lw'\\n    config_radt_sw_scheme = 'cam_sw'/")
-add_test(NAME err_fp32_physics_scheme COMMAND ${CMAKE_COMMAND} -E env sh -c
-  "mkdir -p '${W}' && sed \"${edit32}\" '${REF32_RG}/steps/namelist.atmosphere' > '${W}/err_fp32_physics_scheme.nml' && grep -q cam_lw '${W}/err_fp32_physics_scheme.nml' && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"a scheme other than 'suite' with config_physics_suite = 'mesoscale_reference' has no verified port in the FP32 build\" '${EXE32}' run '${INIT32_RG}' '${W}/err_fp32_physics_scheme' --namelist '${W}/err_fp32_physics_scheme.nml' --scalars qv,qc,qr,qi,qs,qg --steps 1 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
+# mesoscale_reference in the FP32 build: every single change the namelist's verified list accepts (core/namelist.cpp)
+# has a single-precision reference since RGCAM (atm_dycore.cpp fp32_single_change), so no mesoscale_reference input
+# reaches that refusal (err_fp32_physics_scheme, its CAM input, is gone)
 # RG24 (mpas842-sgl-rg24-001, label long): RG's 24 h forecast as the reference made it (history and diagnostics every
 # 3 h, the restart file at 12:10): every file of its forecast directory, every variable and attribute
 set(REF32_RG24 ${CPPMPAS_REFS_DIR}/mpas842-sgl-rg24-001/RG24)
@@ -320,6 +317,17 @@ add_test(NAME fp32_mynn_column COMMAND ${CMAKE_COMMAND} -E env CPPMPAS_COLUMN_FP
   $<TARGET_FILE:test_mynn_column_fp32>)
 set_tests_properties(fp32_mynn_column PROPERTIES FIXTURES_REQUIRED work_dir)
 
+# The CAM radiation column check in FP32 (tests/cam_column/run_check.sh with CPPMPAS_COLUMN_FP32=1): MPAS's own
+# camradinit, cloudiness and CAM LW / SW drivers with camrad built with MPAS single's flags (radiation_column/
+# build_ref.sh single), against test_cam_column built on cppmpas_fp32: the r8 tables camradinit leaves (binary64) and
+# every pool array (binary32) after each step, on the FP64 check's columns
+add_executable(test_cam_column_fp32 cam_column/test_cam_column.cpp)
+target_link_libraries(test_cam_column_fp32 PRIVATE cppmpas_fp32)
+add_test(NAME fp32_cam_column COMMAND ${CMAKE_COMMAND} -E env CPPMPAS_COLUMN_FP32=1
+  ${T}/cam_column/run_check.sh ${CPPMPAS_MPAS_SRC} ${CPPMPAS_MPAS_TABLES} ${W}/fp32_cam_column
+  $<TARGET_FILE:test_cam_column_fp32>)
+set_tests_properties(fp32_cam_column PROPERTIES FIXTURES_REQUIRED work_dir)
+
 # Every refusal of the FP32 build has a test (an input a single-precision reference does not run, refused with the FP32
 # message). tests/fp32_edit_namelist.py sets one option of a reference's steps namelist, tests/fp32_edit_init.py writes
 # an init file with a variable-resolution meshDensity or another level count. Not tested because nothing reaches them
@@ -350,9 +358,10 @@ foreach(spec
   add_test(NAME err_fp32_${name} COMMAND ${ERR32}
     "mkdir -p '${W}' && ${EDIT_NML_S} '${REF32_RG}/steps/namelist.atmosphere' '${W}/err_fp32_${name}.nml' ${group} ${opt} \"${val}\" && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"${msg}\" '${EXE32}' run '${INIT32_RG}' '${W}/err_fp32_${name}' --namelist '${W}/err_fp32_${name}.nml' ${RG32_ARGS}")
 endforeach()
-# the MYNN option sets with convection_permitting (RGCP's namelist with config_mynn_closure = 3.0, RGMYL's FP64 value)
+# a MYNN option set's value alone with convection_permitting (RGCP's namelist with config_mynn_cloudpdf = 0, one value
+# of RGMYP's set, which the FP64 build accepts alone): only whole sets are verified in FP32
 add_test(NAME err_fp32_mynn COMMAND ${ERR32}
-  "mkdir -p '${W}' && ${EDIT_NML_S} '${REF32_RGCP}/steps/namelist.atmosphere' '${W}/err_fp32_mynn.nml' physics config_mynn_closure 3.0 && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"the MYNN option config_mynn_closure = 3.0 (a config_mynn_* value off MPAS's default) has no verified port in the FP32 build\" '${EXE32}' run '${REF32_RGCP}/init/x1.10242.init.nc' '${W}/err_fp32_mynn' --namelist '${W}/err_fp32_mynn.nml' ${RGCP32_ARGS} --steps 1")
+  "mkdir -p '${W}' && ${EDIT_NML_S} '${REF32_RGCP}/steps/namelist.atmosphere' '${W}/err_fp32_mynn.nml' physics config_mynn_cloudpdf 0 && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"the MYNN option config_mynn_cloudpdf = 0 (a config_mynn_* value off MPAS's default) has no verified port in the FP32 build\" '${EXE32}' run '${REF32_RGCP}/init/x1.10242.init.nc' '${W}/err_fp32_mynn' --namelist '${W}/err_fp32_mynn.nml' ${RGCP32_ARGS} --steps 1")
 # meshes: RGCP's init with one cell of meshDensity 0.5; with 54 levels; MW's mesh (1600 cells) cut to 55 levels with
 # RGCP's namelist
 foreach(spec "mesh_density|density|${REF32_RGCP}/init/x1.10242.init.nc|a variable-resolution mesh (meshDensity other than 1) has no verified port in the FP32 build"
@@ -455,3 +464,18 @@ endforeach()
 # RGURB: Noah-MP with the urban physics (config_urban_physics = true) on RGDEF's package (x1.40962, 24 h, the restart
 # run from 12:00)
 cppmpas_fp32_rg_case(RGURB mpas842-sgl-rgurb-002 ${_s} 165 16 2198 ${_r} 9 1193 14400)
+# RGCAM: the CAM longwave and shortwave radiation on RG24's package (history every 3 h; the restarts at 12:00 and 24:00,
+# the restart run from 12:00): camrad's interface in REAL (coszrs with the 4-lane sinf / cosf, q, lwups' TSK**4), the
+# literals without _r8 binary32, abstot / absnxt / emstot stored as REAL between the calls (physics/
+# mpas_atmphys_radiation_cam.cpp, physics/cam/)
+cppmpas_fp32_rg_case(RGCAM mpas842-sgl-rgcam-002 ${_s} 165 20 2464 ${_r} 9 1128 7200)
+# The MYNN option sets with convection_permitting (cppmpas-data ci/rgmy, two cases per release): RGCP24's package
+# with one whole config_mynn_* set, steps 0-10 (187 variables) and the 6 h forecast (RGMYL: 2 h), RGMYT also the
+# restart run from 03:10; the Thompson tables of each reference run
+set(_cp qv,qc,qr,qi,qs,qg,ni,nr)
+cppmpas_fp32_rg_case(RGMYL mpas842-sgl-rgmylp-002 ${_cp} 187 5 827 "" 0 0 7200 ARGS --thompson '@REF@/tables')
+cppmpas_fp32_rg_case(RGMYP mpas842-sgl-rgmylp-002 ${_cp} 187 7 1045 "" 0 0 7200 ARGS --thompson '@REF@/tables')
+cppmpas_fp32_rg_case(RGMYM mpas842-sgl-rgmymb-002 ${_cp} 187 7 1045 "" 0 0 7200 ARGS --thompson '@REF@/tables')
+cppmpas_fp32_rg_case(RGMYB mpas842-sgl-rgmymb-002 ${_cp} 187 7 1045 "" 0 0 7200 ARGS --thompson '@REF@/tables')
+cppmpas_fp32_rg_case(RGMYT mpas842-sgl-rgmyt2-002 ${_cp} 187 7 1045 restart.2026-10-12_03.10.00.nc 3 573 7200
+  ARGS --thompson '@REF@/tables')

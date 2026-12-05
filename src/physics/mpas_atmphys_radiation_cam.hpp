@@ -38,6 +38,8 @@ struct CamRad {
   // (managed memory in the CUDA build: the column kernel reads and writes them, the host reads abstot(1,1) of the
   // first column, RC:436-446)
   FStorage<double> abstot, absnxt, emstot;
+  // FP32 (CPU only): camrad's r8 copies pin(k) = pin0(k), m_hybi(k) = m_hybi0(k) of the REAL pool arrays (RC:429-435)
+  std::vector<double> pin8, hybi8;
 };
 
 // The CAM views of the pools (besides RadiationPools)

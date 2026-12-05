@@ -494,11 +494,20 @@ void check_physics_supported(const PhysicsConfig& c) {
   if (c.config_sounding_interval != "none" || !c.config_frac_seaice || !c.config_o3climatology || c.config_do_DAcycling)
     throw Error("physics: config_sounding_interval, config_frac_seaice, config_o3climatology or config_do_DAcycling "
                 "off RG's value has no verified port in the FP32 build");
-  // the config_mynn_* option sets (RGMYL .. RGMYT) have FP64 references only: in FP32 every MYNN option at MPAS's
-  // default (RGCP, mpas842-sgl-rgcp-002)
-  if (const std::vector<std::string> v = mynn_changes(c); !v.empty())
-    throw Error("physics: the MYNN option " + v[0] + " (a config_mynn_* value off MPAS's default) has no verified port "
-                "in the FP32 build");
+  // the config_mynn_* options: MPAS's defaults (RGCP, mpas842-sgl-rgcp-002) or exactly one whole option set of the
+  // single-precision references RGMYL, RGMYP (mpas842-sgl-rgmylp-002), RGMYM, RGMYB (rgmymb-002), RGMYT
+  // (rgmyt2-002); a single value of a set alone (which the FP64 build accepts) is no reference's run
+  if (const std::vector<std::string> v = mynn_changes(c); !v.empty()) {
+    static constexpr int fp32_sets[] = {0, 1, 2, 3, 5};  // mynn_sets(): RGMYL, RGMYP, RGMYM, RGMYB, RGMYT
+    bool whole = false;
+    for (const int k : fp32_sets) {
+      const auto& set = mynn_sets()[std::size_t(k)];
+      whole = whole || (set.size() == v.size() && std::is_permutation(set.begin(), set.end(), v.begin()));
+    }
+    if (!whole)
+      throw Error("physics: the MYNN option " + v[0] + " (a config_mynn_* value off MPAS's default) has no verified port "
+                  "in the FP32 build");
+  }
 #endif
   auto want = [&](const std::string& v, const char* name, const char* value) {
     if (v != value) no(std::string(name) + " = '" + v + "' (" + suite + ": '" + value + "')");

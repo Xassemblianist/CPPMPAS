@@ -14,13 +14,17 @@ here=$(dirname "$(realpath "$0")")
 rc_dir=$(realpath "$here/../radiation_column")
 cases=${*:-"1:55:6:1:1 2:55:6:2:1 3:55:6:3:1 16:55:6:4:1 17:55:6:5:1 8:41:3:6:0"}
 mkdir -p "$work"
-"$rc_dir/build_ref.sh" "$mpas" "$work/ref" > "$work/build_ref.log" 2>&1 || { cat "$work/build_ref.log"; echo "FAIL: reference build"; exit 1; }
+# CPPMPAS_COLUMN_FP32=1: the FP32 check (MPAS PRECISION=single: build_ref.sh single, binary32 reals in in.bin / out.bin,
+# CAM's r8 tables binary64; test_cam_column of cppmpas_fp32)
+prec=""; R8="-fdefault-real-8 -fdefault-double-8"
+[ "${CPPMPAS_COLUMN_FP32:-}" = 1 ] && { prec=single; R8=""; }
+"$rc_dir/build_ref.sh" "$mpas" "$work/ref" $prec > "$work/build_ref.log" 2>&1 || { cat "$work/build_ref.log"; echo "FAIL: reference build"; exit 1; }
 head -1 "$work/build_ref.log"
 (
   cd "$work/ref"
   # the record reader of the RRTMG harness (its module recio), then this harness on the same MPAS objects
   sed -n '/^module recio/,/^end module recio/p' "$rc_dir/harness.F90" > recio.F90
-  flags="-O1 -ffree-line-length-none -fconvert=big-endian -fdefault-real-8 -fdefault-double-8"
+  flags="-O1 -ffree-line-length-none -fconvert=big-endian $R8"
   gfortran $flags -c recio.F90
   gfortran $flags -c "$here/harness_cam.F90"
   gfortran -o cam_column_ref harness_cam.o recio.o mpas_atmphys_driver_radiation_lw.o mpas_atmphys_driver_radiation_sw.o \

@@ -8,7 +8,8 @@ cldovrlp: config_radt_cld_overlap 0 'none', 1 'random', 2 'maximum_random' (meso
 4 'exponential', 5 'exponential_random'; dcorrlen: config_radt_cld_dcorrlen 0 'constant', 1 'latitude_varying'; o3climatology:
 config_o3climatology 1 (the default) or 0.
 
-Both files are native-endian streams of records: name (32 bytes, blank padded), int32 kind (0 float64, 1 int32),
+Both files are native-endian streams of records: name (32 bytes, blank padded), int32 kind (0 float64, 1 int32, 2
+float64 in either check),
 int32 ndim, int32 dims[4], then the data in Fortran order. in.bin starts with "hdr" (int32: nCellsSolve,
 nVertLevels, nsteps, nOznLevels, nMonths, cldovrlp, dcorrlen, o3climatology, 0, 0), "dtl" (float64: dt_radtsw,
 dt_radtlw in s, config_len_disp) and "time" (float64 (4, nsteps): xtime_s, julday, curr_julday, gmt per step), then
@@ -27,9 +28,15 @@ Latitudes from pole to pole and longitudes around the globe give day and night c
 the model top lies at 18-32 km, so the top pressure (3-80 hPa) gives 1-20 LW buffer layers; temperatures,
 pressures and densities are hydrostatic and consistent.
 """
+import os
 import sys
 
 import numpy as np
+
+# CPPMPAS_COLUMN_FP32=1: the FP32 check (MPAS PRECISION=single, build_ref.sh single): kind 0 is a float32; kind 2
+# (CAM's r8 tables) stays a float64
+FP32 = os.environ.get("CPPMPAS_COLUMN_FP32") == "1"
+FT, UT = ("<f4", "<u4") if FP32 else ("<f8", "<u8")
 
 RGAS, RV, G = 287.0, 461.6, 9.80616
 CP = 7.0 * RGAS / 2.0
@@ -43,7 +50,7 @@ def put(o, name, a, kind=0):
     hdr = name.ljust(NAMELEN).encode()
     o.write(hdr)
     np.array([kind, len(dims)] + dims + [1] * (4 - len(dims)), dtype="<i4").tofile(o)
-    np.ascontiguousarray(a, dtype="<f8" if kind == 0 else "<i4").tofile(o)
+    np.ascontiguousarray(a, dtype={0: FT, 1: "<i4", 2: "<f8"}[kind]).tofile(o)
 
 
 def records(path):
@@ -60,15 +67,15 @@ def records(path):
             name = h.decode().strip()
             meta = np.frombuffer(raw, dtype="<i4")
             kind, nd, dims = int(meta[0]), int(meta[1]), [int(x) for x in meta[2:6]]
-            if kind not in (0, 1) or not 1 <= nd <= 4 or min(dims[:nd]) < 0:
+            if kind not in (0, 1, 2) or not 1 <= nd <= 4 or min(dims[:nd]) < 0:
                 raise ValueError(f"{path}: record {len(out) + 1} ({name!r}) has a bad header {meta.tolist()}")
             n = int(np.prod(dims[:nd]))
-            size = n * (8 if kind == 0 else 4)
+            size = n * {0: np.dtype(FT).itemsize, 1: 4, 2: 8}[kind]
             body = f.read(size)
             if len(body) != size:
                 raise ValueError(f"{path}: record {len(out) + 1} ({name}) has {len(body)} of {size} bytes "
                                  f"(truncated file)")
-            data = np.frombuffer(body, dtype="<u8" if kind == 0 else "<i4")
+            data = np.frombuffer(body, dtype={0: UT, 1: "<i4", 2: "<u8"}[kind])
             out.append((name, kind, dims[:nd], data))
     return out
 
@@ -253,8 +260,9 @@ def compare(inp, ref, cpp):
         if d.size:
             bad += 1
             j = int(d[0])
-            if kind == 0:
-                vx, vy = x[j:j + 1].view("<f8")[0], y[j:j + 1].view("<f8")[0]
+            if kind != 1:
+                ft = FT if kind == 0 else "<f8"
+                vx, vy = x[j:j + 1].view(ft)[0], y[j:j + 1].view(ft)[0]
             else:
                 vx, vy = x[j], y[j]
             idx = np.unravel_index(j, dims[::-1])[::-1]

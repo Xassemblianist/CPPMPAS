@@ -3181,6 +3181,30 @@ MUTATIONS += [
      "    if (false)\n      no32(\"config_radt_cld_overlap", ["err_fp32_dycore_overlap"]),
 ]
 
+# FP32 CAM radiation (fp32_cam_column: MPAS single's camrad against the port): the REAL DATA wavmin never equals
+# 0.700_r8, abstot_3d / absnxt_3d / emstot_3d persist as REAL, coszrs' 4-lane loop, radclwmx's cldmin = 1.0d-80,
+# camrad's q in REAL
+MUTATIONS += [
+    ("src/physics/cam/cam_sw.cpp", "    } else if (wavmin[ns - 1] == 0.700) {",
+     "    } else if (wavmin[ns - 1] == real(0.700)) {", ["fp32_cam_column"]),
+    ("src/physics/mpas_atmphys_radiation_cam.cpp", "    if (c.doabsems && dolw) {", "    if (false) {",
+     ["fp32_cam_column"]),
+    ("src/physics/mpas_atmphys_radiation_cam.cpp", "      const bool vl = libm::mvec_lane(ii - 1, ncol);",
+     "      const bool vl = col.lv;", ["fp32_cam_column"]),
+    ("src/physics/cam/cam_lw.cpp", "  constexpr double cldmin = 1.0e-80;  // 1.0d-80 (RC:4607)",
+     "  constexpr double cldmin = real(1.0e-80);  // 1.0d-80 (RC:4607)", ["fp32_cam_column"]),
+    ("src/physics/mpas_atmphys_radiation_cam.cpp", "      const real qv = qv_p(i, k), qc = qc_p(i, k);",
+     "      const double qv = qv_p(i, k), qc = qc_p(i, k);", ["fp32_cam_column"]),
+]
+# mutants 1212, 1230 and 1232 are stale (the MYNN refusal accepts the verified sets; err_fp32_physics_scheme is gone):
+# the same checks on the new lines
+MUTATIONS += [
+    ("src/physics/mpas_atmphys_control.cpp", "    if (!whole)\n      throw Error(\"physics: the MYNN option \"",
+     "    if (false)\n      throw Error(\"physics: the MYNN option \"", ["err_fp32_mynn"]),
+    ("src/core_atmosphere/atm_dycore.cpp", '      if (*x != "suite" && !(!cp && fp32_single_change(x)))',
+     "      if (false)", ["err_fp32_physics_suite"]),
+]
+
 def ctest(build, regex):
     """CTest on the tests the regex selects, one at a time (-j 1 overrides CTEST_PARALLEL_LEVEL)"""
     # without CTEST_OUTPUT_ON_FAILURE: a failing test's own output could hold a line that reads as another test's status
