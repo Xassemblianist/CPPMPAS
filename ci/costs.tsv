@@ -448,3 +448,5 @@ fp32_dycore_run_RGCP_streams	200
 fp32_initdump_run_RGCP	30
 fp32_thompson_column	300
 fp32_mynn_column	400
+fp32_dycore_run_long_RGCP24	2000
+fp32_dycore_run_long_RGCPR	1200

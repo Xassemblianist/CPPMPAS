@@ -109,5 +109,7 @@ expf for k - kts < 4*(n/4), n >= 4), DMP_mf's plume-width loops (the first one v
 two _ZGVbN4vv_powf whose results both loops use), sf_mynn_run's two pows (sfclayrev's vm::pow), sf_mynn_init (the
 sf_sfclayrev_init loop); Thompson's mp_thompson calls no libmvec function in single precision (the double build's
 2-lane rain-slope and fall-speed pows are scalar there), and calc_refl10cm's dBZ loop takes two _ZGVbN2v_log10 per
-four levels (libm::mvec_lane in double). The Thompson and MYNN column checks (tests/thompson_column, mynn_column)
+four levels (libm::mvec_lane in double; the vector and the scalar log10 agree on every value the references and the
+column checks reach, so no test tells this rule from another). RGCPR (mpas842-sgl-rgcpr-001): RGCP's 24 h forecast
+and its restart run from 12:10 to 24:00 (label long). The Thompson and MYNN column checks (tests/thompson_column, mynn_column)
 run in FP32 against MPAS's own code built with MPAS single's flags (fp32_thompson_column, fp32_mynn_column).
