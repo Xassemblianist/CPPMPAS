@@ -34,8 +34,9 @@ port's results for exactly the verified configurations are MPAS's results.
 - **Double precision.** MPAS's default build is single precision. An FP32 identity build is in progress and is
   not part of 1.0.
 - **The preload.** Unmodified MPAS gives different results on Intel and AMD CPUs, because glibc's vector `log`
-  uses `rcpps`. The real-data references run with a preload that provides the Intel result for vector `log` and
-  `log10` on either vendor. [Why the preload is part of the reference](docs/STATUS.md)
+  uses `rcpps`. The real-data references run with an Intel `libmvec` preload that provides the same vector `log`
+  and `log10` on either vendor; with it, Intel and AMD runs match.
+  [Why the preload is part of the reference](docs/STATUS.md)
 - **Several ranks.** MPAS's own results depend on the number of ranks and on the partition. The port matches
   MPAS's own run on the same number of ranks and the same partition.
 
