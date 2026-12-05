@@ -91,10 +91,15 @@ endif()
 # the extra library cppmpas_fp32 and executable cppmpas_fp32 beside the FP64 ones, which stay unchanged; the suite
 # compares it with the single-precision references (tests/fp32.cmake). CPPMPAS_SINGLE_PRECISION builds the main
 # targets in FP32 instead (no tests: the suite's references are FP64). Only the configurations docs/FP32_PLAN.md
-# lists as verified run in FP32; every other one is refused (src/physics/mpas_atmphys_control.cpp). The CUDA
-# backend is FP64 only.
+# lists as verified run in FP32; every other one is refused (src/physics/mpas_atmphys_control.cpp). With the CUDA
+# backend, CPPMPAS_FP32_GPU (default ON) also builds the FP32 CUDA library cppmpas_fp32_cuda and executable
+# cppmpas_fp32_gpu: the same kernels in float with the CUDA build's flags (no FMA contraction, IEEE division and
+# square root, no flush to zero) and glibc 2.41's float functions and libmvec's 4-lane float lanes on the device
+# (core/glibc_mathf.hpp, core/libmvec_f4.hpp through core/libm.hpp, the CPU FP32 build's lane rule), so that the
+# GPU computes the CPU FP32 build's bits (tests/fp32.cmake, gpu_*_fp32).
 option(CPPMPAS_SINGLE_PRECISION "Build the main targets with real = float (MPAS PRECISION=single)" OFF)
 option(CPPMPAS_FP32 "Also build cppmpas_fp32 (real = float, MPAS PRECISION=single) beside the FP64 executables" ON)
+option(CPPMPAS_FP32_GPU "With CPPMPAS_FP32 and the CUDA backend: also build cppmpas_fp32_gpu (FP32 on CUDA)" ON)
 if(CPPMPAS_SINGLE_PRECISION)
   add_compile_definitions(CPPMPAS_SINGLE_PRECISION)
   set(CPPMPAS_FP32 OFF)
@@ -268,9 +273,6 @@ endif()
 # The CUDA build of the same sources: each source is compiled by nvcc through a one-line .cu that includes it
 # (a source file has one language per directory in CMake, and the CPU library keeps g++). Separable compilation:
 # kernels call the HD functions of other sources (geometry, libm wrappers) as in the CPU build.
-if(CPPMPAS_ENABLE_CUDA AND CPPMPAS_SINGLE_PRECISION)
-  message(FATAL_ERROR "CPPMPAS_SINGLE_PRECISION: the CUDA backend is FP64 only (docs/FP32_PLAN.md)")
-endif()
 if(CPPMPAS_ENABLE_CUDA)
   set(_cuda_srcs src/core/backend_cuda.cu)
   foreach(_s IN LISTS CPPMPAS_SOURCES ITEMS tools/cppmpas.cpp)
@@ -290,6 +292,23 @@ if(CPPMPAS_ENABLE_CUDA)
   add_executable(cppmpas_gpu ${_cli_cu})
   target_link_libraries(cppmpas_gpu PRIVATE cppmpas_cuda)
   set_target_properties(cppmpas_gpu PROPERTIES CUDA_SEPARABLE_COMPILATION ON CUDA_RESOLVE_DEVICE_SYMBOLS ON)
+  if(CPPMPAS_SINGLE_PRECISION)
+    # the host code's float libm calls: glibc 2.41's ports, as cppmpas_cli's (the device calls them through libm.hpp)
+    target_sources(cppmpas_gpu PRIVATE src/core/glibc_mathf_host.cpp)
+  endif()
+  if(CPPMPAS_FP32 AND CPPMPAS_FP32_GPU)
+    # FP32 on CUDA (MPAS PRECISION=single): the same generated sources compiled again with real = float. The
+    # executable defines the C library's float functions with glibc 2.41's ports for its host code (as cppmpas_fp32);
+    # the device code calls the same ports through core/libm.hpp.
+    add_library(cppmpas_fp32_cuda STATIC ${_cuda_srcs})
+    target_include_directories(cppmpas_fp32_cuda PUBLIC ${CMAKE_SOURCE_DIR}/src ${NETCDF_INCDIR})
+    target_compile_definitions(cppmpas_fp32_cuda PUBLIC CPPMPAS_USE_CUDA CPPMPAS_SINGLE_PRECISION)
+    target_link_libraries(cppmpas_fp32_cuda PUBLIC ${NETCDF_LIB} CUDA::cudart)
+    set_target_properties(cppmpas_fp32_cuda PROPERTIES CUDA_SEPARABLE_COMPILATION ON POSITION_INDEPENDENT_CODE ON)
+    add_executable(cppmpas_fp32_gpu ${_cli_cu} src/core/glibc_mathf_host.cpp)
+    target_link_libraries(cppmpas_fp32_gpu PRIVATE cppmpas_fp32_cuda)
+    set_target_properties(cppmpas_fp32_gpu PROPERTIES CUDA_SEPARABLE_COMPILATION ON CUDA_RESOLVE_DEVICE_SYMBOLS ON)
+  endif()
   if(CPPMPAS_MPI)
     # MPI on the CUDA backend: the CLI compiled by nvcc as cppmpas_gpu's, tools/par_mpi.cpp by the C++ compiler (only
     # it includes mpi.h; it calls no CUDA). The halo buffers MPI sends are host memory (no CUDA-aware MPI needed).

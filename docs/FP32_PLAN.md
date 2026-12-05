@@ -42,7 +42,8 @@ FP64 build does for PRECISION=double (CONSTITUTION.md). This file is the plan an
 - `real` is a build choice (src/core/precision.hpp): `CPPMPAS_SINGLE_PRECISION` makes it `float`. CMake option
   `CPPMPAS_FP32` (default ON) builds the library `cppmpas_fp32` and the executable `cppmpas_fp32` from the same
   sources beside the FP64 ones, which are unchanged; `CPPMPAS_SINGLE_PRECISION=ON` builds the main targets in FP32
-  instead (no tests). The CUDA backend stays FP64 in phase 1 (CMake refuses CUDA with CPPMPAS_SINGLE_PRECISION).
+  instead (no tests). With the CUDA backend, `CPPMPAS_FP32_GPU` (default ON) also builds `cppmpas_fp32_cuda` and the
+  executable `cppmpas_fp32_gpu` (FP32 on CUDA, below); `CPPMPAS_SINGLE_PRECISION` with CUDA makes `cppmpas_gpu` float.
 - Literals: every floating literal of the dycore, operator and I/O code is `real(c)` (an identity in FP64); a
   decimal whose double is a float rounding midpoint would round twice (CPPWRF tools/fp32_double_rounding.py checks
   for it). The FP32 compile of these sources has no `-Wdouble-promotion` / `-Wfloat-conversion` hit outside the
@@ -58,6 +59,27 @@ FP64 build does for PRECISION=double (CONSTITUTION.md). This file is the plan an
 - Refusals: the FP32 build refuses every configuration the single references do not verify
   (atm_dycore.cpp check_dycore_supported: the physics suites, LES, LBCs, the IAU; SC's Kessler is verified);
   the physics code compiles in FP32 but is unverified, and UGWP, Kain-Fritsch tables and CAM's r8 copies throw.
+
+## FP32 on CUDA
+
+`cppmpas_fp32_gpu` is the CUDA build of the same sources with real = float: the same kernels, launches and order as
+`cppmpas_gpu`, and the CUDA build's arithmetic flags (`--fmad=false --ftz=false --prec-div=true --prec-sqrt=true`, no
+fast math), so every float addition, multiplication, division and square root is the CPU FP32 build's IEEE operation.
+The device computes MPAS's float libm calls with the CPU FP32 build's functions: core/libm.hpp's float overloads call
+glibc 2.41's float ports (core/glibc_mathf.hpp: expf, logf, powf, sinf, cosf as libm's FMA variants with their fused
+multiply-adds as fma(), the CORE-MATH functions) and one lane of libmvec's 4-lane float functions (core/libmvec_f4.hpp,
+Intel's rcpps in powf, the masked lanes through the scalar ports), with the same lane rule `libm::mvec_lane` (kLanes =
+4). These headers are CPPWRF's, whose CUDA FP32 identity build proved them on the device against the host for every
+float input (CPPWRF docs/FP32_IDENTITY.md). The float selections are core/minmax.hpp's setp + selp. The host code of
+`cppmpas_fp32_gpu` defines the C library's float functions with the same ports (core/glibc_mathf_host.cpp), as
+`cppmpas_fp32` does.
+
+Checks (tests/fp32.cmake, label gpu): `gpu_libm_fp32` (every float wrapper and the lane rule on the device against the
+host: special values, 2^22 float bit patterns, pairs for powf / atan2f), `gpu_no_fp_minmax_fp32` (no min / max
+instruction in the FP32 device code) and `gpu_no_approx_fp32` (no approximate PTX instruction, so no CUDA math
+function), and MW, JW and SC on the GPU as on the CPU: `gpu_dycore_fp32_<case>_mpas_compare` / `_vs_cpu` (ten steps
+against mpas842-sgl-* and against the CPU FP32 run), `gpu_initdump_fp32_<case>_all` / `_vs_cpu`, and (label long) the
+forecasts' history and restart files and the restart runs (`gpu_dycore_fp32_*_all`).
 
 ## Order of cases and effort (one worker; honest estimates)
 
@@ -80,3 +102,5 @@ and SC with Kessler (mpas842-sgl-sc-002: steps, initdump, 30 min forecast, resta
 are identical (refcompare). mpas842-sgl-rg-001 / -002 (RG, mesoscale_reference) exist for phase 2. Lane rules read
 from the single executable so far: atm_recover_large_step_variables, atm_init_coupled_diagnostics,
 atm_initialize_deformation_weights (sphere path), Kessler's sedimentation and production loops (n >= 4).
+CUDA: `cppmpas_fp32_gpu` compiles (nvcc, sm_75) and its GPU tests for MW, JW and SC are defined (above); the GPU run
+that proves them is pending.

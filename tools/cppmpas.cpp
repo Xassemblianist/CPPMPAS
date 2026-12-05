@@ -918,6 +918,7 @@ int run(int argc, char** argv) {
 #else
     std::cout << "backend cpu\n";
 #endif
+    std::cout << "precision " << precision_name << "\n";  // real: float32 (cppmpas_fp32, cppmpas_fp32_gpu) or float64
     // a kernel writes the architecture it was compiled for (0 for the host): the backend that runs the kernels
     FArray<int> arch({64}, -1);
     const auto av = arch.view();
