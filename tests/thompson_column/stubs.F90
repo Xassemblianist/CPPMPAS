@@ -49,11 +49,12 @@ contains
   end subroutine
 end module mpas_io_units
 module mpas_log
+  use mpas_kind_types, only: RKIND
 contains
   subroutine mpas_log_write(msg, intArgs, realArgs, logicArgs, messageType)
     character(len=*), intent(in) :: msg
     integer, intent(in), optional :: intArgs(:), messageType
-    real(kind=8), intent(in), optional :: realArgs(:)
+    real(kind=RKIND), intent(in), optional :: realArgs(:)
     logical, intent(in), optional :: logicArgs(:)
     ! MPAS_LOG_CRIT (= 4, mpas_log_types.inc:8) aborts the run as MPAS's mpas_log_write does; a nonzero exit
     ! status, so the check cannot take the run for a finished one

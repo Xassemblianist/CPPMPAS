@@ -356,11 +356,11 @@ int run(int argc, char** argv) {
     InitConfig cfg = read_init_config(a.namelist);
 #if defined(CPPMPAS_SINGLE_PRECISION)
     {
-      // the FP32 build refuses the physics suites but mesoscale_reference before anything is read
-      // (atm_dycore.cpp check_dycore_supported has the full list of what it runs)
+      // the FP32 build refuses the physics suites but mesoscale_reference and convection_permitting before anything
+      // is read (atm_dycore.cpp check_dycore_supported has the full list of what it runs)
       std::vector<std::string> unused_log;
       const std::string suite = phys::read_physics_config(a.namelist, cfg, unused_log).config_physics_suite;
-      if (suite != "none" && suite != "mesoscale_reference")
+      if (suite != "none" && suite != "mesoscale_reference" && suite != "convection_permitting")
         throw Error("dycore: config_physics_suite = '" + suite +
                     "' has no verified port in the FP32 build (MPAS PRECISION=single)");
     }

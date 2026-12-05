@@ -25,7 +25,7 @@ namespace {
 struct Rec {
   std::string name;
   std::int32_t kind = 0, nd = 0, dims[4] = {1, 1, 1, 1};
-  std::vector<double> r;
+  std::vector<real> r;
   std::vector<std::int32_t> iv;
   std::size_t n() const {
     std::size_t s = 1;
@@ -62,11 +62,11 @@ void write_header(std::FILE* o, const std::string& name, std::int32_t kind, std:
   std::int32_t meta[6] = {kind, nd, dims[0], dims[1], dims[2], dims[3]};
   std::fwrite(meta, 4, 6, o);
 }
-void put_r(std::FILE* o, const std::string& name, std::int32_t nd, std::vector<std::int32_t> dims, const double* a,
+void put_r(std::FILE* o, const std::string& name, std::int32_t nd, std::vector<std::int32_t> dims, const real* a,
            std::size_t n) {
   dims.resize(4, 1);
   write_header(o, name, 0, nd, dims.data());
-  std::fwrite(a, 8, n, o);
+  std::fwrite(a, sizeof(real), n, o);
 }
 void marker(std::FILE* o, const char* name, int step) {
   const std::int32_t dims[4] = {1, 1, 1, 1};
@@ -79,7 +79,7 @@ void dump_all(std::FILE* o) {
     if (r.name == "hdr" || r.name == "dtl" || r.name == "aers") continue;
     write_header(o, r.name, r.kind, r.nd, r.dims);
     if (r.kind == 0)
-      std::fwrite(r.r.data(), 8, r.r.size(), o);
+      std::fwrite(r.r.data(), sizeof(real), r.r.size(), o);
     else
       std::fwrite(r.iv.data(), 4, r.iv.size(), o);
   }
@@ -244,7 +244,7 @@ int main(int argc, char** argv) {
       for (int d = 0; d < 4; ++d) r.dims[d] = meta[2 + d];
       if (r.kind == 0) {
         r.r.resize(r.n());
-        if (std::fread(r.r.data(), 8, r.r.size(), in) != r.r.size()) throw cppmpas::Error("short in.bin");
+        if (std::fread(r.r.data(), sizeof(real), r.r.size(), in) != r.r.size()) throw cppmpas::Error("short in.bin");
       } else {
         r.iv.resize(r.n());
         if (std::fread(r.iv.data(), 4, r.iv.size(), in) != r.iv.size()) throw cppmpas::Error("short in.bin");
@@ -375,7 +375,7 @@ int main(int argc, char** argv) {
       marker(out, "#A", step);
       dump_all(out);
       auto dumpv = [&](const char* name, const ph::PArray& a, int k0, int k1) {
-        std::vector<double> buf;
+        std::vector<real> buf;
         for (int k = k0; k <= k1; ++k)
           for (int i = 1; i <= nC; ++i) buf.push_back(a(i, k));
         put_r(out, name, 2, {nC, k1 - k0 + 1}, buf.data(), buf.size());
@@ -396,7 +396,7 @@ int main(int argc, char** argv) {
       put_r(out, "@maxmfbl_p", 1, {nC}, maxmfbl.data(), nC);
       put_r(out, "@zbl_plume_p", 1, {nC}, zbl_plume.data(), nC);
       {
-        std::vector<double> kb(kbl_plume.begin(), kbl_plume.end());
+        std::vector<real> kb(kbl_plume.begin(), kbl_plume.end());
         put_r(out, "@kbl_plume_p", 1, {nC}, kb.data(), nC);
       }
       dump_all(out);

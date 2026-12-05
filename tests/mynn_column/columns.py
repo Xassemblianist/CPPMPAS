@@ -39,9 +39,13 @@ nCells = nCellsSolve + 2 (two halo cells: their tendencies are read by tend_toEd
   7 land, weak heating (fltv near DMP_mf's 0.002 threshold), small wind
 Temperatures, pressures and densities are hydrostatic and consistent; amplitudes are perturbed per cell.
 """
+import os
 import sys
 
 import numpy as np
+
+FP32 = os.environ.get("CPPMPAS_COLUMN_FP32") == "1"  # binary32 reals (build_ref.sh single)
+FT, UT = ("<f4", "<u4") if FP32 else ("<f8", "<u8")
 
 RGAS, RV, G = 287.0, 461.6, 9.80616
 CP = 7.0 * RGAS / 2.0
@@ -55,7 +59,7 @@ def put(o, name, a, kind=0):
     hdr = name.ljust(NAMELEN).encode()
     o.write(hdr)
     np.array([kind, len(dims)] + dims + [1] * (4 - len(dims)), dtype="<i4").tofile(o)
-    np.ascontiguousarray(a, dtype="<f8" if kind == 0 else "<i4").tofile(o)
+    np.ascontiguousarray(a, dtype=FT if kind == 0 else "<i4").tofile(o)
 
 
 def records(path):
@@ -75,12 +79,12 @@ def records(path):
             if kind not in (0, 1) or not 1 <= nd <= 4 or min(dims[:nd]) < 0:
                 raise ValueError(f"{path}: record {len(out) + 1} ({name!r}) has a bad header {meta.tolist()}")
             n = int(np.prod(dims[:nd]))
-            size = n * (8 if kind == 0 else 4)
+            size = n * ((4 if FP32 else 8) if kind == 0 else 4)
             body = f.read(size)
             if len(body) != size:
                 raise ValueError(f"{path}: record {len(out) + 1} ({name}) has {len(body)} of {size} bytes "
                                  f"(truncated file)")
-            data = np.frombuffer(body, dtype="<u8" if kind == 0 else "<i4")
+            data = np.frombuffer(body, dtype=UT if kind == 0 else "<i4")
             out.append((name, kind, dims[:nd], data))
     return out
 
@@ -411,7 +415,7 @@ def compare(inp, ref, cpp):
             bad += 1
             j = int(d[0])
             if kind == 0:
-                vx, vy = x[j:j + 1].view("<f8")[0], y[j:j + 1].view("<f8")[0]
+                vx, vy = x[j:j + 1].view(FT)[0], y[j:j + 1].view(FT)[0]
             else:
                 vx, vy = x[j], y[j]
             idx = np.unravel_index(j, dims[::-1])[::-1]

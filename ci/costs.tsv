@@ -443,3 +443,8 @@ fp32_dycore_run_RG_streams	150
 fp32_dycore_run_RGR_restart	150
 fp32_initdump_run_RG	30
 fp32_dycore_run_long_RG24	1500
+fp32_dycore_run_RGCP	200
+fp32_dycore_run_RGCP_streams	200
+fp32_initdump_run_RGCP	30
+fp32_thompson_column	300
+fp32_mynn_column	400

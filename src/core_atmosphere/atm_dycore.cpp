@@ -178,13 +178,13 @@ void check_dycore_supported(const DycoreConfig& c, const Mesh& m, const State& s
   auto no32 = [](const std::string& what) {
     throw Error("dycore: " + what + " has no verified port in the FP32 build (MPAS PRECISION=single)");
   };
-  // mesoscale_reference with every scheme 'suite' and the options at their defaults (RG, mpas842-sgl-rg-002)
-  if (cp) no32("config_physics_suite = 'convection_permitting'");
+  // mesoscale_reference (RG, mpas842-sgl-rg-002) or convection_permitting (RGCP, mpas842-sgl-rgcp-002) with every
+  // scheme 'suite' and the options at their defaults
   if (suite) {
     for (const std::string* x : {&c.config_microp_scheme, &c.config_convection_scheme, &c.config_pbl_scheme,
                                  &c.config_gwdo_scheme, &c.config_radt_lw_scheme, &c.config_radt_sw_scheme,
                                  &c.config_radt_cld_scheme, &c.config_sfclayer_scheme, &c.config_lsm_scheme})
-      if (*x != "suite") no32("a scheme other than 'suite' with config_physics_suite = 'mesoscale_reference'");
+      if (*x != "suite") no32("a scheme other than 'suite' with config_physics_suite = '" + c.config_physics_suite + "'");
     if (c.physics_option_changed || c.config_oml1d || c.config_urban_physics)
       no32("config_radt_cld_overlap, config_radt_cld_dcorrlen, config_microphysics_top, config_n_microp, "
            "config_greeness_update, config_oml1d or config_urban_physics off its default");

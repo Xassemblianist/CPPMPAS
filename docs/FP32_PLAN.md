@@ -56,10 +56,17 @@ FP64 build does for PRECISION=double (CONSTITUTION.md). This file is the plan an
   input variables in FP32 and rounds them as MPAS does; namelist and Registry-default reals go through
   `c_strtoreal` (strtof in FP32).
 - Refusals: the FP32 build refuses every configuration the single references do not verify
-  (atm_dycore.cpp check_dycore_supported: convection_permitting, mesoscale_reference with a scheme other than
-  'suite' or an option off its default, LES, LBCs, the IAU; SC's Kessler and RG's mesoscale_reference are
-  verified); the other physics code compiles in FP32 but is unverified, and UGWP, Kain-Fritsch tables and CAM's r8
-  copies throw.
+  (atm_dycore.cpp check_dycore_supported: mesoscale_reference or convection_permitting with a scheme other than
+  'suite' or an option off its default, LES, LBCs, the IAU; SC's Kessler, RG's mesoscale_reference and RGCP's
+  convection_permitting are verified); the other physics code compiles in FP32 but is unverified, and UGWP,
+  Kain-Fritsch tables and CAM's r8 copies throw.
+- Mixed kinds as declared in the convection_permitting schemes: Thompson (mp_thompson.hpp `RK` for MT's REAL, double
+  for its DOUBLE PRECISION process rates, slopes and size bins and the R8SIZE tables; every untyped literal `RK(..)`,
+  the d0 literals double, x**y and MIN / MAX of two kinds in the wider kind as gfortran converts them; GAMMLN's
+  double result rounded to REAL before WGAMMA's expf), MYNN's kind_phys8 locals of mym_turbulence and the DOUBLE
+  PRECISION ones of mym_condensation, SQRT in its argument's kind (msqrt: a double sqrt of a float would carry the
+  rest of the expression into double). Constants gfortran folds in binary32 are read from the single executable
+  (MYNN's (b1*pmz)**(2/3), phh*b2/(b1*pmz)**(1/3), exp(-1.); Grell-Freitas' satvap logs).
 - RRTMG: MPAS single reads RRTMG_LW_DATA / RRTMG_SW_DATA and reduces them in single precision; the FP32 build reads
   CPPWRF's real*4 images (rrtmg_*_tables_r4.bin, CPPWRF 48a5292e) from the --rrtmg directory.
 - Mixed precision as declared: the WSM6 reflectivity (refl10cm_wsm6, mp_radar.F90) keeps its double precision
@@ -95,4 +102,12 @@ k <= 4*(nVertLevels/4) when nVertLevels >= 4); the physics: sf_sfclayrev_run loo
 sf_sfclayrev_init table loop (250 iterations of 4 lanes), refl10cm_wsm6's log10 (two 2-lane calls per four levels),
 radar_init's wgamma (12 _ZGVbN2v_log, 3 _ZGVbN4v_expf), the isobaric / convective diagnostics' loops; the other
 4-lane physics sites (mpas_to_physics, driver_convection, driver_cloudiness, cu_ntiedtke_run, mp_wsm6_run) take the
-same libm::mvec_lane rule and are proven by RG's steps and forecast.
+same libm::mvec_lane rule and are proven by RG's steps and forecast. RGCP (mpas842-sgl-rgcp-002,
+convection_permitting: Thompson, Grell-Freitas, MYNN PBL and surface layer, Noah, RRTMG, cloud fraction): steps
+0-10, initdump and the 2 h forecast's every stream file; its lane rules: MYNN's dissipative heating loop (4-lane powf /
+expf for k - kts < 4*(n/4), n >= 4), DMP_mf's plume-width loops (the first one vectorised too in single precision:
+two _ZGVbN4vv_powf whose results both loops use), sf_mynn_run's two pows (sfclayrev's vm::pow), sf_mynn_init (the
+sf_sfclayrev_init loop); Thompson's mp_thompson calls no libmvec function in single precision (the double build's
+2-lane rain-slope and fall-speed pows are scalar there), and calc_refl10cm's dBZ loop takes two _ZGVbN2v_log10 per
+four levels (libm::mvec_lane in double). The Thompson and MYNN column checks (tests/thompson_column, mynn_column)
+run in FP32 against MPAS's own code built with MPAS single's flags (fp32_thompson_column, fp32_mynn_column).

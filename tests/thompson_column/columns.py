@@ -13,6 +13,8 @@ surface_pressure(nC) rainprod evapprod re_cloud re_ice re_snow (nV,nC) rainnc sn
 out.bin: nt_c, mu_c (after init_thompson_clouddroplets_forMPAS), dt_microp, n_microp, then per step the OUT fields
 below in that order, then (l_diags) the DIAGS fields.
 init.bin: thompson_init's module variables (dump.c / dump_thompson_init), compared record by record.
+With CPPMPAS_COLUMN_FP32=1 in the environment (the FP32 check: MPAS PRECISION=single, build_ref.sh single) every
+float64 of in.bin and out.bin is a float32 (init.bin stays float64).
 
 Cell i gets regime i % 7: 0 warm rain (cloud and rain below the freezing level), 1 cloud ice (cold, ice
 supersaturated), 2 snow, 3 graupel (deep mixed-phase column), 4 everything with some negative mixing ratios from
@@ -20,9 +22,13 @@ supersaturated), 2 snow, 3 graupel (deep mixed-phase column), 4 everything with 
 near the ground (condensation starts). Temperatures, pressures and densities are hydrostatic and consistent;
 amplitudes are perturbed per cell. ni and nr are positive where qi / qr are, with some zero or tiny numbers.
 """
+import os
 import sys
 
 import numpy as np
+
+FP32 = os.environ.get("CPPMPAS_COLUMN_FP32") == "1"
+FT, UT = ("<f4", "<u4") if FP32 else ("<f8", "<u8")
 
 RGAS, RV, G = 287.0, 461.6, 9.80616
 CP = 7.0 * RGAS / 2.0
@@ -153,8 +159,8 @@ def make(path, nC, nV, nsteps, mp_top, dt, seed):
         acc[:, i] = rng.uniform(0.0, 5.0, 3)
     with open(path, "wb") as o:
         np.array([nC, nV, nsteps, mp_top, 8], dtype="<i4").tofile(o)
-        np.array([dt], dtype="<f8").tofile(o)
-        ft = lambda a: np.ascontiguousarray(a, dtype="<f8").tofile(o)  # (nC, ...) C order = Fortran (..., nC)
+        np.array([dt], dtype=FT).tofile(o)
+        ft = lambda a: np.ascontiguousarray(a, dtype=FT).tofile(o)  # (nC, ...) C order = Fortran (..., nC)
         ft(zg); ft(zz); ft(f["rho_zz"]); ft(f["theta_m"]); ft(w); ft(sc)
         for n in ["exner", "pressure_base", "pressure_p", "exner_base", "rtheta_base", "rtheta_p"]:
             ft(f[n])
@@ -171,8 +177,8 @@ def compare(inp, ref, cpp, diags=None):
     if nC < 1 or nV < 1 or nsteps < 1:
         print(f"FAIL: nothing to compare ({nC} cells, {nV} levels, {nsteps} steps)")
         return 1
-    a = np.fromfile(ref, dtype="<u8")
-    b = np.fromfile(cpp, dtype="<u8")
+    a = np.fromfile(ref, dtype=UT)
+    b = np.fromfile(cpp, dtype=UT)
     size = {"s": 8 * nV * nC, "v": nV * nC, "c": nC}
     per = sum(size[t] for _, t in out)
     head = 2 * nC + 2
@@ -193,10 +199,10 @@ def compare(inp, ref, cpp, diags=None):
             if d.size:
                 bad += 1
                 j = d[0]
-                x, y = a[off + j:off + j + 1].view("<f8")[0], b[off + j:off + j + 1].view("<f8")[0]
+                x, y = a[off + j:off + j + 1].view(FT)[0], b[off + j:off + j + 1].view(FT)[0]
                 print(f"step {s + 1} {name}: {d.size} of {n} differ, first at flat index {j}: ref {x!r} cpp {y!r}")
             off += n
-    hc = np.frombuffer(a.tobytes(), dtype="<f8")
+    hc = np.frombuffer(a.tobytes(), dtype=FT)
     print(f"{nC} cells x {nV} levels, {nsteps} steps: {head + per * nsteps} values, "
           f"{'IDENTICAL' if not bad else str(bad) + ' field-steps differ'}; nonzero values {np.count_nonzero(hc)}")
     return 1 if bad else 0

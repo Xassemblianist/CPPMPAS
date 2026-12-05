@@ -55,29 +55,36 @@ CPPMPAS_HD inline real minr(real a, real b) { return sel_lt(a, b); }
 CPPMPAS_HD inline int maxi(int a, int b) { return a > b ? a : b; }
 CPPMPAS_HD inline int mini(int a, int b) { return a < b ? a : b; }
 
-// folded constants of satvap (the reference object's .rodata)
+// folded constants of satvap (the reference object's .rodata; FP32: the single-precision executable's,
+// __module_cu_gf_MOD_satvap's float operands, gfortran's folding in binary32)
+#if defined(CPPMPAS_SINGLE_PRECISION)
+inline constexpr real kLn10 = 0x1.26bb1cp+1f;        // log(10.)
+inline constexpr real kLog6_1071 = 0x1.9258f8p-1f;   // log(6.1071) / log(10.)
+inline constexpr real kLog1013_246 = 0x1.80bb44p+1f;  // log(1013.246) / log(10.)
+#else
 inline constexpr real kLn10 = 0x1.26bb1bbb55516p+1;        // log(10.)
 inline constexpr real kLog6_1071 = 0x1.9258f81f79246p-1;   // log(6.1071) / log(10.)
 inline constexpr real kLog1013_246 = 0x1.80bb4409e541ap+1;  // log(1013.246) / log(10.)
+#endif
 
 inline constexpr int maxens3 = 16, ens4 = 9;
-inline constexpr real ccnclean = 250., beta = 0.02, tcrit = 258.;  // GF:87-90
+inline constexpr real ccnclean = real(250.), beta = real(0.02), tcrit = real(258.);  // GF:87-90
 
 // GF:4126-4149
 CPPMPAS_HD inline real satvap(real temp2) {
-  const real temp = temp2 - 273.155;
-  if (temp < -20.) {  // ice saturation
-    const real toot = 273.16 / temp2;
+  const real temp = temp2 - real(273.155);
+  if (temp < -real(20.)) {  // ice saturation
+    const real toot = real(273.16) / temp2;
     const real toto = 1 / toot;
-    const real eilog = -9.09718 * (toot - 1) - 3.56654 * (libm::log(toot) / kLn10) + .876793 * (1 - toto) + kLog6_1071;
-    return libm::pow(10., eilog);
+    const real eilog = -real(9.09718) * (toot - 1) - real(3.56654) * (libm::log(toot) / kLn10) + real(.876793) * (1 - toto) + kLog6_1071;
+    return libm::pow(real(10.), eilog);
   }
-  const real tsot = 373.16 / temp2;
-  const real ewlog = -7.90298 * (tsot - 1) + 5.02808 * (libm::log(tsot) / kLn10);
-  const real ewlog2 = ewlog - 1.3816e-07 * (libm::pow(10., 11.344 * (1 - (1 / tsot))) - 1);
-  const real ewlog3 = ewlog2 + .0081328 * (libm::pow(10., -3.49149 * (tsot - 1)) - 1);
+  const real tsot = real(373.16) / temp2;
+  const real ewlog = -real(7.90298) * (tsot - 1) + real(5.02808) * (libm::log(tsot) / kLn10);
+  const real ewlog2 = ewlog - real(1.3816e-07) * (libm::pow(real(10.), real(11.344) * (1 - (1 / tsot))) - 1);
+  const real ewlog3 = ewlog2 + real(.0081328) * (libm::pow(real(10.), -real(3.49149) * (tsot - 1)) - 1);
   const real ewlog4 = ewlog3 + kLog1013_246;
-  return libm::pow(10., ewlog4);
+  return libm::pow(real(10.), ewlog4);
 }
 
 // cup_env with itest = -1 (GF:2265-2397): z is not changed; tv and the AE / BE / HT constants feed nothing here
@@ -86,15 +93,15 @@ CPPMPAS_HD inline void cup_env(const real* z, real* qes, real* he, real* hes, co
   for (int k = 1; k <= ktf; ++k) {  // GF:2331-2349
     if (ierr == 0) {
       const real e = satvap(t[k]);
-      qes[k] = 0.622 * e / maxr(p[k] - e, 1.e-8);
-      if (qes[k] <= 1.E-08) qes[k] = 1.E-08;
+      qes[k] = real(0.622) * e / maxr(p[k] - e, real(1.e-8));
+      if (qes[k] <= real(1.E-08)) qes[k] = real(1.E-08);
       if (qes[k] < q[k]) qes[k] = q[k];
     }
   }
   for (int k = 1; k <= ktf; ++k) {  // GF:2387-2395
     if (ierr == 0) {
-      he[k] = 9.81 * z[k] + 1004. * t[k] + 2.5E06 * q[k];  // itest <= 0
-      hes[k] = 9.81 * z[k] + 1004. * t[k] + 2.5E06 * qes[k];
+      he[k] = real(9.81) * z[k] + real(1004.) * t[k] + real(2.5E06) * q[k];  // itest <= 0
+      hes[k] = real(9.81) * z[k] + real(1004.) * t[k] + real(2.5E06) * qes[k];
       if (he[k] >= hes[k]) he[k] = hes[k];
     }
   }
@@ -106,33 +113,33 @@ CPPMPAS_HD inline void cup_env_clev(const real* t, const real* qes, const real* 
                                     real* hes_cup, real* z_cup, real* p_cup, real* gamma_cup, real* t_cup, real psur,
                                     int ierr, real z1, real xl, real rv, real cp, int ktf) {
   for (int k = 1; k <= ktf; ++k) {  // GF:2456-2467
-    qes_cup[k] = 0.;
-    q_cup[k] = 0.;
-    hes_cup[k] = 0.;
-    he_cup[k] = 0.;
-    z_cup[k] = 0.;
-    p_cup[k] = 0.;
-    t_cup[k] = 0.;
-    gamma_cup[k] = 0.;
+    qes_cup[k] = real(0.);
+    q_cup[k] = real(0.);
+    hes_cup[k] = real(0.);
+    he_cup[k] = real(0.);
+    z_cup[k] = real(0.);
+    p_cup[k] = real(0.);
+    t_cup[k] = real(0.);
+    gamma_cup[k] = real(0.);
   }
   for (int k = 2; k <= ktf; ++k) {  // GF:2468-2483
     if (ierr == 0) {
-      qes_cup[k] = .5 * (qes[k - 1] + qes[k]);
-      q_cup[k] = .5 * (q[k - 1] + q[k]);
-      hes_cup[k] = .5 * (hes[k - 1] + hes[k]);
-      he_cup[k] = .5 * (he[k - 1] + he[k]);
+      qes_cup[k] = real(.5) * (qes[k - 1] + qes[k]);
+      q_cup[k] = real(.5) * (q[k - 1] + q[k]);
+      hes_cup[k] = real(.5) * (hes[k - 1] + hes[k]);
+      he_cup[k] = real(.5) * (he[k - 1] + he[k]);
       if (he_cup[k] > hes_cup[k]) he_cup[k] = hes_cup[k];
-      z_cup[k] = .5 * (z[k - 1] + z[k]);
-      p_cup[k] = .5 * (p[k - 1] + p[k]);
-      t_cup[k] = .5 * (t[k - 1] + t[k]);
+      z_cup[k] = real(.5) * (z[k - 1] + z[k]);
+      p_cup[k] = real(.5) * (p[k - 1] + p[k]);
+      t_cup[k] = real(.5) * (t[k - 1] + t[k]);
       gamma_cup[k] = (xl / cp) * (xl / (rv * t_cup[k] * t_cup[k])) * qes_cup[k];
     }
   }
   if (ierr == 0) {  // GF:2484-2500 (z_cup(1) and p_cup(1) are set twice; the first values are overwritten)
     qes_cup[1] = qes[1];
     q_cup[1] = q[1];
-    hes_cup[1] = 9.81 * z1 + 1004. * t[1] + 2.5e6 * qes[1];
-    he_cup[1] = 9.81 * z1 + 1004. * t[1] + 2.5e6 * q[1];
+    hes_cup[1] = real(9.81) * z1 + real(1004.) * t[1] + real(2.5e6) * qes[1];
+    he_cup[1] = real(9.81) * z1 + real(1004.) * t[1] + real(2.5e6) * q[1];
     z_cup[1] = z1;
     p_cup[1] = psur;
     t_cup[1] = t[1];
@@ -198,9 +205,9 @@ CPPMPAS_HD inline void cup_kbcon(real cap_inc, int iloop, int& k22, int& kbcon, 
     if (kbcon - k22 == 1) return;  // GF:3069-3070
     if (iloop == 5 && (kbcon - k22) == 0) return;
     real pbcdif = -p_cup[kbcon] + p_cup[k22];  // GF:3071-3077
-    real plus = maxr(cap_max - real(iloop - 1) * cap_inc, 25.);
+    real plus = maxr(cap_max - real(iloop - 1) * cap_inc, real(25.));
     if (iloop == 4) plus = cap_max;
-    if (iloop == 5) plus = 25.;
+    if (iloop == 5) plus = real(25.);
     if (iloop == 5 && cap_max > 25) pbcdif = -p_cup[kbcon] + cap_max;
     if (pbcdif > plus) {  // GF:3078-3100
       k22 = k22 + 1;
@@ -220,16 +227,16 @@ CPPMPAS_HD inline void cup_kbcon(real cap_inc, int iloop, int& k22, int& kbcon, 
 // GF:3283-3350
 CPPMPAS_HD inline real cup_up_aa0(const real* z, const real* zu, const real* dby, const real* gamma_cup,
                                   const real* t_cup, int kbcon, int ktop, int ierr, int ktf) {
-  real aa0 = 0.;
+  real aa0 = real(0.);
   for (int k = 2; k <= ktf; ++k) {
     if (ierr != 0) continue;
     if (k <= kbcon) continue;
     if (k > ktop) continue;
     const real dz = z[k] - z[k - 1];
-    const real da = zu[k] * dz * (9.81 / (1004. * ((t_cup[k])))) * dby[k - 1] / (1. + gamma_cup[k]);
-    if (k == ktop && da <= 0.) continue;
+    const real da = zu[k] * dz * (real(9.81) / (real(1004.) * ((t_cup[k])))) * dby[k - 1] / (real(1.) + gamma_cup[k]);
+    if (k == ktop && da <= real(0.)) continue;
     aa0 = aa0 + da;
-    if (aa0 < 0.) aa0 = 0.;
+    if (aa0 < real(0.)) aa0 = real(0.);
   }
   return aa0;
 }
@@ -240,12 +247,12 @@ CPPMPAS_HD inline void cup_dd_moisture_new(const real* zd, const real* hcd, cons
                                            const real* dd_massentr, const real* dd_massdetr, int jmin, int& ierr,
                                            const real* gamma_cup, real& pwev, real& bu, real* qrcd, const real* q,
                                            int iloop, real xl, int ktf) {
-  bu = 0.;
-  pwev = 0.;
+  bu = real(0.);
+  pwev = real(0.);
   for (int k = 1; k <= ktf; ++k) {
-    qcd[k] = 0.;
-    qrcd[k] = 0.;
-    pwd[k] = 0.;
+    qcd[k] = real(0.);
+    qrcd[k] = real(0.);
+    pwd[k] = real(0.);
   }
   if (ierr != 0) return;
   int k = jmin;  // GF:2204-2218
@@ -253,23 +260,23 @@ CPPMPAS_HD inline void cup_dd_moisture_new(const real* zd, const real* hcd, cons
   qcd[k] = q_cup[k];
   real dh = hcd[k] - hes_cup[k];
   if (dh < 0)
-    qrcd[k] = (qes_cup[k] + (1. / xl) * (gamma_cup[k] / (1. + gamma_cup[k])) * dh);
+    qrcd[k] = (qes_cup[k] + (real(1.) / xl) * (gamma_cup[k] / (real(1.) + gamma_cup[k])) * dh);
   else
     qrcd[k] = qes_cup[k];
-  pwd[jmin] = zd[jmin] * minr(qcd[k] - qrcd[k], 0.);
+  pwd[jmin] = zd[jmin] * minr(qcd[k] - qrcd[k], real(0.));
   qcd[k] = qrcd[k];
   pwev = pwev + pwd[jmin];
   bu = dz * dh;
   for (int ki = jmin - 1; ki >= 1; --ki) {  // GF:2219-2247
     dz = z_cup[ki + 1] - z_cup[ki];
-    qcd[ki] = (qcd[ki + 1] * zd[ki + 1] - .5 * dd_massdetr[ki] * qcd[ki + 1] + dd_massentr[ki] * q[ki]) /
-              (zd[ki + 1] - .5 * dd_massdetr[ki] + dd_massentr[ki]);
+    qcd[ki] = (qcd[ki + 1] * zd[ki + 1] - real(.5) * dd_massdetr[ki] * qcd[ki + 1] + dd_massentr[ki] * q[ki]) /
+              (zd[ki + 1] - real(.5) * dd_massdetr[ki] + dd_massentr[ki]);
     dh = hcd[ki] - hes_cup[ki];
     bu = bu + dz * dh;
-    qrcd[ki] = qes_cup[ki] + (1. / xl) * (gamma_cup[ki] / (1. + gamma_cup[ki])) * dh;
+    qrcd[ki] = qes_cup[ki] + (real(1.) / xl) * (gamma_cup[ki] / (real(1.) + gamma_cup[ki])) * dh;
     real dqeva = qcd[ki] - qrcd[ki];
-    if (dqeva > 0.) {
-      dqeva = 0.;
+    if (dqeva > real(0.)) {
+      dqeva = real(0.);
       qrcd[ki] = qcd[ki];
     }
     pwd[ki] = zd[ki] * dqeva;
@@ -289,15 +296,15 @@ CPPMPAS_HD inline void cup_up_moisture(int ierr, const real* z_cup, real* qc, re
                                        const real* qe_cup, real xl, real zqexec, const real* up_massentr,
                                        const real* up_massdetr, real& psum, int ktf) {
   constexpr int use_excess = 0;
-  const real c0 = .002;
-  pwav = 0.;
-  psum = 0.;
+  const real c0 = real(.002);
+  pwav = real(0.);
+  psum = real(0.);
   for (int k = 1; k <= ktf; ++k) {  // GF:3889-3901
-    pw[k] = 0.;
-    qc[k] = 0.;
+    pw[k] = real(0.);
+    qc[k] = real(0.);
     if (ierr == 0) qc[k] = qes_cup[k];
-    clw_all[k] = 0.;
-    qrc[k] = 0.;
+    clw_all[k] = real(0.);
+    qrc[k] = real(0.);
   }
   if (ierr == 0) {  // GF:3902-3918
     for (int k = 2; k <= kbcon - 1; ++k) {
@@ -316,19 +323,19 @@ CPPMPAS_HD inline void cup_up_moisture(int ierr, const real* z_cup, real* qc, re
     if (k < kbcon) continue;
     if (k > ktop) continue;
     const real dz = z_cup[k] - z_cup[k - 1];
-    const real qrch = qes_cup[k] + (1. / xl) * (gamma_cup[k] / (1. + gamma_cup[k])) * dby[k];
-    qc[k] = (qc[k - 1] * zu[k - 1] - .5 * up_massdetr[k - 1] * qc[k - 1] + up_massentr[k - 1] * q[k - 1]) /
-            (zu[k - 1] - .5 * up_massdetr[k - 1] + up_massentr[k - 1]);
+    const real qrch = qes_cup[k] + (real(1.) / xl) * (gamma_cup[k] / (real(1.) + gamma_cup[k])) * dby[k];
+    qc[k] = (qc[k - 1] * zu[k - 1] - real(.5) * up_massdetr[k - 1] * qc[k - 1] + up_massentr[k - 1] * q[k - 1]) /
+            (zu[k - 1] - real(.5) * up_massdetr[k - 1] + up_massentr[k - 1]);
     if (qc[k] <= qrch) qc[k] = qrch;
     clw_all[k] = qc[k] - qrch;
     qrc[k] = (qc[k] - qrch);
     // autoconv = 1 (GF:4025-4041)
-    qrc[k] = ((qc[k] - qrch) * zu[k] - qrc[k - 1] * (.5 * up_massdetr[k - 1])) /
-             (zu[k] + .5 * up_massdetr[k - 1] + c0 * dz * zu[k]);
+    qrc[k] = ((qc[k] - qrch) * zu[k] - qrc[k - 1] * (real(.5) * up_massdetr[k - 1])) /
+             (zu[k] + real(.5) * up_massdetr[k - 1] + c0 * dz * zu[k]);
     pw[k] = c0 * dz * qrc[k] * zu[k];
     if (qrc[k] < 0) {
-      qrc[k] = 0.;
-      pw[k] = 0.;
+      qrc[k] = real(0.);
+      pw[k] = real(0.);
     }
     qc[k] = qrc[k] + qrch;
     pwav = pwav + pw[k];  // GF:4045-4046
@@ -340,9 +347,9 @@ CPPMPAS_HD inline void cup_up_moisture(int ierr, const real* z_cup, real* qc, re
 CPPMPAS_HD inline void cup_dd_edt(int ierr, const real* us, const real* vs, const real* z, int ktop, int kbcon,
                                   real& edt, const real* p, real pwav, real pwev, real edtmax, real edtmin, real& edtc,
                                   int ktf) {
-  edt = 0.;
-  real vws = 0., sdp = 0., vshear = 0.;
-  edtc = 0.;
+  edt = real(0.);
+  real vws = real(0.), sdp = real(0.), vshear = real(0.);
+  edtc = real(0.);
   for (int kk = 1; kk <= ktf - 1; ++kk) {  // GF:2056-2068
     if (ierr != 0) continue;
     if (kk <= mini(ktop, ktf) && kk >= kbcon) {
@@ -351,22 +358,22 @@ CPPMPAS_HD inline void cup_dd_edt(int ierr, const real* us, const real* vs, cons
                       (p[kk] - p[kk + 1]);
       sdp = sdp + p[kk] - p[kk + 1];
     }
-    if (kk == ktf - 1) vshear = 1.e3 * vws / sdp;
+    if (kk == ktf - 1) vshear = real(1.e3) * vws / sdp;
   }
   if (ierr == 0) {  // GF:2069-2113
-    real pef = (1.591 - .639 * vshear + .0953 * (vshear * vshear) - .00496 * (vshear * vshear * vshear));
-    if (pef > 0.9) pef = 0.9;
-    if (pef < 0.1) pef = 0.1;
-    const real zkbc = z[kbcon] * 3.281e-3;
-    real prezk = .02;
-    if (zkbc > 3.)
-      prezk = .96729352 + zkbc * (-.70034167 + zkbc * (.162179896 + zkbc * (-1.2569798E-2 + zkbc * (4.2772E-4 - zkbc * 5.44E-6))));
-    if (zkbc > 25) prezk = 2.4;
-    real pefb = 1. / (1. + prezk);
-    if (pefb > 0.9) pefb = 0.9;
-    if (pefb < 0.1) pefb = 0.1;
-    edt = 1. - .5 * (pefb + pef);
-    const real einc = .2 * edt;
+    real pef = (real(1.591) - real(.639) * vshear + real(.0953) * (vshear * vshear) - real(.00496) * (vshear * vshear * vshear));
+    if (pef > real(0.9)) pef = real(0.9);
+    if (pef < real(0.1)) pef = real(0.1);
+    const real zkbc = z[kbcon] * real(3.281e-3);
+    real prezk = real(.02);
+    if (zkbc > real(3.))
+      prezk = real(.96729352) + zkbc * (-real(.70034167) + zkbc * (real(.162179896) + zkbc * (-real(1.2569798E-2) + zkbc * (real(4.2772E-4) - zkbc * real(5.44E-6)))));
+    if (zkbc > 25) prezk = real(2.4);
+    real pefb = real(1.) / (real(1.) + prezk);
+    if (pefb > real(0.9)) pefb = real(0.9);
+    if (pefb < real(0.1)) pefb = real(0.1);
+    edt = real(1.) - real(.5) * (pefb + pef);
+    const real einc = real(.2) * edt;
     edtc = edt + real(1 - 2) * einc;  // k = 1
   }
   if (ierr == 0) {  // GF:2114-2122
@@ -383,47 +390,47 @@ CPPMPAS_HD inline void cup_forcing_ens_3d(real& closure_n, real xland, real& aa0
                                           real mconv, const real* omeg, int k22, const real* pr_ens, int kbcon,
                                           int icoic) {
   const real fens4 = real(ens4);
-  real ens_adj = 1.;
+  real ens_adj = real(1.);
   if (ierr > 995) {  // GF:2630-2633
-    aa0 = 0.;
+    aa0 = real(0.);
     ierr = 0;
   }
   if (ierr == 0) {
-    ens_adj = 1.;  // GF:2635-2637
-    if (ierr2 > 0 && ierr3 == 0) ens_adj = 0.;
-    if (ierr2 > 0 && ierr3 > 0) ens_adj = 0.;
-    real a_ave = 0.;  // GF:2643-2650
+    ens_adj = real(1.);  // GF:2635-2637
+    if (ierr2 > 0 && ierr3 == 0) ens_adj = real(0.);
+    if (ierr2 > 0 && ierr3 > 0) ens_adj = real(0.);
+    real a_ave = real(0.);  // GF:2643-2650
     for (int ne = 1; ne <= ens4; ++ne) a_ave = a_ave + axx;
-    a_ave = maxr(a_ave / fens4, 0.);
+    a_ave = maxr(a_ave / fens4, real(0.));
     a_ave = minr(a_ave, aa1);
-    a_ave = maxr(a_ave, 0.);
+    a_ave = maxr(a_ave, real(0.));
     real xff_ens3[maxens3 + 1];
-    for (int ne = 1; ne <= 16; ++ne) xff_ens3[ne] = 0.;
+    for (int ne = 1; ne <= 16; ++ne) xff_ens3[ne] = real(0.);
     const real xff0 = (aa1 - aa0) / dtime;  // GF:2654-2668
-    xff_ens3[1] = maxr((aa1 - aa0) / dtime, 0.);
-    xff_ens3[2] = maxr((a_ave - aa0) / dtime, 0.);
-    xff_ens3[3] = maxr((aa1 - aa0) / dtime, 0.);
-    xff_ens3[13] = maxr((aa1 - aa0) / dtime, 0.);
-    xff_ens3[14] = 0.;  // GF:2677-2686
-    for (int ne = 1; ne <= ens4; ++ne) xff_ens3[14] = xff_ens3[14] - omeg[k22] / (fens4 * 9.81);
-    if (xff_ens3[14] < 0.) xff_ens3[14] = 0.;
-    xff_ens3[5] = 0.;
-    for (int ne = 1; ne <= ens4; ++ne) xff_ens3[5] = xff_ens3[5] - omeg[kbcon] / (fens4 * 9.81);
-    if (xff_ens3[5] < 0.) xff_ens3[5] = 0.;
-    xff_ens3[4] = -omeg[2] / 9.81;  // GF:2690-2709
+    xff_ens3[1] = maxr((aa1 - aa0) / dtime, real(0.));
+    xff_ens3[2] = maxr((a_ave - aa0) / dtime, real(0.));
+    xff_ens3[3] = maxr((aa1 - aa0) / dtime, real(0.));
+    xff_ens3[13] = maxr((aa1 - aa0) / dtime, real(0.));
+    xff_ens3[14] = real(0.);  // GF:2677-2686
+    for (int ne = 1; ne <= ens4; ++ne) xff_ens3[14] = xff_ens3[14] - omeg[k22] / (fens4 * real(9.81));
+    if (xff_ens3[14] < real(0.)) xff_ens3[14] = real(0.);
+    xff_ens3[5] = real(0.);
+    for (int ne = 1; ne <= ens4; ++ne) xff_ens3[5] = xff_ens3[5] - omeg[kbcon] / (fens4 * real(9.81));
+    if (xff_ens3[5] < real(0.)) xff_ens3[5] = real(0.);
+    xff_ens3[4] = -omeg[2] / real(9.81);  // GF:2690-2709
     for (int k = 2; k <= kbcon - 1; ++k)
       for (int ne = 1; ne <= ens4; ++ne) {
-        const real xomg = -omeg[k] / 9.81;
+        const real xomg = -omeg[k] / real(9.81);
         if (xomg < xff_ens3[4]) xff_ens3[4] = xomg;
       }
-    if (xff_ens3[4] < 0.) xff_ens3[4] = 0.;
-    xff_ens3[6] = -omeg[2] / 9.81;
+    if (xff_ens3[4] < real(0.)) xff_ens3[4] = real(0.);
+    xff_ens3[6] = -omeg[2] / real(9.81);
     for (int k = 2; k <= kbcon - 1; ++k)
       for (int ne = 1; ne <= ens4; ++ne) {
-        const real xomg = -omeg[k] / 9.81;
+        const real xomg = -omeg[k] / real(9.81);
         if (xomg > xff_ens3[6]) xff_ens3[6] = xomg;
       }
-    if (xff_ens3[6] < 0.) xff_ens3[6] = 0.;
+    if (xff_ens3[6] < real(0.)) xff_ens3[6] = real(0.);
     xff_ens3[5] = xff_ens3[6];
     xff_ens3[4] = xff_ens3[6];
     xff_ens3[7] = mconv;  // GF:2714-2728
@@ -436,28 +443,28 @@ CPPMPAS_HD inline void cup_forcing_ens_3d(real& closure_n, real xland, real& aa0
     for (int ne = 2; ne <= ens4; ++ne) xff_ens3[9] = xff_ens3[9] + mconv;
     xff_ens3[9] = xff_ens3[9] / fens4;
     xff_ens3[15] = mconv;  // GF:2736
-    xff_ens3[10] = aa0 / (60. * 20.);  // GF:2741-2750
-    xff_ens3[11] = aa0 / (60. * 20.);
-    xff_ens3[16] = aa0 / (60. * 20.);
-    xff_ens3[12] = aa0 / (60. * 20.);
+    xff_ens3[10] = aa0 / (real(60.) * real(20.));  // GF:2741-2750
+    xff_ens3[11] = aa0 / (real(60.) * real(20.));
+    xff_ens3[16] = aa0 / (real(60.) * real(20.));
+    xff_ens3[12] = aa0 / (real(60.) * real(20.));
     if (icoic == 0) {  // GF:2755-2768
-      if (xff0 < 0.) {
-        xff_ens3[1] = 0.;
-        xff_ens3[2] = 0.;
-        xff_ens3[3] = 0.;
-        xff_ens3[13] = 0.;
-        xff_ens3[10] = 0.;
-        xff_ens3[11] = 0.;
-        xff_ens3[12] = 0.;
+      if (xff0 < real(0.)) {
+        xff_ens3[1] = real(0.);
+        xff_ens3[2] = real(0.);
+        xff_ens3[3] = real(0.);
+        xff_ens3[13] = real(0.);
+        xff_ens3[10] = real(0.);
+        xff_ens3[11] = real(0.);
+        xff_ens3[12] = real(0.);
       }
-      if (xff0 < 0 && xland < 0.1)
-        for (int ne = 1; ne <= 16; ++ne) xff_ens3[ne] = 0.;
+      if (xff0 < 0 && xland < real(0.1))
+        for (int ne = 1; ne <= 16; ++ne) xff_ens3[ne] = real(0.);
     }
     real xk = (xaa0 - aa1) / mbdt;  // GF:2773-2780
-    if (xk <= 0 && xk > -1.e-2) xk = -1.e-2;
-    if (xk > 0 && xk < 1.e-2) xk = 1.e-2;
+    if (xk <= 0 && xk > -real(1.e-2)) xk = -real(1.e-2);
+    if (xk > 0 && xk < real(1.e-2)) xk = real(1.e-2);
     // ne = 1 (GF:2784-2949), nall = 0
-    if (xland < 0.1) {  // GF:2806-2824 (maxens > 0)
+    if (xland < real(0.1)) {  // GF:2806-2824 (maxens > 0)
       if (ierr2 > 0 || ierr3 > 0) {
         xff_ens3[1] = ens_adj * xff_ens3[1];
         xff_ens3[2] = ens_adj * xff_ens3[2];
@@ -474,36 +481,36 @@ CPPMPAS_HD inline void cup_forcing_ens_3d(real& closure_n, real xland, real& aa0
       }
     }
     // iresulte = 1 (GF:2833-2836)
-    if (xff0 >= 0.) {  // GF:2842-2848
-      if (xff_ens3[1] > 0) xf_ens[1] = maxr(-xff_ens3[1] / xk, 0.);
-      if (xff_ens3[2] > 0) xf_ens[2] = maxr(-xff_ens3[2] / xk, 0.);
-      if (xff_ens3[3] > 0) xf_ens[3] = maxr(-xff_ens3[3] / xk, 0.);
-      if (xff_ens3[13] > 0) xf_ens[13] = maxr(-xff_ens3[13] / xk, 0.);
+    if (xff0 >= real(0.)) {  // GF:2842-2848
+      if (xff_ens3[1] > 0) xf_ens[1] = maxr(-xff_ens3[1] / xk, real(0.));
+      if (xff_ens3[2] > 0) xf_ens[2] = maxr(-xff_ens3[2] / xk, real(0.));
+      if (xff_ens3[3] > 0) xf_ens[3] = maxr(-xff_ens3[3] / xk, real(0.));
+      if (xff_ens3[13] > 0) xf_ens[13] = maxr(-xff_ens3[13] / xk, real(0.));
     }
-    xf_ens[4] = maxr(xff_ens3[4], 0.);  // GF:2852-2870
-    xf_ens[5] = maxr(xff_ens3[5], 0.);
-    xf_ens[6] = maxr(xff_ens3[6], 0.);
-    xf_ens[14] = maxr(xff_ens3[14], 0.);
-    real a1 = maxr(pr_ens[7], 1.e-3);
-    xf_ens[7] = maxr(xff_ens3[7] / a1, 0.);
-    a1 = maxr(pr_ens[8], 1.e-3);
-    xf_ens[8] = maxr(xff_ens3[8] / a1, 0.);
-    a1 = maxr(pr_ens[9], 1.e-3);
-    xf_ens[9] = maxr(xff_ens3[9] / a1, 0.);
-    a1 = maxr(pr_ens[15], 1.e-3);
-    xf_ens[15] = maxr(xff_ens3[15] / a1, 0.);
-    if (xk < 0.) {
-      xf_ens[10] = maxr(-xff_ens3[10] / xk, 0.);
-      xf_ens[11] = maxr(-xff_ens3[11] / xk, 0.);
-      xf_ens[12] = maxr(-xff_ens3[12] / xk, 0.);
-      xf_ens[16] = maxr(-xff_ens3[16] / xk, 0.);
+    xf_ens[4] = maxr(xff_ens3[4], real(0.));  // GF:2852-2870
+    xf_ens[5] = maxr(xff_ens3[5], real(0.));
+    xf_ens[6] = maxr(xff_ens3[6], real(0.));
+    xf_ens[14] = maxr(xff_ens3[14], real(0.));
+    real a1 = maxr(pr_ens[7], real(1.e-3));
+    xf_ens[7] = maxr(xff_ens3[7] / a1, real(0.));
+    a1 = maxr(pr_ens[8], real(1.e-3));
+    xf_ens[8] = maxr(xff_ens3[8] / a1, real(0.));
+    a1 = maxr(pr_ens[9], real(1.e-3));
+    xf_ens[9] = maxr(xff_ens3[9] / a1, real(0.));
+    a1 = maxr(pr_ens[15], real(1.e-3));
+    xf_ens[15] = maxr(xff_ens3[15] / a1, real(0.));
+    if (xk < real(0.)) {
+      xf_ens[10] = maxr(-xff_ens3[10] / xk, real(0.));
+      xf_ens[11] = maxr(-xff_ens3[11] / xk, real(0.));
+      xf_ens[12] = maxr(-xff_ens3[12] / xk, real(0.));
+      xf_ens[16] = maxr(-xff_ens3[16] / xk, real(0.));
     }
     if (icoic >= 1) {  // GF:2871-2889, in order
-      closure_n = 0.;
+      closure_n = real(0.);
       for (int n = 1; n <= 16; ++n) xf_ens[n] = xf_ens[icoic];
     }
   } else if (ierr != 20 && ierr != 0) {  // GF:2976-2980
-    for (int n = 1; n <= 16; ++n) xf_ens[n] = 0.;
+    for (int n = 1; n <= 16; ++n) xf_ens[n] = real(0.);
   }
 }
 
@@ -516,38 +523,38 @@ CPPMPAS_HD inline void cup_output_ens_3d(real* xf_ens, int& ierr, const real* de
                                          const real* pr_ens, real sig, int ktf) {
   constexpr int nx = 1;
   for (int k = 1; k <= ktf; ++k) {  // GF:3675-3684
-    outtem[k] = 0.;
-    outq[k] = 0.;
-    outqc[k] = 0.;
-    subt[k] = 0.;
-    subq[k] = 0.;
-    sub_mas[k] = 0.;
+    outtem[k] = real(0.);
+    outq[k] = real(0.);
+    outqc[k] = real(0.);
+    subt[k] = real(0.);
+    subq[k] = real(0.);
+    sub_mas[k] = real(0.);
   }
-  pre = 0.;
-  xmb = 0.;
-  real xfac1 = 0.;
+  pre = real(0.);
+  xmb = real(0.);
+  real xfac1 = real(0.);
   if (ierr == 0)  // GF:3692-3701
     for (int n = 1; n <= 16; ++n)
-      if (pr_ens[n] <= 0.) xf_ens[n] = 0.;
+      if (pr_ens[n] <= real(0.)) xf_ens[n] = real(0.);
   if (ierr == 0) {  // GF:3708-3737
     int k = 0;
-    real xmb_ave = 0.;
+    real xmb_ave = real(0.);
     for (int n = 1; n <= 16; ++n) {
       k = k + 1;
       xmb_ave = xmb_ave + xf_ens[n];
     }
     xmb_ave = xmb_ave / real(k);
-    if (xmb_ave <= 0.) {
+    if (xmb_ave <= real(0.)) {
       ierr = 13;
-      xmb_ave = 0.;
+      xmb_ave = real(0.);
     }
     xmb = sig * xmb_ave;
-    if (xmb == 0.) ierr = 19;
-    if (xmb > 100.) ierr = 19;
+    if (xmb == real(0.)) ierr = 19;
+    if (xmb > real(100.)) ierr = 19;
     xfac1 = xmb;
   }
   for (int k = 1; k <= ktf; ++k) {  // GF:3738-3765
-    real dtt = 0., dtts = 0., dtq = 0., dtqs = 0., dtqc = 0., dtpw = 0.;
+    real dtt = real(0.), dtts = real(0.), dtq = real(0.), dtqs = real(0.), dtqc = real(0.), dtpw = real(0.);
     if (ierr == 0 && k <= ktop) {
       dtt = dtt + dellat[k];  // n = 1..nx
       dtts = dtts + subt_ens[k];
@@ -571,13 +578,13 @@ CPPMPAS_HD inline void cup_output_ens_3d(real* xf_ens, int& ierr, const real* de
 // GF:3475-3566
 CPPMPAS_HD inline void neg_check(real* subt, real* subq, real dt, const real* q, real* outq, real* outt, real* outqc,
                                  real& pret, int ktf) {
-  real thresh = 300.01;
+  real thresh = real(300.01);
   {
-    real qmemf = 1.;
+    real qmemf = real(1.);
     for (int k = 1; k <= ktf; ++k) {
-      const real qmem = (subt[k] + outt[k]) * 86400.;
-      if (qmem > 2. * thresh) {
-        const real qmem2 = 2. * thresh / qmem;
+      const real qmem = (subt[k] + outt[k]) * real(86400.);
+      if (qmem > real(2.) * thresh) {
+        const real qmem2 = real(2.) * thresh / qmem;
         qmemf = minr(qmemf, qmem2);
       }
       if (qmem < -thresh) {
@@ -594,18 +601,18 @@ CPPMPAS_HD inline void neg_check(real* subt, real* subq, real dt, const real* q,
     }
     pret = pret * qmemf;
   }
-  thresh = 1.e-10;
+  thresh = real(1.e-10);
   {
-    real qmemf = 1.;
+    real qmemf = real(1.);
     for (int k = 1; k <= ktf - 1; ++k) {
       const real qmem = subq[k] + outq[k];
-      if (std::fabs(qmem) > 0.) {
+      if (std::fabs(qmem) > real(0.)) {
         const real qtest = q[k] + (subq[k] + outq[k]) * dt;
         if (qtest < thresh) {
           const real qmem1 = outq[k] + subq[k];
           const real qmem2 = (thresh - q[k]) / dt;
           qmemf = minr(qmemf, qmem2 / qmem1);
-          qmemf = maxr(qmemf, 0.);
+          qmemf = maxr(qmemf, real(0.));
         }
       }
     }
@@ -739,49 +746,49 @@ CPPMPAS_HD inline void cup_gf(const GfColumn& c, real dtime, real xl, real rv, r
   real xf_ens[maxens3 + 1] = {}, pr_ens[maxens3 + 1] = {};
 
   const int levadj = 5;  // GF:733-737
-  const real zustart = .1, zufinal = 1.;
-  real closure_n = 16.;  // GF:738-745
-  real xland1 = 1.;
-  if (c.xland > 1.5) xland1 = 0.;
-  const real cap_max_increment = 25.;
+  const real zustart = real(.1), zufinal = real(1.);
+  real closure_n = real(16.);  // GF:738-745
+  real xland1 = real(1.);
+  if (c.xland > real(1.5)) xland1 = real(0.);
+  const real cap_max_increment = real(25.);
 
   // GF:752-768
-  real entr_rate = 7.e-5;
-  real radius = .2 / entr_rate;
-  real frh = 3.14 * (radius * radius) / c.dx / c.dx;
-  if (frh > 0.7) {
-    frh = .7;
-    radius = std::sqrt(frh * c.dx * c.dx / 3.14);
-    entr_rate = .2 / radius;
+  real entr_rate = real(7.e-5);
+  real radius = real(.2) / entr_rate;
+  real frh = real(3.14) * (radius * radius) / c.dx / c.dx;
+  if (frh > real(0.7)) {
+    frh = real(.7);
+    radius = std::sqrt(frh * c.dx * c.dx / real(3.14));
+    entr_rate = real(.2) / radius;
   }
-  const real sig = (1. - frh) * (1. - frh);
+  const real sig = (real(1.) - frh) * (real(1.) - frh);
   real mentrd_rate = entr_rate;
   const real xlamdd = mentrd_rate;
 
   for (int k = 1; k <= ktf; ++k) {  // GF:773-784
     z[k] = zo[k];
     xz[k] = zo[k];
-    o.cupclw[k] = 0.;
-    cd[k] = 1. * entr_rate;
+    o.cupclw[k] = real(0.);
+    cd[k] = real(1.) * entr_rate;
     cdd[k] = xlamdd;
-    hcdo[k] = 0.;
-    qrcdo[k] = 0.;
-    dellaqc[k] = 0.;
+    hcdo[k] = real(0.);
+    qrcdo[k] = real(0.);
+    dellaqc[k] = real(0.);
   }
-  const real edtmax = 1., edtmin = .1;  // GF:828-838
-  const real depth_min = 1000.;
-  const real cap_maxs = 75.;
+  const real edtmax = real(1.), edtmin = real(.1);  // GF:828-838
+  const real depth_min = real(1000.);
+  const real cap_maxs = real(75.);
   int kbmax = 1;  // GF:839-853
-  real aa0 = 0., aa1 = 0., edt = 0.;
+  real aa0 = real(0.), aa1 = real(0.), edt = real(0.);
   const int kstabm = ktf - 1;
   int ierr = 0, ierr2 = 0, ierr3 = 0;
   const real cap_max = cap_maxs;
-  const real zkbmax = 4000., zcutdown = 3000., z_detr = 1250.;  // GF:857-865
-  const real mbdt_ens1 = (real(1) - 3.) * dtime * 1.e-3 + dtime * 5.E-03;  // GF:867-869
+  const real zkbmax = real(4000.), zcutdown = real(3000.), z_detr = real(1250.);  // GF:857-865
+  const real mbdt_ens1 = (real(1) - real(3.)) * dtime * real(1.e-3) + dtime * real(5.E-03);  // GF:867-869
   if (ierr != 20)  // GF:876-883
     for (int k = 1; k <= 16; ++k) {
-      xf_ens[k] = 0.;
-      pr_ens[k] = 0.;
+      xf_ens[k] = real(0.);
+      pr_ens[k] = real(0.);
     }
 
   // GF:887-908
@@ -793,7 +800,7 @@ CPPMPAS_HD inline void cup_gf(const GfColumn& c, real dtime, real xl, real rv, r
                tn_cup, psur, ierr, z1, xl, rv, cp, ktf);
   int kdet = 0;  // set below wherever it is read
   if (ierr == 0) {  // GF:909-934
-    if (c.aaeq < -0.1) ierr = 20;
+    if (c.aaeq < -real(0.1)) ierr = 20;
     for (int k = 1; k <= ktf; ++k)
       if (zo_cup[k] > zkbmax + z1) {
         kbmax = k;
@@ -810,11 +817,11 @@ CPPMPAS_HD inline void cup_gf(const GfColumn& c, real dtime, real xl, real rv, r
   int k22 = cup_maximi(heo_cup, 3, kbmax, ierr);
   if (ierr == 0) {
     frh = q_cup[k22] / qes_cup[k22];
-    if (omeg[k22] < 0. && frh >= 0.99 && sig < 0.091) ierr = 1200;
+    if (omeg[k22] < real(0.) && frh >= real(0.99) && sig < real(0.091)) ierr = 1200;
     if (k22 >= kbmax) ierr = 2;
   }
   // GF:970-982
-  real hkb = 0., hkbo = 0.;
+  real hkb = real(0.), hkbo = real(0.);
   if (ierr == 0) {
     hkb = he_cup[k22];
     hkbo = heo_cup[k22] + real(use_excess) * (xl * c.zqexec + cp * c.ztexec);
@@ -825,16 +832,16 @@ CPPMPAS_HD inline void cup_gf(const GfColumn& c, real dtime, real xl, real rv, r
   if (ierr == 0)  // GF:997-1004
     for (int k = k22; k <= kbcon; ++k) {
       frh = q_cup[k] / qes_cup[k];
-      if (omeg[k] < -1.e-6 && frh >= 0.99 && sig < 0.091) ierr = 1200;
+      if (omeg[k] < -real(1.e-6) && frh >= real(0.99) && sig < real(0.091)) ierr = 1200;
     }
 
   // GF:1021-1100: smooth normalized mass flux profile
   int kbegzu = 0;
-  real zuhe = 0., dh = 0., dz = 0.;
+  real zuhe = real(0.), dh = real(0.), dz = real(0.);
   if (ierr == 0) {
     for (int k = 1; k <= ktf; ++k) {
-      frh = minr(qo_cup[k] / qeso_cup[k], 1.);
-      entr_rate_2d[k] = entr_rate * (1.3 - frh);
+      frh = minr(qo_cup[k] / qeso_cup[k], real(1.));
+      entr_rate_2d[k] = entr_rate * (real(1.3) - frh);
     }
     zuhe = zustart;
     int kstart = 1;
@@ -842,8 +849,8 @@ CPPMPAS_HD inline void cup_gf(const GfColumn& c, real dtime, real xl, real rv, r
     dh = zuhe - frh * (real(kstart * kstart));
     for (int k = kstart; k <= kbcon - 1; ++k) {
       dz = z_cup[k + 1] - z_cup[k];
-      if (p_cup[k] > p_cup[kstabi]) cd[k] = 1.e-6;
-      entr_rate_2d[k] = ((frh * (real((k + 1) * (k + 1))) + dh) / zuhe - 1. + cd[k] * dz) / dz;
+      if (p_cup[k] > p_cup[kstabi]) cd[k] = real(1.e-6);
+      entr_rate_2d[k] = ((frh * (real((k + 1) * (k + 1))) + dh) / zuhe - real(1.) + cd[k] * dz) / dz;
       zuhe = zuhe + entr_rate_2d[k] * dz * zuhe - cd[k] * dz * zuhe;
     }
     kbegzu = kstabi + 4;
@@ -852,7 +859,7 @@ CPPMPAS_HD inline void cup_gf(const GfColumn& c, real dtime, real xl, real rv, r
     for (int k = 1; k <= ktf; ++k) cd[k] = entr_rate_2d[kbcon];
     for (int k = kbcon; k <= kbegzu; ++k) {
       cd[k] = entr_rate_2d[kbcon];
-      if (p_cup[k] > p_cup[kstabi]) cd[k] = 1.e-6;
+      if (p_cup[k] > p_cup[kstabi]) cd[k] = real(1.e-6);
       dz = z_cup[k + 1] - z_cup[k];
       zuhe = zuhe + entr_rate_2d[k] * dz * zuhe - cd[k] * dz * zuhe;
     }
@@ -863,11 +870,11 @@ CPPMPAS_HD inline void cup_gf(const GfColumn& c, real dtime, real xl, real rv, r
       }
     kfinalzu = maxi(kfinalzu, kbegzu + 1);
     kfinalzu = mini(kfinalzu, ktf - 1);
-    frh = -(0.2 - zuhe) / ((real(kfinalzu * kfinalzu)) - (real(kbegzu * kbegzu)));
+    frh = -(real(0.2) - zuhe) / ((real(kfinalzu * kfinalzu)) - (real(kbegzu * kbegzu)));
     dh = zuhe + frh * (real(kbegzu * kbegzu));
     for (int k = kbegzu + 1; k <= kfinalzu; ++k) {
       dz = z_cup[k + 1] - z_cup[k];
-      cd[k] = -((-frh * (real((k + 1) * (k + 1))) + dh) / zuhe - 1. - entr_rate_2d[k] * dz) / dz;
+      cd[k] = -((-frh * (real((k + 1) * (k + 1))) + dh) / zuhe - real(1.) - entr_rate_2d[k] * dz) / dz;
       zuhe = zuhe + entr_rate_2d[k] * dz * zuhe - cd[k] * dz * zuhe;
     }
     for (int k = kfinalzu + 1; k <= ktf; ++k) cd[k] = entr_rate_2d[k];
@@ -875,18 +882,18 @@ CPPMPAS_HD inline void cup_gf(const GfColumn& c, real dtime, real xl, real rv, r
       const real dzm1 = z_cup[k] - z_cup[k - 1];
       dz = z_cup[k + 1] - z_cup[k];
       const real dzp1 = z_cup[k + 2] - z_cup[k + 1];
-      smth[k] = .25 * (dzm1 * cd[k - 1] + 2. * dz * cd[k] + dzp1 * cd[k + 1]);
+      smth[k] = real(.25) * (dzm1 * cd[k - 1] + real(2.) * dz * cd[k] + dzp1 * cd[k + 1]);
     }
     for (int k = 2; k <= ktf - 2; ++k) {
       dz = z_cup[k + 1] - z_cup[k];
       cd[k] = smth[k] / dz;
     }
-    for (int k = 1; k <= ktf; ++k) smth[k] = 0.;
+    for (int k = 1; k <= ktf; ++k) smth[k] = real(0.);
     for (int k = 2; k <= ktf - 2; ++k) {
       const real dzm1 = z_cup[k] - z_cup[k - 1];
       dz = z_cup[k + 1] - z_cup[k];
       const real dzp1 = z_cup[k + 2] - z_cup[k + 1];
-      smth[k] = .25 * (dzm1 * entr_rate_2d[k - 1] + 2. * dz * entr_rate_2d[k] + dzp1 * entr_rate_2d[k + 1]);
+      smth[k] = real(.25) * (dzm1 * entr_rate_2d[k - 1] + real(2.) * dz * entr_rate_2d[k] + dzp1 * entr_rate_2d[k + 1]);
     }
     for (int k = 2; k <= ktf - 2; ++k) {
       dz = z_cup[k + 1] - z_cup[k];
@@ -902,10 +909,10 @@ CPPMPAS_HD inline void cup_gf(const GfColumn& c, real dtime, real xl, real rv, r
 
   // GF:1190-1265: mass entrainment and detrainment
   for (int k = 1; k <= ktf; ++k) {
-    hc[k] = 0.;
-    dby[k] = 0.;
-    hco[k] = 0.;
-    dbyo[k] = 0.;
+    hc[k] = real(0.);
+    dby[k] = real(0.);
+    hco[k] = real(0.);
+    dbyo[k] = real(0.);
   }
   if (ierr == 0) {
     for (int k = 1; k <= kbcon - 1; ++k) {
@@ -926,9 +933,9 @@ CPPMPAS_HD inline void cup_gf(const GfColumn& c, real dtime, real xl, real rv, r
       up_massentro[k - 1] = entr_rate_2d[k - 1] * dz * zuo[k - 1];
       up_massdetro[k - 1] = cd[k - 1] * dz * zuo[k - 1];
       zuo[k] = zuo[k - 1] + up_massentro[k - 1] - up_massdetro[k - 1];
-      if (zuo[k] < 0.05) {
-        zuo[k] = .05;
-        up_massdetro[k - 1] = zuo[k - 1] - .05 + up_massentro[k - 1];
+      if (zuo[k] < real(0.05)) {
+        zuo[k] = real(.05);
+        up_massdetro[k - 1] = zuo[k - 1] - real(.05) + up_massentro[k - 1];
         cd[k - 1] = up_massdetro[k - 1] / dz / zuo[k - 1];
       }
       zu[k] = zuo[k];
@@ -936,11 +943,11 @@ CPPMPAS_HD inline void cup_gf(const GfColumn& c, real dtime, real xl, real rv, r
       up_massdetr[k - 1] = up_massdetro[k - 1];
     }
     for (int k = kbcon + 1; k <= ktf - 1; ++k) {
-      hc[k] = (hc[k - 1] * zu[k - 1] - .5 * up_massdetr[k - 1] * hc[k - 1] + up_massentr[k - 1] * he[k - 1]) /
-              (zu[k - 1] - .5 * up_massdetr[k - 1] + up_massentr[k - 1]);
+      hc[k] = (hc[k - 1] * zu[k - 1] - real(.5) * up_massdetr[k - 1] * hc[k - 1] + up_massentr[k - 1] * he[k - 1]) /
+              (zu[k - 1] - real(.5) * up_massdetr[k - 1] + up_massentr[k - 1]);
       dby[k] = hc[k] - hes_cup[k];
-      hco[k] = (hco[k - 1] * zuo[k - 1] - .5 * up_massdetro[k - 1] * hco[k - 1] + up_massentro[k - 1] * heo[k - 1]) /
-               (zuo[k - 1] - .5 * up_massdetro[k - 1] + up_massentro[k - 1]);
+      hco[k] = (hco[k - 1] * zuo[k - 1] - real(.5) * up_massdetro[k - 1] * hco[k - 1] + up_massentro[k - 1] * heo[k - 1]) /
+               (zuo[k - 1] - real(.5) * up_massdetro[k - 1] + up_massentro[k - 1]);
       dbyo[k] = hco[k] - heso_cup[k];
     }
     for (int k = kbcon + 1; k <= ktf; ++k)
@@ -952,23 +959,23 @@ CPPMPAS_HD inline void cup_gf(const GfColumn& c, real dtime, real xl, real rv, r
     for (int k = ktop + 1; k <= ktf; ++k) {
       hc[k] = hes_cup[k];
       hco[k] = heso_cup[k];
-      dby[k] = 0.;
-      dbyo[k] = 0.;
-      zu[k] = 0.;
-      zuo[k] = 0.;
-      cd[k] = 0.;
-      entr_rate_2d[k] = 0.;
-      up_massentr[k] = 0.;
-      up_massdetr[k] = 0.;
-      up_massentro[k] = 0.;
-      up_massdetro[k] = 0.;
+      dby[k] = real(0.);
+      dbyo[k] = real(0.);
+      zu[k] = real(0.);
+      zuo[k] = real(0.);
+      cd[k] = real(0.);
+      entr_rate_2d[k] = real(0.);
+      up_massentr[k] = real(0.);
+      up_massdetr[k] = real(0.);
+      up_massentro[k] = real(0.);
+      up_massdetro[k] = real(0.);
     }
   }
 
   // GF:1267-1279
   int kzdown = 0;
   if (ierr == 0) {
-    real zktop = (zo_cup[ktop] - z1) * .6;
+    real zktop = (zo_cup[ktop] - z1) * real(.6);
     zktop = minr(zktop + z1, zcutdown + z1);
     for (int k = 1; k <= ktf; ++k)
       if (zo_cup[k] > zktop) {
@@ -988,12 +995,12 @@ CPPMPAS_HD inline void cup_gf(const GfColumn& c, real dtime, real xl, real rv, r
       const int ki = jmini;
       hcdo[ki] = heso_cup[ki];
       dz = zo_cup[ki + 1] - zo_cup[ki];
-      dh = 0.;
+      dh = real(0.);
       for (int k = ki - 1; k >= 1; --k) {
         hcdo[k] = heso_cup[jmini];
         dz = zo_cup[k + 1] - zo_cup[k];
         dh = dh + dz * (hcdo[k] - heso_cup[k]);
-        if (dh > 0.) {
+        if (dh > real(0.)) {
           jmini = jmini - 1;
           if (jmini > 5) {
             keep_going = true;
@@ -1013,29 +1020,29 @@ CPPMPAS_HD inline void cup_gf(const GfColumn& c, real dtime, real xl, real rv, r
 
   // GF:1342-1354
   for (int k = 1; k <= ktf; ++k) {
-    zd[k] = 0.;
-    zdo[k] = 0.;
-    cdd[k] = 0.;
-    dd_massentro[k] = 0.;
-    dd_massdetro[k] = 0.;
+    zd[k] = real(0.);
+    zdo[k] = real(0.);
+    cdd[k] = real(0.);
+    dd_massentro[k] = real(0.);
+    dd_massdetro[k] = real(0.);
     hcdo[k] = heso_cup[k];
-    dbydo[k] = 0.;
+    dbydo[k] = real(0.);
   }
   // GF:1358-1429: normalized downdraft mass flux
-  real bud = 0.;
+  real bud = real(0.);
   if (ierr == 0) {
     for (int k = 1; k <= ktf; ++k) mentrd_rate_2d[k] = mentrd_rate;  // mentrd_rate_2d(i,:), kts..kte
     for (int k = 1; k <= jmin; ++k) cdd[k] = xlamdd;
-    cdd[jmin] = 0.;
-    zd[jmin] = 0.2;
-    zdo[jmin] = 0.2;
-    frh = (zdo[jmin] - 1.) / (-real((jmin - levadj) * (jmin - levadj)) + real(jmin * jmin));
+    cdd[jmin] = real(0.);
+    zd[jmin] = real(0.2);
+    zdo[jmin] = real(0.2);
+    frh = (zdo[jmin] - real(1.)) / (-real((jmin - levadj) * (jmin - levadj)) + real(jmin * jmin));
     dh = zdo[jmin] - frh * real(jmin * jmin);
     zuhe = zdo[jmin];
     for (int ki = jmin - 1; ki >= jmin - levadj; --ki) {
-      cdd[ki] = 0.;
+      cdd[ki] = real(0.);
       dz = z_cup[ki + 1] - z_cup[ki];
-      mentrd_rate_2d[ki] = ((frh * real(ki * ki) + dh) / zuhe - 1.) / dz;
+      mentrd_rate_2d[ki] = ((frh * real(ki * ki) + dh) / zuhe - real(1.)) / dz;
       zuhe = zuhe + mentrd_rate_2d[ki] * dz * zuhe;
     }
     int kstart = maxi(kbcon, kdet) - 1;
@@ -1049,13 +1056,13 @@ CPPMPAS_HD inline void cup_gf(const GfColumn& c, real dtime, real xl, real rv, r
         zuhe = zuhe - cdd[ki] * dz * zuhe + mentrd_rate_2d[ki] * dz * zuhe;
       }
     }
-    frh = (zuhe - beta) / (real(kstart * kstart) - 1.);
+    frh = (zuhe - beta) / (real(kstart * kstart) - real(1.));
     dh = beta - frh;
-    mentrd_rate_2d[kstart] = 0.;
+    mentrd_rate_2d[kstart] = real(0.);
     for (int ki = kstart + 1; ki >= 1; --ki) {
-      mentrd_rate_2d[ki] = 0.;
+      mentrd_rate_2d[ki] = real(0.);
       dz = z_cup[ki + 1] - z_cup[ki];
-      cdd[ki] = maxr((1. - (frh * real(ki * ki) + dh) / zuhe) / dz, 0.);
+      cdd[ki] = maxr((real(1.) - (frh * real(ki * ki) + dh) / zuhe) / dz, real(0.));
       zuhe = zuhe - cdd[ki] * dz * zuhe;
     }
     for (int ki = jmin - 1; ki >= 1; --ki) {
@@ -1069,8 +1076,8 @@ CPPMPAS_HD inline void cup_gf(const GfColumn& c, real dtime, real xl, real rv, r
     bud = dbydo[jmin] * (zo_cup[jmin + 1] - zo_cup[jmin]);
     for (int ki = jmin - 1; ki >= 1; --ki) {
       const real dzo = zo_cup[ki + 1] - zo_cup[ki];
-      hcdo[ki] = (hcdo[ki + 1] * zdo[ki + 1] - .5 * dd_massdetro[ki] * hcdo[ki + 1] + dd_massentro[ki] * heo[ki]) /
-                 (zdo[ki + 1] - .5 * dd_massdetro[ki] + dd_massentro[ki]);
+      hcdo[ki] = (hcdo[ki + 1] * zdo[ki + 1] - real(.5) * dd_massdetro[ki] * hcdo[ki + 1] + dd_massentro[ki] * heo[ki]) /
+                 (zdo[ki + 1] - real(.5) * dd_massdetro[ki] + dd_massentro[ki]);
       dbydo[ki] = hcdo[ki] - heso_cup[ki];
       bud = bud + dbydo[ki] * dzo;
     }
@@ -1078,10 +1085,10 @@ CPPMPAS_HD inline void cup_gf(const GfColumn& c, real dtime, real xl, real rv, r
   if (bud > 0) ierr = 7;
 
   // GF:1510-1528
-  real pwevo = 0., bu = 0.;
+  real pwevo = real(0.), bu = real(0.);
   cup_dd_moisture_new(zdo, hcdo, heso_cup, qcdo, qeso_cup, pwdo, qo_cup, zo_cup, dd_massentro, dd_massdetro, jmin,
                       ierr, gammao_cup, pwevo, bu, qrcdo, qo, 1, xl, ktf);
-  real pwavo = 0., psum = 0.;
+  real pwavo = real(0.), psum = real(0.);
   cup_up_moisture(ierr, zo_cup, qco, qrco, pwo, pwavo, kbcon, ktop, dbyo, clw_all, qo, gammao_cup, zuo, qeso_cup,
                   k22, qo_cup, xl, c.zqexec, up_massentr, up_massdetr, psum, ktf);
   for (int k = 1; k <= ktf; ++k) o.cupclw[k] = qrco[k];
@@ -1090,41 +1097,41 @@ CPPMPAS_HD inline void cup_gf(const GfColumn& c, real dtime, real xl, real rv, r
   aa0 = cup_up_aa0(z, zu, dby, gamma_cup, t_cup, kbcon, ktop, ierr, ktf);
   aa1 = cup_up_aa0(zo, zuo, dbyo, gammao_cup, tn_cup, kbcon, ktop, ierr, ktf);
   if (ierr == 0)
-    if (aa1 == 0.) ierr = 17;
+    if (aa1 == real(0.)) ierr = 17;
   const real axx = aa1;
 
   // GF:1559-1562
-  real edtc = 0.;
+  real edtc = real(0.);
   cup_dd_edt(ierr, c.us, c.vs, zo, ktop, kbcon, edt, po, pwavo, pwevo, edtmax, edtmin, edtc, ktf);
   // iedt = 1 (GF:1563-1964)
-  real edto = 0.;
+  real edto = real(0.);
   if (ierr == 0) {
     edt = edtc;
     edto = edtc;
   }
   for (int k = 1; k <= ktf; ++k) {  // GF:1576-1600
-    subt_ens[k] = 0.;
-    subq_ens[k] = 0.;
-    dellat_ens[k] = 0.;
-    dellaq_ens[k] = 0.;
-    dellaqc_ens[k] = 0.;
-    pwo_ens[k] = 0.;
+    subt_ens[k] = real(0.);
+    subq_ens[k] = real(0.);
+    dellat_ens[k] = real(0.);
+    dellaq_ens[k] = real(0.);
+    dellaqc_ens[k] = real(0.);
+    pwo_ens[k] = real(0.);
   }
   for (int k = 1; k <= ktf; ++k) {
-    dellah[k] = 0.;
-    dsubt[k] = 0.;
-    dsubh[k] = 0.;
-    dellaq[k] = 0.;
-    dsubq[k] = 0.;
+    dellah[k] = real(0.);
+    dsubt[k] = real(0.);
+    dsubh[k] = real(0.);
+    dellaq[k] = real(0.);
+    dsubq[k] = real(0.);
   }
   if (ierr == 0) {  // GF:1641-1727
-    real dp = 100. * (po_cup[1] - po_cup[2]);
+    real dp = real(100.) * (po_cup[1] - po_cup[2]);
     dellah[1] = (edto * zdo[2] * hcdo[2] - edto * zdo[2] * heo_cup[2]) * g / dp;
     dellaq[1] = (edto * zdo[2] * qrcdo[2] - edto * zdo[2] * qo_cup[2]) * g / dp;
-    dsubt[1] = 0.;
-    dsubq[1] = 0.;
+    dsubt[1] = real(0.);
+    dsubq[1] = real(0.);
     for (int k = 2; k <= ktop; ++k) {
-      real entupk = 0., detupk = 0., entdoj = 0.;
+      real entupk = real(0.), detupk = real(0.), entdoj = real(0.);
       real detdo = edto * dd_massdetro[k];
       real entdo = edto * dd_massentro[k];
       real entup = up_massentro[k];
@@ -1134,20 +1141,20 @@ CPPMPAS_HD inline void cup_gf(const GfColumn& c, real dtime, real xl, real rv, r
       if (k == jmin) entdoj = edto * zdo[k];
       if (k == ktop) {
         detupk = zuo[ktop];
-        subin = 0.;
-        subdown = 0.;
-        detdo = 0.;
-        entdo = 0.;
-        entup = 0.;
-        detup = 0.;
+        subin = real(0.);
+        subdown = real(0.);
+        detdo = real(0.);
+        entdo = real(0.);
+        entup = real(0.);
+        detup = real(0.);
       }
       // totmas (GF:1680-1692): written to unit 0 when |totmas| > 1e-6, no value set
-      dp = 100. * (po_cup[k] - po_cup[k + 1]);
-      dellah[k] = (detup * .5 * (hco[k + 1] + hco[k]) + detdo * .5 * (hcdo[k + 1] + hcdo[k]) - entup * heo[k] -
+      dp = real(100.) * (po_cup[k] - po_cup[k + 1]);
+      dellah[k] = (detup * real(.5) * (hco[k + 1] + hco[k]) + detdo * real(.5) * (hcdo[k + 1] + hcdo[k]) - entup * heo[k] -
                    entdo * heo[k] + subin * heo_cup[k + 1] - subdown * heo_cup[k] +
                    detupk * (hco[ktop] - heo_cup[ktop]) - entupk * heo_cup[k22] - entdoj * heo_cup[jmin]) *
                   g / dp;
-      dellaq[k] = (detup * .5 * (qco[k + 1] + qco[k] - qrco[k + 1] - qrco[k]) + detdo * .5 * (qrcdo[k + 1] + qrcdo[k]) -
+      dellaq[k] = (detup * real(.5) * (qco[k + 1] + qco[k] - qrco[k + 1] - qrco[k]) + detdo * real(.5) * (qrcdo[k + 1] + qrcdo[k]) -
                    entup * qo[k] - entdo * qo[k] + subin * qo_cup[k + 1] - subdown * qo_cup[k] +
                    detupk * (qco[ktop] - qrco[ktop] - qo_cup[ktop]) - entupk * qo_cup[k22] - entdoj * qo_cup[jmin]) *
                   g / dp;
@@ -1159,38 +1166,38 @@ CPPMPAS_HD inline void cup_gf(const GfColumn& c, real dtime, real xl, real rv, r
   }
   // GF:1731-1746
   for (int k = 1; k <= ktf - 1; ++k) {
-    dellaqc[k] = 0.;
+    dellaqc[k] = real(0.);
     if (ierr == 0) {
-      if (k == ktop - 0) dellaqc[k] = .01 * zuo[ktop] * qrco[ktop] * 9.81 / (po_cup[k] - po_cup[k + 1]);
+      if (k == ktop - 0) dellaqc[k] = real(.01) * zuo[ktop] * qrco[ktop] * real(9.81) / (po_cup[k] - po_cup[k + 1]);
       if (k < ktop && k > kbcon) {
         dz = zo_cup[k + 1] - zo_cup[k];
-        dellaqc[k] = .01 * 9.81 * up_massdetro[k] * .5 * (qrco[k] + qrco[k + 1]) / (po_cup[k] - po_cup[k + 1]);
+        dellaqc[k] = real(.01) * real(9.81) * up_massdetro[k] * real(.5) * (qrco[k] + qrco[k + 1]) / (po_cup[k] - po_cup[k + 1]);
       }
-      dellaqc[k] = maxr(dellaqc[k], 0.);
+      dellaqc[k] = maxr(dellaqc[k], real(0.));
     }
   }
   // GF:1750-1778
   const real mbdt = mbdt_ens1;
-  real xaa0_ens = 0.;
+  real xaa0_ens = real(0.);
   for (int k = 1; k <= ktf; ++k) {
-    dellat[k] = 0.;
+    dellat[k] = real(0.);
     if (ierr == 0) {
       dsubh[k] = dsubt[k];
       xhe[k] = (dsubt[k] + dellah[k]) * mbdt + heo[k];
       xq[k] = (dsubq[k] + dellaq[k] + dellaqc[k]) * mbdt + qo[k];
-      dellat[k] = (1. / cp) * (dellah[k] - xl * dellaq[k]);
-      dsubt[k] = (1. / cp) * (dsubt[k] - xl * dsubq[k]);
+      dellat[k] = (real(1.) / cp) * (dellah[k] - xl * dellaq[k]);
+      dsubt[k] = (real(1.) / cp) * (dsubt[k] - xl * dsubq[k]);
       xt[k] = (dellat[k] + dsubt[k] - dellaqc[k] * xl / cp) * mbdt + tn[k];
-      if (xq[k] <= 0.) xq[k] = 1.E-08;
+      if (xq[k] <= real(0.)) xq[k] = real(1.E-08);
     }
   }
-  real xhkb = 0.;
+  real xhkb = real(0.);
   if (ierr == 0) {
     xhkb = hkbo + (dsubh[k22] + dellah[k22]) * mbdt;
     xhe[ktf] = heo[ktf];
     xq[ktf] = qo[ktf];
     xt[ktf] = tn[ktf];
-    if (xq[ktf] <= 0.) xq[ktf] = 1.E-08;
+    if (xq[ktf] <= real(0.)) xq[ktf] = real(1.E-08);
   }
   // GF:1782-1793 (cup_env_clev writes po_cup and gamma_cup again, as MPAS passes them)
   cup_env(xz, xqes, xhe, xhes, xt, xq, po, ierr, ktf);
@@ -1198,8 +1205,8 @@ CPPMPAS_HD inline void cup_gf(const GfColumn& c, real dtime, real xl, real rv, r
                xt_cup, psur, ierr, z1, xl, rv, cp, ktf);
   // GF:1805-1848
   for (int k = 1; k <= ktf; ++k) {
-    xhc[k] = 0.;
-    xdby[k] = 0.;
+    xhc[k] = real(0.);
+    xdby[k] = real(0.);
   }
   if (ierr == 0) {
     for (int k = 1; k <= kbcon - 1; ++k) xhc[k] = xhkb;
@@ -1210,14 +1217,14 @@ CPPMPAS_HD inline void cup_gf(const GfColumn& c, real dtime, real xl, real rv, r
   if (ierr == 0) {
     for (int k = 1; k <= ktf; ++k) xzu[k] = zuo[k];  // xzu(i,:) = zuo(i,:), kts..kte
     for (int k = kbcon + 1; k <= ktop; ++k) {
-      xhc[k] = (xhc[k - 1] * xzu[k - 1] - .5 * up_massdetro[k - 1] * xhc[k - 1] + up_massentro[k - 1] * xhe[k - 1]) /
-               (xzu[k - 1] - .5 * up_massdetro[k - 1] + up_massentro[k - 1]);
+      xhc[k] = (xhc[k - 1] * xzu[k - 1] - real(.5) * up_massdetro[k - 1] * xhc[k - 1] + up_massentro[k - 1] * xhe[k - 1]) /
+               (xzu[k - 1] - real(.5) * up_massdetro[k - 1] + up_massentro[k - 1]);
       xdby[k] = xhc[k] - xhes_cup[k];
     }
     for (int k = ktop + 1; k <= ktf; ++k) {
       xhc[k] = xhes_cup[k];
-      xdby[k] = 0.;
-      xzu[k] = 0.;
+      xdby[k] = real(0.);
+      xzu[k] = real(0.);
     }
   }
   // GF:1853-1904
@@ -1227,12 +1234,12 @@ CPPMPAS_HD inline void cup_gf(const GfColumn& c, real dtime, real xl, real rv, r
     for (int k = 1; k <= ktf; ++k)
       if (k <= ktop)
         for (int nens3 = 1; nens3 <= maxens3; ++nens3) pr_ens[nens3] = pr_ens[nens3] + pwo[k];  // all branches
-    if (pr_ens[7] < 1.e-6) {
+    if (pr_ens[7] < real(1.e-6)) {
       ierr = 18;
-      for (int nens3 = 1; nens3 <= maxens3; ++nens3) pr_ens[nens3] = 0.;
+      for (int nens3 = 1; nens3 <= maxens3; ++nens3) pr_ens[nens3] = real(0.);
     }
     for (int nens3 = 1; nens3 <= maxens3; ++nens3)
-      if (pr_ens[nens3] < 1.e-4) pr_ens[nens3] = 0.;
+      if (pr_ens[nens3] < real(1.e-4)) pr_ens[nens3] = real(0.);
   }
   // GF:1913-1932
   ierr2 = ierr;
@@ -1255,18 +1262,18 @@ CPPMPAS_HD inline void cup_gf(const GfColumn& c, real dtime, real xl, real rv, r
       dellaqc_ens[k] = dellaqc[k];
       pwo_ens[k] = pwo[k] + edt * pwdo[k];
     } else {
-      subt_ens[k] = 0.;
-      subq_ens[k] = 0.;
-      dellat_ens[k] = 0.;
-      dellaq_ens[k] = 0.;
-      dellaqc_ens[k] = 0.;
-      pwo_ens[k] = 0.;
+      subt_ens[k] = real(0.);
+      subq_ens[k] = real(0.);
+      dellat_ens[k] = real(0.);
+      dellaq_ens[k] = real(0.);
+      dellaqc_ens[k] = real(0.);
+      pwo_ens[k] = real(0.);
     }
   }
   // GF:1968-1981
   cup_output_ens_3d(xf_ens, ierr, dellat_ens, dellaq_ens, dellaqc_ens, subt_ens, subq_ens, o.subt, o.subq, o.outt,
                     o.outq, o.outqc, zuo, o.sub_mas, o.pre, pwo_ens, o.xmb, ktop, pr_ens, sig, ktf);
-  if (ierr == 0) o.pre = maxr(o.pre, 0.);
+  if (ierr == 0) o.pre = maxr(o.pre, real(0.));
   (void)closure_n;
   (void)bu;
   (void)zd;  // zd(i, jmin) = 0.2 (GF:1365): set, never read
@@ -1360,28 +1367,28 @@ CPPMPAS_HD inline void cup_gf_sh(const GfColumn& c, real dtime, real xl, real rv
   CPPMPAS_COLUMN_ARRAY0(real, up_massentro, KM)
   CPPMPAS_COLUMN_ARRAY0(real, up_massdetro, KM)
 
-  const real zustart = .1, zufinal = 1.;  // GF:4356-4360 (levadj, power_entr = 2., day: see the header)
-  o.xmb_out = 0.;  // GF:4361-4367
-  real xland1 = 1.;
-  if (c.xland > 1.5) xland1 = 0.;
+  const real zustart = real(.1), zufinal = real(1.);  // GF:4356-4360 (levadj, power_entr = 2., day: see the header)
+  o.xmb_out = real(0.);  // GF:4361-4367
+  real xland1 = real(1.);
+  if (c.xland > real(1.5)) xland1 = real(0.);
   (void)xland1;
-  const real cap_max_increment = 25.;
-  const real entr_rate = .2 / 200.;  // GF:4372-4373
+  const real cap_max_increment = real(25.);
+  const real entr_rate = real(.2) / real(200.);  // GF:4372-4373
   const int tun_lim = 7;
   for (int k = 1; k <= ktf; ++k) {  // GF:4378-4388
-    up_massentro[k] = 0.;
-    up_massdetro[k] = 0.;
+    up_massentro[k] = real(0.);
+    up_massdetro[k] = real(0.);
     z[k] = zo[k];
     xz[k] = zo[k];
-    qrco[k] = 0.;
-    cd[k] = 1. * entr_rate;
-    dellaqc[k] = 0.;
+    qrco[k] = real(0.);
+    cd[k] = real(1.) * entr_rate;
+    dellaqc[k] = real(0.);
   }
-  const real cap_maxs = 25.;  // GF:4394-4412 (depth_min = 50 feeds nothing)
+  const real cap_maxs = real(25.);  // GF:4394-4412 (depth_min = 50 feeds nothing)
   int kbmax = 1;
-  real aa0 = 0., aa1 = 0.;
+  real aa0 = real(0.), aa1 = real(0.);
   real cap_max = cap_maxs;
-  const real zkbmax = 4000.;
+  const real zkbmax = real(4000.);
   // GF:4416-4437
   cup_env(z, qes, he, hes, t, q, p, ierr, ktf);
   cup_env(zo, qeso, heo, heso, tn, qo, po, ierr, ktf);
@@ -1390,7 +1397,7 @@ CPPMPAS_HD inline void cup_gf_sh(const GfColumn& c, real dtime, real xl, real rv
   cup_env_clev(tn, qeso, qo, heo, heso, zo, po, qeso_cup, qo_cup, heo_cup, heso_cup, zo_cup, po_cup, gammao_cup,
                tn_cup, psur, ierr, z1, xl, rv, cp, ktf);
   if (ierr == 0) {  // GF:4438-4454
-    if (c.aaeq < -0.1) ierr = 20;
+    if (c.aaeq < -real(0.1)) ierr = 20;
     for (int k = 1; k <= ktf; ++k)
       if (zo_cup[k] > zkbmax + z1) {
         kbmax = k;
@@ -1409,7 +1416,7 @@ CPPMPAS_HD inline void cup_gf_sh(const GfColumn& c, real dtime, real xl, real rv
     }
   }
   // GF:4485-4505
-  real hkb = 0., hkbo = 0., qkbo = 0.;
+  real hkb = real(0.), hkbo = real(0.), qkbo = real(0.);
   if (ierr == 0) {
     hkb = he_cup[k22] + real(use_excess) * (xl * c.zqexec + cp * c.ztexec);
     hkbo = heo_cup[k22] + real(use_excess) * (xl * c.zqexec + cp * c.ztexec);
@@ -1423,7 +1430,7 @@ CPPMPAS_HD inline void cup_gf_sh(const GfColumn& c, real dtime, real xl, real rv
   cup_kbcon(cap_max_increment, 5, k22, kbcon, heo_cup, heso_cup, hkbo, ierr, kbmax, po_cup, cap_max, xl, cp,
             c.ztexec, c.zqexec, ktf);  // GF:4506-4510
   // GF:4514-4551
-  real frh = 0., dh = 0., dz = 0., zuhe = 0.;
+  real frh = real(0.), dh = real(0.), dz = real(0.), zuhe = real(0.);
   if (ierr == 0) {
     if (kbcon > ktf - 4) {
       ierr = 231;
@@ -1431,8 +1438,8 @@ CPPMPAS_HD inline void cup_gf_sh(const GfColumn& c, real dtime, real xl, real rv
       if (kbcon + tun_lim + 1 > ktf)
         kernel_fail("cup_gf_sh: kbcon + 7 >= ktf, MPAS's loop GF:4538 would run past the column (undefined)");
       for (int k = 1; k <= ktf; ++k) {
-        frh = minr(qo_cup[k] / qeso_cup[k], 1.);
-        entr_rate_2d[k] = entr_rate * (1.3 - frh);
+        frh = minr(qo_cup[k] / qeso_cup[k], real(1.));
+        entr_rate_2d[k] = entr_rate * (real(1.3) - frh);
         cd[k] = entr_rate_2d[k];
       }
       zuhe = zustart;
@@ -1441,29 +1448,29 @@ CPPMPAS_HD inline void cup_gf_sh(const GfColumn& c, real dtime, real xl, real rv
       dh = zuhe - frh * (real(kstart) * real(kstart));
       for (int k = kstart; k <= kbcon - 1; ++k) {
         dz = z_cup[k + 1] - z_cup[k];
-        cd[k] = 0.;
-        entr_rate_2d[k] = ((frh * (real((k + 1)) * real((k + 1))) + dh) / zuhe - 1. + cd[k] * dz) / dz;
+        cd[k] = real(0.);
+        entr_rate_2d[k] = ((frh * (real((k + 1)) * real((k + 1))) + dh) / zuhe - real(1.) + cd[k] * dz) / dz;
         zuhe = zuhe + entr_rate_2d[k] * dz * zuhe - cd[k] * dz * zuhe;
       }
-      frh = -(0.1 - zuhe) / ((real(kbcon + tun_lim) * real(kbcon + tun_lim)) - (real(kbcon - 1) * real(kbcon - 1)));
+      frh = -(real(0.1) - zuhe) / ((real(kbcon + tun_lim) * real(kbcon + tun_lim)) - (real(kbcon - 1) * real(kbcon - 1)));
       dh = zuhe + frh * (real(kbcon) * real(kbcon));
       for (int k = kbcon; k <= kbcon + tun_lim; ++k) {
         dz = z_cup[k + 1] - z_cup[k];
-        cd[k] = -((-frh * (real((k + 1)) * real((k + 1))) + dh) / zuhe - 1. - entr_rate_2d[k] * dz) / dz;
+        cd[k] = -((-frh * (real((k + 1)) * real((k + 1))) + dh) / zuhe - real(1.) - entr_rate_2d[k] * dz) / dz;
         zuhe = zuhe + entr_rate_2d[k] * dz * zuhe - cd[k] * dz * zuhe;
       }
       for (int k = kbcon + tun_lim + 1; k <= ktf; ++k) {
-        entr_rate_2d[k] = 0.;
-        cd[k] = 0.;
+        entr_rate_2d[k] = real(0.);
+        cd[k] = real(0.);
       }
     }
   }
   // GF:4555-4580
   for (int k = 1; k <= ktf; ++k) {
-    hc[k] = 0.;
-    dby[k] = 0.;
-    hco[k] = 0.;
-    dbyo[k] = 0.;
+    hc[k] = real(0.);
+    dby[k] = real(0.);
+    hco[k] = real(0.);
+    dbyo[k] = real(0.);
   }
   if (ierr == 0) {
     for (int k = 1; k <= kbcon - 1; ++k) {
@@ -1477,8 +1484,8 @@ CPPMPAS_HD inline void cup_gf_sh(const GfColumn& c, real dtime, real xl, real rv
     dby[kbcon] = hkb - hes_cup[k];
     hco[k] = hkbo;
     dbyo[kbcon] = hkbo - heso_cup[k];
-    const real trash = qeso_cup[k] + (1. / xl) * (gammao_cup[k] / (1. + gammao_cup[k])) * dbyo[k];
-    qrco[k] = maxr(qco[k] - trash, 0.);
+    const real trash = qeso_cup[k] + (real(1.) / xl) * (gammao_cup[k] / (real(1.) + gammao_cup[k])) * dbyo[k];
+    qrco[k] = maxr(qco[k] - trash, real(0.));
   }
   // GF:4583-4660
   if (ierr == 0) {
@@ -1489,9 +1496,9 @@ CPPMPAS_HD inline void cup_gf_sh(const GfColumn& c, real dtime, real xl, real rv
       up_massentro[k - 1] = entr_rate_2d[k - 1] * dz * zuo[k - 1];
       up_massdetro[k - 1] = cd[k - 1] * dz * zuo[k - 1];
       zuo[k] = zuo[k - 1] + up_massentro[k - 1] - up_massdetro[k - 1];
-      if (zuo[k] < 0.05) {
-        zuo[k] = .05;
-        up_massdetro[k - 1] = zuo[k - 1] - .05 + up_massentro[k - 1];
+      if (zuo[k] < real(0.05)) {
+        zuo[k] = real(.05);
+        up_massdetro[k - 1] = zuo[k - 1] - real(.05) + up_massentro[k - 1];
         cd[k - 1] = up_massdetro[k - 1] / dz / zuo[k - 1];
       }
       zu[k] = zuo[k];
@@ -1499,11 +1506,11 @@ CPPMPAS_HD inline void cup_gf_sh(const GfColumn& c, real dtime, real xl, real rv
       up_massdetr[k - 1] = up_massdetro[k - 1];
     }
     for (int k = kbcon + 1; k <= ktf - 1; ++k) {
-      hc[k] = (hc[k - 1] * zu[k - 1] - .5 * up_massdetr[k - 1] * hc[k - 1] + up_massentr[k - 1] * he[k - 1]) /
-              (zu[k - 1] - .5 * up_massdetr[k - 1] + up_massentr[k - 1]);
+      hc[k] = (hc[k - 1] * zu[k - 1] - real(.5) * up_massdetr[k - 1] * hc[k - 1] + up_massentr[k - 1] * he[k - 1]) /
+              (zu[k - 1] - real(.5) * up_massdetr[k - 1] + up_massentr[k - 1]);
       dby[k] = hc[k] - hes_cup[k];
-      hco[k] = (hco[k - 1] * zuo[k - 1] - .5 * up_massdetro[k - 1] * hco[k - 1] + up_massentro[k - 1] * heo[k - 1]) /
-               (zuo[k - 1] - .5 * up_massdetro[k - 1] + up_massentro[k - 1]);
+      hco[k] = (hco[k - 1] * zuo[k - 1] - real(.5) * up_massdetro[k - 1] * hco[k - 1] + up_massentro[k - 1] * heo[k - 1]) /
+               (zuo[k - 1] - real(.5) * up_massdetro[k - 1] + up_massentro[k - 1]);
       dbyo[k] = hco[k] - heso_cup[k];
     }
     for (int k = kbcon + 1; k <= ktf; ++k)
@@ -1517,25 +1524,25 @@ CPPMPAS_HD inline void cup_gf_sh(const GfColumn& c, real dtime, real xl, real rv
       ierr = 5;
     } else {
       for (int k = kbcon + 1; k <= ktop; ++k) {
-        const real trash = qeso_cup[k] + (1. / xl) * (gammao_cup[k] / (1. + gammao_cup[k])) * dbyo[k];
-        qco[k] = (qco[k - 1] * zuo[k - 1] - .5 * up_massdetr[k - 1] * qco[k - 1] + up_massentr[k - 1] * qo[k - 1]) /
-                 (zuo[k - 1] - .5 * up_massdetr[k - 1] + up_massentr[k - 1]);
-        qrco[k] = maxr(qco[k] - trash, 0.);
-        o.cupclws[k] = qrco[k] * .5;
+        const real trash = qeso_cup[k] + (real(1.) / xl) * (gammao_cup[k] / (real(1.) + gammao_cup[k])) * dbyo[k];
+        qco[k] = (qco[k - 1] * zuo[k - 1] - real(.5) * up_massdetr[k - 1] * qco[k - 1] + up_massentr[k - 1] * qo[k - 1]) /
+                 (zuo[k - 1] - real(.5) * up_massdetr[k - 1] + up_massentr[k - 1]);
+        qrco[k] = maxr(qco[k] - trash, real(0.));
+        o.cupclws[k] = qrco[k] * real(.5);
       }
       for (int k = ktop + 1; k <= ktf; ++k) {
         hc[k] = hes_cup[k];
         hco[k] = heso_cup[k];
-        dby[k] = 0.;
-        dbyo[k] = 0.;
-        zu[k] = 0.;
-        zuo[k] = 0.;
-        cd[k] = 0.;
-        entr_rate_2d[k] = 0.;
-        up_massentr[k] = 0.;
-        up_massdetr[k] = 0.;
-        up_massentro[k] = 0.;
-        up_massdetro[k] = 0.;
+        dby[k] = real(0.);
+        dbyo[k] = real(0.);
+        zu[k] = real(0.);
+        zuo[k] = real(0.);
+        cd[k] = real(0.);
+        entr_rate_2d[k] = real(0.);
+        up_massentr[k] = real(0.);
+        up_massdetr[k] = real(0.);
+        up_massentro[k] = real(0.);
+        up_massdetro[k] = real(0.);
       }
     }
   }
@@ -1543,38 +1550,38 @@ CPPMPAS_HD inline void cup_gf_sh(const GfColumn& c, real dtime, real xl, real rv
   aa0 = cup_up_aa0(z, zu, dby, gamma_cup, t_cup, kbcon, ktop, ierr, ktf);
   aa1 = cup_up_aa0(zo, zuo, dbyo, gammao_cup, tn_cup, kbcon, ktop, ierr, ktf);
   if (ierr == 0)
-    if (aa1 == 0.) ierr = 17;
+    if (aa1 == real(0.)) ierr = 17;
   // GF:4689-4808
   for (int k = 1; k <= ktf; ++k) {
-    dellah[k] = 0.;
-    dsubt[k] = 0.;
-    dsubh[k] = 0.;
-    dellaq[k] = 0.;
-    dsubq[k] = 0.;
+    dellah[k] = real(0.);
+    dsubt[k] = real(0.);
+    dsubh[k] = real(0.);
+    dellaq[k] = real(0.);
+    dsubq[k] = real(0.);
   }
   if (ierr == 0) {
-    real dp = 100. * (po_cup[1] - po_cup[2]);
-    dsubt[1] = 0.;
-    dsubq[1] = 0.;
+    real dp = real(100.) * (po_cup[1] - po_cup[2]);
+    dsubt[1] = real(0.);
+    dsubq[1] = real(0.);
     for (int k = 2; k <= ktop; ++k) {
-      real subin = 0., subdown = 0.;
-      const real entupk = 0.;
-      real detupk = 0.;
+      real subin = real(0.), subdown = real(0.);
+      const real entupk = real(0.);
+      real detupk = real(0.);
       real entup = up_massentro[k];
       real detup = up_massdetro[k];
       if (k == ktop) {
         detupk = zuo[ktop];
-        subin = 0.;
-        subdown = 0.;
-        entup = 0.;
-        detup = 0.;
+        subin = real(0.);
+        subdown = real(0.);
+        entup = real(0.);
+        detup = real(0.);
       }
       // totmas (GF:4762-4775): written to unit 0 when |totmas| > 1e-6, no value set
-      dp = 100. * (po_cup[k] - po_cup[k + 1]);
-      dellah[k] = (detup * .5 * (hco[k + 1] + hco[k]) - entup * heo[k] + subin * heo_cup[k + 1] -
+      dp = real(100.) * (po_cup[k] - po_cup[k + 1]);
+      dellah[k] = (detup * real(.5) * (hco[k + 1] + hco[k]) - entup * heo[k] + subin * heo_cup[k + 1] -
                    subdown * heo_cup[k] + detupk * (hco[ktop] - heo_cup[ktop]) - entupk * heo_cup[k22]) *
                   g / dp;
-      dellaq[k] = (detup * .5 * (qco[k + 1] + qco[k] - qrco[k + 1] - qrco[k]) - entup * qo[k] +
+      dellaq[k] = (detup * real(.5) * (qco[k + 1] + qco[k] - qrco[k + 1] - qrco[k]) - entup * qo[k] +
                    subin * qo_cup[k + 1] - subdown * qo_cup[k] + detupk * (qco[ktop] - qrco[ktop] - qo_cup[ktop]) -
                    entupk * qo_cup[k22]) *
                   g / dp;
@@ -1586,39 +1593,39 @@ CPPMPAS_HD inline void cup_gf_sh(const GfColumn& c, real dtime, real xl, real rv
   }
   // GF:4812-4829
   for (int k = 1; k <= ktf - 1; ++k) {
-    dellaqc[k] = 0.;
+    dellaqc[k] = real(0.);
     if (ierr == 0) {
-      if (k == ktop - 0) dellaqc[k] = .01 * zuo[ktop] * qrco[ktop] * 9.81 / (po_cup[k] - po_cup[k + 1]);
+      if (k == ktop - 0) dellaqc[k] = real(.01) * zuo[ktop] * qrco[ktop] * real(9.81) / (po_cup[k] - po_cup[k + 1]);
       if (k < ktop && k > kbcon) {
         dz = zo_cup[k + 1] - zo_cup[k];
-        dellaqc[k] = .01 * 9.81 * up_massdetro[k] * .5 * (qrco[k] + qrco[k + 1]) / (po_cup[k] - po_cup[k + 1]);
+        dellaqc[k] = real(.01) * real(9.81) * up_massdetro[k] * real(.5) * (qrco[k] + qrco[k + 1]) / (po_cup[k] - po_cup[k + 1]);
       }
-      dellaqc[k] = maxr(dellaqc[k], 0.);
+      dellaqc[k] = maxr(dellaqc[k], real(0.));
     }
   }
   // GF:4833-4859
-  const real mbdt = 3.e-4;
+  const real mbdt = real(3.e-4);
   for (int k = 1; k <= ktf; ++k) {
-    dellat[k] = 0.;
+    dellat[k] = real(0.);
     if (ierr == 0) {
       dsubh[k] = dsubt[k];
       dellaq[k] = dellaq[k] + dellaqc[k];
-      dellaqc[k] = 0.;
+      dellaqc[k] = real(0.);
       xhe[k] = (dsubt[k] + dellah[k]) * mbdt + heo[k];
       xq[k] = (dsubq[k] + dellaq[k]) * mbdt + qo[k];
-      dellat[k] = (1. / cp) * (dellah[k] - xl * dellaq[k]);
-      dsubt[k] = (1. / cp) * (dsubt[k] - xl * dsubq[k]);
+      dellat[k] = (real(1.) / cp) * (dellah[k] - xl * dellaq[k]);
+      dsubt[k] = (real(1.) / cp) * (dsubt[k] - xl * dsubq[k]);
       xt[k] = (dellat[k] + dsubt[k]) * mbdt + tn[k];
-      if (xq[k] <= 0.) xq[k] = 1.E-08;
+      if (xq[k] <= real(0.)) xq[k] = real(1.E-08);
     }
   }
-  real xhkb = 0.;
+  real xhkb = real(0.);
   if (ierr == 0) {
     xhkb = hkbo + (dsubh[k22] + dellah[k22]) * mbdt;
     xhe[ktf] = heo[ktf];
     xq[ktf] = qo[ktf];
     xt[ktf] = tn[ktf];
-    if (xq[ktf] <= 0.) xq[ktf] = 1.E-08;
+    if (xq[ktf] <= real(0.)) xq[ktf] = real(1.E-08);
   }
   // GF:4863-4874
   cup_env(xz, xqes, xhe, xhes, xt, xq, po, ierr, ktf);
@@ -1626,8 +1633,8 @@ CPPMPAS_HD inline void cup_gf_sh(const GfColumn& c, real dtime, real xl, real rv
                xt_cup, psur, ierr, z1, xl, rv, cp, ktf);
   // GF:4886-4927
   for (int k = 1; k <= ktf; ++k) {
-    xhc[k] = 0.;
-    xdby[k] = 0.;
+    xhc[k] = real(0.);
+    xdby[k] = real(0.);
   }
   if (ierr == 0) {
     for (int k = 1; k <= kbcon - 1; ++k) xhc[k] = xhkb;
@@ -1638,67 +1645,67 @@ CPPMPAS_HD inline void cup_gf_sh(const GfColumn& c, real dtime, real xl, real rv
   if (ierr == 0) {
     for (int k = 1; k <= ktf; ++k) xzu[k] = zuo[k];
     for (int k = kbcon + 1; k <= ktop; ++k) {
-      xhc[k] = (xhc[k - 1] * xzu[k - 1] - .5 * up_massdetro[k - 1] * xhc[k - 1] + up_massentro[k - 1] * xhe[k - 1]) /
-               (xzu[k - 1] - .5 * up_massdetro[k - 1] + up_massentro[k - 1]);
+      xhc[k] = (xhc[k - 1] * xzu[k - 1] - real(.5) * up_massdetro[k - 1] * xhc[k - 1] + up_massentro[k - 1] * xhe[k - 1]) /
+               (xzu[k - 1] - real(.5) * up_massdetro[k - 1] + up_massentro[k - 1]);
       xdby[k] = xhc[k] - xhes_cup[k];
     }
     for (int k = ktop + 1; k <= ktf; ++k) {
       xhc[k] = xhes_cup[k];
-      xdby[k] = 0.;
-      xzu[k] = 0.;
+      xdby[k] = real(0.);
+      xzu[k] = real(0.);
     }
   }
   // GF:4932-4935
   const real xaa0 = cup_up_aa0(xz, xzu, xdby, gamma_cup, xt_cup, kbcon, ktop, ierr, ktf);
   // GF:4939-5079: shallow forcing
-  real xmb = 0.;
+  real xmb = real(0.);
   real xff_shal[10];
-  for (int n = 1; n <= 9; ++n) xff_shal[n] = 0.;
+  for (int n = 1; n <= 9; ++n) xff_shal[n] = real(0.);
   if (ierr == 0) {
-    const real xmbmax = 0.1;
+    const real xmbmax = real(0.1);
     real xkshal = (xaa0 - aa1) / mbdt;
-    if (xkshal >= 0.) xkshal = +1.e6;
-    if (xkshal > -1.e-4 && xkshal < 0.) xkshal = -1.e-4;
-    xff_shal[1] = maxr(-(aa1 - aa0) / (xkshal * dtime), 0.);
+    if (xkshal >= real(0.)) xkshal = +real(1.e6);
+    if (xkshal > -real(1.e-4) && xkshal < real(0.)) xkshal = -real(1.e-4);
+    xff_shal[1] = maxr(-(aa1 - aa0) / (xkshal * dtime), real(0.));
     xff_shal[1] = minr(xmbmax, xff_shal[1]);
-    xff_shal[2] = maxr(-(aa1 - aa0) / (xkshal * dtime), 0.);
+    xff_shal[2] = maxr(-(aa1 - aa0) / (xkshal * dtime), real(0.));
     xff_shal[2] = minr(xmbmax, xff_shal[2]);
-    xff_shal[3] = maxr(-(aa1 - aa0) / (xkshal * dtime), 0.);
+    xff_shal[3] = maxr(-(aa1 - aa0) / (xkshal * dtime), real(0.));
     xff_shal[3] = minr(xmbmax, xff_shal[3]);
     if (aa1 <= 0) {
-      xff_shal[1] = 0.;
-      xff_shal[2] = 0.;
-      xff_shal[3] = 0.;
+      xff_shal[1] = real(0.);
+      xff_shal[2] = real(0.);
+      xff_shal[3] = real(0.);
     }
-    if (aa1 - aa0 <= 0.) {
-      xff_shal[1] = 0.;
-      xff_shal[2] = 0.;
-      xff_shal[3] = 0.;
+    if (aa1 - aa0 <= real(0.)) {
+      xff_shal[1] = real(0.);
+      xff_shal[2] = real(0.);
+      xff_shal[3] = real(0.);
     }
-    real blqe = 0.;  // GF:4964-4975
-    real trash = 0.;
+    real blqe = real(0.);  // GF:4964-4975
+    real trash = real(0.);
     if (k22 < kpbl + 1) {
-      for (int k = 1; k <= kbcon - 1; ++k) blqe = blqe + 100. * c.dhdt[k] * (po_cup[k] - po_cup[k + 1]) / g;
-      trash = maxr((hc[kbcon] - he_cup[kbcon]), 1.e1);
-      xff_shal[7] = maxr(blqe / trash, 0.);
+      for (int k = 1; k <= kbcon - 1; ++k) blqe = blqe + real(100.) * c.dhdt[k] * (po_cup[k] - po_cup[k + 1]) / g;
+      trash = maxr((hc[kbcon] - he_cup[kbcon]), real(1.e1));
+      xff_shal[7] = maxr(blqe / trash, real(0.));
       xff_shal[7] = minr(xmbmax, xff_shal[7]);
     } else {
-      xff_shal[7] = 0.;
+      xff_shal[7] = real(0.);
     }
     real xff_max = 0;  // GF:4977-4988 (mpas)
-    if (xkshal < -1.1e-04) {
-      xff_shal[4] = maxr(-aa0 / (xkshal * c.tscl_kf), 0.);
+    if (xkshal < -real(1.1e-04)) {
+      xff_shal[4] = maxr(-aa0 / (xkshal * c.tscl_kf), real(0.));
       xff_shal[4] = minr(xmbmax, xff_shal[4]);
       xff_shal[5] = xff_shal[4];
       xff_shal[6] = xff_shal[4];
     } else {
-      xff_shal[4] = 0.;
-      xff_shal[5] = 0.;
-      xff_shal[6] = 0.;
+      xff_shal[4] = real(0.);
+      xff_shal[5] = real(0.);
+      xff_shal[6] = real(0.);
     }
     xff_shal[8] = xff_shal[7];
     xff_shal[9] = xff_shal[7];
-    real fsum = 0.;  // GF:5006-5018
+    real fsum = real(0.);  // GF:5006-5018
     for (int k = 1; k <= 9; ++k) {
       if (ichoice > 0) {
         xmb = xmb + xff_shal[ichoice];
@@ -1710,11 +1717,11 @@ CPPMPAS_HD inline void cup_gf_sh(const GfColumn& c, real dtime, real xl, real rv
           if (xff_shal[n] > xff_max) xff_max = xff_shal[n];
         xmb = xmb + xff_max;
       }
-      fsum = fsum + 1.;
+      fsum = fsum + real(1.);
     }
     xmb = minr(xmbmax, xmb / fsum);
-    if (xmb == 0.) ierr = 22;
-    if (xmb < 0.) ierr = 21;
+    if (xmb == real(0.)) ierr = 22;
+    if (xmb < real(0.)) ierr = 21;
   }
   if (ierr != 0) {  // GF:5028-5037
     k22 = 0;
@@ -1722,22 +1729,22 @@ CPPMPAS_HD inline void cup_gf_sh(const GfColumn& c, real dtime, real xl, real rv
     ktop = 0;
     xmb = 0;
     for (int k = 1; k <= ktf; ++k) {
-      o.outt[k] = 0.;
-      o.outq[k] = 0.;
-      o.outqc[k] = 0.;
+      o.outt[k] = real(0.);
+      o.outq[k] = real(0.);
+      o.outqc[k] = real(0.);
     }
   } else {  // GF:5038-5078
-    real trash = 0.;
-    for (int k = 2; k <= ktop; ++k) trash = maxr(trash, 86400. * (dsubt[k] + dellat[k]) * xmb);
-    if (trash > 100.) xmb = xmb * 100. / trash;
-    trash = 0.;
-    for (int k = 2; k <= ktop; ++k) trash = minr(trash, 86400. * (dsubt[k] + dellat[k]) * xmb);
-    if (trash < -100.) xmb = -xmb * 100. / trash;
+    real trash = real(0.);
+    for (int k = 2; k <= ktop; ++k) trash = maxr(trash, real(86400.) * (dsubt[k] + dellat[k]) * xmb);
+    if (trash > real(100.)) xmb = xmb * real(100.) / trash;
+    trash = real(0.);
+    for (int k = 2; k <= ktop; ++k) trash = minr(trash, real(86400.) * (dsubt[k] + dellat[k]) * xmb);
+    if (trash < -real(100.)) xmb = -xmb * real(100.) / trash;
     for (int k = 2; k <= ktop; ++k) {
       trash = q[k] + (dsubq[k] + dellaq[k]) * xmb * dtime;
-      if (trash < 1.e-12) {
-        trash = (1.e-12 - q[k]) / ((dsubq[k] + dellaq[k]) * dtime);
-        xmb = (1.e-12 - q[k]) / ((dsubq[k] + dellaq[k]) * dtime);
+      if (trash < real(1.e-12)) {
+        trash = (real(1.e-12) - q[k]) / ((dsubq[k] + dellaq[k]) * dtime);
+        xmb = (real(1.e-12) - q[k]) / ((dsubq[k] + dellaq[k]) * dtime);
       }
     }
     o.xmb_out = xmb;
@@ -1776,43 +1783,43 @@ CPPMPAS_HD inline void cu_grell_freitas_column(const GfDriverIn& in, GfDriverOut
   // GF:165-199
   out.hbot = real(kte);
   out.htop = real(kts);
-  out.xmb_total = 0.;
-  out.raincv = 0.;
-  out.pratec = 0.;
+  out.xmb_total = real(0.);
+  out.raincv = real(0.);
+  out.pratec = real(0.);
   out.k22_shallow = 0;
   out.kbcon_shallow = 0;
   out.ktop_shallow = 0;
-  out.xmb_shallow = 0.;
+  out.xmb_shallow = real(0.);
   for (int k = kts; k <= kte; ++k) {  // do k = jts, kte
-    out.gdc[k] = 0.;
-    out.gdc2[k] = 0.;
+    out.gdc[k] = real(0.);
+    out.gdc2[k] = real(0.);
   }
   // GF:204-274 (apri_*, edti_out, gswi, pri_ens, xfi_ens: not read by MPAS's CUP_gf)
   CPPMPAS_COLUMN_OBJECT(GfColumn, c)
   c.ktf = ktf;
-  c.tscl_kf = in.dxCell / 25.;
+  c.tscl_kf = in.dxCell / real(25.);
   c.dx = in.dxCell;
-  c.ter11 = maxr(in.ht, 0.);
-  c.zo[kts] = c.ter11 + 0.5 * in.dz8w[1];
-  for (int k = kts + 1; k <= ktf; ++k) c.zo[k] = c.zo[k - 1] + 0.5 * (in.dz8w[k - 1] + in.dz8w[k]);
-  c.psur = in.p8w1 * .01;
+  c.ter11 = maxr(in.ht, real(0.));
+  c.zo[kts] = c.ter11 + real(0.5) * in.dz8w[1];
+  for (int k = kts + 1; k <= ktf; ++k) c.zo[k] = c.zo[k - 1] + real(0.5) * (in.dz8w[k - 1] + in.dz8w[k]);
+  c.psur = in.p8w1 * real(.01);
   c.kpbl = in.kpbl;
   c.xland = in.xland;
-  c.ccn = 1500.;
-  real cuten = 0., pret = 0.;
-  c.aaeq = 0.;
-  c.zqexec = 0.;
-  c.ztexec = 0.;
+  c.ccn = real(1500.);
+  real cuten = real(0.), pret = real(0.);
+  c.aaeq = real(0.);
+  c.zqexec = real(0.);
+  c.ztexec = real(0.);
   CPPMPAS_COLUMN_OBJECT(GfDeepOut, d)
   CPPMPAS_COLUMN_OBJECT(GfShallowOut, s)
   d.kbcon = 0;
   d.ktop = 0;
-  d.xmb = 0.;
+  d.xmb = real(0.);
   s.ierr = 0;
   s.kbcon = 0;
   s.ktop = 0;
   s.k22 = 0;
-  s.xmb_out = 0.;
+  s.xmb_out = real(0.);
   // GF:276-312
   for (int k = kts; k <= ktf; ++k) {
     c.us[k] = in.u[k];
@@ -1820,38 +1827,38 @@ CPPMPAS_HD inline void cu_grell_freitas_column(const GfDriverIn& in, GfDriverOut
     c.rhoi[k] = in.rho[k];
     c.t2d[k] = in.t[k];
     c.q2d[k] = in.q[k];
-    if (c.q2d[k] < 1.e-08) c.q2d[k] = 1.e-08;
+    if (c.q2d[k] < real(1.e-08)) c.q2d[k] = real(1.e-08);
     c.tn[k] = c.t2d[k] + (in.rthften[k] + in.rthraten[k] + in.rthblten[k]) * in.pi[k] * in.dt;
     c.qo[k] = c.q2d[k] + (in.rqvften[k] + in.rqvblten[k]) * in.dt;
-    if (c.tn[k] < 200.) c.tn[k] = c.t2d[k];
-    if (c.qo[k] < 1.e-08) c.qo[k] = 1.e-08;
+    if (c.tn[k] < real(200.)) c.tn[k] = c.t2d[k];
+    if (c.qo[k] < real(1.e-08)) c.qo[k] = real(1.e-08);
     const real phh = in.p[k];
-    c.po[k] = phh * .01;
+    c.po[k] = phh * real(.01);
     c.p2d[k] = c.po[k];
-    d.cupclw[k] = 0.;
-    d.outq[k] = 0.;
-    d.outqc[k] = 0.;
-    d.outt[k] = 0.;
-    d.sub_mas[k] = 0.;
-    d.subq[k] = 0.;
-    d.subt[k] = 0.;
+    d.cupclw[k] = real(0.);
+    d.outq[k] = real(0.);
+    d.outqc[k] = real(0.);
+    d.outt[k] = real(0.);
+    d.sub_mas[k] = real(0.);
+    d.subq[k] = real(0.);
+    d.subt[k] = real(0.);
     c.tshall[k] = c.t2d[k] + in.rthblten[k] * in.pi[k] * in.dt;
     c.qshall[k] = c.q2d[k] + in.rqvblten[k] * in.dt;
     c.dhdt[k] = in.cp * in.rthblten[k] * in.pi[k] + in.xlv * in.rqvblten[k];
-    s.cupclws[k] = 0.;
-    s.outqc[k] = 0.;
-    s.outq[k] = 0.;
-    s.outt[k] = 0.;
+    s.cupclws[k] = real(0.);
+    s.outqc[k] = real(0.);
+    s.outq[k] = real(0.);
+    s.outt[k] = real(0.);
   }
   // GF:224-233, 315-331: omeg and mconv (the ens4 copies are identical)
-  for (int k = kts; k <= ktf; ++k) c.omeg[k] = 0.;
-  c.mconv = 0.;
-  for (int k = kts + 1; k <= ktf; ++k) c.omeg[k] = -(in.g * 0.5 * (in.rho[k] + in.rho[k - 1]) * in.w[k]);
+  for (int k = kts; k <= ktf; ++k) c.omeg[k] = real(0.);
+  c.mconv = real(0.);
+  for (int k = kts + 1; k <= ktf; ++k) c.omeg[k] = -(in.g * real(0.5) * (in.rho[k] + in.rho[k - 1]) * in.w[k]);
   for (int k = kts + 1; k <= ktf; ++k) {
     const real dq = (c.q2d[k] - c.q2d[k - 1]);
     c.mconv = c.mconv + c.omeg[k] * dq / in.g;
   }
-  if (c.mconv < 0.) c.mconv = 0.;
+  if (c.mconv < real(0.)) c.mconv = real(0.);
 
   // GF:390-401
   d.pre = pret;
@@ -1870,23 +1877,23 @@ CPPMPAS_HD inline void cu_grell_freitas_column(const GfDriverIn& in, GfDriverOut
 
   // GF:421-431
   out.xmb_total = d.xmb;
-  if (pret > 0.) {
-    cuten = 1.;
+  if (pret > real(0.)) {
+    cuten = real(1.);
     out.pratec = pret;
     out.raincv = pret * in.dt;
-    if (real(d.ktop) > out.htop) out.htop = real(d.ktop) + .001;
-    if (real(d.kbcon) < out.hbot) out.hbot = real(d.kbcon) + .001;
+    if (real(d.ktop) > out.htop) out.htop = real(d.ktop) + real(.001);
+    if (real(d.kbcon) < out.hbot) out.hbot = real(d.kbcon) + real(.001);
   }
   // GF:434-449
   for (int k = kts; k <= kte; ++k) {
     out.rthcuten[k] = (s.outt[k] + (d.subt[k] + d.outt[k]) * cuten) / in.pi[k];
     out.rqvcuten[k] = s.outq[k] + (d.subq[k] + d.outq[k]) * cuten;
     if (c.t2d[k] < tcrit) {
-      out.rqccuten[k] = 0.;
+      out.rqccuten[k] = real(0.);
       out.rqicuten[k] = s.outqc[k] + d.outqc[k] * cuten;
       out.gdc2[k] = s.cupclws[k] + d.cupclw[k] * cuten;
     } else {
-      out.rqicuten[k] = 0.;
+      out.rqicuten[k] = real(0.);
       out.rqccuten[k] = s.outqc[k] + d.outqc[k] * cuten;
       out.gdc[k] = s.cupclws[k] + d.cupclw[k] * cuten;
     }

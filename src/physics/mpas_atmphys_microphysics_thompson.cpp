@@ -41,7 +41,7 @@ void microp_timestep(const std::string& microp_scheme, real dt_dyn, real& dt_mic
   dt_microp = dt_dyn;  // mpas_atmphys_manager.F:686-694
   n_microp = 1;
   if (microp_scheme == "mp_thompson" || microp_scheme == "mp_thompson_aerosols") {
-    dt_microp = 90.;
+    dt_microp = real(90.);
     n_microp = static_cast<int>(std::lround(dt_dyn / dt_microp));  // nint
     n_microp = n_microp > 1 ? n_microp : 1;
     dt_microp = dt_dyn / n_microp;
@@ -53,12 +53,12 @@ void init_thompson_clouddroplets_forMPAS(int nCellsSolve, FView<const int> landm
                                          FView<real> mu_c) {
   parallel_for(1, nCellsSolve, [=] CPPMPAS_LAMBDA(int iCell) {  // IM:76-83
     if (landmask(iCell) == 1) {
-      nt_c(iCell) = 300.e6;
+      nt_c(iCell) = real(300.e6);
     } else if (landmask(iCell) == 0) {
-      nt_c(iCell) = 100.e6;
+      nt_c(iCell) = real(100.e6);
     }
-    const real a = 1000.e6 / nt_c(iCell) + 2.;
-    mu_c(iCell) = 15. < a ? 15. : a;  // MIN(15., (1000.e6/nt_c(iCell) + 2.))
+    const real a = real(1000.e6) / nt_c(iCell) + real(2.);
+    mu_c(iCell) = real(15.) < a ? real(15.) : a;  // MIN(15., (1000.e6/nt_c(iCell) + 2.))
   });
 }
 
@@ -75,7 +75,7 @@ bool init_thompson_aerosols_forMPAS(int nCellsSolve, int nVertLevels, FView<cons
   std::vector<real> hgt(std::size_t(nVertLevels) * nCellsSolve);  // IM:162-167
   auto H = [&](int k, int iCell) -> real& { return hgt[std::size_t(iCell - 1) * nVertLevels + (k - 1)]; };
   for (int iCell = 1; iCell <= nCellsSolve; ++iCell)
-    for (int k = 1; k <= nVertLevels; ++k) H(k, iCell) = 0.5 * (zgrid(k, iCell) + zgrid(k + 1, iCell));
+    for (int k = 1; k <= nVertLevels; ++k) H(k, iCell) = real(0.5) * (zgrid(k, iCell) + zgrid(k + 1, iCell));
   // one aerosol: IM:169-199 (nwfa) or IM:200-230 (nifa)
   bool kept = false;
   auto profile = [&](int index, real na0, real na1, const char* name, const char* what) {
@@ -92,7 +92,7 @@ bool init_thompson_aerosols_forMPAS(int nCellsSolve, int nVertLevels, FView<cons
     mx = par::comm().max_real(mx);
     log.push_back(std::string("--- global_") + name + "_min = " + std::to_string(mn));
     log.push_back(std::string("--- global_") + name + "_max = " + std::to_string(mx));
-    if (!(mn == 0. && mx == 0.)) {
+    if (!(mn == real(0.) && mx == real(0.))) {
       log.push_back(std::string("--- initialize ") + name + " using the climatological GOCART data.");
       kept = true;
       return;
@@ -100,26 +100,26 @@ bool init_thompson_aerosols_forMPAS(int nCellsSolve, int nVertLevels, FView<cons
     log.push_back(std::string("--- initialize ") + name + " using an exponential distribution of " + what +
                   " as a function of height.");
     // -1.0*ALOG(na1/na0), folded by gfortran (the object's constant; the same as the double log here)
-    const real c = -1.0 * libm::log(na1 / na0);
+    const real c = -real(1.0) * libm::log(na1 / na0);
     for (int iCell = 1; iCell <= nCellsSolve; ++iCell) {
       real h_01;
-      if (H(1, iCell) <= 1000.0) {
-        h_01 = 0.8;
-      } else if (H(1, iCell) >= 2500.0) {
-        h_01 = 0.01;
+      if (H(1, iCell) <= real(1000.0)) {
+        h_01 = real(0.8);
+      } else if (H(1, iCell) >= real(2500.0)) {
+        h_01 = real(0.01);
       } else {
-        h_01 = 0.8 * libm::cos(H(1, iCell) * 0.001 - 1.0);
+        h_01 = real(0.8) * libm::cos(H(1, iCell) * real(0.001) - real(1.0));
       }
       const real ni3 = c / h_01;
       // level 1 with hgt(2) (as MPAS writes it) and level 2: the scalar exp
-      const real e12 = libm::exp(-((H(2, iCell) - H(1, iCell)) / 1000.) * ni3);
+      const real e12 = libm::exp(-((H(2, iCell) - H(1, iCell)) / real(1000.)) * ni3);
       scalars(index, 1, iCell) = na1 + na0 * e12;
       scalars(index, 2, iCell) = na1 + na0 * e12;
       const int n = nVertLevels - 2;  // k = 3 .. nVertLevels: _ZGVbN2v_exp pairs from k = 3, the odd last scalar
       for (int k = 3; k <= nVertLevels; ++k) {
         const int i = k - 3;
         const bool lane = n > 1 && !((n & 1) && i == n - 1);
-        const real x = -((H(k, iCell) - H(1, iCell)) / 1000.) * ni3;
+        const real x = -((H(k, iCell) - H(1, iCell)) / real(1000.)) * ni3;
         scalars(index, k, iCell) = na1 + na0 * (lane ? libm::mvec_exp(x) : libm::exp(x));
       }
     }
@@ -130,8 +130,8 @@ bool init_thompson_aerosols_forMPAS(int nCellsSolve, int nVertLevels, FView<cons
   for (int iCell = 1; iCell <= nCellsSolve; ++iCell) {
     real airmass = rho_zz(k, iCell) * zz(k, iCell);
     airmass = airmass * (zgrid(k + 1, iCell) - zgrid(k, iCell)) * areaCell(iCell);
-    nwfa2d(iCell) = scalars(index_nwfa, k, iCell) * 0.000196 * airmass * 0.5e-10;
-    nifa2d(iCell) = 0.;
+    nwfa2d(iCell) = scalars(index_nwfa, k, iCell) * real(0.000196) * airmass * real(0.5e-10);
+    nifa2d(iCell) = real(0.);
   }
   return kept;
 }
@@ -192,17 +192,17 @@ void driver_microphysics_thompson(const thompson::ThompsonView& tv, Microphysics
 
   // precip_from_MPAS (DRV:530-562)
   parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {
-    rainncv_p[i - 1] = 0.;
-    rainnc_p[i - 1] = 0.;
-    m.rainncv(i) = 0.;
-    snowncv_p[i - 1] = 0.;  // mp_thompson
-    graupelncv_p[i - 1] = 0.;
-    snownc_p[i - 1] = 0.;
-    graupelnc_p[i - 1] = 0.;
-    sr_p[i - 1] = 0.;
-    m.snowncv(i) = 0.;
-    m.graupelncv(i) = 0.;
-    m.sr(i) = 0.;
+    rainncv_p[i - 1] = real(0.);
+    rainnc_p[i - 1] = real(0.);
+    m.rainncv(i) = real(0.);
+    snowncv_p[i - 1] = real(0.);  // mp_thompson
+    graupelncv_p[i - 1] = real(0.);
+    snownc_p[i - 1] = real(0.);
+    graupelnc_p[i - 1] = real(0.);
+    sr_p[i - 1] = real(0.);
+    m.snowncv(i) = real(0.);
+    m.graupelncv(i) = real(0.);
+    m.sr(i) = real(0.);
   });
 
   // microphysics_from_MPAS (PI:598-823)
@@ -212,7 +212,7 @@ void driver_microphysics_thompson(const thompson::ThompsonView& tv, Microphysics
       P(qc_p, i, k) = qc(k, i);
       P(qr_p, i, k) = qr(k, i);
       P(rho_p, i, k) = m.zz(k, i) * m.rho_zz(k, i);
-      P(th_p, i, k) = m.theta_m(k, i) / (1. + R_v / R_d * fmax0(P(qv_p, i, k)));
+      P(th_p, i, k) = m.theta_m(k, i) / (real(1.) + R_v / R_d * fmax0(P(qv_p, i, k)));
       P(pi_p, i, k) = m.exner(k, i);
       P(pres_p, i, k) = m.pressure_base(k, i) + m.pressure_p(k, i);
       P(z_p, i, k) = m.zgrid(k, i);
@@ -245,7 +245,7 @@ void driver_microphysics_thompson(const thompson::ThompsonView& tv, Microphysics
       }
     }
     for (int k = kts; k <= kte; ++k) {  // PI:776-786
-      m.rthmpten(k, i) = m.theta_m(k, i) / (1. + R_v / R_d * fmax0(qv(k, i)));
+      m.rthmpten(k, i) = m.theta_m(k, i) / (real(1.) + R_v / R_d * fmax0(qv(k, i)));
       m.rqvmpten(k, i) = qv(k, i);
       m.rqcmpten(k, i) = qc(k, i);
       m.rqrmpten(k, i) = qr(k, i);
@@ -272,33 +272,33 @@ void driver_microphysics_thompson(const thompson::ThompsonView& tv, Microphysics
     column_for_levels(its, ite, thompson::kWorkRows, [=] CPPMPAS_LAMBDA(int i, const ColumnWork& work) {
       CPPMPAS_COLUMN_SLOTS(work, i)
       constexpr int NK = thompson::kMaxLevels + 2;
-      CPPMPAS_COLUMN_LEVELS(double, qv1d, NK)
-      CPPMPAS_COLUMN_LEVELS(double, qc1d, NK)
-      CPPMPAS_COLUMN_LEVELS(double, qi1d, NK)
-      CPPMPAS_COLUMN_LEVELS(double, qr1d, NK)
-      CPPMPAS_COLUMN_LEVELS(double, qs1d, NK)
-      CPPMPAS_COLUMN_LEVELS(double, qg1d, NK)
-      CPPMPAS_COLUMN_LEVELS(double, ni1d, NK)
-      CPPMPAS_COLUMN_LEVELS(double, nr1d, NK)
-      CPPMPAS_COLUMN_LEVELS(double, nc1d, NK)
-      CPPMPAS_COLUMN_LEVELS(double, nwfa1d, NK)
-      CPPMPAS_COLUMN_LEVELS(double, nifa1d, NK)
-      CPPMPAS_COLUMN_LEVELS(double, t1d, NK)
-      CPPMPAS_COLUMN_LEVELS(double, p1d, NK)
-      CPPMPAS_COLUMN_LEVELS(double, w1d, NK)
-      CPPMPAS_COLUMN_LEVELS(double, dz1d, NK)
-      CPPMPAS_COLUMN_LEVELS(double, rho, NK)
-      CPPMPAS_COLUMN_LEVELS(double, rainprod1d, NK)
-      CPPMPAS_COLUMN_LEVELS(double, evapprod1d, NK)
-      double pptrain = 0., pptsnow = 0., pptgraul = 0., pptice = 0.;  // MT:1133-1143
-      rainncv_p[i - 1] = 0.;
-      snowncv_p[i - 1] = 0.;
-      graupelncv_p[i - 1] = 0.;
-      sr_p[i - 1] = 0.;
-      const double Nt_c = ntc_p[i - 1];  // MT:1144-1147 (mu_c is not read by mp_thompson)
+      CPPMPAS_COLUMN_LEVELS(real, qv1d, NK)
+      CPPMPAS_COLUMN_LEVELS(real, qc1d, NK)
+      CPPMPAS_COLUMN_LEVELS(real, qi1d, NK)
+      CPPMPAS_COLUMN_LEVELS(real, qr1d, NK)
+      CPPMPAS_COLUMN_LEVELS(real, qs1d, NK)
+      CPPMPAS_COLUMN_LEVELS(real, qg1d, NK)
+      CPPMPAS_COLUMN_LEVELS(real, ni1d, NK)
+      CPPMPAS_COLUMN_LEVELS(real, nr1d, NK)
+      CPPMPAS_COLUMN_LEVELS(real, nc1d, NK)
+      CPPMPAS_COLUMN_LEVELS(real, nwfa1d, NK)
+      CPPMPAS_COLUMN_LEVELS(real, nifa1d, NK)
+      CPPMPAS_COLUMN_LEVELS(real, t1d, NK)
+      CPPMPAS_COLUMN_LEVELS(real, p1d, NK)
+      CPPMPAS_COLUMN_LEVELS(real, w1d, NK)
+      CPPMPAS_COLUMN_LEVELS(real, dz1d, NK)
+      CPPMPAS_COLUMN_LEVELS(real, rho, NK)
+      CPPMPAS_COLUMN_LEVELS(real, rainprod1d, NK)
+      CPPMPAS_COLUMN_LEVELS(real, evapprod1d, NK)
+      real pptrain = real(0.), pptsnow = real(0.), pptgraul = real(0.), pptice = real(0.);  // MT:1133-1143
+      rainncv_p[i - 1] = real(0.);
+      snowncv_p[i - 1] = real(0.);
+      graupelncv_p[i - 1] = real(0.);
+      sr_p[i - 1] = real(0.);
+      const real Nt_c = ntc_p[i - 1];  // MT:1144-1147 (mu_c is not read by mp_thompson)
       for (int k = kts; k <= kte; ++k) {
-        rainprod1d[k] = 0.;
-        evapprod1d[k] = 0.;
+        rainprod1d[k] = real(0.);
+        evapprod1d[k] = real(0.);
       }
       for (int k = kts; k <= kte; ++k) {  // MT:1153-1167
         t1d[k] = P(th_p, i, k) * P(pi_p, i, k);
@@ -313,7 +313,7 @@ void driver_microphysics_thompson(const thompson::ThompsonView& tv, Microphysics
         qg1d[k] = P(qg_p, i, k);
         ni1d[k] = P(ni_p, i, k);
         nr1d[k] = P(nr_p, i, k);
-        rho[k] = 0.622 * p1d[k] / (thompson::R * t1d[k] * (qv1d[k] + 0.622));
+        rho[k] = real(0.622) * p1d[k] / (thompson::R * t1d[k] * (qv1d[k] + real(0.622)));
       }
       if (aero) {  // MT:1168-1174
         for (int k = kts; k <= kte; ++k) {
@@ -324,8 +324,8 @@ void driver_microphysics_thompson(const thompson::ThompsonView& tv, Microphysics
       } else {  // MT:1175-1182
         for (int k = kts; k <= kte; ++k) {
           nc1d[k] = Nt_c / rho[k];
-          nwfa1d[k] = 11.1E6 / rho[k];
-          nifa1d[k] = thompson::naIN1 * 0.01 / rho[k];
+          nwfa1d[k] = real(11.1E6) / rho[k];
+          nifa1d[k] = thompson::naIN1 * real(0.01) / rho[k];
         }
       }
 
@@ -339,7 +339,7 @@ void driver_microphysics_thompson(const thompson::ThompsonView& tv, Microphysics
       snownc_p[i - 1] = snownc_p[i - 1] + pptsnow + pptice;
       graupelncv_p[i - 1] = pptgraul;
       graupelnc_p[i - 1] = graupelnc_p[i - 1] + pptgraul;
-      sr_p[i - 1] = (pptsnow + pptgraul + pptice) / (rainncv_p[i - 1] + 1.e-12);
+      sr_p[i - 1] = (pptsnow + pptgraul + pptice) / (rainncv_p[i - 1] + real(1.e-12));
 
       if (aero) {  // MT:1209-1221: the surface emissions (number tendencies) of every sub-step, then the copies back
         nwfa1d[kts] = nwfa1d[kts] + nwfa2d_p[i - 1] * dt_microp;
@@ -363,21 +363,21 @@ void driver_microphysics_thompson(const thompson::ThompsonView& tv, Microphysics
         P(th_p, i, k) = t1d[k] / P(pi_p, i, k);
         P(rainprod_p, i, k) = rainprod1d[k];
         P(evapprod_p, i, k) = evapprod1d[k];
-        if (qv1d[k] < 0.0) {  // MT:1325-1333
+        if (qv1d[k] < real(0.0)) {  // MT:1325-1333
           if (k < kte - 2 && k > kts + 1) {
-            const double a = 0.5 * (P(qv_p, i, k - 1) + P(qv_p, i, k + 1));
-            P(qv_p, i, k) = 1.E-7 > a ? 1.E-7 : a;  // MAX(1.E-7, ...)
+            const real a = real(0.5) * (P(qv_p, i, k - 1) + P(qv_p, i, k + 1));
+            P(qv_p, i, k) = real(1.E-7) > a ? real(1.E-7) : a;  // MAX(1.E-7, ...)
           } else {
-            P(qv_p, i, k) = 1.E-7;
+            P(qv_p, i, k) = real(1.E-7);
           }
         }
       }
       if (effect_rad) {  // MT:1353-1366: the radii of every substep, from the column mp_thompson left
         thompson::calc_effectRad(*T, Nt_c, aero, t1d, p1d, qv1d, qc1d, nc1d, qi1d, ni1d, qs1d, kts, kte,
-                                 [&](int k, double re_qc1d, double re_qi1d, double re_qs1d) {
-                                   P(recloud_p, i, k) = thompson::detail::c_max(2.49E-6, thompson::detail::c_min(re_qc1d, 50.E-6));
-                                   P(reice_p, i, k) = thompson::detail::c_max(4.99E-6, thompson::detail::c_min(re_qi1d, 125.E-6));
-                                   P(resnow_p, i, k) = thompson::detail::c_max(9.99E-6, thompson::detail::c_min(re_qs1d, 999.E-6));
+                                 [&](int k, real re_qc1d, real re_qi1d, real re_qs1d) {
+                                   P(recloud_p, i, k) = thompson::detail::c_max(real(2.49E-6), thompson::detail::c_min(re_qc1d, real(50.E-6)));
+                                   P(reice_p, i, k) = thompson::detail::c_max(real(4.99E-6), thompson::detail::c_min(re_qi1d, real(125.E-6)));
+                                   P(resnow_p, i, k) = thompson::detail::c_max(real(9.99E-6), thompson::detail::c_min(re_qs1d, real(999.E-6)));
                                  });
       }
     });
@@ -388,16 +388,16 @@ void driver_microphysics_thompson(const thompson::ThompsonView& tv, Microphysics
     column_for_levels(its, ite, thompson::kWorkRows, [=] CPPMPAS_LAMBDA(int i, const ColumnWork& work) {
       CPPMPAS_COLUMN_SLOTS(work, i)
       constexpr int NK = thompson::kMaxLevels + 2;
-      CPPMPAS_COLUMN_LEVELS(double, p1d, NK)
-      CPPMPAS_COLUMN_LEVELS(double, t1d, NK)
-      CPPMPAS_COLUMN_LEVELS(double, qv1d, NK)
-      CPPMPAS_COLUMN_LEVELS(double, qc1d, NK)
-      CPPMPAS_COLUMN_LEVELS(double, qr1d, NK)
-      CPPMPAS_COLUMN_LEVELS(double, qs1d, NK)
-      CPPMPAS_COLUMN_LEVELS(double, qg1d, NK)
-      CPPMPAS_COLUMN_LEVELS(double, nr1d, NK)
-      CPPMPAS_COLUMN_LEVELS(double, dBZ1d, NK)
-      CPPMPAS_COLUMN_LEVELS(double, zp, NK)
+      CPPMPAS_COLUMN_LEVELS(real, p1d, NK)
+      CPPMPAS_COLUMN_LEVELS(real, t1d, NK)
+      CPPMPAS_COLUMN_LEVELS(real, qv1d, NK)
+      CPPMPAS_COLUMN_LEVELS(real, qc1d, NK)
+      CPPMPAS_COLUMN_LEVELS(real, qr1d, NK)
+      CPPMPAS_COLUMN_LEVELS(real, qs1d, NK)
+      CPPMPAS_COLUMN_LEVELS(real, qg1d, NK)
+      CPPMPAS_COLUMN_LEVELS(real, nr1d, NK)
+      CPPMPAS_COLUMN_LEVELS(real, dBZ1d, NK)
+      CPPMPAS_COLUMN_LEVELS(real, zp, NK)
       for (int k = kts; k <= kte; ++k) {
         p1d[k] = P(pres_p, i, k);
         t1d[k] = P(th_p, i, k) * P(pi_p, i, k);
@@ -407,22 +407,22 @@ void driver_microphysics_thompson(const thompson::ThompsonView& tv, Microphysics
         qs1d[k] = P(qs_p, i, k);
         qg1d[k] = P(qg_p, i, k);
         nr1d[k] = P(nr_p, i, k);
-        dBZ1d[k] = -35.;
-        zp[k] = P(z_p, i, k) - P(z_p, i, 1) + 0.5 * P(dz_p, i, k);  // height AGL
+        dBZ1d[k] = -real(35.);
+        zp[k] = P(z_p, i, k) - P(z_p, i, 1) + real(0.5) * P(dz_p, i, k);  // height AGL
       }
       thompson::calc_refl10cm(*T, qv1d, qc1d, qr1d, nr1d, qs1d, qg1d, t1d, p1d, dBZ1d, kts, kte, cppmpas_cw_);
       int kp = 1;
       for (int k = kts; k <= kte; ++k) {
-        dBZ1d[k] = -35. > dBZ1d[k] ? -35. : dBZ1d[k];  // max(-35._RKIND, dBZ1d(k))
+        dBZ1d[k] = -real(35.) > dBZ1d[k] ? -real(35.) : dBZ1d[k];  // max(-35._RKIND, dBZ1d(k))
         m.refl10cm(k, i) = dBZ1d[k];
-        if (zp[k] < 1000.) kp = k;
+        if (zp[k] < real(1000.)) kp = k;
       }
       real mx = dBZ1d[1];  // maxval(dBZ1d(:))
       for (int k = kts + 1; k <= kte; ++k)
         if (dBZ1d[k] > mx) mx = dBZ1d[k];
       m.refl10cm_max(i) = mx;
-      const real w1 = (zp[kp + 1] - 1000.) / (zp[kp + 1] - zp[kp]);
-      const real w2 = 1.0 - w1;
+      const real w1 = (zp[kp + 1] - real(1000.)) / (zp[kp + 1] - zp[kp]);
+      const real w2 = real(1.0) - w1;
       m.refl10cm_1km(i) = w1 * dBZ1d[kp] + w2 * dBZ1d[kp + 1];
       // max(refl10cm_1km_max(i), refl10cm_1km(i)): maxsd keeps the first argument unless the second is greater (a
       // tie of -0.0 / +0.0 and a NaN keep refl10cm_1km_max)
@@ -430,36 +430,36 @@ void driver_microphysics_thompson(const thompson::ThompsonView& tv, Microphysics
     });
     // compute_relhum (DRV:798-850)
     parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {
-      for (int k = kts; k <= kte; ++k) m.relhum(k, i) = 0.;
+      for (int k = kts; k <= kte; ++k) m.relhum(k, i) = real(0.);
       for (int k = kts; k <= kte; ++k) {
         const real p1 = P(pres_p, i, k);
         const real t1 = P(th_p, i, k) * P(pi_p, i, k);
-        const real tempc = t1 - 273.16;
+        const real tempc = t1 - real(273.16);
         real qvs1 = rslf(p1, t1);
-        if (tempc <= 0.) qvs1 = rsif(p1, t1);
+        if (tempc <= real(0.)) qvs1 = rsif(p1, t1);
         const real qv1 = P(qv_p, i, k);
         m.relhum(k, i) = qv1 / qvs1;
-        m.relhum(k, i) = m.relhum(k, i) * 100.;
+        m.relhum(k, i) = m.relhum(k, i) * real(100.);
       }
     });
   }
 
   // precip_to_MPAS (DRV:567-653)
   parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {
-    m.precipw(i) = 0.;
+    m.precipw(i) = real(0.);
     for (int k = kts; k <= kte; ++k) {
-      const real rho_a = P(rho_p, i, k) / (1. + P(qv_p, i, k));
+      const real rho_a = P(rho_p, i, k) / (real(1.) + P(qv_p, i, k));
       m.precipw(i) = m.precipw(i) + P(qv_p, i, k) * rho_a * P(dz_p, i, k);
     }
     m.rainncv(i) = rainnc_p[i - 1];
     m.rainnc(i) = m.rainnc(i) + m.rainncv(i);
-    if (m.l_acrain && m.config_bucket_rainnc > 0. && m.rainnc(i) > m.config_bucket_rainnc) {  // DRV:625-629
+    if (m.l_acrain && m.config_bucket_rainnc > real(0.) && m.rainnc(i) > m.config_bucket_rainnc) {  // DRV:625-629
       m.i_rainnc(i) = m.i_rainnc(i) + 1;
       m.rainnc(i) = m.rainnc(i) - m.config_bucket_rainnc;
     }
     m.snowncv(i) = snownc_p[i - 1];  // DRV:636-648
     m.graupelncv(i) = graupelnc_p[i - 1];
-    m.sr(i) = (snownc_p[i - 1] + graupelnc_p[i - 1]) / (rainnc_p[i - 1] + 1.e-12);
+    m.sr(i) = (snownc_p[i - 1] + graupelnc_p[i - 1]) / (rainnc_p[i - 1] + real(1.e-12));
     m.snownc(i) = m.snownc(i) + m.snowncv(i);
     m.graupelnc(i) = m.graupelnc(i) + m.graupelncv(i);
   });
@@ -470,13 +470,13 @@ void driver_microphysics_thompson(const thompson::ThompsonView& tv, Microphysics
   parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {
     for (int k = kts; k <= mp_top_level; ++k) {  // PI:903-934
       m.rt_diabatic_tend(k, i) = m.theta_m(k, i);
-      m.dtheta_dt_mp(k, i) = m.theta_m(k, i) / (1. + rvord * qv(k, i));
+      m.dtheta_dt_mp(k, i) = m.theta_m(k, i) / (real(1.) + rvord * qv(k, i));
       qv(k, i) = P(qv_p, i, k);
       qc(k, i) = P(qc_p, i, k);
       qr(k, i) = P(qr_p, i, k);
-      m.theta_m(k, i) = P(th_p, i, k) * (1. + rvord * P(qv_p, i, k));
+      m.theta_m(k, i) = P(th_p, i, k) * (real(1.) + rvord * P(qv_p, i, k));
       m.rt_diabatic_tend(k, i) = (m.theta_m(k, i) - m.rt_diabatic_tend(k, i)) / dt_dyn;
-      m.dtheta_dt_mp(k, i) = (m.theta_m(k, i) / (1. + rvord * qv(k, i)) - m.dtheta_dt_mp(k, i)) / (dt_dyn);
+      m.dtheta_dt_mp(k, i) = (m.theta_m(k, i) / (real(1.) + rvord * qv(k, i)) - m.dtheta_dt_mp(k, i)) / (dt_dyn);
       m.rtheta_p(k, i) = m.rho_zz(k, i) * m.theta_m(k, i) - m.rtheta_base(k, i);
       m.exner(k, i) = libm::pow(m.zz(k, i) * (R_d / P0) * (m.rtheta_p(k, i) + m.rtheta_base(k, i)), rcv);
       m.pressure_p(k, i) = m.zz(k, i) * R_d * (m.exner(k, i) * m.rtheta_p(k, i)
@@ -484,17 +484,17 @@ void driver_microphysics_thompson(const thompson::ThompsonView& tv, Microphysics
     }
     if (kte > mp_top_level)  // PI:938-946
       for (int k = mp_top_level + 1; k <= kte; ++k) {
-        qc(k, i) = 0.;
-        qr(k, i) = 0.;
-        m.rt_diabatic_tend(k, i) = 0.;
+        qc(k, i) = real(0.);
+        qr(k, i) = real(0.);
+        m.rt_diabatic_tend(k, i) = real(0.);
       }
     {  // PI:950-964
       const real tem1 = m.zgrid(2, i) - m.zgrid(1, i);
       const real tem2 = m.zgrid(3, i) - m.zgrid(2, i);
-      const real rho1 = m.rho_zz(1, i) * m.zz(1, i) * (1. + P(qv_p, i, 1));
-      const real rho2 = m.rho_zz(2, i) * m.zz(2, i) * (1. + P(qv_p, i, 2));
+      const real rho1 = m.rho_zz(1, i) * m.zz(1, i) * (real(1.) + P(qv_p, i, 1));
+      const real rho2 = m.rho_zz(2, i) * m.zz(2, i) * (real(1.) + P(qv_p, i, 2));
       m.tend_sfc_pressure(i) = m.surface_pressure(i);
-      m.surface_pressure(i) = 0.5 * gravity * (m.zgrid(2, i) - m.zgrid(1, i)) * (rho1 - 0.5 * (rho2 - rho1) * tem1 / (tem1 + tem2));
+      m.surface_pressure(i) = real(0.5) * gravity * (m.zgrid(2, i) - m.zgrid(1, i)) * (rho1 - real(0.5) * (rho2 - rho1) * tem1 / (tem1 + tem2));
       m.surface_pressure(i) = m.surface_pressure(i) + m.pressure_p(1, i) + m.pressure_base(1, i);
       m.tend_sfc_pressure(i) = (m.surface_pressure(i) - m.tend_sfc_pressure(i)) / dt_dyn;
     }
@@ -510,11 +510,11 @@ void driver_microphysics_thompson(const thompson::ThompsonView& tv, Microphysics
     }
     if (kte > mp_top_level)  // PI:1000-1014
       for (int k = mp_top_level + 1; k <= kte; ++k) {
-        qi(k, i) = 0.;
-        qs(k, i) = 0.;
-        qg(k, i) = 0.;
-        m.rainprod(k, i) = 0.;
-        m.evapprod(k, i) = 0.;
+        qi(k, i) = real(0.);
+        qs(k, i) = real(0.);
+        qg(k, i) = real(0.);
+        m.rainprod(k, i) = real(0.);
+        m.evapprod(k, i) = real(0.);
         m.re_cloud(k, i) = re_qc_bg;
         m.re_ice(k, i) = re_qi_bg;
         m.re_snow(k, i) = re_qs_bg;
@@ -533,7 +533,7 @@ void driver_microphysics_thompson(const thompson::ThompsonView& tv, Microphysics
       }
     }
     for (int k = kts; k <= mp_top_level; ++k) {  // PI:1076-1086
-      m.rthmpten(k, i) = (m.theta_m(k, i) / (1. + R_v / R_d * fmax0(qv(k, i))) - m.rthmpten(k, i)) / dt_dyn;
+      m.rthmpten(k, i) = (m.theta_m(k, i) / (real(1.) + R_v / R_d * fmax0(qv(k, i))) - m.rthmpten(k, i)) / dt_dyn;
       m.rqvmpten(k, i) = (qv(k, i) - m.rqvmpten(k, i)) / dt_dyn;
       m.rqcmpten(k, i) = (qc(k, i) - m.rqcmpten(k, i)) / dt_dyn;
       m.rqrmpten(k, i) = (qr(k, i) - m.rqrmpten(k, i)) / dt_dyn;
@@ -543,13 +543,13 @@ void driver_microphysics_thompson(const thompson::ThompsonView& tv, Microphysics
     }
     if (kte > mp_top_level)  // PI:1089-1101
       for (int k = mp_top_level + 1; k <= kte; ++k) {
-        m.rthmpten(k, i) = 0.;
-        m.rqvmpten(k, i) = 0.;
-        m.rqcmpten(k, i) = 0.;
-        m.rqrmpten(k, i) = 0.;
-        m.rqimpten(k, i) = 0.;
-        m.rqsmpten(k, i) = 0.;
-        m.rqgmpten(k, i) = 0.;
+        m.rthmpten(k, i) = real(0.);
+        m.rqvmpten(k, i) = real(0.);
+        m.rqcmpten(k, i) = real(0.);
+        m.rqrmpten(k, i) = real(0.);
+        m.rqimpten(k, i) = real(0.);
+        m.rqsmpten(k, i) = real(0.);
+        m.rqgmpten(k, i) = real(0.);
       }
     for (int k = kts; k <= kte; ++k) {  // PI:1104-1113
       m.rnimpten(k, i) = (ni(k, i) - m.rnimpten(k, i)) / dt_dyn;
