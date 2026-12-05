@@ -468,3 +468,10 @@ fp32_dycore_run_long_RGSFC	1800
 fp32_dycore_run_RGSFC_restart	1000
 fp32_dycore_RGSFC_streams_all	150
 fp32_dycore_RGSFC_restart_all	100
+fp32_dycore_run_RGCP	200
+fp32_dycore_run_RGCP_streams	200
+fp32_initdump_run_RGCP	30
+fp32_thompson_column	300
+fp32_mynn_column	400
+fp32_dycore_run_long_RGCP24	2000
+fp32_dycore_run_long_RGCPR	1200

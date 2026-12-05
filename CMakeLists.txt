@@ -85,7 +85,7 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 
 # Working precision. The reference is MPAS-Atmosphere built with PRECISION=double (CONSTITUTION.md rule 1), so FP64 is
-# the default. The FP32 build (MPAS real*4) has no verified port yet: asking for it is an error, not a silent switch.
+# the default.
 # The FP32 build (MPAS PRECISION=single, RKIND = selected_real_kind(6), docs/FP32_PLAN.md): real = float
 # (src/core/precision.hpp, the compile definition CPPMPAS_SINGLE_PRECISION). CPPMPAS_FP32 (default ON) builds it as
 # the extra library cppmpas_fp32 and executable cppmpas_fp32 beside the FP64 ones, which stay unchanged; the suite
@@ -268,6 +268,10 @@ endif()
 # The CUDA build of the same sources: each source is compiled by nvcc through a one-line .cu that includes it
 # (a source file has one language per directory in CMake, and the CPU library keeps g++). Separable compilation:
 # kernels call the HD functions of other sources (geometry, libm wrappers) as in the CPU build.
+# no single-precision reference runs on several ranks (no mpas842-sgl-*P2 / P4): the FP32 build has no MPI executable
+if(CPPMPAS_MPI AND CPPMPAS_SINGLE_PRECISION)
+  message(FATAL_ERROR "CPPMPAS_SINGLE_PRECISION: no MPI build (no single-precision multi-rank reference, docs/FP32_PLAN.md)")
+endif()
 if(CPPMPAS_ENABLE_CUDA AND CPPMPAS_SINGLE_PRECISION)
   message(FATAL_ERROR "CPPMPAS_SINGLE_PRECISION: the CUDA backend is FP64 only (docs/FP32_PLAN.md)")
 endif()

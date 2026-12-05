@@ -20,13 +20,14 @@ using detail::c_max;
 using detail::c_min;
 
 // r_c (MT:274-280): the cloud water contents of the tables (kg/m**3)
-constexpr double r_c[ntb_c] = {1.e-6, 2.e-6, 3.e-6, 4.e-6, 5.e-6, 6.e-6, 7.e-6, 8.e-6, 9.e-6, 1.e-5, 2.e-5, 3.e-5, 4.e-5,
-                               5.e-5, 6.e-5, 7.e-5, 8.e-5, 9.e-5, 1.e-4, 2.e-4, 3.e-4, 4.e-4, 5.e-4, 6.e-4, 7.e-4, 8.e-4,
-                               9.e-4, 1.e-3, 2.e-3, 3.e-3, 4.e-3, 5.e-3, 6.e-3, 7.e-3, 8.e-3, 9.e-3, 1.e-2};
+constexpr RK r_c[ntb_c] = {RK(1.e-6), RK(2.e-6), RK(3.e-6), RK(4.e-6), RK(5.e-6), RK(6.e-6), RK(7.e-6), RK(8.e-6), RK(9.e-6), RK(1.e-5), RK(2.e-5), RK(3.e-5), RK(4.e-5),
+                               RK(5.e-5), RK(6.e-5), RK(7.e-5), RK(8.e-5), RK(9.e-5), RK(1.e-4), RK(2.e-4), RK(3.e-4), RK(4.e-4), RK(5.e-4), RK(6.e-4), RK(7.e-4), RK(8.e-4),
+                               RK(9.e-4), RK(1.e-3), RK(2.e-3), RK(3.e-3), RK(4.e-3), RK(5.e-3), RK(6.e-3), RK(7.e-3), RK(8.e-3), RK(9.e-3), RK(1.e-2)};
 
 // A power of constants gfortran folds at compile time (MPFR, correctly rounded): glibc's pow gives the same
 // double for every one of them (checked against the reference's thompson_init, tests/thompson_column)
-double folded_pow(double a, double b) { return ::cppmpas::libm::pow(a, b); }
+template <class T>
+T folded_pow(T a, T b) { return ::cppmpas::libm::pow(a, b); }
 double folded_log(double a) { return ::cppmpas::libm::log(a); }
 
 // MT:680-736 bin edges: xDx(n) = DEXP(REAL(n-1)/REAL(nb) * DLOG(xDx(nb+1)/xDx(1)) + DLOG(xDx(1))), n = 2..nb.
@@ -50,41 +51,41 @@ void bin_edges(double* xDx, int nb) {
 void table_Efrw(const ThompsonView& v, double* t_Efrw) {
   for (int j = 1; j <= nbc; ++j) {
     for (int i = 1; i <= nbr; ++i) {
-      double Ef_rw = 0.0;
+      double Ef_rw = RK(0.0);
       const double Dcj = v.Dc[j - 1], Dri = v.Dr[i - 1];
       const double p = Dcj / Dri;
       double& t = t_Efrw[(i - 1) + std::size_t(nbr) * (j - 1)];
-      if (Dri < 50.E-6 || Dcj < 3.E-6) {
-        t = 0.0;
-      } else if (p > 0.25) {
-        const double X = Dcj * 1.E6;
-        if (Dri < 75.e-6) {
-          Ef_rw = 0.026794 * X - 0.20604;
-        } else if (Dri < 125.e-6) {
-          Ef_rw = -0.00066842 * X * X + 0.061542 * X - 0.37089;
-        } else if (Dri < 175.e-6) {
-          Ef_rw = 4.091e-06 * X * X * X * X - 0.00030908 * X * X * X + 0.0066237 * X * X - 0.0013687 * X - 0.073022;
-        } else if (Dri < 250.e-6) {
-          Ef_rw = 9.6719e-5 * X * X * X - 0.0068901 * X * X + 0.17305 * X - 0.65988;
-        } else if (Dri < 350.e-6) {
-          Ef_rw = 9.0488e-5 * X * X * X - 0.006585 * X * X + 0.16606 * X - 0.56125;
+      if (Dri < RK(50.E-6) || Dcj < RK(3.E-6)) {
+        t = RK(0.0);
+      } else if (p > RK(0.25)) {
+        const double X = Dcj * 1.E6;  // 1.D6
+        if (Dri < RK(75.e-6)) {
+          Ef_rw = RK(0.026794) * X - RK(0.20604);
+        } else if (Dri < RK(125.e-6)) {
+          Ef_rw = -RK(0.00066842) * X * X + RK(0.061542) * X - RK(0.37089);
+        } else if (Dri < RK(175.e-6)) {
+          Ef_rw = RK(4.091e-06) * X * X * X * X - RK(0.00030908) * X * X * X + RK(0.0066237) * X * X - RK(0.0013687) * X - RK(0.073022);
+        } else if (Dri < RK(250.e-6)) {
+          Ef_rw = RK(9.6719e-5) * X * X * X - RK(0.0068901) * X * X + RK(0.17305) * X - RK(0.65988);
+        } else if (Dri < RK(350.e-6)) {
+          Ef_rw = RK(9.0488e-5) * X * X * X - RK(0.006585) * X * X + RK(0.16606) * X - RK(0.56125);
         } else {
-          Ef_rw = 0.00010721 * X * X * X - 0.0072962 * X * X + 0.1704 * X - 0.46929;
+          Ef_rw = RK(0.00010721) * X * X * X - RK(0.0072962) * X * X + RK(0.1704) * X - RK(0.46929);
         }
       } else {
-        const double vtr = -0.1021 + 4.932E3 * Dri - 0.9551E6 * Dri * Dri + 0.07934E9 * Dri * Dri * Dri -
-                           0.002362E12 * Dri * Dri * Dri * Dri;
-        const double stokes = Dcj * Dcj * vtr * rho_w / (9. * 1.718E-5 * Dri);
-        const double reynolds = 9. * stokes / (p * p * rho_w);
+        const double vtr = -RK(0.1021) + RK(4.932E3) * Dri - RK(0.9551E6) * Dri * Dri + RK(0.07934E9) * Dri * Dri * Dri -
+                           RK(0.002362E12) * Dri * Dri * Dri * Dri;
+        const double stokes = Dcj * Dcj * vtr * rho_w / (RK(9.) * RK(1.718E-5) * Dri);
+        const double reynolds = RK(9.) * stokes / (p * p * rho_w);
         const double F = ::cppmpas::libm::log(reynolds);
-        const double G = -0.1007 - 0.358 * F + 0.0261 * F * F;
+        const double G = -0.1007 - 0.358 * F + 0.0261 * F * F;  // D0 literals
         const double K0 = ::cppmpas::libm::exp(G);
         const double z = ::cppmpas::libm::log(stokes / (K0 + 1.E-15));
         const double H = 0.1465 + 1.302 * z - 0.607 * z * z + 0.293 * z * z * z;
-        const double yc0 = 2.0 / PI * ::cppmpas::libm::atan(H);
-        Ef_rw = (yc0 + p) * (yc0 + p) / ((1. + p) * (1. + p));
+        const double yc0 = 2.0 / PI * ::cppmpas::libm::atan(H);  // 2.0D0/PI
+        Ef_rw = (yc0 + p) * (yc0 + p) / ((RK(1.) + p) * (RK(1.) + p));
       }
-      t = c_max(0.0, c_min(Ef_rw, 0.95));
+      t = c_max(RK(0.0), c_min(RK(Ef_rw), RK(0.95)));  // MAX(0.0, MIN(SNGL(Ef_rw), 0.95))
     }
   }
 }
@@ -93,26 +94,26 @@ void table_Efrw(const ThompsonView& v, double* t_Efrw) {
 void table_Efsw(const ThompsonView& v, double* t_Efsw) {
   for (int j = 1; j <= nbc; ++j) {
     const double Dcj = v.Dc[j - 1];
-    const double vtc = 1.19E4 * (1.0E4 * Dcj * Dcj * 0.25);
+    const double vtc = 1.19E4 * (1.0E4 * Dcj * Dcj * 0.25);  // D0 literals
     for (int i = 1; i <= nbs; ++i) {
       const double Dsi = v.Ds[i - 1];
       double& t = t_Efsw[(i - 1) + std::size_t(nbs) * (j - 1)];
       const double vts = av_s * ::cppmpas::libm::pow(Dsi, bv_s) * ::cppmpas::libm::exp(-fv_s * Dsi) - vtc;
       const double Ds_m = ::cppmpas::libm::pow(am_s * (Dsi * Dsi) / am_r, v.obmr);  // Ds(i)**bm_s, bm_s = 2.0
       const double p = Dcj / Ds_m;
-      if (p > 0.25 || Dsi < D0s || Dcj < 6.E-6 || vts < 1.E-3) {
-        t = 0.0;
+      if (p > RK(0.25) || Dsi < D0s || Dcj < RK(6.E-6) || vts < RK(1.E-3)) {
+        t = RK(0.0);
       } else {
-        const double stokes = Dcj * Dcj * vts * rho_w / (9. * 1.718E-5 * Ds_m);
-        const double reynolds = 9. * stokes / (p * p * rho_w);
+        const double stokes = Dcj * Dcj * vts * rho_w / (RK(9.) * RK(1.718E-5) * Ds_m);
+        const double reynolds = RK(9.) * stokes / (p * p * rho_w);
         const double F = ::cppmpas::libm::log(reynolds);
-        const double G = -0.1007 - 0.358 * F + 0.0261 * F * F;
+        const double G = -0.1007 - 0.358 * F + 0.0261 * F * F;  // D0 literals
         const double K0 = ::cppmpas::libm::exp(G);
         const double z = ::cppmpas::libm::log(stokes / (K0 + 1.E-15));
         const double H = 0.1465 + 1.302 * z - 0.607 * z * z + 0.293 * z * z * z;
-        const double yc0 = 2.0 / PI * ::cppmpas::libm::atan(H);
-        const double Ef_sw = (yc0 + p) * (yc0 + p) / ((1. + p) * (1. + p));
-        t = c_max(0.0, c_min(Ef_sw, 0.95));
+        const double yc0 = 2.0 / PI * ::cppmpas::libm::atan(H);  // 2.0D0/PI
+        const double Ef_sw = (yc0 + p) * (yc0 + p) / ((RK(1.) + p) * (RK(1.) + p));
+        t = c_max(RK(0.0), c_min(RK(Ef_sw), RK(0.95)));
       }
     }
   }
@@ -125,14 +126,14 @@ void table_dropEvap(const ThompsonView& v, double* tpc_wev, double* tnc_wev) {
     massc[n - 1] = am_r * detail::vpow(v.Dc[n - 1], bm_r, n - 1, nbc);
 
   for (int k = 1; k <= nbc; ++k) {
-    const int nu_c = detail::i_min(15, detail::nint(1000.E6 / v.t_Nc[k - 1]) + 2);
+    const int nu_c = detail::i_min(15, detail::nint(RK(1000.E6) / v.t_Nc[k - 1]) + 2);
     for (int j = 1; j <= ntb_c; ++j) {
       const double lamc =
           ::cppmpas::libm::pow(v.t_Nc[k - 1] * am_r * v.CCG(2, nu_c) * v.ocg1[nu_c - 1] / r_c[j - 1], v.obmr);
       const double N0_c = v.t_Nc[k - 1] * v.ocg1[nu_c - 1] * ::cppmpas::libm::pow(lamc, v.CCE(1, nu_c));
       for (int i = 1; i <= nbc; ++i) {
         N_c[i - 1] = N0_c * detail::powi(v.Dc[i - 1], nu_c) * ::cppmpas::libm::exp(-lamc * v.Dc[i - 1]) * v.dtc[i - 1];
-        double summ = 0., summ2 = 0.;
+        double summ = RK(0.), summ2 = RK(0.);
         for (int n = 1; n <= i; ++n) {
           summ = summ + massc[n - 1] * N_c[n - 1];
           summ2 = summ2 + N_c[n - 1];
@@ -214,135 +215,135 @@ void thompson_init(const std::string& dir, ThompsonTables& t) {
   ThompsonView& v = t.v;
   v = ThompsonView{};
 
-  v.Sc3 = folded_pow(Sc, 1. / 3.);  // MT:501-511
-  v.D0i = folded_pow(xm0i / am_i, 1. / bm_i);
+  v.Sc3 = folded_pow(Sc, RK(1.) / RK(3.));  // MT:501-511
+  v.D0i = folded_pow(xm0i / am_i, RK(1.) / bm_i);
   v.xm0s = am_s * (D0s * D0s);  // D0s**bm_s, bm_s = 2.0
   v.xm0g = am_g * folded_pow(D0g, bm_g);
 
   for (int n = 1; n <= 15; ++n) {  // MT:515-527
-    double* c = &v.cce[(n - 1) * 5];
-    double* g = &v.ccg[(n - 1) * 5];
-    c[0] = n + 1.;
-    c[1] = bm_r + n + 1.;
-    c[2] = bm_r + n + 4.;
-    c[3] = n + bv_c + 1.;
-    c[4] = bm_r + n + bv_c + 1.;
+    RK* c = &v.cce[(n - 1) * 5];
+    RK* g = &v.ccg[(n - 1) * 5];
+    c[0] = n + RK(1.);
+    c[1] = bm_r + n + RK(1.);
+    c[2] = bm_r + n + RK(4.);
+    c[3] = n + bv_c + RK(1.);
+    c[4] = bm_r + n + bv_c + RK(1.);
     for (int i = 0; i < 5; ++i) g[i] = wgamma(c[i]);
-    v.ocg1[n - 1] = 1. / g[0];
-    v.ocg2[n - 1] = 1. / g[1];
+    v.ocg1[n - 1] = RK(1.) / g[0];
+    v.ocg2[n - 1] = RK(1.) / g[1];
   }
 
-  v.cie[0] = mu_i + 1.;  // MT:529-546
-  v.cie[1] = bm_i + mu_i + 1.;
-  v.cie[2] = bm_i + mu_i + bv_i + 1.;
-  v.cie[3] = mu_i + bv_i + 1.;
-  v.cie[4] = mu_i + 2.;
-  v.cie[5] = bm_i * 0.5 + mu_i + bv_i + 1.;
-  v.cie[6] = bm_i * 0.5 + mu_i + 1.;
+  v.cie[0] = mu_i + RK(1.);  // MT:529-546
+  v.cie[1] = bm_i + mu_i + RK(1.);
+  v.cie[2] = bm_i + mu_i + bv_i + RK(1.);
+  v.cie[3] = mu_i + bv_i + RK(1.);
+  v.cie[4] = mu_i + RK(2.);
+  v.cie[5] = bm_i * RK(0.5) + mu_i + bv_i + RK(1.);
+  v.cie[6] = bm_i * RK(0.5) + mu_i + RK(1.);
   for (int n = 0; n < 7; ++n) v.cig[n] = wgamma(v.cie[n]);
-  v.oig1 = 1. / v.cig[0];
-  v.oig2 = 1. / v.cig[1];
-  v.obmi = 1. / bm_i;
+  v.oig1 = RK(1.) / v.cig[0];
+  v.oig2 = RK(1.) / v.cig[1];
+  v.obmi = RK(1.) / bm_i;
 
-  v.cre[0] = bm_r + 1.;  // MT:548-568
-  v.cre[1] = mu_r + 1.;
-  v.cre[2] = bm_r + mu_r + 1.;
-  v.cre[3] = bm_r * 2. + mu_r + 1.;
-  v.cre[4] = mu_r + bv_r + 1.;
-  v.cre[5] = bm_r + mu_r + bv_r + 1.;
-  v.cre[6] = bm_r * 0.5 + mu_r + bv_r + 1.;
-  v.cre[7] = bm_r + mu_r + bv_r + 3.;
-  v.cre[8] = mu_r + bv_r + 3.;
-  v.cre[9] = mu_r + 2.;
-  v.cre[10] = 0.5 * (bv_r + 5. + 2. * mu_r);
-  v.cre[11] = bm_r * 0.5 + mu_r + 1.;
-  v.cre[12] = bm_r * 2. + mu_r + bv_r + 1.;
+  v.cre[0] = bm_r + RK(1.);  // MT:548-568
+  v.cre[1] = mu_r + RK(1.);
+  v.cre[2] = bm_r + mu_r + RK(1.);
+  v.cre[3] = bm_r * RK(2.) + mu_r + RK(1.);
+  v.cre[4] = mu_r + bv_r + RK(1.);
+  v.cre[5] = bm_r + mu_r + bv_r + RK(1.);
+  v.cre[6] = bm_r * RK(0.5) + mu_r + bv_r + RK(1.);
+  v.cre[7] = bm_r + mu_r + bv_r + RK(3.);
+  v.cre[8] = mu_r + bv_r + RK(3.);
+  v.cre[9] = mu_r + RK(2.);
+  v.cre[10] = RK(0.5) * (bv_r + RK(5.) + RK(2.) * mu_r);
+  v.cre[11] = bm_r * RK(0.5) + mu_r + RK(1.);
+  v.cre[12] = bm_r * RK(2.) + mu_r + bv_r + RK(1.);
   for (int n = 0; n < 13; ++n) v.crg[n] = wgamma(v.cre[n]);
-  v.obmr = 1. / bm_r;
-  v.ore1 = 1. / v.cre[0];
-  v.org1 = 1. / v.crg[0];
-  v.org2 = 1. / v.crg[1];
-  v.org3 = 1. / v.crg[2];
+  v.obmr = RK(1.) / bm_r;
+  v.ore1 = RK(1.) / v.cre[0];
+  v.org1 = RK(1.) / v.crg[0];
+  v.org2 = RK(1.) / v.crg[1];
+  v.org3 = RK(1.) / v.crg[2];
 
-  v.cse[0] = bm_s + 1.;  // MT:570-593
-  v.cse[1] = bm_s + 2.;
-  v.cse[2] = bm_s * 2.;
-  v.cse[3] = bm_s + bv_s + 1.;
-  v.cse[4] = bm_s * 2. + bv_s + 1.;
-  v.cse[5] = bm_s * 2. + 1.;
-  v.cse[6] = bm_s + mu_s + 1.;
-  v.cse[7] = bm_s + mu_s + 2.;
-  v.cse[8] = bm_s + mu_s + 3.;
-  v.cse[9] = bm_s + mu_s + bv_s + 1.;
-  v.cse[10] = bm_s * 2. + mu_s + bv_s + 1.;
-  v.cse[11] = bm_s * 2. + mu_s + 1.;
-  v.cse[12] = bv_s + 2.;
+  v.cse[0] = bm_s + RK(1.);  // MT:570-593
+  v.cse[1] = bm_s + RK(2.);
+  v.cse[2] = bm_s * RK(2.);
+  v.cse[3] = bm_s + bv_s + RK(1.);
+  v.cse[4] = bm_s * RK(2.) + bv_s + RK(1.);
+  v.cse[5] = bm_s * RK(2.) + RK(1.);
+  v.cse[6] = bm_s + mu_s + RK(1.);
+  v.cse[7] = bm_s + mu_s + RK(2.);
+  v.cse[8] = bm_s + mu_s + RK(3.);
+  v.cse[9] = bm_s + mu_s + bv_s + RK(1.);
+  v.cse[10] = bm_s * RK(2.) + mu_s + bv_s + RK(1.);
+  v.cse[11] = bm_s * RK(2.) + mu_s + RK(1.);
+  v.cse[12] = bv_s + RK(2.);
   v.cse[13] = bm_s + bv_s;
-  v.cse[14] = mu_s + 1.;
-  v.cse[15] = 1.0 + (1.0 + bv_s) / 2.;
-  v.cse[16] = v.cse[15] + mu_s + 1.;
-  v.cse[17] = bv_s + mu_s + 3.;
+  v.cse[14] = mu_s + RK(1.);
+  v.cse[15] = RK(1.0) + (RK(1.0) + bv_s) / RK(2.);
+  v.cse[16] = v.cse[15] + mu_s + RK(1.);
+  v.cse[17] = bv_s + mu_s + RK(3.);
   for (int n = 0; n < 18; ++n) v.csg[n] = wgamma(v.cse[n]);
-  v.oams = 1. / am_s;
-  v.obms = 1. / bm_s;
+  v.oams = RK(1.) / am_s;
+  v.obms = RK(1.) / bm_s;
   v.ocms = folded_pow(v.oams, v.obms);
 
-  v.cge[0] = bm_g + 1.;  // MT:595-617
-  v.cge[1] = mu_g + 1.;
-  v.cge[2] = bm_g + mu_g + 1.;
-  v.cge[3] = bm_g * 2. + mu_g + 1.;
-  v.cge[4] = bm_g * 2. + mu_g + bv_g + 1.;
-  v.cge[5] = bm_g + mu_g + bv_g + 1.;
-  v.cge[6] = bm_g + mu_g + bv_g + 2.;
-  v.cge[7] = bm_g + mu_g + bv_g + 3.;
-  v.cge[8] = mu_g + bv_g + 3.;
-  v.cge[9] = mu_g + 2.;
-  v.cge[10] = 0.5 * (bv_g + 5. + 2. * mu_g);
-  v.cge[11] = 0.5 * (bv_g + 5.) + mu_g;
+  v.cge[0] = bm_g + RK(1.);  // MT:595-617
+  v.cge[1] = mu_g + RK(1.);
+  v.cge[2] = bm_g + mu_g + RK(1.);
+  v.cge[3] = bm_g * RK(2.) + mu_g + RK(1.);
+  v.cge[4] = bm_g * RK(2.) + mu_g + bv_g + RK(1.);
+  v.cge[5] = bm_g + mu_g + bv_g + RK(1.);
+  v.cge[6] = bm_g + mu_g + bv_g + RK(2.);
+  v.cge[7] = bm_g + mu_g + bv_g + RK(3.);
+  v.cge[8] = mu_g + bv_g + RK(3.);
+  v.cge[9] = mu_g + RK(2.);
+  v.cge[10] = RK(0.5) * (bv_g + RK(5.) + RK(2.) * mu_g);
+  v.cge[11] = RK(0.5) * (bv_g + RK(5.)) + mu_g;
   for (int n = 0; n < 12; ++n) v.cgg[n] = wgamma(v.cge[n]);
-  v.oamg = 1. / am_g;
-  v.obmg = 1. / bm_g;
+  v.oamg = RK(1.) / am_g;
+  v.obmg = RK(1.) / bm_g;
   v.ocmg = folded_pow(v.oamg, v.obmg);
-  v.oge1 = 1. / v.cge[0];
-  v.ogg1 = 1. / v.cgg[0];
-  v.ogg2 = 1. / v.cgg[1];
-  v.ogg3 = 1. / v.cgg[2];
+  v.oge1 = RK(1.) / v.cge[0];
+  v.ogg1 = RK(1.) / v.cgg[0];
+  v.ogg2 = RK(1.) / v.cgg[1];
+  v.ogg3 = RK(1.) / v.cgg[2];
 
   // MT:623-657: rate-equation constants
-  v.t1_qr_qc = PI * .25 * av_r * v.crg[8];
-  v.t1_qr_qi = PI * .25 * av_r * v.crg[8];
-  v.t2_qr_qi = PI * .25 * am_r * av_r * v.crg[7];
-  v.t1_qg_qc = PI * .25 * av_g * v.cgg[8];
-  v.t1_qs_qc = PI * .25 * av_s;
-  v.t1_qs_qi = PI * .25 * av_s;
-  v.t1_qr_ev = 0.78 * v.crg[9];
-  v.t2_qr_ev = 0.308 * v.Sc3 * std::sqrt(av_r) * v.crg[10];
-  v.t1_qs_sd = 0.86;
-  v.t2_qs_sd = 0.28 * v.Sc3 * std::sqrt(av_s);
-  v.t1_qs_me = PI * 4. * C_sqrd * olfus * 0.86;
-  v.t2_qs_me = PI * 4. * C_sqrd * olfus * 0.28 * v.Sc3 * std::sqrt(av_s);
-  v.t1_qg_sd = 0.86 * v.cgg[9];
-  v.t2_qg_sd = 0.28 * v.Sc3 * std::sqrt(av_g) * v.cgg[10];
-  v.t1_qg_me = PI * 4. * C_cube * olfus * 0.86 * v.cgg[9];
-  v.t2_qg_me = PI * 4. * C_cube * olfus * 0.28 * v.Sc3 * std::sqrt(av_g) * v.cgg[10];
+  v.t1_qr_qc = PI * RK(.25) * av_r * v.crg[8];
+  v.t1_qr_qi = PI * RK(.25) * av_r * v.crg[8];
+  v.t2_qr_qi = PI * RK(.25) * am_r * av_r * v.crg[7];
+  v.t1_qg_qc = PI * RK(.25) * av_g * v.cgg[8];
+  v.t1_qs_qc = PI * RK(.25) * av_s;
+  v.t1_qs_qi = PI * RK(.25) * av_s;
+  v.t1_qr_ev = RK(0.78) * v.crg[9];
+  v.t2_qr_ev = RK(0.308) * v.Sc3 * std::sqrt(av_r) * v.crg[10];
+  v.t1_qs_sd = RK(0.86);
+  v.t2_qs_sd = RK(0.28) * v.Sc3 * std::sqrt(av_s);
+  v.t1_qs_me = PI * RK(4.) * C_sqrd * olfus * RK(0.86);
+  v.t2_qs_me = PI * RK(4.) * C_sqrd * olfus * RK(0.28) * v.Sc3 * std::sqrt(av_s);
+  v.t1_qg_sd = RK(0.86) * v.cgg[9];
+  v.t2_qg_sd = RK(0.28) * v.Sc3 * std::sqrt(av_g) * v.cgg[10];
+  v.t1_qg_me = PI * RK(4.) * C_cube * olfus * RK(0.86) * v.cgg[9];
+  v.t2_qg_me = PI * RK(4.) * C_cube * olfus * RK(0.28) * v.Sc3 * std::sqrt(av_g) * v.cgg[10];
 
   // MT:660-668: table index offsets, folded NINT(ALOG10(..)) of the first table values
-  auto n10 = [](double x) { return detail::nint(::cppmpas::libm::log10(x)); };
+  auto n10 = [](RK x) { return detail::nint(::cppmpas::libm::log10(x)); };  // NINT(ALOG10(REAL))
   v.nic2 = n10(r_c1);
   v.nii2 = n10(r_i1);
   v.nii3 = n10(Nt_i1);
   v.nir2 = n10(r_r1);
-  v.nir3 = n10(1.e6);  // N0r_exp(1)
+  v.nir3 = n10(RK(1.e6));  // N0r_exp(1)
   v.nis2 = n10(r_s1);
   v.nig2 = n10(r_g1);
-  v.nig3 = n10(1.e4);  // N0g_exp(1)
+  v.nig3 = n10(RK(1.e4));  // N0g_exp(1)
   v.niIN2 = n10(Nt_IN1);
 
   // Bins (MT:671-745)
-  v.Dc[0] = D0c * 1.0;
+  v.Dc[0] = D0c * 1.0;  // D0c*1.0d0
   v.dtc[0] = D0c * 1.0;
   for (int n = 2; n <= nbc; ++n) {
-    v.Dc[n - 1] = v.Dc[n - 2] + 1.0E-6;
+    v.Dc[n - 1] = v.Dc[n - 2] + 1.0E-6;  // 1.0D-6
     v.dtc[n - 1] = (v.Dc[n - 1] - v.Dc[n - 2]);
   }
   double* xDx = t.xDx;
@@ -355,14 +356,14 @@ void thompson_init(const std::string& dir, ThompsonTables& t) {
       dt[n - 1] = xDx[n] - xDx[n - 1];
     }
   };
-  edges(v.D0i * 1.0, 5.0 * D0s, nbi, v.Di, v.dti);
+  edges(v.D0i * 1.0, 5.0 * D0s, nbi, v.Di, v.dti);  // the d0 literals of MT:680-717
   edges(D0r * 1.0, 0.005, nbr, v.Dr, v.dtr);
   edges(D0s * 1.0, 0.02, nbs, v.Ds, v.dts);
   edges(D0g * 1.0, 0.05, nbg, v.Dg, v.dtg);
   xDx[0] = 1.0;  // cloud droplet number (MT:737-745)
   xDx[nbc] = 3000.0;
   bin_edges(xDx, nbc);
-  for (int n = 1; n <= nbc; ++n) v.t_Nc[n - 1] = std::sqrt(xDx[n - 1] * xDx[n]) * 1.E6;
+  for (int n = 1; n <= nbc; ++n) v.t_Nc[n - 1] = std::sqrt(xDx[n - 1] * xDx[n]) * 1.E6;  // 1.D6
   v.nic1 = static_cast<int>(::cppmpas::libm::log(v.t_Nc[nbc - 1] / v.t_Nc[0]));
 
   // Tables (MT:751-843 set them to 0; l_mp_tables = .true.)
@@ -436,24 +437,36 @@ void dump_thompson_init(const ThompsonTables& t, const std::string& path) {
     const double d = i;
     put(name, &d, 1);
   };
+  // MT's REAL module variables (float in the FP32 build) as the doubles they convert to exactly (dump.c -DSINGLE)
+  auto putf = [&](const char* name, const float* a, std::size_t n) {
+    std::vector<double> d(a, a + n);
+    put(name, d.data(), n);
+  };
+  auto put_rk = [&](const char* name, const RK* a, std::size_t n) {
+    if constexpr (sizeof(RK) == 4) {
+      putf(name, reinterpret_cast<const float*>(a), n);
+    } else {
+      put(name, reinterpret_cast<const double*>(a), n);
+    }
+  };
   const ThompsonView& v = t.v;
-  put("cce", v.cce, 75); put("ccg", v.ccg, 75); put("ocg1", v.ocg1, 15); put("ocg2", v.ocg2, 15);
-  put("cie", v.cie, 7); put("cig", v.cig, 7); put("oig1", &v.oig1, 1); put("oig2", &v.oig2, 1);
-  put("obmi", &v.obmi, 1);
-  put("cre", v.cre, 13); put("crg", v.crg, 13); put("ore1", &v.ore1, 1); put("org1", &v.org1, 1);
-  put("org2", &v.org2, 1); put("org3", &v.org3, 1); put("obmr", &v.obmr, 1);
-  put("cse", v.cse, 18); put("csg", v.csg, 18); put("oams", &v.oams, 1); put("obms", &v.obms, 1);
-  put("ocms", &v.ocms, 1);
-  put("cge", v.cge, 12); put("cgg", v.cgg, 12); put("oge1", &v.oge1, 1); put("ogg1", &v.ogg1, 1);
-  put("ogg2", &v.ogg2, 1); put("ogg3", &v.ogg3, 1); put("oamg", &v.oamg, 1); put("obmg", &v.obmg, 1);
-  put("ocmg", &v.ocmg, 1);
-  put("t1_qr_qc", &v.t1_qr_qc, 1); put("t1_qr_qi", &v.t1_qr_qi, 1); put("t2_qr_qi", &v.t2_qr_qi, 1);
-  put("t1_qg_qc", &v.t1_qg_qc, 1); put("t1_qs_qc", &v.t1_qs_qc, 1); put("t1_qs_qi", &v.t1_qs_qi, 1);
-  put("t1_qr_ev", &v.t1_qr_ev, 1); put("t2_qr_ev", &v.t2_qr_ev, 1); put("t1_qs_sd", &v.t1_qs_sd, 1);
-  put("t2_qs_sd", &v.t2_qs_sd, 1); put("t1_qg_sd", &v.t1_qg_sd, 1); put("t2_qg_sd", &v.t2_qg_sd, 1);
-  put("t1_qs_me", &v.t1_qs_me, 1); put("t2_qs_me", &v.t2_qs_me, 1); put("t1_qg_me", &v.t1_qg_me, 1);
-  put("t2_qg_me", &v.t2_qg_me, 1);
-  put("sc3", &v.Sc3, 1); put("d0i", &v.D0i, 1); put("xm0s", &v.xm0s, 1); put("xm0g", &v.xm0g, 1);
+  put_rk("cce", v.cce, 75); put_rk("ccg", v.ccg, 75); put_rk("ocg1", v.ocg1, 15); put_rk("ocg2", v.ocg2, 15);
+  put_rk("cie", v.cie, 7); put_rk("cig", v.cig, 7); put_rk("oig1", &v.oig1, 1); put_rk("oig2", &v.oig2, 1);
+  put_rk("obmi", &v.obmi, 1);
+  put_rk("cre", v.cre, 13); put_rk("crg", v.crg, 13); put_rk("ore1", &v.ore1, 1); put_rk("org1", &v.org1, 1);
+  put_rk("org2", &v.org2, 1); put_rk("org3", &v.org3, 1); put_rk("obmr", &v.obmr, 1);
+  put_rk("cse", v.cse, 18); put_rk("csg", v.csg, 18); put_rk("oams", &v.oams, 1); put_rk("obms", &v.obms, 1);
+  put_rk("ocms", &v.ocms, 1);
+  put_rk("cge", v.cge, 12); put_rk("cgg", v.cgg, 12); put_rk("oge1", &v.oge1, 1); put_rk("ogg1", &v.ogg1, 1);
+  put_rk("ogg2", &v.ogg2, 1); put_rk("ogg3", &v.ogg3, 1); put_rk("oamg", &v.oamg, 1); put_rk("obmg", &v.obmg, 1);
+  put_rk("ocmg", &v.ocmg, 1);
+  put_rk("t1_qr_qc", &v.t1_qr_qc, 1); put_rk("t1_qr_qi", &v.t1_qr_qi, 1); put_rk("t2_qr_qi", &v.t2_qr_qi, 1);
+  put_rk("t1_qg_qc", &v.t1_qg_qc, 1); put_rk("t1_qs_qc", &v.t1_qs_qc, 1); put_rk("t1_qs_qi", &v.t1_qs_qi, 1);
+  put_rk("t1_qr_ev", &v.t1_qr_ev, 1); put_rk("t2_qr_ev", &v.t2_qr_ev, 1); put_rk("t1_qs_sd", &v.t1_qs_sd, 1);
+  put_rk("t2_qs_sd", &v.t2_qs_sd, 1); put_rk("t1_qg_sd", &v.t1_qg_sd, 1); put_rk("t2_qg_sd", &v.t2_qg_sd, 1);
+  put_rk("t1_qs_me", &v.t1_qs_me, 1); put_rk("t2_qs_me", &v.t2_qs_me, 1); put_rk("t1_qg_me", &v.t1_qg_me, 1);
+  put_rk("t2_qg_me", &v.t2_qg_me, 1);
+  put_rk("sc3", &v.Sc3, 1); put_rk("d0i", &v.D0i, 1); put_rk("xm0s", &v.xm0s, 1); put_rk("xm0g", &v.xm0g, 1);
   puti("nic1", v.nic1); puti("nic2", v.nic2); puti("nii2", v.nii2); puti("nii3", v.nii3); puti("nir2", v.nir2);
   puti("nir3", v.nir3); puti("nis2", v.nis2); puti("nig2", v.nig2); puti("nig3", v.nig3); puti("niin2", v.niIN2);
   put("dc", v.Dc, nbc); put("dtc", v.dtc, nbc); put("di", v.Di, nbi); put("dti", v.dti, nbi);

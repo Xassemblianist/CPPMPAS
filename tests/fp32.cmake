@@ -18,6 +18,7 @@ add_test(NAME unit_fp32_double_rounding COMMAND ${PY} ${CMAKE_SOURCE_DIR}/tools/
   ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/tools)
 
 set(REF32_MW ${CPPMPAS_REFS_DIR}/mpas842-sgl-mw-001/MW)
+set(REF32_RGCP ${CPPMPAS_REFS_DIR}/mpas842-sgl-rgcp-002/RGCP)
 set(INIT32_MW ${REF32_MW}/init/mtn_wave_init.nc)
 set(RST32_MW ${REF32_MW}/forecast/restart.0000-01-01_00.30.06.nc)
 
@@ -58,11 +59,12 @@ add_test(NAME fp32_dycore_restart_MW_output60_all COMMAND ${PY} ${T}/compare_arr
 set_tests_properties(fp32_dycore_restart_MW_output60_all PROPERTIES FIXTURES_REQUIRED fp32_dycore_restart_long_MW
   LABELS long)
 
-# the FP32 build refuses what no single-precision reference verifies (atm_dycore.cpp check_dycore_supported): the
-# convection_permitting suite (MW's steps namelist with config_physics_suite = 'convection_permitting': refused
-# before anything is read)
+# the FP32 build refuses what no single-precision reference verifies (atm_dycore.cpp check_dycore_supported):
+# convection_permitting with a scheme other than 'suite' (RGCP's steps namelist with config_microp_scheme =
+# 'mp_thompson_aerosols', which the FP64 build runs (RGCPTHA): refused before the run)
+set(editcp32 "s/config_physics_suite = 'convection_permitting'/&\\n    config_microp_scheme = 'mp_thompson_aerosols'/")
 add_test(NAME err_fp32_physics_suite COMMAND ${CMAKE_COMMAND} -E env sh -c
-  "mkdir -p '${W}/err_fp32_physics_suite' && sed \"s/config_physics_suite = 'none'/config_physics_suite = 'convection_permitting'/\" '${REF32_MW}/steps/namelist.atmosphere' > '${W}/err_fp32_physics_suite/namelist.atmosphere' && ${Python3_EXECUTABLE} -I '${T}/expect_error.py' \"config_physics_suite = 'convection_permitting' has no verified port in the FP32 build\" '${EXE32}' run '${INIT32_MW}' '${W}/err_fp32_physics_suite/out' --namelist '${W}/err_fp32_physics_suite/namelist.atmosphere' --steps 1")
+  "mkdir -p '${W}' && sed \"${editcp32}\" '${REF32_RGCP}/steps/namelist.atmosphere' > '${W}/err_fp32_physics_suite.nml' && grep -q mp_thompson_aerosols '${W}/err_fp32_physics_suite.nml' && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"a scheme other than 'suite' with config_physics_suite = 'convection_permitting' has no verified port in the FP32 build\" '${EXE32}' run '${REF32_RGCP}/init/x1.10242.init.nc' '${W}/err_fp32_physics_suite' --namelist '${W}/err_fp32_physics_suite.nml' --scalars qv,qc,qr,qi,qs,qg,ni,nr,nc,nifa,nwfa --steps 1 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' --thompson '${REF32_RGCP}/tables'")
 
 set(REF32_JW ${CPPMPAS_REFS_DIR}/mpas842-sgl-jw-002/JW)
 set(INIT32_JW ${REF32_JW}/init/x1.40962.init.nc)
@@ -240,3 +242,129 @@ cppmpas_fp32_rg_case(RGTDK mpas842-sgl-rgtdk-002 ${_s} 165 16 2068 ${_r} 9 1128 
 cppmpas_fp32_rg_case(RGNMP mpas842-sgl-rgnmp-002 ${_s} 165 16 2198 ${_r} 9 1193 7200)
 cppmpas_fp32_rg_case(RGCFT mpas842-sgl-rgcft-002 ${_s} 165 16 2068 ${_r} 9 1128 7200)
 cppmpas_fp32_rg_case(RGSFC mpas842-sgl-rgsfc-002 ${_s} 165 16 2068 ${_r} 9 1128 7200)
+
+# RGCP (mpas842-sgl-rgcp-002: RG with config_physics_suite = 'convection_permitting': Thompson with n_microp = 7
+# sub-steps, Grell-Freitas, the MYNN PBL and surface layer, Noah, RRTMG LW / SW, cloud fraction, GWDO; scalars qv .. qg,
+# ni, nr; the Thompson tables of the reference run's tables phase, MPAS single's build_tables): steps 0-10 (every
+# variable of the 11 step files), the init block against initdump.nc, and the 2 h forecast as the reference made it
+# (diag 00:00, history 00:00 / 01:00 / 02:00, the restart file at 01:10, every variable and attribute)
+set(RGCP32_ARGS --scalars qv,qc,qr,qi,qs,qg,ni,nr --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' --thompson '${REF32_RGCP}/tables')
+string(REPLACE ";" " " RGCP32_ARGS "${RGCP32_ARGS}")
+add_test(NAME fp32_dycore_run_RGCP COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/fp32_dycore_RGCP' && mkdir -p '${W}/fp32_dycore_RGCP' && '${EXE32}' run '${REF32_RGCP}/init/x1.10242.init.nc' '${W}/fp32_dycore_RGCP' --namelist '${REF32_RGCP}/steps/namelist.atmosphere' ${RGCP32_ARGS} --steps 10")
+set_tests_properties(fp32_dycore_run_RGCP PROPERTIES FIXTURES_SETUP fp32_dycore_RGCP TIMEOUT 1800)
+add_test(NAME fp32_dycore_RGCP_mpas_compare COMMAND ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE}
+  ${REF32_RGCP}/steps ${W}/fp32_dycore_RGCP ${W}/fp32_dycore_RGCP_compare.json 187)
+set_tests_properties(fp32_dycore_RGCP_mpas_compare PROPERTIES FIXTURES_REQUIRED fp32_dycore_RGCP)
+add_test(NAME fp32_initdump_run_RGCP COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "mkdir -p '${W}' && rm -f '${W}/fp32_initdump_RGCP.nc' && '${EXE32}' init '${REF32_RGCP}/init/x1.10242.init.nc' '${W}/fp32_initdump_RGCP.nc' --namelist '${REF32_RGCP}/steps/namelist.atmosphere' --scalars qv,qc,qr,qi,qs,qg,ni,nr --fields ${INITDUMP_LIST} --unverified")
+set_tests_properties(fp32_initdump_run_RGCP PROPERTIES FIXTURES_SETUP fp32_initdump_RGCP)
+add_test(NAME fp32_initdump_RGCP_all COMMAND ${PY} ${T}/compare_arrays.py ${REF32_RGCP}/steps/initdump.nc
+  ${W}/fp32_initdump_RGCP.nc ${INITDUMP_LIST})
+set_tests_properties(fp32_initdump_RGCP_all PROPERTIES FIXTURES_REQUIRED fp32_initdump_RGCP)
+add_test(NAME fp32_dycore_run_RGCP_streams COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/fp32_dycore_RGCP_streams' && mkdir -p '${W}/fp32_dycore_RGCP_streams' && '${EXE32}' run '${REF32_RGCP}/init/x1.10242.init.nc' '${W}/fp32_dycore_RGCP_streams' --namelist '${REF32_RGCP}/forecast/namelist.atmosphere' --streams '${REF32_RGCP}/forecast/streams.atmosphere' ${RGCP32_ARGS} --every 0")
+set_tests_properties(fp32_dycore_run_RGCP_streams PROPERTIES FIXTURES_SETUP fp32_dycore_RGCP_streams TIMEOUT 1800)
+add_test(NAME fp32_dycore_RGCP_streams_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+  ${REF32_RGCP}/forecast ${W}/fp32_dycore_RGCP_streams ${W}/fp32_dycore_RGCP_streams.json 5 749)
+set_tests_properties(fp32_dycore_RGCP_streams_all PROPERTIES FIXTURES_REQUIRED fp32_dycore_RGCP_streams)
+
+# RGCPR (mpas842-sgl-rgcpr-001, label long): RGCP's 24 h forecast (history and diagnostics every 3 h, the restart file
+# at 12:10: every file of its forecast directory) and the restart run from that 12:10 checkpoint to 24:00 (every file
+# of restart/)
+set(REF32_RGCPR ${CPPMPAS_REFS_DIR}/mpas842-sgl-rgcpr-001/RGCPR)
+string(REPLACE "${REF32_RGCP}/tables" "${REF32_RGCPR}/tables" RGCPR32_ARGS "${RGCP32_ARGS}")
+add_test(NAME fp32_dycore_run_long_RGCP24 COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/fp32_dycore_long_RGCP24' && mkdir -p '${W}/fp32_dycore_long_RGCP24' && '${EXE32}' run '${REF32_RGCPR}/init/x1.10242.init.nc' '${W}/fp32_dycore_long_RGCP24' --namelist '${REF32_RGCPR}/forecast/namelist.atmosphere' --streams '${REF32_RGCPR}/forecast/streams.atmosphere' ${RGCPR32_ARGS} --every 0")
+set_tests_properties(fp32_dycore_run_long_RGCP24 PROPERTIES FIXTURES_SETUP fp32_dycore_long_RGCP24 LABELS long TIMEOUT 7200)
+add_test(NAME fp32_dycore_RGCP24_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+  ${REF32_RGCPR}/forecast ${W}/fp32_dycore_long_RGCP24 ${W}/fp32_dycore_long_RGCP24.json 19 2227)
+set_tests_properties(fp32_dycore_RGCP24_all PROPERTIES FIXTURES_REQUIRED fp32_dycore_long_RGCP24 LABELS long)
+add_test(NAME fp32_dycore_run_long_RGCPR COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/fp32_dycore_long_RGCPR' && mkdir -p '${W}/fp32_dycore_long_RGCPR' && '${EXE32}' run '${REF32_RGCPR}/forecast/restart.2026-10-12_12.10.00.nc' '${W}/fp32_dycore_long_RGCPR' --namelist '${REF32_RGCPR}/restart/namelist.atmosphere' --streams '${REF32_RGCPR}/restart/streams.atmosphere' ${RGCPR32_ARGS} --every 0")
+set_tests_properties(fp32_dycore_run_long_RGCPR PROPERTIES FIXTURES_SETUP fp32_dycore_long_RGCPR LABELS long TIMEOUT 7200)
+add_test(NAME fp32_dycore_RGCPR_restart_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+  ${REF32_RGCPR}/restart ${W}/fp32_dycore_long_RGCPR ${W}/fp32_dycore_long_RGCPR.json 7 967)
+set_tests_properties(fp32_dycore_RGCPR_restart_all PROPERTIES FIXTURES_REQUIRED fp32_dycore_long_RGCPR LABELS long)
+
+# The Thompson column check in FP32 (tests/thompson_column/run_check.sh with CPPMPAS_COLUMN_FP32=1): MPAS's own
+# Thompson path built with MPAS single's flags (build_ref.sh single) and test_thompson_column built on cppmpas_fp32,
+# on the same synthetic columns in binary32, compared bit for bit, and thompson_init's module variables and tables
+# (the tables of mpas842-sgl-rgcp-002, tables_sgl.sha256)
+add_executable(test_thompson_column_fp32 thompson_column/test_thompson_column.cpp)
+target_link_libraries(test_thompson_column_fp32 PRIVATE cppmpas_fp32)
+add_test(NAME fp32_thompson_column COMMAND ${CMAKE_COMMAND} -E env CPPMPAS_COLUMN_FP32=1
+  ${T}/thompson_column/run_check.sh ${CPPMPAS_MPAS_SRC} ${CPPMPAS_MMM_PHYSICS} ${REF32_RGCP}/tables
+  ${W}/fp32_thompson_column $<TARGET_FILE:test_thompson_column_fp32>)
+set_tests_properties(fp32_thompson_column PROPERTIES FIXTURES_REQUIRED work_dir)
+
+# The MYNN column check in FP32 (tests/mynn_column/run_check.sh with CPPMPAS_COLUMN_FP32=1): MPAS's own MYNN PBL with
+# its driver, the physics interface and tendencies built with MPAS single's flags (build_ref.sh single), against
+# test_mynn_column built on cppmpas_fp32, every case of the FP64 check in binary32
+add_executable(test_mynn_column_fp32 mynn_column/test_mynn_column.cpp)
+target_link_libraries(test_mynn_column_fp32 PRIVATE cppmpas_fp32)
+add_test(NAME fp32_mynn_column COMMAND ${CMAKE_COMMAND} -E env CPPMPAS_COLUMN_FP32=1
+  ${T}/mynn_column/run_check.sh ${CPPMPAS_MPAS_SRC} ${CPPMPAS_MMM_PHYSICS} ${W}/fp32_mynn_column
+  $<TARGET_FILE:test_mynn_column_fp32>)
+set_tests_properties(fp32_mynn_column PROPERTIES FIXTURES_REQUIRED work_dir)
+
+# Every refusal of the FP32 build has a test (an input a single-precision reference does not run, refused with the FP32
+# message). tests/fp32_edit_namelist.py sets one option of a reference's steps namelist, tests/fp32_edit_init.py writes
+# an init file with a variable-resolution meshDensity or another level count. Not tested because nothing reaches them
+# alone: config_radt_cld_dcorrlen (accepted only with an exponential overlap, refused for the overlap),
+# config_urban_physics (needs Noah-MP, a scheme other than 'suite'), config_frac_seaice = false and
+# config_do_DAcycling = true (the namelist table refuses them first).
+set(ERR32 ${CMAKE_COMMAND} -E env sh -c)
+set(EDIT_NML ${Python3_EXECUTABLE} -I ${T}/fp32_edit_namelist.py)
+set(RG32_ARGS --scalars qv,qc,qr,qi,qs,qg --steps 1 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}')
+string(REPLACE ";" " " RG32_ARGS "${RG32_ARGS}")
+string(REPLACE ";" " " EDIT_NML_S "${EDIT_NML}")
+# RG's namelist with one option: the dycore list of check_dycore_supported, the physics list of check_physics_supported
+# (config_sst_update: err_fp32_physics_option), LBCs and the IAU (refused before any file is read)
+foreach(spec
+    "dycore_overlap|physics|config_radt_cld_overlap|'random'|off its default has no verified port in the FP32 build"
+    "dycore_microphysics_top|physics|config_microphysics_top|15000.0|off its default has no verified port in the FP32 build"
+    "dycore_n_microp|physics|config_n_microp|3|off its default has no verified port in the FP32 build"
+    "dycore_greeness|physics|config_greeness_update|'05:00:00'|off its default has no verified port in the FP32 build"
+    "dycore_oml1d|physics|config_oml1d|true|off its default has no verified port in the FP32 build"
+    "physics_sstdiurn|physics|config_sstdiurn_update|true|off RG's value has no verified port in the FP32 build"
+    "physics_deepsoiltemp|physics|config_deepsoiltemp_update|true|off RG's value has no verified port in the FP32 build"
+    "physics_microp_re|physics|config_microp_re|true|off RG's value has no verified port in the FP32 build"
+    "physics_bucket|physics|config_bucket_update|'00:50:00'|off RG's value has no verified port in the FP32 build"
+    "physics_sounding|soundings|config_sounding_interval|'01:00:00'|off RG's value has no verified port in the FP32 build"
+    "physics_conv_interval|physics|config_conv_interval|'00:30:00'|off RG's value has no verified port in the FP32 build"
+    "physics_pbl_interval|physics|config_pbl_interval|'00:24:00'|off RG's value has no verified port in the FP32 build"
+    "physics_sfc_albedo|physics|config_sfc_albedo|false|off RG's value has no verified port in the FP32 build"
+    "physics_sfc_snowalbedo|physics|config_sfc_snowalbedo|false|off RG's value has no verified port in the FP32 build"
+    "physics_o3climatology|physics|config_o3climatology|false|off RG's value has no verified port in the FP32 build"
+    "physics_ysu_pblmix|physics|config_ysu_pblmix|true|off RG's value has no verified port in the FP32 build"
+    "lbcs|limited_area|config_apply_lbcs|true|config_apply_lbcs = true has no verified port in the FP32 build"
+    "iau|IAU|config_IAU_option|'on'|config_IAU_option = 'on' has no verified port in the FP32 build")
+  string(REPLACE "|" ";" f "${spec}")
+  list(GET f 0 name)
+  list(GET f 1 group)
+  list(GET f 2 opt)
+  list(GET f 3 val)
+  list(GET f 4 msg)
+  add_test(NAME err_fp32_${name} COMMAND ${ERR32}
+    "mkdir -p '${W}' && ${EDIT_NML_S} '${REF32_RG}/steps/namelist.atmosphere' '${W}/err_fp32_${name}.nml' ${group} ${opt} \"${val}\" && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"${msg}\" '${EXE32}' run '${INIT32_RG}' '${W}/err_fp32_${name}' --namelist '${W}/err_fp32_${name}.nml' ${RG32_ARGS}")
+endforeach()
+# the LES models (SC's namelist, suite 'none' with Kessler)
+add_test(NAME err_fp32_les COMMAND ${ERR32}
+  "mkdir -p '${W}' && ${EDIT_NML_S} '${REF32_SC}/steps/namelist.atmosphere' '${W}/err_fp32_les.nml' nhyd_model config_les_model \"'3d_smagorinsky'\" && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"config_les_model = '3d_smagorinsky' has no verified port in the FP32 build\" '${EXE32}' run '${INIT32_SC}' '${W}/err_fp32_les' --namelist '${W}/err_fp32_les.nml' --scalars qv,qc,qr,tke --steps 1")
+# the MYNN option sets with convection_permitting (RGCP's namelist with config_mynn_closure = 3.0, RGMYL's FP64 value)
+add_test(NAME err_fp32_mynn COMMAND ${ERR32}
+  "mkdir -p '${W}' && ${EDIT_NML_S} '${REF32_RGCP}/steps/namelist.atmosphere' '${W}/err_fp32_mynn.nml' physics config_mynn_closure 3.0 && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"the MYNN option config_mynn_closure = 3.0 (a config_mynn_* value off MPAS's default) has no verified port in the FP32 build\" '${EXE32}' run '${REF32_RGCP}/init/x1.10242.init.nc' '${W}/err_fp32_mynn' --namelist '${W}/err_fp32_mynn.nml' ${RGCP32_ARGS} --steps 1")
+# meshes: RGCP's init with one cell of meshDensity 0.5; with 54 levels; MW's mesh (1600 cells) cut to 55 levels with
+# RGCP's namelist
+foreach(spec "mesh_density|density|${REF32_RGCP}/init/x1.10242.init.nc|a variable-resolution mesh (meshDensity other than 1) has no verified port in the FP32 build"
+             "mesh_levels|levels 54|${REF32_RGCP}/init/x1.10242.init.nc|a physics suite on a mesh other than RG's (nCells 10242, nVertLevels 54"
+             "mesh_cells|levels 55|${INIT32_MW}|a physics suite on a mesh other than RG's (nCells 1600, nVertLevels 55")
+  string(REPLACE "|" ";" f "${spec}")
+  list(GET f 0 name)
+  list(GET f 1 mode)
+  list(GET f 2 init)
+  list(GET f 3 msg)
+  add_test(NAME err_fp32_${name} COMMAND ${ERR32}
+    "mkdir -p '${W}' && rm -f '${W}/err_fp32_${name}.nc' && '${Python3_EXECUTABLE}' -I '${T}/fp32_edit_init.py' '${init}' '${W}/err_fp32_${name}.nc' ${mode} && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"${msg}\" '${EXE32}' run '${W}/err_fp32_${name}.nc' '${W}/err_fp32_${name}' --namelist '${REF32_RGCP}/steps/namelist.atmosphere' ${RGCP32_ARGS} --steps 1")
+endforeach()

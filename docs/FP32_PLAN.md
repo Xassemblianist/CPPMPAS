@@ -55,12 +55,35 @@ FP64 build does for PRECISION=double (CONSTITUTION.md). This file is the plan an
 - I/O: `kNcReal` (NC_FLOAT in FP32), `NcFile::get_real` / `put_float` / `put_att_real`; the reader takes double
   input variables in FP32 and rounds them as MPAS does; namelist and Registry-default reals go through
   `c_strtoreal` (strtof in FP32).
-- Refusals: the FP32 build refuses every configuration the single references do not verify
-  (atm_dycore.cpp check_dycore_supported: mesoscale_reference with a scheme other than 'suite' unless it is one of
-  the verified single changes (fp32_single_change: cu_kain_fritsch, cu_tiedtke, sf_noahmp, sf_monin_obukhov,
-  cld_fraction_thompson), the physics options off RG's value (physics/mpas_atmphys_control.cpp
-  check_physics_supported), LES, LBCs, the IAU; SC's Kessler and RG's mesoscale_reference are verified); the other physics
+- Refusals: the FP32 build refuses every configuration the single references do not verify, each with an
+  err_fp32_* test (tests/fp32.cmake):
+  - check_dycore_supported (atm_dycore.cpp): a scheme other than 'suite' with mesoscale_reference (except the
+    verified single changes, fp32_single_change: cu_kain_fritsch, cu_tiedtke, sf_noahmp, sf_monin_obukhov,
+    cld_fraction_thompson) or convection_permitting; config_radt_cld_overlap, config_microphysics_top, config_n_microp, config_greeness_update,
+    config_oml1d (config_radt_cld_dcorrlen and config_urban_physics are refused there too but never reach it alone);
+    the LES models; a variable-resolution mesh (meshDensity other than 1 anywhere: every reference has 1, so the
+    meshDensity pows are pow(1, x)); a physics suite on another mesh than RG's (nCells 10242, nVertLevels 55: the
+    physics' 4-lane loop guards are the generic n >= 4 rule, read for those sizes only).
+  - check_physics_supported (mpas_atmphys_control.cpp): the physics options off RG's value (SST / skin / deep-soil
+    updates, config_microp_re, buckets, soundings, convection / PBL intervals, albedo options, ozone climatology,
+    config_ysu_pblmix; config_frac_seaice and config_do_DAcycling are refused by the namelist table first) and every
+    config_mynn_* value off MPAS's default (the option sets RGMYL .. RGMYT have FP64 references only).
+  - the run command (tools/cppmpas.cpp), before any file is read: config_apply_lbcs = true, config_IAU_option = 'on'.
+  - CMake: no FP32 MPI build (CPPMPAS_SINGLE_PRECISION with CPPMPAS_MPI) and no FP32 CUDA build.
+  SC's Kessler, RG's mesoscale_reference and RGCP's convection_permitting (every scheme 'suite', the options at their
+  defaults, one rank, RG's mesh) and the single changes of mesoscale_reference above are verified; the other physics
   code compiles in FP32 but is unverified, and UGWP and CAM's r8 copies throw.
+- Left as they are (inert under the refusals): atm_compute_mesh_scaling's cell loop keeps the double build's pair
+  rule (meshDensity is 1); the double build's pair rules of CAM and init_thompson_aerosols_forMPAS (refused schemes; each needs its 4-lane rule before its refusal is lifted); a double
+  input variable is read and rounded to float (no reference has one; netCDF's NC_ERANGE for a value beyond the float
+  range is an error where MPAS gives Inf).
+- Mixed kinds as declared in the convection_permitting schemes: Thompson (mp_thompson.hpp `RK` for MT's REAL, double
+  for its DOUBLE PRECISION process rates, slopes and size bins and the R8SIZE tables; every untyped literal `RK(..)`,
+  the d0 literals double, x**y and MIN / MAX of two kinds in the wider kind as gfortran converts them; GAMMLN's
+  double result rounded to REAL before WGAMMA's expf), MYNN's kind_phys8 locals of mym_turbulence and the DOUBLE
+  PRECISION ones of mym_condensation, SQRT in its argument's kind (msqrt: a double sqrt of a float would carry the
+  rest of the expression into double). Constants gfortran folds in binary32 are read from the single executable
+  (MYNN's (b1*pmz)**(2/3), phh*b2/(b1*pmz)**(1/3), exp(-1.); Grell-Freitas' satvap logs).
 - RRTMG: MPAS single reads RRTMG_LW_DATA / RRTMG_SW_DATA and reduces them in single precision; the FP32 build reads
   CPPWRF's real*4 images (rrtmg_*_tables_r4.bin, CPPWRF 48a5292e) from the --rrtmg directory.
 - Mixed precision as declared: the WSM6 reflectivity (refl10cm_wsm6, mp_radar.F90) keeps its double precision
@@ -100,7 +123,18 @@ k <= 4*(nVertLevels/4) when nVertLevels >= 4); the physics: sf_sfclayrev_run loo
 sf_sfclayrev_init table loop (250 iterations of 4 lanes), refl10cm_wsm6's log10 (two 2-lane calls per four levels),
 radar_init's wgamma (12 _ZGVbN2v_log, 3 _ZGVbN4v_expf), the isobaric / convective diagnostics' loops; the other
 4-lane physics sites (mpas_to_physics, driver_convection, driver_cloudiness, cu_ntiedtke_run, mp_wsm6_run) take the
-same libm::mvec_lane rule and are proven by RG's steps and forecast. The single changes: kf_eta_para's ES loop and
+same libm::mvec_lane rule and are proven by RG's steps and forecast. RGCP (mpas842-sgl-rgcp-002,
+convection_permitting: Thompson, Grell-Freitas, MYNN PBL and surface layer, Noah, RRTMG, cloud fraction): steps
+0-10, initdump and the 2 h forecast's every stream file; its lane rules: MYNN's dissipative heating loop (4-lane powf /
+expf for k - kts < 4*(n/4), n >= 4), DMP_mf's plume-width loops (the first one vectorised too in single precision:
+two _ZGVbN4vv_powf whose results both loops use), sf_mynn_run's two pows (sfclayrev's vm::pow), sf_mynn_init (the
+sf_sfclayrev_init loop); Thompson's mp_thompson calls no libmvec function in single precision (the double build's
+2-lane rain-slope and fall-speed pows are scalar there), and calc_refl10cm's dBZ loop takes two _ZGVbN2v_log10 per
+four levels (libm::mvec_lane in double; the vector and the scalar log10 agree on every value the references and the
+column checks reach, so no test tells this rule from another). RGCPR (mpas842-sgl-rgcpr-001): RGCP's 24 h forecast
+and its restart run from 12:10 to 24:00 (label long). The Thompson and MYNN column checks (tests/thompson_column, mynn_column)
+run in FP32 against MPAS's own code built with MPAS single's flags (fp32_thompson_column, fp32_mynn_column).
+The single changes: kf_eta_para's ES loop and
 its EXN loops (4 lanes from the first level, KF_LUTAB scalar), tiecnv's conversion loop (4-lane vectors of columns),
 sfclayinit (250 iterations of 4 lanes) and sfclay1d's loops 5 and 30, Noah-MP's soilwatermain exp and the MOST
 routines' four logarithms in one 4-lane call; MM5's sfclayinit folds 2.*ATAN(1.) in binary32 (atanf(1.f), correctly
@@ -124,10 +158,10 @@ unrolled copies), and what verifies each:
 | atm_time_integration::atm_compute_dyn_tend_work | N4v_cosf x1, N4v_sinf x1 | rule read (OPM100), term +-0 in all cases |
 | atm_time_integration::atm_init_coupled_diagnostics | N4vv_powf x2 | MW (OPM98) |
 | atm_time_integration::atm_recover_large_step_variables_work | N4vv_powf x1 | MW (OPM98) |
-| bl_mynn::bl_mynn_run | N4v_expf x1, N4vv_powf x1 | open |
-| bl_mynn_subroutines::dmp_mf | N4vv_powf x2 | open |
-| bl_mynn_subroutines::mym_turbulence | N4v_expf x1 | open |
-| bl_mynn_subroutines::topdown_cloudrad | N4vv_powf x1 | open |
+| bl_mynn::bl_mynn_run | N4v_expf x1, N4vv_powf x1 | RGCP (dissipative heating, n >= 4) |
+| bl_mynn_subroutines::dmp_mf | N4vv_powf x2 | RGCP (the first plume loop's l**d, used by both loops) |
+| bl_mynn_subroutines::mym_turbulence | N4v_expf x1 | refused (spp_pbl branch) |
+| bl_mynn_subroutines::topdown_cloudrad | N4vv_powf x1 | open (bl_mynn_topdown = 0 in RGCP) |
 | cires_ugwpv1_module::cires_ugwpv1_init | N4v_expf x1 | open |
 | cires_ugwpv1_solv2::cires_ugwpv1_ngw_solv2 | N4v_expf x2, N4v_sinf x1 | open |
 | cu_ntiedtke::cu_ntiedtke_run | N4v_expf x4 | RG |
@@ -135,12 +169,12 @@ unrolled copies), and what verifies each:
 | module_cu_kfeta::kf_eta_para | N4v_expf x1, N4vv_powf x3 | RGKF |
 | module_cu_tiedtke::tiecnv | N4v_expf x1 | RGTDK |
 | module_mp_kessler::kessler | N4v_expf x1, N4vv_powf x6 | SC (OPM98) |
-| module_mp_thompson::calc_refl10cm | N2v_log10 x2 | open |
-| module_mp_thompson::freezeh2o | N2vv_pow x2 | open |
-| module_mp_thompson::qr_acr_qg | N2v_exp x2, N2vv_pow x2 | open |
-| module_mp_thompson::qr_acr_qs | N2v_exp x4, N2vv_pow x2 | open |
-| module_mp_thompson::table_dropevap | N2vv_pow x1 | open |
-| module_mp_thompson::thompson_init | N2v_exp x10 | open |
+| module_mp_thompson::calc_refl10cm | N2v_log10 x2 | rule read (two calls per four levels); no test distinguishes it |
+| module_mp_thompson::freezeh2o | N2vv_pow x2 | build_tables only (the tables are the reference's files) |
+| module_mp_thompson::qr_acr_qg | N2v_exp x2, N2vv_pow x2 | build_tables only (the tables are the reference's files) |
+| module_mp_thompson::qr_acr_qs | N2v_exp x4, N2vv_pow x2 | build_tables only (the tables are the reference's files) |
+| module_mp_thompson::table_dropevap | N2vv_pow x1 | fp32_thompson_column (thompson_init dump) |
+| module_mp_thompson::thompson_init | N2v_exp x10 | fp32_thompson_column (thompson_init dump) |
 | module_ra_cam::aer_trn | N2v_exp x1 | open |
 | module_ra_cam::camrad | N2v_log x8, N4v_cosf x2, N4v_sinf x1 | open |
 | module_ra_cam::radabs | N2v_exp x10, N2v_log x8, N2vv_pow x2 | open |
@@ -176,8 +210,8 @@ unrolled copies), and what verifies each:
 | pedotransfersr2006mod::pedotransfersr2006 | N4v_logf x2, N4vv_powf x1 | open |
 | resistanceabovecanopymostmod::resistanceabovecanopymost | N4v_logf x1 | RGNMP |
 | resistancebaregroundmostmod::resistancebaregroundmost | N4v_logf x1 | RGNMP |
-| sf_mynn::sf_mynn_init | N4v_atanf x3, N4v_logf x7, N4vv_powf x7 | open |
-| sf_mynn::sf_mynn_run | N4vv_powf x2 | open |
+| sf_mynn::sf_mynn_init | N4v_atanf x3, N4v_logf x7, N4vv_powf x7 | RGCP |
+| sf_mynn::sf_mynn_run | N4vv_powf x2 | RGCP |
 | sf_sfclayrev::sf_sfclayrev_init | N4v_atanf x3, N4v_logf x7, N4vv_powf x7 | RG |
 | sf_sfclayrev::sf_sfclayrev_run | N4vv_powf x2 | RG |
 | snowthermalpropertymod::snowthermalproperty | N4vv_powf x1 | open |

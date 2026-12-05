@@ -108,11 +108,11 @@ CPPMPAS_HD inline real psih_unstable(real zolf, const PsiTables& t) {
 
 // li_etal_2010, SM:1721-1788
 CPPMPAS_HD inline void li_etal_2010(real& zl, real rib, real zaz0, real z0zt) {
-  constexpr real au11 = 0.045, bu11 = 0.003, bu12 = 0.0059, bu21 = -0.0828, bu22 = 0.8845, bu31 = 0.1739,
-                 bu32 = -0.9213, bu33 = -0.1057;
-  constexpr real aw11 = 0.5738, aw12 = -0.4399, aw21 = -4.901, aw22 = 52.50, bw11 = -0.0539, bw12 = 1.540,
-                 bw21 = -0.669, bw22 = -3.282;
-  constexpr real as11 = 0.7529, as21 = 14.94, bs11 = 0.1569, bs21 = -0.3091, bs22 = -1.303;
+  constexpr real au11 = real(0.045), bu11 = real(0.003), bu12 = real(0.0059), bu21 = -real(0.0828), bu22 = real(0.8845), bu31 = real(0.1739),
+                 bu32 = -real(0.9213), bu33 = -real(0.1057);
+  constexpr real aw11 = real(0.5738), aw12 = -real(0.4399), aw21 = -real(4.901), aw22 = real(52.50), bw11 = -real(0.0539), bw12 = real(1.540),
+                 bw21 = -real(0.669), bw22 = -real(3.282);
+  constexpr real as11 = real(0.7529), as21 = real(14.94), bs11 = real(0.1569), bs21 = -real(0.3091), bs22 = -real(1.303);
   real zaz02 = zaz0;  // :1749-1751
   if (zaz0 < real(100.0)) zaz02 = real(100.);
   if (zaz0 > real(100000.0)) zaz02 = real(100000.);
@@ -125,7 +125,7 @@ CPPMPAS_HD inline void li_etal_2010(real& zl, real rib, real zaz0, real z0zt) {
     zl = au11 * alfa * (rib * rib) +
          ((bu11 * beta + bu12) * (alfa * alfa) + (bu21 * beta + bu22) * alfa + (bu31 * (beta * beta) + bu32 * beta + bu33)) *
              rib;
-    zl = c_max(zl, real(-15.));
+    zl = c_max(zl, real(-real(15.)));
     zl = c_min(zl, real(0.));
   } else if (rib > real(0.0) && rib <= real(0.2)) {  // :1770-1778
     zl = ((aw11 * beta + aw12) * alfa + (aw21 * beta + aw22)) * (rib * rib) +
@@ -146,8 +146,8 @@ CPPMPAS_HD inline real zolrib(real ri, real za, real z0, real zt, real logz0, re
   if (zol1 * ri < real(0.)) zol1 = real(0.);  // :1915-1918
   real zolold, res;
   if (ri < real(0.)) {  // :1920-1926
-    zolold = real(-99999.);
-    res = real(-66666.);
+    zolold = real(-real(99999.));
+    res = real(-real(66666.));
   } else {
     zolold = real(99999.);
     res = real(66666.);
@@ -179,7 +179,7 @@ CPPMPAS_HD inline real zolrib(real ri, real za, real z0, real zt, real logz0, re
 
 // charnock_1955, SM:1144-1172 (inlined in MPAS's object)
 CPPMPAS_HD inline void charnock_1955(real& z_0, real ustar, real wsp10, real visc, real zu) {
-  constexpr real g = 9.81, czo2 = 0.011;
+  constexpr real g = real(9.81), czo2 = real(0.011);
   const real wsp10m = wsp10 * libm::log(real(10.) / real(1e-4)) / libm::log(zu / real(1e-4));  // log(1e5) folded
   const real czc = czo2 + real(0.007) * c_min(c_max((wsp10m - real(10.)) / real(8.), real(0.)), real(1.0));
   z_0 = czc * ustar * ustar / g + (real(0.11) * visc / c_max(ustar, real(0.05)));
@@ -190,10 +190,10 @@ CPPMPAS_HD inline void charnock_1955(real& z_0, real ustar, real wsp10, real vis
 // fairall_etal_2003, SM:1253-1302 (spp_pbl false); zq = max(zt, ...) as written (MPAS: zq = zt)
 CPPMPAS_HD inline void fairall_etal_2003(real& zt, real& zq, real ren) {
   if (ren <= real(2.)) {
-    zt = real(5.5e-5) * libm::pow(ren, real(-0.60));
+    zt = real(5.5e-5) * libm::pow(ren, real(-real(0.60)));
     zq = zt;
   } else {
-    zt = real(5.5e-5) * libm::pow(ren, real(-0.60));
+    zt = real(5.5e-5) * libm::pow(ren, real(-real(0.60)));
     zq = zt;
   }
   zt = c_min(zt, real(1.0e-4));
@@ -206,7 +206,7 @@ CPPMPAS_HD inline void fairall_etal_2003(real& zt, real& zq, real ren) {
 // the land branch with czil = 0.085
 CPPMPAS_HD inline void zilitinkevich_1995(real z_0, real& zt, real& zq, real restar, real karman, real landsea) {
   if (landsea - real(1.5) > real(0)) kernel_fail("sf_mynn: zilitinkevich_1995's water branch has no port");
-  const real czil = 0.085;  // :1054
+  const real czil = real(0.085);  // :1054
   zt = z_0 * libm::exp(-karman * czil * std::sqrt(restar));
   zt = c_min(zt, real(0.75) * z_0);
   zq = z_0 * libm::exp(-karman * czil * std::sqrt(restar));
@@ -217,10 +217,10 @@ CPPMPAS_HD inline void zilitinkevich_1995(real z_0, real& zt, real& zq, real res
 // branch, which equals the run-time value bit for bit)
 CPPMPAS_HD inline void andreas_2002(real z_0, real bvisc, real ustar, real& zt, real& zq) {
   (void)z_0;
-  constexpr real bt0_s = 1.25, bt0_t = 0.149, bt0_r = 0.317, bt1_s = 0.0, bt1_t = -0.55, bt1_r = -0.565,
-                 bt2_s = 0.0, bt2_t = 0.0, bt2_r = -0.183;
-  constexpr real bq0_s = 1.61, bq0_t = 0.351, bq0_r = 0.396, bq1_s = 0.0, bq1_t = -0.628, bq1_r = -0.512,
-                 bq2_s = 0.0, bq2_t = 0.0, bq2_r = -0.180;
+  constexpr real bt0_s = real(1.25), bt0_t = real(0.149), bt0_r = real(0.317), bt1_s = real(0.0), bt1_t = -real(0.55), bt1_r = -real(0.565),
+                 bt2_s = real(0.0), bt2_t = real(0.0), bt2_r = -real(0.183);
+  constexpr real bq0_s = real(1.61), bq0_t = real(0.351), bq0_r = real(0.396), bq1_s = real(0.0), bq1_t = -real(0.628), bq1_r = -real(0.512),
+                 bq2_s = real(0.0), bq2_t = real(0.0), bq2_r = -real(0.180);
   const real zntsno = real(0.135) * bvisc / ustar +
                       (real(0.035) * (ustar * ustar) / real(9.8)) *
                           (real(5.) * libm::exp(-(((ustar - real(0.18)) / real(0.1)) * ((ustar - real(0.18)) / real(0.1)))) +
@@ -260,7 +260,7 @@ struct SfMynnConsts {
 
 CPPMPAS_HD inline void sf_mynn_column(const SfMynnColumnIn& in, SfMynnColumnInOut& o, const SfMynnConsts& c,
                                       int itimestep, int ii, int n, const PsiTables& tb) {
-  constexpr real wmin = 0.1, vconvc = 1.25, prt = 1.;  // SM:75-76, 155
+  constexpr real wmin = real(0.1), vconvc = real(1.25), prt = real(1.);  // SM:75-76, 155
   if (itimestep != 0 && itimestep != 1) kernel_fail("sf_mynn: itimestep (initflag) other than 0 or 1 has no port");
   // sf_mynn_pre_run SP:125-159
   const real dz8w1d = in.dz1, u1d = in.u1, v1d = in.v1, qv1d = in.qv1, p1d = in.p1, t1d = in.t1, rho1d = in.rho1;
@@ -327,10 +327,10 @@ CPPMPAS_HD inline void sf_mynn_column(const SfMynnColumnIn& in, SfMynnColumnInOu
   o.wspd = c_max(o.wspd, wmin);
   o.br = govrth * za * dthvdz / (o.wspd * o.wspd);
   if (itimestep == 1) {
-    o.br = c_max(o.br, real(-2.0));
+    o.br = c_max(o.br, real(-real(2.0)));
     o.br = c_min(o.br, real(2.0));
   } else {
-    o.br = c_max(o.br, real(-4.0));
+    o.br = c_max(o.br, real(-real(4.0)));
     o.br = c_min(o.br, real(4.0));
   }
 
@@ -398,7 +398,7 @@ CPPMPAS_HD inline void sf_mynn_column(const SfMynnColumnIn& in, SfMynnColumnInOu
     o.regime = real(4.);
     li_etal_2010(o.zol, o.br, za / zntstoch, zratio);  // itimestep <= 1
     o.zol = zolrib(o.br, za, zntstoch, z_t, o.gz1oz0, gz1ozt, o.zol, tb);
-    o.zol = c_max(o.zol, real(-20.0));
+    o.zol = c_max(o.zol, real(-real(20.0)));
     o.zol = c_min(o.zol, real(0.0));
     const real zolzt = o.zol * z_t / za;
     const real zolz0 = o.zol * zntstoch / za;
@@ -447,13 +447,13 @@ CPPMPAS_HD inline void sf_mynn_column(const SfMynnColumnIn& in, SfMynnColumnInOu
   o.flqc = rho1d * mavail * o.ust * karman / psiq;
   o.flhc = rho1d * o.cpm * o.ust * karman / psit;
   o.qfx = o.flqc * (qsfcmr - qv1d);
-  o.qfx = c_max(o.qfx, real(-0.02));
+  o.qfx = c_max(o.qfx, real(-real(0.02)));
   o.lh = c.xlv * o.qfx;
   if (xland - real(1.5) > real(0.)) {  // isftcflx = 0: no dissipative heating
     o.hfx = o.flhc * (thgb - th1d);
   } else if (xland - real(1.5) < real(0.)) {
     o.hfx = o.flhc * (thgb - th1d);
-    o.hfx = c_max(o.hfx, real(-250.));
+    o.hfx = c_max(o.hfx, real(-real(250.)));
   }
   o.chs = o.ust * karman / psit;
   o.ch = o.flhc / (o.cpm * rho1d);

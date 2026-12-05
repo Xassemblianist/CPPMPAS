@@ -354,17 +354,6 @@ int run(int argc, char** argv) {
     std::optional<timers::Scope> t_init(std::in_place, "initialize");
     a.init = true;
     InitConfig cfg = read_init_config(a.namelist);
-#if defined(CPPMPAS_SINGLE_PRECISION)
-    {
-      // the FP32 build refuses the physics suites but mesoscale_reference before anything is read
-      // (atm_dycore.cpp check_dycore_supported has the full list of what it runs)
-      std::vector<std::string> unused_log;
-      const std::string suite = phys::read_physics_config(a.namelist, cfg, unused_log).config_physics_suite;
-      if (suite != "none" && suite != "mesoscale_reference")
-        throw Error("dycore: config_physics_suite = '" + suite +
-                    "' has no verified port in the FP32 build (MPAS PRECISION=single)");
-    }
-#endif
     // config_start_time = 'file' reads restart_timestamp in MPAS's run directory (mpas_atm_core.F:329-334): by
     // default the namelist's directory, or the file --restart-timestamp names
     if (!a.restart_timestamp.empty()) {
@@ -378,6 +367,15 @@ int run(int argc, char** argv) {
       throw Error("Neither config_run_duration nor config_stop_time were specified.");
     if (a.streams.empty() && clock_nml.at("config_stop_time") != "none")
       throw Error("run: config_stop_time without --streams has no verified port (--steps gives the run's length)");
+#if defined(CPPMPAS_SINGLE_PRECISION)
+    // the FP32 build (MPAS PRECISION=single): no single-precision reference runs the lateral boundaries or the IAU;
+    // refused before any stream or file is read
+    if (cfg.config_apply_lbcs)
+      throw Error("dycore: config_apply_lbcs = true has no verified port in the FP32 build (MPAS PRECISION=single)");
+    if (clock_nml.at("config_iau_option") != "off")
+      throw Error("dycore: config_IAU_option = '" + clock_nml.at("config_iau_option") +
+                  "' has no verified port in the FP32 build (MPAS PRECISION=single)");
+#endif
     const std::vector<std::string> want = active_scalars(cfg);
     if (a.scalars != want) throw Error("--scalars must be the scalars the namelist activates");
     // several ranks: the partition file MPAS would read, config_block_decomp_file_prefix + N in the run directory

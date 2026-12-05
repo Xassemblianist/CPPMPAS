@@ -127,11 +127,6 @@ DycoreConfig read_dycore_config(const std::string& namelist_path, const InitConf
   return c;
 }
 
-#if defined(CPPMPAS_SINGLE_PRECISION)
-// SC's Kessler microphysics in the FP32 build (verified against mpas842-sgl-sc-002, tests/fp32.cmake)
-constexpr bool kFp32Kessler = true;
-#endif
-
 void check_dycore_supported(const DycoreConfig& c, const Mesh& m, const State& s) {
   auto no = [](const std::string& what) { throw Error("dycore: " + what + " has no verified port"); };
   if (c.config_time_integration != "SRK3") no("config_time_integration = '" + c.config_time_integration + "'");  // TI:1828
@@ -189,23 +184,20 @@ void check_dycore_supported(const DycoreConfig& c, const Mesh& m, const State& s
     if (x == &c.config_radt_cld_scheme) return *x == "cld_fraction_thompson";
     return false;
   };
-  // mesoscale_reference with every scheme 'suite' and the options at their defaults (RG, mpas842-sgl-rg-002) or one
-  // of the single changes above
-  if (cp) no32("config_physics_suite = 'convection_permitting'");
+  // mesoscale_reference (RG, mpas842-sgl-rg-002) or convection_permitting (RGCP, mpas842-sgl-rgcp-002) with every
+  // scheme 'suite' and the options at their defaults, or mesoscale_reference with one of the single changes above
   if (suite) {
     for (const std::string* x : {&c.config_microp_scheme, &c.config_convection_scheme, &c.config_pbl_scheme,
                                  &c.config_gwdo_scheme, &c.config_radt_lw_scheme, &c.config_radt_sw_scheme,
                                  &c.config_radt_cld_scheme, &c.config_sfclayer_scheme, &c.config_lsm_scheme})
-      if (*x != "suite" && !fp32_single_change(x))
-        no32("a scheme other than 'suite' with config_physics_suite = 'mesoscale_reference'");
+      if (*x != "suite" && !(!cp && fp32_single_change(x)))
+        no32("a scheme other than 'suite' with config_physics_suite = '" + c.config_physics_suite + "'");
     if (c.physics_option_changed || c.config_oml1d || c.config_urban_physics)
       no32("config_radt_cld_overlap, config_radt_cld_dcorrlen, config_microphysics_top, config_n_microp, "
            "config_greeness_update, config_oml1d or config_urban_physics off its default");
   }
-  if (kessler && !kFp32Kessler) no32("config_microp_scheme = 'mp_kessler'");
   if (c.config_les_model != "none") no32("config_les_model = '" + c.config_les_model + "'");
-  if (c.config_apply_lbcs) no32("config_apply_lbcs = true");
-  if (c.config_IAU_option != "off") no32("config_IAU_option = '" + c.config_IAU_option + "'");
+  // the lateral boundaries and the IAU: refused before any file is read (tools/cppmpas.cpp run)
 #endif
   // the LES models (atm_dissipation_models.hpp check_les_supported), config_mix_scalars with them
   check_les_supported(c.les, LesContext{c.config_mix_scalars, c.config_mix_full, c.config_split_dynamics_transport,
@@ -301,6 +293,24 @@ void check_dycore_supported(const DycoreConfig& c, const Mesh& m, const State& s
   // mesh_scaling_unverified), which no reference has
   if (c.config_h_ScaleWithMesh && m.nCells % 2 != 0 && m.meshDensity(m.nCells) != real(1.0))
     no("config_h_ScaleWithMesh = true with an odd nCells and meshDensity(nCells) other than 1");
+#if defined(CPPMPAS_SINGLE_PRECISION)
+  {
+    auto no32m = [](const std::string& what) {
+      throw Error("dycore: " + what + " has no verified port in the FP32 build (MPAS PRECISION=single)");
+    };
+    // every single-precision reference has meshDensity = 1 everywhere: the meshDensity pows (mesh scaling, the dx of
+    // the convection, PBL and GWDO drivers) are pow(1, x) = 1 there, so neither their lane rules nor their values are
+    // verified for another density
+    for (int iCell = 1; iCell <= m.nCells; ++iCell)
+      if (m.meshDensity(iCell) != real(1.0)) no32m("a variable-resolution mesh (meshDensity other than 1)");
+    // the physics suites' 4-lane loops over levels and cells take libm::mvec_lane (vectorised for n >= 4) as read for
+    // RG / RGCP's sizes only (x1.10242: nCells = 10242, nVertLevels = 55); a loop with another vectorisation
+    // threshold (e.g. atm_init_coupled_diagnostics' nVertLevels >= 33) would differ for other sizes
+    if (suite && (m.nCells != 10242 || m.nVertLevels != 55))
+      no32m("a physics suite on a mesh other than RG's (nCells " + std::to_string(m.nCells) + ", nVertLevels " +
+            std::to_string(m.nVertLevels) + "; the references: 10242, 55)");
+  }
+#endif
   check_mesh_density_on_ranks(m);
 }
 
