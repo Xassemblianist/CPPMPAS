@@ -442,3 +442,4 @@ fp32_dycore_run_RG	200
 fp32_dycore_run_RG_streams	150
 fp32_dycore_run_RGR_restart	150
 fp32_initdump_run_RG	30
+fp32_dycore_run_long_RG24	1500

@@ -3043,6 +3043,27 @@ MUTATIONS += [
     # Kessler's libmvec lanes (4 floats wide in the FP32 build)
     ("src/physics/mp_kessler.hpp", "CPPMPAS_HD inline bool lane(int i, int n) { return ::cppmpas::libm::mvec_lane(i, n); }",
      "CPPMPAS_HD inline bool lane(int i, int n) { return false; }", ["fp32_dycore_SC_output30_all", "fp32_dycore_SC_restart_all"]),
+    # FP32 RG (mpas842-sgl-rg-002, mpas842-sgl-rgr-001): the 4-lane rules, the working-precision helpers of the shared
+    # kernels, the real*4 RRTMG tables, the single-precision radar constants and the refusal of other schemes
+    ("src/physics/sf_sfclayrev.hpp", "CPPMPAS_HD inline bool lane(int i, int n) { return ::cppmpas::libm::mvec_lane(i, n); }",
+     "CPPMPAS_HD inline bool lane(int i, int n) { return false; }", ["fp32_dycore_RG_mpas_compare"]),
+    ("src/physics/sf_noah_ice.hpp", "CPPMPAS_HD inline real rpow(real a, real b) { return ::cppmpas::libm::pow(a, b); }",
+     "CPPMPAS_HD inline real rpow(real a, real b) { return real(::cppmpas::libm::pow(double(a), double(b))); }",
+     ["fp32_dycore_RG_mpas_compare"]),
+    ("src/physics/mp_radar.hpp", "  t.m_w_0 = {0x1.213d1a0000000p+3, -0x1.634d6c0000000p+0};",
+     "  t.m_w_0 = {0x1.213d1a5047315p+3, -0x1.634d6f1c00d6dp+0};", ["fp32_dycore_RG_streams_all"]),
+    ("src/core_atmosphere/diagnostics/mpas_isobaric_diagnostics.cpp", "  (libm::mvec_lane((iCell) - 1, nCells) ? libm::mvec_exp",
+     "  ((iCell) <= nCells - nCells % 2 ? libm::mvec_exp", ["fp32_dycore_RG_streams_all"]),
+    (X, '      pr.rrtmg_lw_tables = a.rrtmg + "/rrtmg_lw_tables_r4.bin";',
+     '      pr.rrtmg_lw_tables = a.rrtmg + "/rrtmg_lw_tables.bin";', ["fp32_dycore_RG_mpas_compare"]),
+    ("src/physics/mp_radar.hpp", "pow(6.0 / PIx * volg, double(real(1.) / real(3.)));", "pow(6.0 / PIx * volg, 1. / 3.);",
+     ["fp32_dycore_RG_streams_all"]),
+    ("src/physics/mp_radar.hpp", "  return ::cppmpas::libm::mvec_exp(gammln);",
+     "  return real(::cppmpas::libm::mvec_exp(tmp + ::cppmpas::libm::mvec_log(stp * ser / x)));",
+     ["fp32_dycore_RG_streams_all"]),
+    ("src/physics/mp_wsm6.hpp", "CPPMPAS_HD inline bool lane(int i, int n) { return ::cppmpas::libm::mvec_lane(i, n); }",
+     "CPPMPAS_HD inline bool lane(int i, int n) { return false; }", ["fp32_dycore_RG_mpas_compare"]),
+    ("src/core_atmosphere/atm_dycore.cpp", '      if (*x != "suite") no32(', "      if (false) no32(", ["err_fp32_physics_scheme"]),
 ]
 
 def ctest(build, regex):
