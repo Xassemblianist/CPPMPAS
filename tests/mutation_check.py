@@ -3137,8 +3137,8 @@ MUTATIONS += [
      "const real VISC = (1.32 + 0.009 * (SCR3 - 273.15)) * 1.E-5;", ["fp32_dycore_RGSFC_mpas_compare"]),
     ("src/physics/mp_thompson_cldfra3.hpp", "qvs1d[k] = qvsw - (qvsw - qvsi) * (-real(12.0) - TC) / (-real(12.0) + real(20.));",
      "qvs1d[k] = qvsw - (qvsw - qvsi) * (-12.0 - TC) / (-12.0 + 20.);", ["fp32_dycore_RGCFT_mpas_compare"]),
-    ("src/core_atmosphere/atm_dycore.cpp", "    if (x == &c.config_radt_cld_scheme) return *x == \"cld_fraction_thompson\";\n    return false;",
-     "    if (x == &c.config_radt_cld_scheme) return *x == \"cld_fraction_thompson\";\n    return true;", ["err_fp32_physics_scheme"]),
+    ("src/core_atmosphere/atm_dycore.cpp", "    return false;\n  };\n  // mesoscale_reference (RG",
+     "    return true;\n  };\n  // mesoscale_reference (RG", ["err_fp32_physics_scheme"]),
 ]
 
 # FP32 option sets (RGSST, RGRE, RGOV, RGOFF verified): the options no single reference runs stay refused
@@ -3163,6 +3163,22 @@ MUTATIONS += [
      "  double raod_lut[3][8][14], ssa_lut[3][8][14], asy_lut[3][8][14];", ["fp32_dycore_RGTHA_mpas_compare"]),
     ("src/physics/ra_rrtmg_sw_aerosols.hpp", "  const real e = real(0.01) * rv * p / (rv + real(0.62197));",
      "  const real e = 0.01 * rv * p / (rv + 0.62197);", ["fp32_dycore_RGTHA_mpas_compare"]),
+]
+
+# FP32 RGIAU (the IAU's REAL statements), RGOML (the mixed layer's REAL arithmetic), RGNGW (the NGW's 4-lane loops, the
+# driver's REAL literals; initsolv_wmsdis' 4-lane cosf / sinf give sincosf's values for its four angles: no mutant)
+MUTATIONS += [
+    ("src/core_atmosphere/atm_iau.cpp", "const real theta = theta_m(k, i) / (real(1.) + kRvord * scalars(index_qv, k, i));",
+     "const real theta = theta_m(k, i) / (1. + kRvord * scalars(index_qv, k, i));", ["fp32_dycore_RGIAU_mpas_compare"]),
+    ("src/physics/sf_oml.hpp", "  const real A1 = (tml - thp) * h - real(0.5) * Gam * h * h;                  // SO:79",
+     "  const real A1 = (tml - thp) * h - 0.5 * Gam * h * h;                  // SO:79", ["fp32_dycore_RGOML_mpas_compare"]),
+    ("src/physics/ugwp_ngw.hpp", "CPPMPAS_HD inline bool vector_lane(int t, int n) { return libm::mvec_lane(t, n); }",
+     "CPPMPAS_HD inline bool vector_lane(int t, int n) { return false; }", ["fp32_dycore_RGNGW_mpas_compare"]),
+    ("src/physics/mpas_atmphys_driver_ugwp.cpp", "    const real rad2deg = real(180.) / real(3.1415926);  // GD:303",
+     "    const real rad2deg = 180. / 3.1415926;  // GD:303", ["fp32_dycore_RGNGW_mpas_compare"]),
+    # mutant 1218's line with config_oml1d verified: the remaining options off their defaults stay refused
+    ("src/core_atmosphere/atm_dycore.cpp", "    if (c.physics_option_changed || c.config_urban_physics)\n      no32(",
+     "    if (false)\n      no32(", ["err_fp32_dycore_overlap"]),
 ]
 
 def ctest(build, regex):

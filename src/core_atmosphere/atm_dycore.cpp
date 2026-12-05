@@ -186,6 +186,7 @@ void check_dycore_supported(const DycoreConfig& c, const Mesh& m, const State& s
     if (x == &c.config_sfclayer_scheme) return *x == "sf_monin_obukhov";
     if (x == &c.config_radt_cld_scheme) return *x == "cld_fraction_thompson";
     if (x == &c.config_microp_scheme) return *x == "mp_thompson_aerosols";  // RGTHA (mpas842-sgl-rgtha-002)
+    if (x == &c.config_gwdo_scheme) return *x == "bl_ugwp_gwdo";  // RGUGWP, RGNGW (mpas842-sgl-rgugwp-002, rgngw-002)
     return false;
   };
   // mesoscale_reference (RG, mpas842-sgl-rg-002) or convection_permitting (RGCP, mpas842-sgl-rgcp-002) with every
@@ -196,11 +197,12 @@ void check_dycore_supported(const DycoreConfig& c, const Mesh& m, const State& s
                                  &c.config_radt_cld_scheme, &c.config_sfclayer_scheme, &c.config_lsm_scheme})
       if (*x != "suite" && !(!cp && fp32_single_change(x)))
         no32("a scheme other than 'suite' with config_physics_suite = '" + c.config_physics_suite + "'");
-    if (c.physics_option_changed || c.config_oml1d || c.config_urban_physics)
+    // the 1-d ocean mixed layer is verified (RGOML, mpas842-sgl-rgoml-002)
+    if (c.physics_option_changed || c.config_urban_physics)
       no32("config_radt_cld_overlap, config_radt_cld_dcorrlen, config_microphysics_top, config_n_microp, "
-           "config_greeness_update, config_oml1d or config_urban_physics off its default");
+           "config_greeness_update or config_urban_physics off its default");
   }
-  if (c.config_les_model != "none") no32("config_les_model = '" + c.config_les_model + "'");
+  // the LES models: SCLES, SCTKE (mpas842-sgl-scles-002, sctke-002) as check_les_supported below allows them
   // the lateral boundaries and the IAU: refused before any file is read (tools/cppmpas.cpp run)
 #endif
   // the LES models (atm_dissipation_models.hpp check_les_supported), config_mix_scalars with them

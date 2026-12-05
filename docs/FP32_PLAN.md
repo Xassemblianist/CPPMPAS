@@ -59,13 +59,13 @@ FP64 build does for PRECISION=double (CONSTITUTION.md). This file is the plan an
   err_fp32_* test (tests/fp32.cmake):
   - check_dycore_supported (atm_dycore.cpp): a scheme other than 'suite' with mesoscale_reference (except the
     verified single changes, fp32_single_change: cu_kain_fritsch, cu_tiedtke, sf_noahmp, sf_monin_obukhov,
-    cld_fraction_thompson, mp_thompson_aerosols, the convection / GWDO / cloud fraction 'off') or
-    convection_permitting; config_radt_cld_overlap, config_microphysics_top, config_n_microp, config_greeness_update,
-    config_oml1d (config_radt_cld_dcorrlen and config_urban_physics are refused there too but never reach it alone);
-    the LES models; a variable-resolution mesh (meshDensity other than 1 anywhere: every reference has 1, so the
-    meshDensity pows are pow(1, x)); a physics suite on another mesh than RG's, x1.40962 or RGL's limited area (nCells 10242, 40962 or 3621,
-    nVertLevels 55: the
-    physics' 4-lane loop guards are the generic n >= 4 rule, read for those sizes only).
+    cld_fraction_thompson, mp_thompson_aerosols, bl_ugwp_gwdo, the convection / GWDO / cloud fraction 'off') or
+    convection_permitting; config_radt_cld_overlap, config_microphysics_top, config_n_microp, config_greeness_update
+    (config_radt_cld_dcorrlen and config_urban_physics are refused there too but never reach it alone; config_oml1d
+    and the LES models are verified by RGOML, SCLES and SCTKE); a variable-resolution mesh (meshDensity other than 1
+    anywhere: every reference has 1, so the meshDensity pows are pow(1, x)); a physics suite on another mesh than
+    RG's, x1.40962 or RGL's limited area (nCells 10242, 40962 or 3621, nVertLevels 55: the physics' 4-lane loop guards
+    are the generic n >= 4 rule, read for those sizes only).
   - check_physics_supported (mpas_atmphys_control.cpp): the physics options off RG's value that no option set
     verifies (the soundings, the ozone climatology off; config_frac_seaice and config_do_DAcycling are refused by the
     namelist table first: the SST / skin / deep-soil updates (RGSST), config_microp_re (RGRE), the buckets and the
@@ -76,7 +76,7 @@ FP64 build does for PRECISION=double (CONSTITUTION.md). This file is the plan an
   - CMake: no FP32 MPI build (CPPMPAS_SINGLE_PRECISION with CPPMPAS_MPI) and no FP32 CUDA build.
   SC's Kessler, RG's mesoscale_reference and RGCP's convection_permitting (every scheme 'suite', the options at their
   defaults, one rank, RG's mesh) and the single changes of mesoscale_reference above are verified; the other physics
-  code compiles in FP32 but is unverified, and UGWP and CAM's r8 copies throw.
+  code compiles in FP32 but is unverified, and CAM's r8 copies throw.
 - Left as they are (inert under the refusals): atm_compute_mesh_scaling's cell loop keeps the double build's pair
   rule (meshDensity is 1); the double build's pair rules of CAM (refused; each needs its 4-lane rule before its refusal is lifted); a double
   input variable is read and rounded to float (no reference has one; netCDF's NC_ERANGE for a value beyond the float
@@ -130,7 +130,10 @@ mpas842-sgl-rgl-002) and RGLR (the forecast and the restart run from 09:00, mpas
 RGNMB (mpas842-sgl-rgnmab-002); RGTHA (Thompson with the aerosols on the single-change package, mpas842-sgl-rgtha-002:
 the aerosol profile's 4-lane expf of init_thompson_aerosols_formpas and the RRTMG shortwave aerosol optics of aer_opt 3
 in REAL, their DATA tables and literals binary32); RGIAU (the IAU, mpas842-sgl-rgiau-002, whose increments the single
-recipe writes in single precision: cppmpas-data 62eec37). AMD and Intel references
+recipe writes in single precision: cppmpas-data 62eec37); the NOAA-GSL UGWP drag, RGUGWP (the orographic drag,
+mpas842-sgl-rgugwp-002) and RGNGW (with the non-stationary drag and its diagnostics, mpas842-sgl-rgngw-002: kind_phys is
+RKIND, so the NGW's state and arithmetic are binary32; its exp / sin loops 4-lane); RGOML (the 1-d ocean mixed layer,
+mpas842-sgl-rgoml-002); the LES models SCLES and SCTKE (mpas842-sgl-scles-002, sctke-002). AMD and Intel references
 are identical (refcompare). mpas842-sgl-rg-001 / -002 (RG, mesoscale_reference) exist for phase 2. Lane rules read
 from the single executable so far: atm_recover_large_step_variables, atm_init_coupled_diagnostics,
 atm_initialize_deformation_weights (sphere path), Kessler's sedimentation and production loops (n >= 4); the
@@ -178,8 +181,8 @@ unrolled copies), and what verifies each:
 | bl_mynn_subroutines::dmp_mf | N4vv_powf x2 | RGCP (the first plume loop's l**d, used by both loops) |
 | bl_mynn_subroutines::mym_turbulence | N4v_expf x1 | refused (spp_pbl branch) |
 | bl_mynn_subroutines::topdown_cloudrad | N4vv_powf x1 | open (bl_mynn_topdown = 0 in RGCP) |
-| cires_ugwpv1_module::cires_ugwpv1_init | N4v_expf x1 | open |
-| cires_ugwpv1_solv2::cires_ugwpv1_ngw_solv2 | N4v_expf x2, N4v_sinf x1 | open |
+| cires_ugwpv1_module::cires_ugwpv1_init | N4v_expf x1 | RGNGW |
+| cires_ugwpv1_solv2::cires_ugwpv1_ngw_solv2 | N4v_expf x2, N4v_sinf x1 | RGNGW |
 | cu_ntiedtke::cu_ntiedtke_run | N4v_expf x4 | RG |
 | init_nazdir_ | N4v_cosf x1, N4v_sinf x1 | open |
 | module_cu_kfeta::kf_eta_para | N4v_expf x1, N4vv_powf x3 | RGKF |
@@ -235,7 +238,7 @@ unrolled copies), and what verifies each:
 | ugwp_conv_init::init_conv_gws | N4v_cosf x1, N4v_sinf x1 | open |
 | ugwp_fjet_init::init_fjet_gws | N4v_cosf x1, N4v_sinf x1 | open |
 | ugwp_okw_init::init_okw_gws | N4v_cosf x1, N4v_sinf x1 | open |
-| ugwp_wmsdis_init::initsolv_wmsdis | N4v_cosf x1, N4v_expf x1, N4v_sinf x1 | open |
+| ugwp_wmsdis_init::initsolv_wmsdis | N4v_cosf x1, N4v_expf x1, N4v_sinf x1 | RGNGW (cosf / sinf of nazd = 4 angles; the expf loops are overwritten) |
 
 Double precision inside the single build (keep these double; the rest of a scheme is float): the MPAS sources with
 `d0` literals, `R8KIND` / `kind_phys8`, `dble()` or `double precision` declarations are module_mp_thompson.F (123),

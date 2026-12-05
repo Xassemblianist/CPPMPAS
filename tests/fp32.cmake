@@ -339,7 +339,6 @@ foreach(spec
     "dycore_microphysics_top|physics|config_microphysics_top|15000.0|off its default has no verified port in the FP32 build"
     "dycore_n_microp|physics|config_n_microp|3|off its default has no verified port in the FP32 build"
     "dycore_greeness|physics|config_greeness_update|'05:00:00'|off its default has no verified port in the FP32 build"
-    "dycore_oml1d|physics|config_oml1d|true|off its default has no verified port in the FP32 build"
     "physics_sounding|soundings|config_sounding_interval|'01:00:00'|off RG's value has no verified port in the FP32 build"
     "physics_o3climatology|physics|config_o3climatology|false|off RG's value has no verified port in the FP32 build")
   string(REPLACE "|" ";" f "${spec}")
@@ -351,9 +350,6 @@ foreach(spec
   add_test(NAME err_fp32_${name} COMMAND ${ERR32}
     "mkdir -p '${W}' && ${EDIT_NML_S} '${REF32_RG}/steps/namelist.atmosphere' '${W}/err_fp32_${name}.nml' ${group} ${opt} \"${val}\" && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"${msg}\" '${EXE32}' run '${INIT32_RG}' '${W}/err_fp32_${name}' --namelist '${W}/err_fp32_${name}.nml' ${RG32_ARGS}")
 endforeach()
-# the LES models (SC's namelist, suite 'none' with Kessler)
-add_test(NAME err_fp32_les COMMAND ${ERR32}
-  "mkdir -p '${W}' && ${EDIT_NML_S} '${REF32_SC}/steps/namelist.atmosphere' '${W}/err_fp32_les.nml' nhyd_model config_les_model \"'3d_smagorinsky'\" && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"config_les_model = '3d_smagorinsky' has no verified port in the FP32 build\" '${EXE32}' run '${INIT32_SC}' '${W}/err_fp32_les' --namelist '${W}/err_fp32_les.nml' --scalars qv,qc,qr,tke --steps 1")
 # the MYNN option sets with convection_permitting (RGCP's namelist with config_mynn_closure = 3.0, RGMYL's FP64 value)
 add_test(NAME err_fp32_mynn COMMAND ${ERR32}
   "mkdir -p '${W}' && ${EDIT_NML_S} '${REF32_RGCP}/steps/namelist.atmosphere' '${W}/err_fp32_mynn.nml' physics config_mynn_closure 3.0 && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"the MYNN option config_mynn_closure = 3.0 (a config_mynn_* value off MPAS's default) has no verified port in the FP32 build\" '${EXE32}' run '${REF32_RGCP}/init/x1.10242.init.nc' '${W}/err_fp32_mynn' --namelist '${W}/err_fp32_mynn.nml' ${RGCP32_ARGS} --steps 1")
@@ -415,4 +411,44 @@ cppmpas_fp32_rg_case(RGIAU mpas842-sgl-rgiau-002 ${_s} 165 13 1928 restart.2026-
   ARGS --iau-dir '${RGIAU32_LINKS}' STEPARGS --iau-streams '@REF@/steps/streams.atmosphere')
 foreach(_t fp32_dycore_run_RGIAU fp32_dycore_run_long_RGIAU fp32_dycore_run_RGIAU_restart)
   set_property(TEST ${_t} APPEND PROPERTY FIXTURES_REQUIRED fp32_iau_RGIAU)
+endforeach()
+# RGUGWP: the NOAA-GSL UGWP orographic drag alone on RG24's package (the init's orographic statistics; the restart run
+# from 12:10)
+cppmpas_fp32_rg_case(RGUGWP mpas842-sgl-rgugwp-002 ${_s} 165 19 2168 restart.2026-10-12_12.10.00.nc 7 920 7200
+  ARGS --ugwp-oro-dir '@REF@/init' STEPARGS --ugwp-streams '@REF@/steps/streams.atmosphere')
+# RGOML: MPAS's 1-d ocean mixed layer (config_oml1d = true) on RG24's package (the restart run from 12:10)
+cppmpas_fp32_rg_case(RGOML mpas842-sgl-rgoml-002 ${_s} 165 19 2168 restart.2026-10-12_12.10.00.nc 7 920 7200)
+# RGNGW: the NOAA-GSL UGWP drag with the non-stationary drag and its diagnostics on RG24's package (the orographic
+# statistics of the init, ugwp_limb_tau.nc of the package; the restart run from 12:10)
+cppmpas_fp32_rg_case(RGNGW mpas842-sgl-rgngw-002 ${_s} 165 24 2278 restart.2026-10-12_12.10.00.nc 9 964 7200
+  ARGS --ugwp-oro-dir '@REF@/init' --ugwp-ngw-dir '@REF@/package' STEPARGS --ugwp-streams '@REF@/steps/streams.atmosphere')
+# The LES models on the supercell (SC's package with config_les_model; the tke scalar after qv, qc, qr): steps 0-10
+# (143 variables), the 601 steps as SC's (the checkpoint at 00:30:03 and output.nc record 1, tke and rainnc included)
+# and the restart run from that checkpoint (its 599 steps: output.nc record 2) with the FP64 cases' restart namelists
+# (tests/namelists/<case>_restart)
+foreach(case SCLES SCTKE)
+  string(TOLOWER ${case} _l)
+  set(ref ${CPPMPAS_REFS_DIR}/mpas842-sgl-${_l}-002/${case})
+  set(_nml ${CMAKE_SOURCE_DIR}/tests/namelists/${case}_restart/namelist.atmosphere)
+  add_test(NAME fp32_dycore_run_${case} COMMAND ${CMAKE_COMMAND} -E env sh -c
+    "rm -rf '${W}/fp32_dycore_${case}' && mkdir -p '${W}/fp32_dycore_${case}' && '${EXE32}' run '${ref}/init/supercell_init.nc' '${W}/fp32_dycore_${case}' --namelist '${ref}/steps/namelist.atmosphere' --scalars ${LES_SCALARS} --steps 10")
+  set_tests_properties(fp32_dycore_run_${case} PROPERTIES FIXTURES_SETUP fp32_dycore_${case} TIMEOUT 900)
+  add_test(NAME fp32_dycore_${case}_mpas_compare COMMAND ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE}
+    ${ref}/steps ${W}/fp32_dycore_${case} ${W}/fp32_dycore_${case}_compare.json 143)
+  set_tests_properties(fp32_dycore_${case}_mpas_compare PROPERTIES FIXTURES_REQUIRED fp32_dycore_${case})
+  add_test(NAME fp32_dycore_run_long_${case} COMMAND ${CMAKE_COMMAND} -E env sh -c
+    "rm -rf '${W}/fp32_dycore_long_${case}' && mkdir -p '${W}/fp32_dycore_long_${case}' && '${EXE32}' run '${ref}/init/supercell_init.nc' '${W}/fp32_dycore_long_${case}' --namelist '${ref}/steps/namelist.atmosphere' --scalars ${LES_SCALARS} --steps 601 --every 0 --write-at 600,601 --write-fields ${DYCORE_LES_LONG_LIST}")
+  set_tests_properties(fp32_dycore_run_long_${case} PROPERTIES FIXTURES_SETUP fp32_dycore_long_${case} LABELS long
+    TIMEOUT 7200)
+  add_test(NAME fp32_dycore_${case}_all COMMAND ${CMAKE_COMMAND} -E env sh -c
+    "${Python3_EXECUTABLE} -I '${T}/compare_arrays.py' '${ref}/forecast/restart.0000-01-01_00.30.03.nc' '${W}/fp32_dycore_long_${case}/state.0000-01-01_00.30.03.nc' ${DYCORE_LES_RESTART_LIST} && ${Python3_EXECUTABLE} -I '${T}/compare_arrays.py' '${ref}/forecast/output.nc' '${W}/fp32_dycore_long_${case}/state.0000-01-01_00.30.00.nc' ${DYCORE_LES_OUTPUT_LIST} --record 1")
+  set_tests_properties(fp32_dycore_${case}_all PROPERTIES FIXTURES_REQUIRED fp32_dycore_long_${case} LABELS long)
+  add_test(NAME fp32_dycore_restart_run_long_${case} COMMAND ${CMAKE_COMMAND} -E env sh -c
+    "rm -rf '${W}/fp32_dycore_restart_long_${case}' && mkdir -p '${W}/fp32_dycore_restart_long_${case}' && '${EXE32}' run '${ref}/forecast/restart.0000-01-01_00.30.03.nc' '${W}/fp32_dycore_restart_long_${case}' --namelist '${_nml}' --scalars ${LES_SCALARS} --steps 599 --every 0 --write-at 599 --write-fields ${DYCORE_LES_OUTPUT_LIST}")
+  set_tests_properties(fp32_dycore_restart_run_long_${case} PROPERTIES FIXTURES_SETUP fp32_dycore_restart_long_${case}
+    LABELS long TIMEOUT 7200)
+  add_test(NAME fp32_dycore_restart_${case}_all COMMAND ${PY} ${T}/compare_arrays.py ${ref}/forecast/output.nc
+    ${W}/fp32_dycore_restart_long_${case}/state.0000-01-01_01.00.00.nc ${DYCORE_LES_OUTPUT_LIST} --record 2)
+  set_tests_properties(fp32_dycore_restart_${case}_all PROPERTIES FIXTURES_REQUIRED fp32_dycore_restart_long_${case}
+    LABELS long)
 endforeach()

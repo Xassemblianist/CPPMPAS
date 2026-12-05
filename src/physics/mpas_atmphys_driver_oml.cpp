@@ -38,7 +38,7 @@ OmlPools oml_pools(RegistryPools& p, const FArray<real>& uReconstructZonal, cons
 namespace {
 // omega: mpas_constants.F:45 (a parameter: 2.*omega folds to the exact double of 2*7.29212e-5); stbolt:
 // mpas_atmphys_constants.F:71; gravity: mpas_constants.F:46
-constexpr real omega = 7.29212e-5;
+constexpr real omega = real(7.29212e-5);
 }  // namespace
 
 void driver_oml1d(const OmlPools& q, int nCellsSolve, real dt_pbl, real oml_gamma, real oml_relaxation_time) {
@@ -66,26 +66,26 @@ void physics_init_oml1d(bool config_do_restart, real config_oml_hml0, int nCells
     t_oml(iCell) = sst(iCell);
     t_oml_initial(iCell) = sst(iCell);
   }
-  if (config_oml_hml0 > 0.) {  // IN:354-361
+  if (config_oml_hml0 > real(0.)) {  // IN:354-361
     for (int iCell = 1; iCell <= nCellsSolve; ++iCell) {
       h_oml(iCell) = config_oml_hml0;
       h_oml_initial(iCell) = config_oml_hml0;
-      hu_oml(iCell) = 0.;
-      hv_oml(iCell) = 0.;
-      t_oml_200m_initial(iCell) = sst(iCell) - 5.;
+      hu_oml(iCell) = real(0.);
+      hv_oml(iCell) = real(0.);
+      t_oml_200m_initial(iCell) = sst(iCell) - real(5.);
     }
-  } else if (config_oml_hml0 == 0.) {  // IN:362-369: the climatological depth h_oml_initial of the input stream
+  } else if (config_oml_hml0 == real(0.)) {  // IN:362-369: the climatological depth h_oml_initial of the input stream
     for (int iCell = 1; iCell <= nCellsSolve; ++iCell) {
       h_oml(iCell) = h_oml_initial(iCell);
-      hu_oml(iCell) = 0.;
-      hv_oml(iCell) = 0.;
-      t_oml_200m_initial(iCell) = sst(iCell) - 5.;
+      hu_oml(iCell) = real(0.);
+      hv_oml(iCell) = real(0.);
+      t_oml_200m_initial(iCell) = sst(iCell) - real(5.);
     }
   } else {  // IN:370-378
     for (int iCell = 1; iCell <= nCellsSolve; ++iCell) {
       h_oml(iCell) = h_oml_initial(iCell);
       // IN:375-376: (t > 200.) .and. (t <= 200.) is never true, so t_oml_200m_initial keeps its input value
-      if ((t_oml_200m_initial(iCell) > 200.) && (t_oml_200m_initial(iCell) <= 200.))
+      if ((t_oml_200m_initial(iCell) > real(200.)) && (t_oml_200m_initial(iCell) <= real(200.)))
         t_oml_200m_initial(iCell) = sst(iCell);
     }
   }
