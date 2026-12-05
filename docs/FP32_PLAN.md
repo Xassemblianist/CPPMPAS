@@ -102,6 +102,7 @@ k <= 4*(nVertLevels/4) when nVertLevels >= 4); the physics: sf_sfclayrev_run loo
 sf_sfclayrev_init table loop (250 iterations of 4 lanes), refl10cm_wsm6's log10 (two 2-lane calls per four levels),
 radar_init's wgamma (12 _ZGVbN2v_log, 3 _ZGVbN4v_expf), the isobaric / convective diagnostics' loops; the other
 4-lane physics sites (mpas_to_physics, driver_convection, driver_cloudiness, cu_ntiedtke_run, mp_wsm6_run) take the
+<<<<<<< HEAD
 same libm::mvec_lane rule and are proven by RG's steps and forecast. RGCP (mpas842-sgl-rgcp-002,
 convection_permitting: Thompson, Grell-Freitas, MYNN PBL and surface layer, Noah, RRTMG, cloud fraction): steps
 0-10, initdump and the 2 h forecast's every stream file; its lane rules: MYNN's dissipative heating loop (4-lane powf /
@@ -113,3 +114,96 @@ four levels (libm::mvec_lane in double; the vector and the scalar log10 agree on
 column checks reach, so no test tells this rule from another). RGCPR (mpas842-sgl-rgcpr-001): RGCP's 24 h forecast
 and its restart run from 12:10 to 24:00 (label long). The Thompson and MYNN column checks (tests/thompson_column, mynn_column)
 run in FP32 against MPAS's own code built with MPAS single's flags (fp32_thompson_column, fp32_mynn_column).
+=======
+same libm::mvec_lane rule and are proven by RG's steps and forecast.
+
+## libmvec call sites of the single executable (all schemes)
+
+`nm -D` of the mpas-8.4.2-single executables: atmosphere_model imports the 4-lane `_ZGVbN4v_{atanf,cosf,expf,logf,
+sinf}` and `_ZGVbN4vv_powf` and, from its double precision parts, `_ZGVbN2v_{cos,exp,log,log10}` and `_ZGVbN2vv_pow`;
+init_atmosphere_model `_ZGVbN4v_{cosf,expf,sinf}`, `_ZGVbN4vv_powf`, `_ZGVbN2v_acos`, `_ZGVbN2v_sin`; build_tables
+`_ZGVbN4v_expf` and the 2-lane exp / log / log10 / pow. Every 4-lane float function is in core/libmvec_f4.hpp (CPPWRF
+492d33c9, commit c55e46d), so the float libm / libmvec is complete; what remains per scheme is each site's lane rule
+and guard. The call sites of atmosphere_model per routine (objdump -d, call counts; a routine's sites include the
+unrolled copies), and what verifies each:
+
+| Routine | libmvec calls (call sites) | Verified by |
+| --- | --- | --- |
+| atm_core::atm_compute_mesh_scaling | N4vv_powf x1 | RG/JW (meshDensity 1) |
+| atm_core::atm_initialize_deformation_weights | N4v_cosf x6, N4v_sinf x6 | JW (OPM98) |
+| atm_time_integration::atm_compute_dyn_tend_work | N4v_cosf x1, N4v_sinf x1 | rule read (OPM100), term +-0 in all cases |
+| atm_time_integration::atm_init_coupled_diagnostics | N4vv_powf x2 | MW (OPM98) |
+| atm_time_integration::atm_recover_large_step_variables_work | N4vv_powf x1 | MW (OPM98) |
+| bl_mynn::bl_mynn_run | N4v_expf x1, N4vv_powf x1 | open |
+| bl_mynn_subroutines::dmp_mf | N4vv_powf x2 | open |
+| bl_mynn_subroutines::mym_turbulence | N4v_expf x1 | open |
+| bl_mynn_subroutines::topdown_cloudrad | N4vv_powf x1 | open |
+| cires_ugwpv1_module::cires_ugwpv1_init | N4v_expf x1 | open |
+| cires_ugwpv1_solv2::cires_ugwpv1_ngw_solv2 | N4v_expf x2, N4v_sinf x1 | open |
+| cu_ntiedtke::cu_ntiedtke_run | N4v_expf x4 | RG |
+| init_nazdir_ | N4v_cosf x1, N4v_sinf x1 | open |
+| module_cu_kfeta::kf_eta_para | N4v_expf x1, N4vv_powf x3 | open |
+| module_cu_tiedtke::tiecnv | N4v_expf x1 | open |
+| module_mp_kessler::kessler | N4v_expf x1, N4vv_powf x6 | SC (OPM98) |
+| module_mp_thompson::calc_refl10cm | N2v_log10 x2 | open |
+| module_mp_thompson::freezeh2o | N2vv_pow x2 | open |
+| module_mp_thompson::qr_acr_qg | N2v_exp x2, N2vv_pow x2 | open |
+| module_mp_thompson::qr_acr_qs | N2v_exp x4, N2vv_pow x2 | open |
+| module_mp_thompson::table_dropevap | N2vv_pow x1 | open |
+| module_mp_thompson::thompson_init | N2v_exp x10 | open |
+| module_ra_cam::aer_trn | N2v_exp x1 | open |
+| module_ra_cam::camrad | N2v_log x8, N4v_cosf x2, N4v_sinf x1 | open |
+| module_ra_cam::radabs | N2v_exp x10, N2v_log x8, N2vv_pow x2 | open |
+| module_ra_cam::radems | N2v_exp x9, N2v_log x4, N2vv_pow x1 | open |
+| module_ra_cam_support::cldclw | N2v_exp x1, N2v_log x1 | open |
+| module_ra_cam_support::cldems | N2v_exp x1 | open |
+| module_ra_cam_support::trcabn | N2v_exp x3 | open |
+| module_ra_cam_support::trcab | N2v_exp x3 | open |
+| module_ra_cam_support::trcems | N2v_exp x3 | open |
+| module_ra_cam_support::trcmix | N2v_cos x2 | open |
+| module_ra_cam_support::trcplk | N2v_exp x9, N2vv_pow x2 | open |
+| module_ra_cam_support::trcpth | N2v_exp x10, N2vv_pow x2 | open |
+| module_ra_rrtmg_sw_aerosols::calc_aerosol_rrtmg_sw | N4v_expf x2, N4v_logf x16 | open |
+| module_sf_bep_bem::albwindow | N4v_sinf x2, N4vv_powf x4 | open |
+| module_sf_bep_bem::bep1d | N4vv_powf x16 | open |
+| module_sf_bep_bem::bep_bem | N4vv_powf x16 | open |
+| module_sf_bep_bem::upward_rad | N4vv_powf x5 | open |
+| module_sf_bep::upward_rad | N4vv_powf x3 | open |
+| module_sf_sfclay::sfclay1d | N4vv_powf x2 | open |
+| module_sf_sfclay::sfclayinit | N4v_atanf x1, N4v_logf x3, N4vv_powf x1 | open |
+| mpas_atmphys_driver_cloudiness::driver_cloudiness | N4vv_powf x1 | RG |
+| mpas_atmphys_driver_convection::driver_convection | N4vv_powf x1 | RG |
+| mpas_atmphys_init_microphysics::init_thompson_aerosols_formpas | N4v_expf x2 | open |
+| mpas_atmphys_interface::mpas_to_physics | N4v_expf x1, N4v_logf x2 | RG |
+| mpas_convective_diagnostics::convective_diagnostics_compute | N4v_expf x1, N4v_logf x1, N4vv_powf x1 | RG (diag stream) |
+| mpas_geometry_utils::mpas_unit_test_wachspress_hexagon | N4v_cosf x1, N4v_sinf x1 | unit test only |
+| mpas_isobaric_diagnostics::compute_slp | N4v_expf x1 | RG (diag stream) |
+| mpas_isobaric_diagnostics::interp_diagnostics.constprop.0 | N4v_expf x3, N4v_logf x7 | RG (diag stream) |
+| mpas_vector_reconstruction::mpas_reconstruct_1d | N4v_cosf x2, N4v_sinf x2 | open |
+| mp_radar::radar_init | N2v_exp x48, N2v_log x12, N4v_expf x3 | RG |
+| mp_wsm6::mp_wsm6_run | N4v_expf x4, N4v_logf x4 | RG |
+| mp_wsm6::refl10cm_wsm6 | N2v_log10 x2 | RG |
+| pedotransfersr2006mod::pedotransfersr2006 | N4v_logf x2, N4vv_powf x1 | open |
+| resistanceabovecanopymostmod::resistanceabovecanopymost | N4v_logf x1 | open |
+| resistancebaregroundmostmod::resistancebaregroundmost | N4v_logf x1 | open |
+| sf_mynn::sf_mynn_init | N4v_atanf x3, N4v_logf x7, N4vv_powf x7 | open |
+| sf_mynn::sf_mynn_run | N4vv_powf x2 | open |
+| sf_sfclayrev::sf_sfclayrev_init | N4v_atanf x3, N4v_logf x7, N4vv_powf x7 | RG |
+| sf_sfclayrev::sf_sfclayrev_run | N4vv_powf x2 | RG |
+| snowthermalpropertymod::snowthermalproperty | N4vv_powf x1 | open |
+| soilwatermainmod::soilwatermain | N4v_expf x1 | open |
+| ugwp_conv_init::init_conv_gws | N4v_cosf x1, N4v_sinf x1 | open |
+| ugwp_fjet_init::init_fjet_gws | N4v_cosf x1, N4v_sinf x1 | open |
+| ugwp_okw_init::init_okw_gws | N4v_cosf x1, N4v_sinf x1 | open |
+| ugwp_wmsdis_init::initsolv_wmsdis | N4v_cosf x1, N4v_expf x1, N4v_sinf x1 | open |
+
+Double precision inside the single build (keep these double; the rest of a scheme is float): the MPAS sources with
+`d0` literals, `R8KIND` / `kind_phys8`, `dble()` or `double precision` declarations are module_mp_thompson.F (123),
+module_mp_radar.F / mp_radar.F90 (86), libmassv.F (36), module_bl_ugwp_gwdo.F (35), module_bl_gwdo.F (16),
+module_cam_error_function.F (13), mpas_atmphys_driver_gwdo.F (11), mpas_atmphys_functions.F (8), module_ra_rrtmg_lw.F
+(7), sf_mynn_pre.F (6), module_sf_mynn.F (4), module_ra_cam_support.F (3), mpas_convective_diagnostics.F (2),
+module_ra_cam.F, mpas_atmphys_camrad_init.F (1 each). GWDO, RRTMG, the radar and the convective diagnostics are
+verified by RG. Constants gfortran folds at compile time (a Fortran parameter expression, an intrinsic of constants,
+e.g. mp_radar's m_complex_water_ray, mpas_atmphys_update_surface's sqrt(rho/rhow) and f1) are read from the single
+executable's .rodata, never recomputed in another precision.
+>>>>>>> a192159

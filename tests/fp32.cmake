@@ -252,4 +252,7 @@ add_test(NAME fp32_mynn_column COMMAND ${CMAKE_COMMAND} -E env CPPMPAS_COLUMN_FP
   ${T}/mynn_column/run_check.sh ${CPPMPAS_MPAS_SRC} ${CPPMPAS_MMM_PHYSICS} ${W}/fp32_mynn_column
   $<TARGET_FILE:test_mynn_column_fp32>)
 set_tests_properties(fp32_mynn_column PROPERTIES FIXTURES_REQUIRED work_dir)
-
+# the physics options off RG's value run code no single-precision reference verifies (physics/mpas_atmphys_control.cpp
+# check_physics_supported): RG's steps namelist with config_sst_update = true is refused
+add_test(NAME err_fp32_physics_option COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "mkdir -p '${W}' && sed 's/config_sst_update = false/config_sst_update = true/' '${REF32_RG}/steps/namelist.atmosphere' > '${W}/err_fp32_physics_option.nml' && grep -q 'config_sst_update = true' '${W}/err_fp32_physics_option.nml' && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"off RG's value has no verified port in the FP32 build\" '${EXE32}' run '${INIT32_RG}' '${W}/err_fp32_physics_option' --namelist '${W}/err_fp32_physics_option.nml' --scalars qv,qc,qr,qi,qs,qg --steps 1 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")

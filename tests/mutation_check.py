@@ -3064,6 +3064,8 @@ MUTATIONS += [
     ("src/physics/mp_wsm6.hpp", "CPPMPAS_HD inline bool lane(int i, int n) { return ::cppmpas::libm::mvec_lane(i, n); }",
      "CPPMPAS_HD inline bool lane(int i, int n) { return false; }", ["fp32_dycore_RG_mpas_compare"]),
     ("src/core_atmosphere/atm_dycore.cpp", '      if (*x != "suite") no32(', "      if (false) no32(", ["err_fp32_physics_scheme"]),
+    ("src/physics/mpas_atmphys_control.cpp", '    throw Error("physics: config_sst_update, config_sstdiurn_update',
+     '    if (false) throw Error("physics: config_sst_update, config_sstdiurn_update', ["err_fp32_physics_option"]),
     # FP32 RGCP (mpas842-sgl-rgcp-002, convection_permitting): Thompson's kinds and lane rules, GAMMLN's REAL result,
     # MYNN's kind_phys8 locals, SQRT in the argument's kind and 4-lane rules, a Grell-Freitas literal, the refusal of
     # other schemes with convection_permitting
