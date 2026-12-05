@@ -1957,7 +1957,7 @@ CPPMPAS_HD inline void GroundWaterTopModel(NoahmpType& noahmp) {
   // WRF's extra lower limit; MPAS's revision has only the max (GroundWaterTopModelMod.F90:128-129)
   if (!noahmp.config.domain.MpasRevision && SatDegUnsatSoil < c001) SatDegUnsatSoil = c001;
   SoilMatPotFrz = static_cast<real>(-SoilMatPotentialSat(IndUnsatSoil) * real(1000.0) *
-                                    rpow(SatDegUnsatSoil, static_cast<double>(-SoilExpCoeffB(IndUnsatSoil))));
+                                    ::cppmpas::libm::pow(SatDegUnsatSoil, static_cast<double>(-SoilExpCoeffB(IndUnsatSoil))));
   SoilMatPotFrz = sel_max(real(-120000.0), MicroPoreContent * SoilMatPotFrz);
 
   AquiferWatConduct = real(2.0) * (SoilWatConductTmp(IndUnsatSoil) * SoilWatConductivitySat(IndUnsatSoil) * real(1.0e3)) /

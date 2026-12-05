@@ -15,7 +15,13 @@ namespace cppmpas::phys {
 namespace {
 // CPPWRF's lane rule (CPPWRF 7fac5bf src/core/backend.hpp:197): column i - its of n in a libmvec pair (the pairs from
 // its; the odd last column and a 1-column call are scalar)
+// MPAS's single-precision build (objdump of the mpas-8.4.2-single asset's tiecnv: one _ZGVbN4v_expf in the conversion
+// loop, TK:613-631): 4-lane vectors of columns from its, the n mod 4 last columns scalar (libm::mvec_lane)
+#if defined(CPPMPAS_SINGLE_PRECISION)
+CPPMPAS_HD inline bool lane(int i, int n) { return libm::mvec_lane(i, n); }
+#else
 CPPMPAS_HD inline bool lane(int i, int n) { return n > 1 && !((n & 1) && i == n - 1); }
+#endif
 
 // the wrapper's own column arrays (zi, zl and the columns tiecnv updates, u1 ... q3)
 #define CPPMPAS_TIEDTKE_KERNEL(X) X(T, zi, KM) X(T, zl, KM)
@@ -25,27 +31,27 @@ CPPMPAS_HD inline bool lane(int i, int n) { return n > 1 && !((n & 1) && i == n 
 CPPMPAS_HD inline void tiedtke_column_in(const TiedtkeArgs& a, real g, int i, real* zi, real* zl,
                                          const cu_tiedtke::TdInput<real>& in) {
   const int kts = a.kts, kte = a.kte;
-  zi[kts] = 0.0;  // TK:347-349
+  zi[kts] = real(0.0);  // TK:347-349
   for (int k = kts + 1; k <= kte; ++k) {  // TK:351-356
     const int km = k - 1;
     zi[k] = zi[km] + a.dz8w(i, km);
   }
   for (int k = kts + 1; k <= kte; ++k) {  // TK:358-363
     const int km = k - 1;
-    zl[km] = (zi[k] + zi[km]) * 0.5;
+    zl[km] = (zi[k] + zi[km]) * real(0.5);
   }
-  zl[kte] = 2. * zi[kte] - zl[kte - 1];  // TK:365-367: not from dz8w(kte)
+  zl[kte] = real(2.) * zi[kte] - zl[kte - 1];  // TK:365-367: not from dz8w(kte)
   for (int k = kts; k <= kte; ++k) {     // TK:374-401 (dot of TK:374-379 at the level it is used)
     const int kp = k + 1;
-    const real dot = -0.5 * g * a.rho3d(i, k) * (a.w(i, k) + a.w(i, kp));
+    const real dot = -real(0.5) * g * a.rho3d(i, k) * (a.w(i, k) + a.w(i, kp));
     const int zz = kte + 1 - k;
     in.pu[zz] = a.u3d(i, k);
     in.pv[zz] = a.v3d(i, k);
     in.pt[zz] = a.t3d(i, k);
     in.pqv[zz] = a.qv3d(i, k);
     if (a.itimestep == 1) {
-      in.pqvf[zz] = 0.;
-      in.pqvbl[zz] = 0.;
+      in.pqvf[zz] = real(0.);
+      in.pqvbl[zz] = real(0.);
     } else {
       in.pqvf[zz] = a.qvften(i, k);
       in.pqvbl[zz] = a.qvpblten(i, k);
@@ -85,7 +91,7 @@ void run_cu_tiedtke(const TiedtkeArgs& a, int its, int ite) {
   // TK:331-335: cu_act_flag = .true. (driver_convection's local, not used after the call)
   const int im = ite - its + 1, kx = kte - kts + 1;  // TK:337-338
   const real delt = a.dt * real(a.stepcu);           // TK:339
-  const real rdelt = 1. / delt;                      // TK:340
+  const real rdelt = real(1.) / delt;                      // TK:340
   constexpr std::size_t kBytes = 0 CPPMPAS_TIEDTKE_KERNEL(CPPMPAS_COLUMN_BYTES) CPPMPAS_TIEDTKE_OUT(CPPMPAS_COLUMN_BYTES) +
                                  td::kWorkBytes<real>;
 
@@ -99,7 +105,7 @@ void run_cu_tiedtke(const TiedtkeArgs& a, int its, int ite) {
     CPPMPAS_TIEDTKE_KERNEL(CPPMPAS_COLUMN_ARRAY)
     CPPMPAS_TD_STRUCT(td::TdInput<real>, in, CPPMPAS_TD_INPUT)
     tiedtke_column_in(a, g, i, zi, zl, in);
-    const int slimsk = int(std::fabs(a.xland(i) - 2.));  // TK:369-372 (integer = real: truncation)
+    const int slimsk = int(std::fabs(a.xland(i) - real(2.)));  // TK:369-372 (integer = real: truncation)
     const real evap = a.qfx(i);                          // TK:428-430
     icum1(i) = td::tiedtke_first_ascent<real>(c, kx, in, evap, slimsk, delt, lane(i - its, im), cppmpas_cw_);
   });
@@ -117,7 +123,7 @@ void run_cu_tiedtke(const TiedtkeArgs& a, int its, int ite) {
     CPPMPAS_TIEDTKE_KERNEL(CPPMPAS_COLUMN_ARRAY)
     CPPMPAS_TD_STRUCT(td::TdInput<real>, in, CPPMPAS_TD_INPUT)
     tiedtke_column_in(a, g, i, zi, zl, in);
-    const int slimsk = int(std::fabs(a.xland(i) - 2.));
+    const int slimsk = int(std::fabs(a.xland(i) - real(2.)));
     const real evap = a.qfx(i);
     CPPMPAS_TIEDTKE_OUT(CPPMPAS_COLUMN_ARRAY)
     for (int k = 1; k <= kx; ++k) {  // tiecnv updates pu, pv, pt, pqv, pqc, pqi in place (u1 ... q3)

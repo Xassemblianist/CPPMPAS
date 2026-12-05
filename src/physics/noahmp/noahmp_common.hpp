@@ -2,8 +2,8 @@
 #pragma once
 // The CPPWRF core functions that CPPWRF's Noah-MP kernel calls (CPPWRF 0ba7a753 src/core/backend.hpp:65-195,
 // 197-215, 242-251 and the Noah-MP fatal codes of :1111-1132), on CPPMPAS's libm (core/libm.hpp) and kernel_fail.
-// rpow / rexp / rlog are glibc's scalar pow / exp / log of the working precision (the FP32 build: unverified, refused) (CPPWRF's CPPWRF_GLIBC_MATH
-// path), rpow2c(x) is x * x (gcc folds x**2.0 in the reference build), powi is libgcc's __powidf2, and vm:: is
+// rpow / rexp / rlog are glibc's scalar pow / exp / log of the working precision (powf / expf / logf in the FP32
+// build; CPPWRF's CPPWRF_GLIBC_MATH path), rpow2c(x) is x * x (gcc folds x**2.0 in the reference build), powi is libgcc's __powidf2, and vm:: is
 // CPPWRF's libmvec lane rule (lane(i, n): libmvec's 2-lane call for the pairs of iterations from the first, the scalar
 // call for an odd last iteration and a 1-trip loop).
 #include "core/backend.hpp"
@@ -34,7 +34,15 @@ CPPMPAS_HD inline T powi(T x, int m) {
   return m < 0 ? T(1) / y : y;
 }
 namespace vm {
+#if defined(CPPMPAS_SINGLE_PRECISION)
+// MPAS's single-precision build (objdump of the mpas-8.4.2-single asset): the same loops call libmvec's 4-lane float
+// functions for iterations 0 .. 4*(n/4)-1 and the scalar one for the n mod 4 last (libm::mvec_lane): soilwatermain's
+// _ZGVbN4v_expf (SoilWaterMainMod.F90), snowthermalproperty's _ZGVbN4vv_powf, the MOST routines' one _ZGVbN4v_logf
+// of four logarithms (kMostLogN)
+CPPMPAS_HD inline bool lane(int i, int n) { return ::cppmpas::libm::mvec_lane(i, n); }
+#else
 CPPMPAS_HD inline bool lane(int i, int n) { return n > 1 && !((n & 1) && i == n - 1); }
+#endif
 CPPMPAS_HD inline real log(real a, int i, int n) {
   return lane(i, n) ? ::cppmpas::libm::mvec_log(a) : ::cppmpas::libm::log(a);
 }

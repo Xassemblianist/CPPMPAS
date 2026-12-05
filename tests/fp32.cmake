@@ -171,11 +171,12 @@ set_tests_properties(fp32_dycore_run_RGR_restart PROPERTIES FIXTURES_SETUP fp32_
 add_test(NAME fp32_dycore_RGR_restart_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
   ${REF32_RGR}/restart ${W}/fp32_dycore_RGR ${W}/fp32_dycore_RGR.json 5 712)
 set_tests_properties(fp32_dycore_RGR_restart_all PROPERTIES FIXTURES_REQUIRED fp32_dycore_RGR)
-# mesoscale_reference in the FP32 build: only with every scheme 'suite' and the options at their defaults (RG's
-# steps namelist with config_convection_scheme = 'cu_kain_fritsch': refused before the run)
-set(edit32 "s/config_physics_suite = 'mesoscale_reference'/&\\n    config_convection_scheme = 'cu_kain_fritsch'/")
+# mesoscale_reference in the FP32 build: only with every scheme 'suite' or one of the single changes the single
+# references verify (atm_dycore.cpp fp32_single_change; RG's steps namelist with the CAM radiation, which the FP64
+# build runs (RGCAM): refused before the run)
+set(edit32 "s/config_physics_suite = 'mesoscale_reference'/&\\n    config_radt_lw_scheme = 'cam_lw'\\n    config_radt_sw_scheme = 'cam_sw'/")
 add_test(NAME err_fp32_physics_scheme COMMAND ${CMAKE_COMMAND} -E env sh -c
-  "mkdir -p '${W}' && sed \"${edit32}\" '${REF32_RG}/steps/namelist.atmosphere' > '${W}/err_fp32_physics_scheme.nml' && grep -q cu_kain_fritsch '${W}/err_fp32_physics_scheme.nml' && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"a scheme other than 'suite' with config_physics_suite = 'mesoscale_reference' has no verified port in the FP32 build\" '${EXE32}' run '${INIT32_RG}' '${W}/err_fp32_physics_scheme' --namelist '${W}/err_fp32_physics_scheme.nml' --scalars qv,qc,qr,qi,qs,qg --steps 1 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
+  "mkdir -p '${W}' && sed \"${edit32}\" '${REF32_RG}/steps/namelist.atmosphere' > '${W}/err_fp32_physics_scheme.nml' && grep -q cam_lw '${W}/err_fp32_physics_scheme.nml' && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"a scheme other than 'suite' with config_physics_suite = 'mesoscale_reference' has no verified port in the FP32 build\" '${EXE32}' run '${INIT32_RG}' '${W}/err_fp32_physics_scheme' --namelist '${W}/err_fp32_physics_scheme.nml' --scalars qv,qc,qr,qi,qs,qg --steps 1 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
 # RG24 (mpas842-sgl-rg24-001, label long): RG's 24 h forecast as the reference made it (history and diagnostics every
 # 3 h, the restart file at 12:10): every file of its forecast directory, every variable and attribute
 set(REF32_RG24 ${CPPMPAS_REFS_DIR}/mpas842-sgl-rg24-001/RG24)
@@ -185,7 +186,57 @@ set_tests_properties(fp32_dycore_run_long_RG24 PROPERTIES FIXTURES_SETUP fp32_dy
 add_test(NAME fp32_dycore_RG24_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
   ${REF32_RG24}/forecast ${W}/fp32_dycore_long_RG24 ${W}/fp32_dycore_long_RG24.json 19 2168)
 set_tests_properties(fp32_dycore_RG24_all PROPERTIES FIXTURES_REQUIRED fp32_dycore_long_RG24 LABELS long)
-# the physics options off RG's value run code no single-precision reference verifies (physics/mpas_atmphys_control.cpp
-# check_physics_supported): RG's steps namelist with config_sst_update = true is refused
+# the physics options off RG's value that no single-precision reference runs (physics/mpas_atmphys_control.cpp
+# check_physics_supported): RG's steps namelist with the soundings of the FP64 build's RGSND is refused
+set(edit32o "s/config_sounding_interval = 'none'/config_sounding_interval = '01:00:00'/")
 add_test(NAME err_fp32_physics_option COMMAND ${CMAKE_COMMAND} -E env sh -c
-  "mkdir -p '${W}' && sed 's/config_sst_update = false/config_sst_update = true/' '${REF32_RG}/steps/namelist.atmosphere' > '${W}/err_fp32_physics_option.nml' && grep -q 'config_sst_update = true' '${W}/err_fp32_physics_option.nml' && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"off RG's value has no verified port in the FP32 build\" '${EXE32}' run '${INIT32_RG}' '${W}/err_fp32_physics_option' --namelist '${W}/err_fp32_physics_option.nml' --scalars qv,qc,qr,qi,qs,qg --steps 1 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
+  "mkdir -p '${W}' && sed \"${edit32o}\" '${REF32_RG}/steps/namelist.atmosphere' > '${W}/err_fp32_physics_option.nml' && grep -q \"config_sounding_interval = '01:00:00'\" '${W}/err_fp32_physics_option.nml' && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"off RG's value has no verified port in the FP32 build\" '${EXE32}' run '${INIT32_RG}' '${W}/err_fp32_physics_option' --namelist '${W}/err_fp32_physics_option.nml' --scalars qv,qc,qr,qi,qs,qg --steps 1 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
+
+# The single changes of mesoscale_reference on RG's mesh and init with MPAS's generated default namelist and streams
+# (cppmpas-data ci/<case>, as the FP64 cases of the same name), each against its single-precision reference: steps
+# 0-10 (every variable of the 11 step files and their global attributes), the forecast as the reference made it
+# (cppmpas run --streams: every file of its forecast/ directory, label long) and the restart run from the forecast's
+# checkpoint (every file of its restart/ directory, label long).
+#   cppmpas_fp32_rg_case(<case> <tag> <scalars> <steps vars> <forecast files> <forecast vars> <restart file>
+#                        <restart files> <restart vars> <timeout>)
+function(cppmpas_fp32_rg_case case tag scalars nsteps nfc_files nfc_vars rst nrst_files nrst_vars tmo)
+  set(ref ${CPPMPAS_REFS_DIR}/${tag}/${case})
+  set(init "${ref}/init/x1.10242.init.nc")
+  if(case MATCHES "^RG(DEF|DT|URB)$")
+    set(init "${ref}/init/x1.40962.init.nc")
+  endif()
+  set(args "--scalars ${scalars} --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
+  add_test(NAME fp32_dycore_run_${case} COMMAND ${CMAKE_COMMAND} -E env sh -c
+    "rm -rf '${W}/fp32_dycore_${case}' && mkdir -p '${W}/fp32_dycore_${case}' && '${EXE32}' run '${init}' '${W}/fp32_dycore_${case}' --namelist '${ref}/steps/namelist.atmosphere' --steps 10 ${args}")
+  set_tests_properties(fp32_dycore_run_${case} PROPERTIES FIXTURES_SETUP fp32_dycore_${case} TIMEOUT 3600)
+  add_test(NAME fp32_dycore_${case}_mpas_compare COMMAND ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE}
+    ${ref}/steps ${W}/fp32_dycore_${case} ${W}/fp32_dycore_${case}_compare.json ${nsteps})
+  set_tests_properties(fp32_dycore_${case}_mpas_compare PROPERTIES FIXTURES_REQUIRED fp32_dycore_${case})
+  add_test(NAME fp32_dycore_run_long_${case} COMMAND ${CMAKE_COMMAND} -E env sh -c
+    "rm -rf '${W}/fp32_dycore_long_${case}' && mkdir -p '${W}/fp32_dycore_long_${case}' && '${EXE32}' run '${init}' '${W}/fp32_dycore_long_${case}' --namelist '${ref}/forecast/namelist.atmosphere' --streams '${ref}/forecast/streams.atmosphere' --every 0 ${args}")
+  set_tests_properties(fp32_dycore_run_long_${case} PROPERTIES FIXTURES_SETUP fp32_dycore_long_${case} LABELS long
+    TIMEOUT ${tmo})
+  add_test(NAME fp32_dycore_${case}_streams_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+    ${ref}/forecast ${W}/fp32_dycore_long_${case} ${W}/fp32_dycore_long_${case}.json ${nfc_files} ${nfc_vars})
+  set_tests_properties(fp32_dycore_${case}_streams_all PROPERTIES FIXTURES_REQUIRED fp32_dycore_long_${case} LABELS long)
+  if(NOT rst STREQUAL "")
+    add_test(NAME fp32_dycore_run_${case}_restart COMMAND ${CMAKE_COMMAND} -E env sh -c
+      "rm -rf '${W}/fp32_dycore_${case}_restart' && mkdir -p '${W}/fp32_dycore_${case}_restart' && '${EXE32}' run '${ref}/forecast/${rst}' '${W}/fp32_dycore_${case}_restart' --namelist '${ref}/restart/namelist.atmosphere' --streams '${ref}/restart/streams.atmosphere' --every 0 ${args}")
+    set_tests_properties(fp32_dycore_run_${case}_restart PROPERTIES FIXTURES_SETUP fp32_dycore_${case}_restart
+      LABELS long TIMEOUT ${tmo})
+    add_test(NAME fp32_dycore_${case}_restart_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+      ${ref}/restart ${W}/fp32_dycore_${case}_restart ${W}/fp32_dycore_${case}_restart.json ${nrst_files} ${nrst_vars})
+    set_tests_properties(fp32_dycore_${case}_restart_all PROPERTIES FIXTURES_REQUIRED fp32_dycore_${case}_restart
+      LABELS long)
+  endif()
+endfunction()
+# Kain-Fritsch (RGKF), the original Tiedtke (RGTDK), Noah-MP (RGNMP), Thompson's cloud fraction (RGCFT) and the original
+# MM5 surface layer (RGSFC): 24 h with history every 6 h, diag every 3 h and restarts at 12:00 / 24:00, the restart
+# run from 12:00 to 24:00
+set(_s qv,qc,qr,qi,qs,qg)
+set(_r restart.2026-10-12_12.00.00.nc)
+cppmpas_fp32_rg_case(RGKF mpas842-sgl-rgkf-002 ${_s} 165 16 2074 ${_r} 9 1131 7200)
+cppmpas_fp32_rg_case(RGTDK mpas842-sgl-rgtdk-002 ${_s} 165 16 2068 ${_r} 9 1128 7200)
+cppmpas_fp32_rg_case(RGNMP mpas842-sgl-rgnmp-002 ${_s} 165 16 2198 ${_r} 9 1193 7200)
+cppmpas_fp32_rg_case(RGCFT mpas842-sgl-rgcft-002 ${_s} 165 16 2068 ${_r} 9 1128 7200)
+cppmpas_fp32_rg_case(RGSFC mpas842-sgl-rgsfc-002 ${_s} 165 16 2068 ${_r} 9 1128 7200)

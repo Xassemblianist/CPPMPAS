@@ -178,13 +178,26 @@ void check_dycore_supported(const DycoreConfig& c, const Mesh& m, const State& s
   auto no32 = [](const std::string& what) {
     throw Error("dycore: " + what + " has no verified port in the FP32 build (MPAS PRECISION=single)");
   };
-  // mesoscale_reference with every scheme 'suite' and the options at their defaults (RG, mpas842-sgl-rg-002)
+  // the single scheme changes of mesoscale_reference the single-precision references verify, one at a time on RG's
+  // package: Kain-Fritsch (RGKF, mpas842-sgl-rgkf-002), the original Tiedtke (RGTDK, mpas842-sgl-rgtdk-002), Noah-MP
+  // (RGNMP, mpas842-sgl-rgnmp-002), the original MM5 surface layer (RGSFC, mpas842-sgl-rgsfc-002), Thompson's cloud
+  // fraction (RGCFT, mpas842-sgl-rgcft-002)
+  auto fp32_single_change = [&c](const std::string* x) {
+    if (x == &c.config_convection_scheme) return *x == "cu_kain_fritsch" || *x == "cu_tiedtke";
+    if (x == &c.config_lsm_scheme) return *x == "sf_noahmp";
+    if (x == &c.config_sfclayer_scheme) return *x == "sf_monin_obukhov";
+    if (x == &c.config_radt_cld_scheme) return *x == "cld_fraction_thompson";
+    return false;
+  };
+  // mesoscale_reference with every scheme 'suite' and the options at their defaults (RG, mpas842-sgl-rg-002) or one
+  // of the single changes above
   if (cp) no32("config_physics_suite = 'convection_permitting'");
   if (suite) {
     for (const std::string* x : {&c.config_microp_scheme, &c.config_convection_scheme, &c.config_pbl_scheme,
                                  &c.config_gwdo_scheme, &c.config_radt_lw_scheme, &c.config_radt_sw_scheme,
                                  &c.config_radt_cld_scheme, &c.config_sfclayer_scheme, &c.config_lsm_scheme})
-      if (*x != "suite") no32("a scheme other than 'suite' with config_physics_suite = 'mesoscale_reference'");
+      if (*x != "suite" && !fp32_single_change(x))
+        no32("a scheme other than 'suite' with config_physics_suite = 'mesoscale_reference'");
     if (c.physics_option_changed || c.config_oml1d || c.config_urban_physics)
       no32("config_radt_cld_overlap, config_radt_cld_dcorrlen, config_microphysics_top, config_n_microp, "
            "config_greeness_update, config_oml1d or config_urban_physics off its default");

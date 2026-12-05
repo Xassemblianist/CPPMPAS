@@ -3,7 +3,7 @@
 // Kain-Fritsch's lookup tables (module_cu_kfeta.F:7-11, TTAB, QSTAB, THE0K, ALU, RDPR, RDTHK, PLUTOP) and KF_LUTAB
 // (module_cu_kfeta.F:2855-2982), which MPAS's init_convection calls with svp1, svp2, svp3, svpt0
 // (mpas_atmphys_driver_convection.F:396). CPPWRF's (commit 0ba7a75, src/phys/cu_kf/kf_tables.hpp and kf_tables.cpp,
-// last changed in e184a72; SHARED_WITH_CPPWRF.md), copied unchanged except the namespace and double only: MPAS's
+// last changed in e184a72; SHARED_WITH_CPPWRF.md), copied unchanged except the namespace: MPAS's
 // KF_LUTAB is WRF 4.8.0's text (diff: comments only), and its -O3 object calls the scalar exp@plt, pow@plt and log@plt
 // (no libmvec, no FMA; module_cu_kfeta.F:2916-2979 in a -g build), as CPPWRF's port does.
 #include <cstddef>
@@ -26,7 +26,8 @@ struct KFTables {
   T qstab[KFNP][KFNT];
 };
 
-// KF_LUTAB(SVP1, SVP2, SVP3, SVPT0)
-void init_kf_tables(KFTables<double>& tables, double svp1, double svp2, double svp3, double svpt0);
+// KF_LUTAB(SVP1, SVP2, SVP3, SVPT0) in MPAS's working precision (double and float instantiated)
+template <typename T>
+void init_kf_tables(KFTables<T>& tables, T svp1, T svp2, T svp3, T svpt0);
 
 }  // namespace cppmpas::phys::cu_kf

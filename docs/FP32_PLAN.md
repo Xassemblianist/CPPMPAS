@@ -56,10 +56,11 @@ FP64 build does for PRECISION=double (CONSTITUTION.md). This file is the plan an
   input variables in FP32 and rounds them as MPAS does; namelist and Registry-default reals go through
   `c_strtoreal` (strtof in FP32).
 - Refusals: the FP32 build refuses every configuration the single references do not verify
-  (atm_dycore.cpp check_dycore_supported: convection_permitting, mesoscale_reference with a scheme other than
-  'suite' or an option off its default, LES, LBCs, the IAU; SC's Kessler and RG's mesoscale_reference are
-  verified); the other physics code compiles in FP32 but is unverified, and UGWP, Kain-Fritsch tables and CAM's r8
-  copies throw.
+  (atm_dycore.cpp check_dycore_supported: mesoscale_reference with a scheme other than 'suite' unless it is one of
+  the verified single changes (fp32_single_change: cu_kain_fritsch, cu_tiedtke, sf_noahmp, sf_monin_obukhov,
+  cld_fraction_thompson), the physics options off RG's value (physics/mpas_atmphys_control.cpp
+  check_physics_supported), LES, LBCs, the IAU; SC's Kessler and RG's mesoscale_reference are verified); the other physics
+  code compiles in FP32 but is unverified, and UGWP and CAM's r8 copies throw.
 - RRTMG: MPAS single reads RRTMG_LW_DATA / RRTMG_SW_DATA and reduces them in single precision; the FP32 build reads
   CPPWRF's real*4 images (rrtmg_*_tables_r4.bin, CPPWRF 48a5292e) from the --rrtmg directory.
 - Mixed precision as declared: the WSM6 reflectivity (refl10cm_wsm6, mp_radar.F90) keeps its double precision
@@ -86,7 +87,11 @@ Verified on the CPU at tolerance 0 (tests/fp32.cmake): RG (mpas842-sgl-rg-002, m
 initdump, the 2 h forecast's every stream file), RGR (mpas842-sgl-rgr-001: the restart run from 01:10) and RG24
 (mpas842-sgl-rg24-001: the 24 h forecast's every stream file), MW (mpas842-sgl-mw-001: steps 0-10, initdump, the 1 h
 forecast's history and restart files, the restart run), JW (mpas842-sgl-jw-002: steps, initdump, 24 h forecast)
-and SC with Kessler (mpas842-sgl-sc-002: steps, initdump, 30 min forecast, restart run). AMD and Intel references
+and SC with Kessler (mpas842-sgl-sc-002: steps, initdump, 30 min forecast, restart run). The single changes of
+mesoscale_reference on RG's mesh with MPAS's generated namelist and streams (steps 0-10, the 24 h forecast's every
+stream file, the restart run from 12:00 to 24:00): RGKF (Kain-Fritsch, mpas842-sgl-rgkf-002), RGTDK (the original
+Tiedtke, mpas842-sgl-rgtdk-002), RGNMP (Noah-MP, mpas842-sgl-rgnmp-002), RGCFT (Thompson's cloud fraction,
+mpas842-sgl-rgcft-002) and RGSFC (the original MM5 surface layer, mpas842-sgl-rgsfc-002). AMD and Intel references
 are identical (refcompare). mpas842-sgl-rg-001 / -002 (RG, mesoscale_reference) exist for phase 2. Lane rules read
 from the single executable so far: atm_recover_large_step_variables, atm_init_coupled_diagnostics,
 atm_initialize_deformation_weights (sphere path), Kessler's sedimentation and production loops (n >= 4); the
@@ -95,7 +100,12 @@ k <= 4*(nVertLevels/4) when nVertLevels >= 4); the physics: sf_sfclayrev_run loo
 sf_sfclayrev_init table loop (250 iterations of 4 lanes), refl10cm_wsm6's log10 (two 2-lane calls per four levels),
 radar_init's wgamma (12 _ZGVbN2v_log, 3 _ZGVbN4v_expf), the isobaric / convective diagnostics' loops; the other
 4-lane physics sites (mpas_to_physics, driver_convection, driver_cloudiness, cu_ntiedtke_run, mp_wsm6_run) take the
-same libm::mvec_lane rule and are proven by RG's steps and forecast.
+same libm::mvec_lane rule and are proven by RG's steps and forecast. The single changes: kf_eta_para's ES loop and
+its EXN loops (4 lanes from the first level, KF_LUTAB scalar), tiecnv's conversion loop (4-lane vectors of columns),
+sfclayinit (250 iterations of 4 lanes) and sfclay1d's loops 5 and 30, Noah-MP's soilwatermain exp and the MOST
+routines' four logarithms in one 4-lane call; MM5's sfclayinit folds 2.*ATAN(1.) in binary32 (atanf(1.f), correctly
+rounded). Shared kernels in float: the KF tables (KF_LUTAB) are instantiated for float as CPPWRF's; Noah-MP's TOPMODEL
+groundwater (GroundWaterTopModelMod.F90:131) keeps its real(kind=8) power in double.
 
 ## libmvec call sites of the single executable (all schemes)
 
@@ -122,8 +132,8 @@ unrolled copies), and what verifies each:
 | cires_ugwpv1_solv2::cires_ugwpv1_ngw_solv2 | N4v_expf x2, N4v_sinf x1 | open |
 | cu_ntiedtke::cu_ntiedtke_run | N4v_expf x4 | RG |
 | init_nazdir_ | N4v_cosf x1, N4v_sinf x1 | open |
-| module_cu_kfeta::kf_eta_para | N4v_expf x1, N4vv_powf x3 | open |
-| module_cu_tiedtke::tiecnv | N4v_expf x1 | open |
+| module_cu_kfeta::kf_eta_para | N4v_expf x1, N4vv_powf x3 | RGKF |
+| module_cu_tiedtke::tiecnv | N4v_expf x1 | RGTDK |
 | module_mp_kessler::kessler | N4v_expf x1, N4vv_powf x6 | SC (OPM98) |
 | module_mp_thompson::calc_refl10cm | N2v_log10 x2 | open |
 | module_mp_thompson::freezeh2o | N2vv_pow x2 | open |
@@ -149,8 +159,8 @@ unrolled copies), and what verifies each:
 | module_sf_bep_bem::bep_bem | N4vv_powf x16 | open |
 | module_sf_bep_bem::upward_rad | N4vv_powf x5 | open |
 | module_sf_bep::upward_rad | N4vv_powf x3 | open |
-| module_sf_sfclay::sfclay1d | N4vv_powf x2 | open |
-| module_sf_sfclay::sfclayinit | N4v_atanf x1, N4v_logf x3, N4vv_powf x1 | open |
+| module_sf_sfclay::sfclay1d | N4vv_powf x2 | RGSFC |
+| module_sf_sfclay::sfclayinit | N4v_atanf x1, N4v_logf x3, N4vv_powf x1 | RGSFC |
 | mpas_atmphys_driver_cloudiness::driver_cloudiness | N4vv_powf x1 | RG |
 | mpas_atmphys_driver_convection::driver_convection | N4vv_powf x1 | RG |
 | mpas_atmphys_init_microphysics::init_thompson_aerosols_formpas | N4v_expf x2 | open |
@@ -164,14 +174,14 @@ unrolled copies), and what verifies each:
 | mp_wsm6::mp_wsm6_run | N4v_expf x4, N4v_logf x4 | RG |
 | mp_wsm6::refl10cm_wsm6 | N2v_log10 x2 | RG |
 | pedotransfersr2006mod::pedotransfersr2006 | N4v_logf x2, N4vv_powf x1 | open |
-| resistanceabovecanopymostmod::resistanceabovecanopymost | N4v_logf x1 | open |
-| resistancebaregroundmostmod::resistancebaregroundmost | N4v_logf x1 | open |
+| resistanceabovecanopymostmod::resistanceabovecanopymost | N4v_logf x1 | RGNMP |
+| resistancebaregroundmostmod::resistancebaregroundmost | N4v_logf x1 | RGNMP |
 | sf_mynn::sf_mynn_init | N4v_atanf x3, N4v_logf x7, N4vv_powf x7 | open |
 | sf_mynn::sf_mynn_run | N4vv_powf x2 | open |
 | sf_sfclayrev::sf_sfclayrev_init | N4v_atanf x3, N4v_logf x7, N4vv_powf x7 | RG |
 | sf_sfclayrev::sf_sfclayrev_run | N4vv_powf x2 | RG |
 | snowthermalpropertymod::snowthermalproperty | N4vv_powf x1 | open |
-| soilwatermainmod::soilwatermain | N4v_expf x1 | open |
+| soilwatermainmod::soilwatermain | N4v_expf x1 | RGNMP |
 | ugwp_conv_init::init_conv_gws | N4v_cosf x1, N4v_sinf x1 | open |
 | ugwp_fjet_init::init_fjet_gws | N4v_cosf x1, N4v_sinf x1 | open |
 | ugwp_okw_init::init_okw_gws | N4v_cosf x1, N4v_sinf x1 | open |

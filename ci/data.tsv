@@ -127,3 +127,8 @@ mpas842-dbl-rgcpovp4-001	mpas842-dbl-rgcpovp4-001.tar.zst	3ad4c49ff2de524996a523
 mpas842-dbl-rgcprrep4-001	mpas842-dbl-rgcprrep4-001.tar.zst	6bf45d7479033a5b23fa78d735be47f06787d3e94b4e2efb000c94968b3ecaf2	2352482347	parts:mpas842-dbl-rgcprrep4-001
 mpas842-dbl-rgugwp-001	mpas842-dbl-rgugwp-001.tar.zst	60ff49970f9b4e5e73081ad84694187285427d9efc462fc1727a7686fb60abcf	2750593341	parts:mpas842-dbl-rgugwp-001
 mpas842-dbl-rgngw-001	mpas842-dbl-rgngw-001.tar.zst	f4863080651a3acc8311cd4b30e5bb952ec6f6103360f718ebe73d5b779243e3	2793796259	parts:mpas842-dbl-rgngw-001
+mpas842-sgl-rgkf-002	mpas842-sgl-rgkf-002.tar.zst	8bac65cf26dfd25731eaa809dcc7f1968382fc8cadad3b851e3142f792ecd382	1424436397	parts:mpas842-sgl-rgkf-002
+mpas842-sgl-rgtdk-002	mpas842-sgl-rgtdk-002.tar.zst	22d91ec1cdc9ba27e6ff9ec7e2ff73668ade86d6f2e76f2e2f5490f71d2a7674	1422457619	parts:mpas842-sgl-rgtdk-002
+mpas842-sgl-rgnmp-002	mpas842-sgl-rgnmp-002.tar.zst	53cd3887094f764c00a85e3a95ad80ac4ede6c8823b69a4e2888bcb6a1ae74cc	1429210143	parts:mpas842-sgl-rgnmp-002
+mpas842-sgl-rgcft-002	mpas842-sgl-rgcft-002.tar.zst	ae561b8b5b8a8bff4f6af4bdb6c852e4699e360bc0ad249d8be29191ac98a6ac	1428394655	parts:mpas842-sgl-rgcft-002
+mpas842-sgl-rgsfc-002	mpas842-sgl-rgsfc-002.tar.zst	038a4f542ba620689c6bb0174622f47fb5af97877d4ed18c92c92fd2bd33a217	1427002261	parts:mpas842-sgl-rgsfc-002
