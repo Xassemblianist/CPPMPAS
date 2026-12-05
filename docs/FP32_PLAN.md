@@ -83,7 +83,8 @@ constants); the remaining compile-only physics paths. FP32 breadth equal to FP64
 ## State
 
 Verified on the CPU at tolerance 0 (tests/fp32.cmake): RG (mpas842-sgl-rg-002, mesoscale_reference: steps 0-10,
-initdump, the 2 h forecast's every stream file) and RGR (mpas842-sgl-rgr-001: the restart run from 01:10), MW (mpas842-sgl-mw-001: steps 0-10, initdump, the 1 h
+initdump, the 2 h forecast's every stream file), RGR (mpas842-sgl-rgr-001: the restart run from 01:10) and RG24
+(mpas842-sgl-rg24-001: the 24 h forecast's every stream file), MW (mpas842-sgl-mw-001: steps 0-10, initdump, the 1 h
 forecast's history and restart files, the restart run), JW (mpas842-sgl-jw-002: steps, initdump, 24 h forecast)
 and SC with Kessler (mpas842-sgl-sc-002: steps, initdump, 30 min forecast, restart run). AMD and Intel references
 are identical (refcompare). mpas842-sgl-rg-001 / -002 (RG, mesoscale_reference) exist for phase 2. Lane rules read
