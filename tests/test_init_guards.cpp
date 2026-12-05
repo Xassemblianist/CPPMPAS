@@ -18,6 +18,7 @@
 //  * atm_core_init sets xtime = config_start_time, blank-padded to StrLen (mpas_atm_core.F:261-262), whatever the
 //    init file held;
 //  * atm_mpas_init_block with config_do_restart refuses state / diag fields the restart stream did not fill.
+//  * atm_compute_damping_coefs refuses levels at or above config_epssm_transition_top_z (no reference's top).
 //
 // usage: test_init_guards <init file> <its namelist.atmosphere>
 #include <algorithm>
@@ -397,6 +398,32 @@ int main(int argc, char** argv) {
     expect(throws_with([&] { atm_mpas_init_block(in.mesh, in.state, in.diag, cfg, log); },
                        "config_do_restart = true, but theta_m was not read from the restart stream"),
            "a restart init block refuses fields the restart stream did not fill");
+  }
+
+  // --- atm_compute_damping_coefs: MW's levels (top below 30 km) and the same levels stretched to a 45 km top (JW's,
+  // the transition branch) pass; stretched to a 60 km top they reach config_epssm_transition_top_z (50 km), which no
+  // reference reaches: refused
+  {
+    const InitConfig cfg = read_init_config(argv[2]);
+    auto damping = [&](real new_top) {
+      MpasInput in = fresh();
+      real top = 0.0;
+      for (int k = 1; k <= in.mesh.nVertLevels; ++k) top += 1.0 / in.mesh.rdzw(k);
+      if (new_top > 0)
+        for (int k = 1; k <= in.mesh.nVertLevels; ++k) in.mesh.rdzw(k) *= top / new_top;
+      atm_compute_damping_coefs(in.mesh, cfg);
+    };
+    bool ok = true;
+    try {
+      damping(0.0);
+      damping(45000.0);
+    } catch (const std::exception& e) {
+      std::printf("  unexpected error: %s\n", e.what());
+      ok = false;
+    }
+    expect(ok, "atm_compute_damping_coefs accepts MW's levels and a 45 km top (the epssm transition, as JW's)");
+    expect(throws_with([&] { damping(60000.0); }, "at or above config_epssm_transition_top_z"),
+           "atm_compute_damping_coefs refuses a level at or above config_epssm_transition_top_z");
   }
 
   if (fails == 0) std::printf("OK init guards unit test\n");

@@ -11,7 +11,9 @@
 //  * physics_wrf/module_ra_cam.F (RC): camrad (RC:197-787) over the columns (physics/cam/cam_column.hpp);
 //  * physics/mpas_atmphys_manager.F (MG): the CAM alarm (MG:567-574) and doabsems (MG:318-328, MG:713-728).
 // abstot / absnxt / emstot: camrad's module arrays abstot_p / absnxt_p / emstot_p, kept between the radiation calls,
-// zeroed by the first call of a run (xtime_s < 1e-12, RL:545-570, RS:651-674). MPAS's registry fields of the same names
+// zeroed by a call with xtime_s < 1e-12 (RL:545-570, RS:651-674): the first of a run and, as xtime_s is the seconds
+// since the start modulo one day (mpas_atm_core.F:1027-1029), each one a whole number of days after it (cppmpas run
+// refuses a CAM run longer than one day: no reference has that call). MPAS's registry fields of the same names
 // are not in the restart stream and radiation_camlw_to_MPAS (RL:721-765) is never called: a restart run starts them
 // from zero again (and its CAM alarm, anchored at the restart time, rings at its first step).
 // The CUDA build runs camrad's columns as a kernel, one thread per column (mpas_atmphys_radiation_cam.cpp

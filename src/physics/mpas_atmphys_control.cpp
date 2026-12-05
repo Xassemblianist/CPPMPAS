@@ -419,8 +419,11 @@ std::string noahmp_options_refused(const NoahmpIopt& o) {
 // soundings has no run that verifies it.
 // On several ranks (nranks > 1, from check_physics_supported_on_ranks): RGSND and RGCPSND only, whose runs on 4 ranks
 // are verified (mpas842-dbl-rgsndp4-001, mpas842-dbl-rgcpsndp4-001); RGKFSND has a one-rank run only.
-void check_soundings_configuration(const PhysicsConfig& c, int nranks) {
-  const std::string w = " with config_sounding_interval = '" + c.config_sounding_interval + "'";
+namespace {
+// The options of the RG / RGCP family of references (the soundings' RGSND, RGKFSND and RGCPSND, the N-rank runs on 2
+// ranks and on the GPU): the suite's own schemes (mesoscale_reference with cu_kain_fritsch too when kf) and every
+// other physics option at its Registry default; w ends the refusal's message
+void check_suite_defaults(const PhysicsConfig& c, const std::string& w, bool kf) {
   auto no = [&](const std::string& what) { throw Error("physics: " + what + w + " has no verified port"); };
   const bool cp = c.config_physics_suite == "convection_permitting";
   if (!cp && c.config_physics_suite != "mesoscale_reference")
@@ -438,6 +441,7 @@ void check_soundings_configuration(const PhysicsConfig& c, int nranks) {
   } else {  // RGSND; RGKFSND
     scheme(c.config_microp_scheme, "config_microp_scheme", {"mp_wsm6"});
     scheme(c.config_convection_scheme, "config_convection_scheme", {"cu_ntiedtke", "cu_kain_fritsch"});
+    if (!kf && c.config_convection_scheme == "cu_kain_fritsch") no("config_convection_scheme = 'cu_kain_fritsch'");
     scheme(c.config_pbl_scheme, "config_pbl_scheme", {"bl_ysu"});
     scheme(c.config_sfclayer_scheme, "config_sfclayer_scheme", {"sf_monin_obukhov_rev"});
   }
@@ -505,6 +509,12 @@ void check_soundings_configuration(const PhysicsConfig& c, int nranks) {
   num(c.config_mynn_mixscalars, "config_mynn_mixscalars", 1);
   num(c.config_mynn_mixclouds, "config_mynn_mixclouds", 1);
   num(c.config_mynn_mixqt, "config_mynn_mixqt", 0);
+}
+}  // namespace
+
+void check_soundings_configuration(const PhysicsConfig& c, int nranks) {
+  const std::string w = " with config_sounding_interval = '" + c.config_sounding_interval + "'";
+  check_suite_defaults(c, w, true);
   if (nranks > 1 && c.config_convection_scheme == "cu_kain_fritsch")
     throw Error("physics: config_convection_scheme = 'cu_kain_fritsch'" + w + " on " + std::to_string(nranks) +
                 " ranks has no verified port");
@@ -1035,7 +1045,7 @@ void check_physics_supported(const PhysicsConfig& c) {
     no("config_ysu_pblmix = true with config_pbl_scheme = '" + c.config_pbl_scheme + "'");
 }
 
-void check_physics_supported_on_ranks(const PhysicsConfig& c, int nranks, bool lbcs) {
+void check_physics_supported_on_ranks(const PhysicsConfig& c, int nranks, bool lbcs, bool gpu) {
   if (nranks <= 1) return;
   const std::string where = " on " + std::to_string(nranks) + " ranks";
   auto no = [&](const std::string& what) { throw Error("physics: " + what + where + " has no verified port"); };
@@ -1047,6 +1057,11 @@ void check_physics_supported_on_ranks(const PhysicsConfig& c, int nranks, bool l
   if (c.config_physics_suite == "none") {
     if (c.config_do_restart && c.config_microp_scheme == "mp_kessler")
       no("config_do_restart = true with config_microp_scheme = 'mp_kessler'");
+    // cppmpas_mpi_gpu: MW's, JW's and SC's runs from their init files only (tests/mpi_gpu.cmake; the restart from
+    // MPAS's N-rank checkpoint runs on the CPU build alone, tests/mpi.cmake)
+    if (gpu && c.config_do_restart)
+      throw Error("physics: config_do_restart = true without the physics suite" + where +
+                  " of the GPU build has no verified port");
     return;
   }
   // runs after check_physics_supported, which refuses every configuration that has no verified port on one rank; here
@@ -1147,6 +1162,58 @@ void check_physics_supported_on_ranks(const PhysicsConfig& c, int nranks, bool l
     if (c.config_microp_re) no(w + "config_microp_re = true");
     if (c.config_oml1d) no(w + "config_oml1d = true");
   }
+  // 2 ranks: MPAS's own runs on 2 ranks are MW's, JW's, SC's, RG's and RGR24's (mpas842-dbl-{mw,jw,sc,rg,rgr24}p2-001);
+  // every other N-rank reference is on 4 ranks, and the partition decides each rank's its..ite (the scalar tails of
+  // the libmvec pairs), the reductions' operands and the soundings' owner ranks. So on 2 ranks only RG's options
+  // (RG24's 24 h forecast and RGR24's restart from its 12:10 checkpoint included)
+  if (nranks == 2) {
+    if (cp) no("config_physics_suite = 'convection_permitting'");
+    check_suite_defaults(c, where, false);
+    if (c.config_sounding_interval != "none") no("config_sounding_interval = '" + c.config_sounding_interval + "'");
+    if (lbcs) no("config_apply_lbcs = true");
+  }
+  // cppmpas_mpi_gpu: only what tests/mpi_gpu.cmake runs on several ranks: RG's options from an init or a restart file
+  // (RGP2/4's steps and forecast, RG24P2/4, RGR24P2/4) and RGCP's on 4 ranks from an init file (RGCPP4's steps and
+  // forecast); the device halo packing and the reductions of every other configuration have no N-rank GPU run
+  if (gpu) {
+    const std::string g = where + " of the GPU build";
+    auto no_gpu = [&](const std::string& what) { throw Error("physics: " + what + g + " has no verified port"); };
+    if (cp && nranks != 4) no_gpu("config_physics_suite = 'convection_permitting'");
+    if (cp && c.config_do_restart) no_gpu("config_do_restart = true with convection_permitting");
+    check_suite_defaults(c, g, false);
+    if (c.config_sounding_interval != "none") no_gpu("config_sounding_interval = '" + c.config_sounding_interval + "'");
+    if (lbcs) no_gpu("config_apply_lbcs = true");
+  }
+}
+
+void check_physics_on_mesh(const PhysicsConfig& c, bool variable_resolution, real min_dx) {
+  auto no = [](const std::string& what) { throw Error("physics: " + what + " has no verified port"); };
+  // dx_p = len_disp / meshDensity**0.25, whose scalar pow@plt / libmvec lane choice each driver's loop makes
+  // (CV:718, CV:769, CV:840, PB:452, CL:124, the GWDO's and the surface layer's SL:425): on a mesh with meshDensity 1
+  // everywhere both give 1, so only RGV48 / RGV48L (x5.30210, mesoscale_reference) have run the choice with
+  // meshDensity /= 1: New Tiedtke's, YSU-GWDO's and the surface layer's site with the revised MM5 scheme. The other
+  // sites, and the schemes whose columns read dx (Grell-Freitas's and MYNN's scale awareness, Kain-Fritsch, the
+  // Thompson cloud fraction, UGWP, the MM5 and MYNN surface layers' subgrid wind), have no variable-resolution run
+  // (the old Tiedtke scheme, the cloud incidence, the microphysics, the radiation and the land surface read no dx)
+  if (variable_resolution) {
+    const std::string w = " on a variable-resolution mesh (meshDensity other than 1)";
+    if (c.config_physics_suite == "convection_permitting") no("config_physics_suite = 'convection_permitting'" + w);
+    auto refuse = [&](const std::string& v, const char* name, std::initializer_list<const char*> values) {
+      for (const char* x : values)
+        if (v == x) no(std::string(name) + " = '" + v + "'" + w);
+    };
+    refuse(c.config_convection_scheme, "config_convection_scheme", {"cu_grell_freitas", "cu_kain_fritsch"});
+    refuse(c.config_pbl_scheme, "config_pbl_scheme", {"bl_mynn"});
+    refuse(c.config_sfclayer_scheme, "config_sfclayer_scheme", {"sf_mynn", "sf_monin_obukhov"});
+    refuse(c.config_radt_cld_scheme, "config_radt_cld_scheme", {"cld_fraction_thompson"});
+    refuse(c.config_gwdo_scheme, "config_gwdo_scheme", {"bl_ugwp_gwdo"});
+  }
+  // New Tiedtke's scale factor for dx < dxref = 15 km (MMM-physics cu_ntiedtke.F90:232-234: the log, the cube and
+  // scale_fac**0.5, physics/cu_ntiedtke.hpp): no reference has a cell that fine (x5.30210's finest is 48 km). The
+  // margin keeps a cell within rounding of 15 km out as well
+  if (c.config_convection_scheme == "cu_ntiedtke" && min_dx < 15000.0 * (1.0 + 1.e-9))
+    no("config_convection_scheme = 'cu_ntiedtke' with a cell whose dx (config_len_disp / meshDensity**0.25) is below "
+       "15 km (the dxref branch of cu_ntiedtke.F90:232-234)");
 }
 
 }  // namespace cppmpas::phys

@@ -440,6 +440,25 @@ void atm_compute_damping_coefs(Mesh& m, const InitConfig& cfg) {
   const real min_coeff = cfg.config_epssm_minimum, max_coeff = cfg.config_epssm_maximum;
   const real transition_lower_bound = cfg.config_epssm_transition_bottom_z;
   const real transition_upper_bound = cfg.config_epssm_transition_top_z;
+  // the levels at or above the transition's top (:1355, :1369: max_coeff) have no reference: JW's 45 km top (26
+  // levels, mpas842-dbl-jw-001) runs the transition branch (:1357-1359, :1371-1373: sin(0.5*pii*z)**2) on its levels
+  // between 30 and 45 km, every other reference's top is at 30 km. Refused on the host before the sequence below
+  {
+    auto check = [&](real h) {
+      if (h >= transition_upper_bound)
+        throw Error("atm_compute_damping_coefs: a level at " + std::to_string(h) +
+                    " m, at or above config_epssm_transition_top_z (mpas_atm_core.F:1355, 1369; no reference's model "
+                    "top is that high) has no verified port");
+    };
+    real hw = 0.0;  // height_w_levels(k)
+    for (int k = 1; k <= nVertLevels; ++k) {
+      const real hw1 = hw + 1.0 / m.rdzw(k);
+      check(hw);
+      check(0.5 * (hw1 + hw));
+      hw = hw1;
+    }
+    check(hw);
+  }
   // one sequence (:1330-1381, height_w_levels(k+1) from height_w_levels(k)): one thread
   serial([=, m = view(m)] CPPMPAS_LAMBDA() {
   Column<real> height_u_levels(nVertLevels + 1), epssm_coeff_u(nVertLevels + 1),

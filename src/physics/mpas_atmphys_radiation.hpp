@@ -140,7 +140,8 @@ void o3climatology_months(real julian, int nMonths, int& nm, int& np, real& fact
 
 // CL:175-234 (with allocate_cloudiness, CL:64-75)
 void driver_cloudiness(RadiationPools& m, const PhysicsVars& v, RadiationVars& r, int its, int ite);
-// RS:834-1006 (with allocate_radiation_sw); xtime_s: seconds since the start of the run
+// RS:834-1006 (with allocate_radiation_sw); xtime_s: seconds since the start of the run modulo one day (mpas_atm_core.F:
+// 1027-1029, tools/cppmpas.cpp)
 void driver_radiation_sw(int itimestep, RadiationPools& m, const PhysicsVars& v, RadiationVars& r,
                          const RrtmgTables& t, real xtime_s, int its, int ite);
 // RL:804-960 (with allocate_radiation_lw, RL:103-206)

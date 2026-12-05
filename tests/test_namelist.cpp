@@ -1298,8 +1298,8 @@ int main(int argc, char** argv) {
         phys::PhysicsConfig rg = m, rgcp = p;
         rg.config_lsm_scheme = "sf_noah";
         rgcp.config_do_restart = false;
-        expect(accepts_n(rg, 4) && accepts_n(rgcp, 4) && accepts_n(rgcp, 2),
-               "check_physics_supported_on_ranks accepts RG's and RGCP's options on several ranks");
+        expect(accepts_n(rg, 4) && accepts_n(rgcp, 4),
+               "check_physics_supported_on_ranks accepts RG's and RGCP's options on 4 ranks");
         bool all = true;
         for (int s = 0; s < 6; ++s) {  // RGMYL, RGMYP's mixscalars, RGMYC, RGMYB's mixqt, RGMYM's stfunc, RGMYT
           q = rgcp;
@@ -1508,6 +1508,135 @@ int main(int argc, char** argv) {
         q.config_les_model = "prognostic_1.5_order";
         expect(refuses_n(q, "an LES model (config_les_model = 'prognostic_1.5_order')"),
                "check_physics_supported_on_ranks refuses an LES model (SCTKE) on several ranks");
+        // 2 ranks: RG's options only (the *p2 references: MW, JW, SC, RG, RGR24); the GPU build: what
+        // tests/mpi_gpu.cmake runs (RG's options on 2 and 4 ranks, RGCP's on 4 from an init file, MW / JW / SC from
+        // an init file)
+        {
+          auto defaults = [](phys::PhysicsConfig x) {  // the Registry defaults RG's and RGCP's namelists keep
+            x.config_greeness_update = "24:00:00";
+            x.config_camrad_abs_update = "06:00:00";
+            x.config_radt_cld_overlap = "maximum_random";
+            x.config_radt_cld_dcorrlen = "constant";
+            x.config_bucket_radt = 1.0e9;
+            x.config_bucket_rainc = x.config_bucket_rainnc = 100.0;
+            return x;
+          };
+          auto refuses_at = [&](const phys::PhysicsConfig& x, int n, bool gpu, const std::string& text) {
+            try {
+              phys::check_physics_supported_on_ranks(x, n, false, gpu);
+            } catch (const Error& e) {
+              if (std::string(e.what()).find(text) != std::string::npos) return true;
+              std::printf("  unexpected: %s\n", e.what());
+              return false;
+            }
+            return false;
+          };
+          auto accepts_at = [&](const phys::PhysicsConfig& x, int n, bool gpu) {
+            try {
+              phys::check_physics_supported_on_ranks(x, n, false, gpu);
+            } catch (const Error& e) {
+              std::printf("  unexpected: %s\n", e.what());
+              return false;
+            }
+            return true;
+          };
+          const phys::PhysicsConfig rg2 = defaults(rg), rgcp2 = defaults(rgcp);
+          phys::PhysicsConfig rgr = rg2;
+          rgr.config_do_restart = true;
+          expect(accepts_at(rg2, 2, false) && accepts_at(rgr, 2, false),
+                 "check_physics_supported_on_ranks accepts RG's options and RGR24's restart on 2 ranks");
+          expect(refuses_at(rgcp2, 2, false, "config_physics_suite = 'convection_permitting' on 2 ranks"),
+                 "check_physics_supported_on_ranks refuses convection_permitting on 2 ranks (RGCPP4 only)");
+          q = rg2;
+          q.config_convection_scheme = "cu_kain_fritsch";
+          expect(accepts_at(q, 4, false) && refuses_at(q, 2, false, "config_convection_scheme = 'cu_kain_fritsch' on 2 ranks"),
+                 "check_physics_supported_on_ranks refuses RGKF's change on 2 ranks (RGKFP4 only)");
+          q = rg2;
+          q.config_radt_lw_scheme = "cam_lw";
+          q.config_radt_sw_scheme = "cam_sw";
+          expect(accepts_at(q, 4, false) && refuses_at(q, 2, false, "config_radt_lw_scheme = 'cam_lw' on 2 ranks"),
+                 "check_physics_supported_on_ranks refuses RGCAM's change on 2 ranks (RGCAMP4 only)");
+          q = rg2;
+          q.config_oml1d = true;
+          expect(accepts_at(q, 4, false) && refuses_at(q, 2, false, "config_oml1d = true on 2 ranks"),
+                 "check_physics_supported_on_ranks refuses RGOML's change on 2 ranks (RGOMLP4 only)");
+          q = rg2;
+          q.config_microp_scheme = "mp_thompson_aerosols";
+          expect(accepts_at(q, 4, false) && refuses_at(q, 2, false, "config_microp_scheme = 'mp_thompson_aerosols' on 2 ranks"),
+                 "check_physics_supported_on_ranks refuses RGTHA's change on 2 ranks (RGTHAP4, RGTHAGP4 only)");
+          // the GPU build
+          expect(accepts_at(rg2, 2, true) && accepts_at(rg2, 4, true) && accepts_at(rgr, 4, true) &&
+                     accepts_at(rgcp2, 4, true),
+                 "check_physics_supported_on_ranks accepts RG's (also restarted) and RGCP's options on the GPU build");
+          q = rgcp2;
+          q.config_do_restart = true;
+          expect(accepts_at(q, 4, false) &&
+                     refuses_at(q, 4, true, "config_do_restart = true with convection_permitting on 4 ranks of the GPU build"),
+                 "check_physics_supported_on_ranks refuses RGCPRP4's restart on the GPU build");
+          q = rg2;
+          q.config_convection_scheme = "cu_kain_fritsch";
+          expect(refuses_at(q, 4, true, "config_convection_scheme = 'cu_kain_fritsch' on 4 ranks of the GPU build"),
+                 "check_physics_supported_on_ranks refuses RGKFP4's change on the GPU build");
+          q = rg2;
+          q.config_sst_update = true;
+          expect(accepts_at(q, 4, false) && refuses_at(q, 4, true, "config_sst_update = true on 4 ranks of the GPU build"),
+                 "check_physics_supported_on_ranks refuses RGSSTP4's override on the GPU build");
+          q = dy;
+          q.config_microp_scheme = "off";
+          q.config_do_restart = true;
+          expect(accepts_at(q, 2, false) &&
+                     refuses_at(q, 2, true, "config_do_restart = true without the physics suite on 2 ranks of the GPU build"),
+                 "check_physics_supported_on_ranks refuses MW's restart on the GPU build (CPU build only)");
+          expect(accepts_at(dy, 4, true), "check_physics_supported_on_ranks accepts SC's run on the GPU build");
+        }
+      }
+      {  // check_physics_on_mesh: a variable-resolution mesh with RGV48's schemes only; New Tiedtke's dx < 15 km
+        auto mesh_err = [&](const phys::PhysicsConfig& x, bool varres, real min_dx) -> std::string {
+          try {
+            phys::check_physics_on_mesh(x, varres, min_dx);
+          } catch (const Error& e) {
+            return e.what();
+          }
+          return "";
+        };
+        phys::PhysicsConfig v = m;
+        v.config_lsm_scheme = "sf_noah";
+        v.config_gwdo_scheme = "bl_ysu_gwdo";
+        v.config_radt_cld_scheme = "cld_fraction";
+        expect(mesh_err(v, true, 48000.0).empty() && mesh_err(v, false, 120000.0).empty(),
+               "check_physics_on_mesh accepts RGV48's schemes on a variable-resolution mesh");
+        const std::string w = " on a variable-resolution mesh (meshDensity other than 1) has no verified port";
+        q = v;
+        q.config_radt_cld_scheme = "cld_fraction_thompson";
+        expect(mesh_err(q, true, 48000.0).find("config_radt_cld_scheme = 'cld_fraction_thompson'" + w) !=
+                       std::string::npos &&
+                   mesh_err(q, false, 48000.0).empty(),
+               "check_physics_on_mesh refuses cld_fraction_thompson on a variable-resolution mesh only");
+        bool all = true;
+        for (const auto& [opt, val] : std::vector<std::pair<std::string, std::string>>{
+                 {"config_convection_scheme", "cu_kain_fritsch"}, {"config_convection_scheme", "cu_grell_freitas"},
+                 {"config_pbl_scheme", "bl_mynn"}, {"config_sfclayer_scheme", "sf_mynn"},
+                 {"config_sfclayer_scheme", "sf_monin_obukhov"}, {"config_gwdo_scheme", "bl_ugwp_gwdo"}}) {
+          q = v;
+          if (opt == "config_convection_scheme") q.config_convection_scheme = val;
+          if (opt == "config_pbl_scheme") q.config_pbl_scheme = val;
+          if (opt == "config_sfclayer_scheme") q.config_sfclayer_scheme = val;
+          if (opt == "config_gwdo_scheme") q.config_gwdo_scheme = val;
+          all = mesh_err(q, true, 48000.0).find(opt + " = '" + val + "'" + w) != std::string::npos && all;
+        }
+        expect(all, "check_physics_on_mesh refuses KF, GF, MYNN, the MM5 and MYNN surface layers and UGWP there");
+        expect(mesh_err(p, true, 48000.0).find("config_physics_suite = 'convection_permitting'" + w) != std::string::npos,
+               "check_physics_on_mesh refuses convection_permitting on a variable-resolution mesh");
+        q = v;
+        q.config_convection_scheme = "cu_tiedtke";
+        expect(mesh_err(q, true, 48000.0).empty(), "check_physics_on_mesh accepts the old Tiedtke scheme (no dx)");
+        expect(mesh_err(v, false, 14999.0).find("below 15 km") != std::string::npos &&
+                   mesh_err(v, false, 15000.0).find("below 15 km") != std::string::npos &&
+                   mesh_err(v, false, 15000.1).empty(),
+               "check_physics_on_mesh refuses New Tiedtke with a cell of dx below 15 km (and within rounding of it)");
+        q = v;
+        q.config_convection_scheme = "cu_kain_fritsch";
+        expect(mesh_err(q, false, 3000.0).empty(), "check_physics_on_mesh lets KF have dx below 15 km on x1 meshes");
       }
       {  // config_o3climatology = false with a physics suite (no physics reference has it)
         q = m;

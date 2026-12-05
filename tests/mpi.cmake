@@ -256,12 +256,14 @@ set_tests_properties(mpi_physics_check_var2d PROPERTIES LABELS mpi PROCESSORS 2 
 
 # CAM's mxaerl on several ranks (aerosol_init, mpas_atmphys_camrad_init.F:470-482): the maximum over the ranks of each
 # rank's own maximum (mpas_dmpar_max_int, :480). RG's init with rho_base * 0.85 above level 1 on the cells of block 1
-# (tests/mpi_mxaerl.py: their pressure_base is below 9.e04 there), RGCAM's steps namelist, the start on 2 ranks (no
-# step): block 1's own maximum is smaller than block 0's, and both ranks limit the aerosol to block 0's
+# (tests/mpi_mxaerl.py: their pressure_base is below 9.e04 there), RGCAM's steps namelist, the start on 4 ranks (no
+# step; RGCAM's N-rank reference is RGCAMP4): block 1's own maximum is smaller than block 0's, and every rank limits
+# the aerosol to the maximum over the ranks
 set(MPI_MXAERL ${W}/mpi_mxaerl)
+set(MPI_REF_RGP4 ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgp4-001/RGP4)
 add_test(NAME mpi_physics_cam_mxaerl COMMAND ${CMAKE_COMMAND} -E env ${MPI_ENV} sh -c
-  "rm -rf '${MPI_MXAERL}' && mkdir -p '${MPI_MXAERL}/out' && ${Python3_EXECUTABLE} -I '${T}/mpi_mxaerl.py' prepare '${MPI_REF_RGP2}/init/x1.10242.init.nc' '${MPI_REF_RGP2}/package/x1.10242.graph.info.part.2' 1 '${MPI_MXAERL}/x1.10242.init.nc' && ${MPIRUN} 2 '${MPI_EXE}' run '${MPI_MXAERL}/x1.10242.init.nc' '${MPI_MXAERL}/out' --namelist '${CMAKE_SOURCE_DIR}/tests/namelists/RGCAM/steps/namelist.atmosphere' ${MPI_RG_ARGS} --steps 0 --every 0 --partition '${MPI_REF_RGP2}/package/x1.10242.graph.info.part.2' > '${MPI_MXAERL}/run.log' 2>&1 && ${Python3_EXECUTABLE} -I '${T}/mpi_mxaerl.py' check '${MPI_MXAERL}/run.log'")
-set_tests_properties(mpi_physics_cam_mxaerl PROPERTIES LABELS mpi PROCESSORS 2 TIMEOUT 600)
+  "rm -rf '${MPI_MXAERL}' && mkdir -p '${MPI_MXAERL}/out' && ${Python3_EXECUTABLE} -I '${T}/mpi_mxaerl.py' prepare '${MPI_REF_RGP4}/init/x1.10242.init.nc' '${MPI_REF_RGP4}/package/x1.10242.graph.info.part.4' 1 '${MPI_MXAERL}/x1.10242.init.nc' && ${MPIRUN} 4 '${MPI_EXE}' run '${MPI_MXAERL}/x1.10242.init.nc' '${MPI_MXAERL}/out' --namelist '${CMAKE_SOURCE_DIR}/tests/namelists/RGCAM/steps/namelist.atmosphere' ${MPI_RG_ARGS} --steps 0 --every 0 --partition '${MPI_REF_RGP4}/package/x1.10242.graph.info.part.4' > '${MPI_MXAERL}/run.log' 2>&1 && ${Python3_EXECUTABLE} -I '${T}/mpi_mxaerl.py' check '${MPI_MXAERL}/run.log'")
+set_tests_properties(mpi_physics_cam_mxaerl PROPERTIES LABELS mpi PROCESSORS 4 TIMEOUT 600)
 
 # Phase 3 (label mpi; the forecast and restart runs also long): MPAS's own runs on 4 ranks (cppmpas-data
 # PARALLEL_CASES, rg_partition's longitude sectors; the init, lbc, iau and tables phases on one rank) of
@@ -375,7 +377,8 @@ set_tests_properties(mpi_dycore_RGSNDP4_soundings PROPERTIES FIXTURES_REQUIRED m
 
 # Phase 4 (label mpi; the forecast and restart runs also long): MPAS's own runs on 4 ranks (cppmpas-data
 # PARALLEL_CASES; the init, sfc and tables phases on one rank) of
-#   RGKFP4, RGNMPP4, RGCFTP4, RGSFCP4, RGTDKP4, RGTHAP4  the single scheme changes of mesoscale_reference
+#   RGKFP4, RGNMPP4, RGCFTP4, RGSFCP4, RGTDKP4, RGTHAP4  the single scheme changes of mesoscale_reference (and
+#   RGTHAGP4                                             RGTHAP4 with the init's GOCART aerosols)
 #   RGREP4, RGCPREP4, RGCPRREP4                          config_microp_re (WSM6's and Thompson's radii in RRTMG)
 #   RGSSTP4, RGOVP4, RGOFFP4, RGCPSSTP4, RGCPOVP4, RGCPOFFP4  the override sets (RGSST's surface file read per block
 #                                                        element, --sfc-streams for the steps)
@@ -430,6 +433,8 @@ cppmpas_mpi_case(RGCFT 2068 1128)
 cppmpas_mpi_case(RGSFC 2068 1128)
 cppmpas_mpi_case(RGTDK 2068 1128)
 cppmpas_mpi_case(RGTHA 2121 1162 THOMPSON SCALARS ${MPI_THA_SCALARS} STEPVARS 220)
+# RGTHAGP4: RGTHAG (the init's GOCART aerosols, kept on every rank) on 4 ranks
+cppmpas_mpi_case(RGTHAG 2121 1162 THOMPSON SCALARS ${MPI_THA_SCALARS} STEPVARS 220)
 cppmpas_mpi_case(RGRE 2068 1128)
 cppmpas_mpi_case(RGOV 2068 1128)
 cppmpas_mpi_case(RGOFF 2022 1101)
@@ -456,14 +461,13 @@ set_tests_properties(mpi_dycore_RGCPSNDP4_soundings PROPERTIES FIXTURES_REQUIRED
 # the Thompson aerosols' initial range on several ranks (init_thompson_aerosols_forMPAS,
 # mpas_atmphys_init_microphysics.F:169-230): the minimum and maximum of nwfa (and of nifa) over the ranks
 # (mpas_dmpar_min_real / mpas_dmpar_max_real, :176-177, 207-208) decide on every rank whether the climatology is kept.
-# RGTHA's init with nwfa = 1.e9 on the cells of block 0 only (tests/mpi_aerosols.py), its steps namelist, the start on 2
-# ranks (no step): every rank keeps nwfa ('climatological GOCART data') and computes nifa (all zero). The init's GOCART
-# aerosols have a one-rank run only (RGTHAG), so the run then stops on every rank (tools/cppmpas.cpp) after the log
+# RGTHA's init with nwfa = 1.e9 on the cells of block 0 only (tests/mpi_aerosols.py), its steps namelist, the start on 4
+# ranks (no step): every rank keeps nwfa ('climatological GOCART data') and nifa
 set(ref ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgthap4-001/RGTHAP4)
 set(MPI_AERO ${W}/mpi_aerosols)
 add_test(NAME mpi_physics_thompson_aerosols COMMAND ${CMAKE_COMMAND} -E env ${MPI_ENV} sh -c
-  "rm -rf '${MPI_AERO}' && mkdir -p '${MPI_AERO}/out' && ${Python3_EXECUTABLE} -I '${T}/mpi_aerosols.py' prepare '${ref}/init/${MPI_RG_INIT}' '${MPI_REF_RGP2}/package/x1.10242.graph.info.part.2' 0 '${MPI_AERO}/${MPI_RG_INIT}' && ${Python3_EXECUTABLE} -I '${T}/expect_error.py' \"physics: mp_thompson_aerosols with the init's GOCART aerosols (nwfa or nifa not zero) with mesoscale_reference on 2 ranks has no verified port\" sh -c \"${MPIRUN} 2 '${MPI_EXE}' run '${MPI_AERO}/${MPI_RG_INIT}' '${MPI_AERO}/out' --namelist '${ref}/steps/namelist.atmosphere' --scalars ${MPI_THA_SCALARS} --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' --thompson '${ref}/tables' --steps 0 --every 0 --partition '${MPI_REF_RGP2}/package/x1.10242.graph.info.part.2' || exit 1\" > '${MPI_AERO}/run.log' 2>&1 && ${Python3_EXECUTABLE} -I '${T}/mpi_aerosols.py' check '${MPI_AERO}/run.log' 2")
-set_tests_properties(mpi_physics_thompson_aerosols PROPERTIES LABELS mpi PROCESSORS 2 TIMEOUT 600)
+  "rm -rf '${MPI_AERO}' && mkdir -p '${MPI_AERO}/out' && ${Python3_EXECUTABLE} -I '${T}/mpi_aerosols.py' prepare '${ref}/init/${MPI_RG_INIT}' '${ref}/${MPI_RG_PART}' 0 '${MPI_AERO}/${MPI_RG_INIT}' && ${MPIRUN} 4 '${MPI_EXE}' run '${MPI_AERO}/${MPI_RG_INIT}' '${MPI_AERO}/out' --namelist '${ref}/steps/namelist.atmosphere' --scalars ${MPI_THA_SCALARS} --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' --thompson '${ref}/tables' --steps 0 --every 0 --partition '${ref}/${MPI_RG_PART}' > '${MPI_AERO}/run.log' 2>&1 && ${Python3_EXECUTABLE} -I '${T}/mpi_aerosols.py' check '${MPI_AERO}/run.log' 4")
+set_tests_properties(mpi_physics_thompson_aerosols PROPERTIES LABELS mpi PROCESSORS 4 TIMEOUT 600)
 
 # the dycore's restart run on 2 and 4 ranks (MW): from the checkpoint at 00:30:06 that MPAS wrote on as many ranks
 # (mpas842-dbl-mwp{2,4}-001's forecast; the restart stream's fields of each block element from their global record),
@@ -571,13 +575,17 @@ cppmpas_mpi_error_test(sc_restart
   ${ref}/init/${MPI_INIT_SC} ${W}/x_dir --namelist ${NML}/SC_restart/namelist.atmosphere --scalars qv,qc,qr
   --steps 1 --partition ${ref}/package/${MPI_PART_SC}2)
 
-# a config_block_decomp_file_prefix with a directory and a run on more than 9 ranks: refused at the start
-# (no reference uses either; MPAS formats the partition file name and the history attribute with I2.. beyond 9)
+# a config_block_decomp_file_prefix with a directory and a run on a rank count other than 2 and 4: refused at the
+# start (no reference uses either)
 add_test(NAME mpi_err_partition_dir COMMAND ${CMAKE_COMMAND} -E env ${MPI_ENV} ${PY} ${T}/expect_error.py
   "config_block_decomp_file_prefix = 'parts/mtn_wave.graph.info.part.' with a directory has no verified port" sh -c
   "mkdir -p '${W}/mpi_partition_dir' && sed \"s#config_block_decomp_file_prefix = 'mtn_wave.graph.info.part.'#config_block_decomp_file_prefix = 'parts/mtn_wave.graph.info.part.'#\" '${MPI_REF_MWP2}/steps/namelist.atmosphere' > '${W}/mpi_partition_dir/namelist.atmosphere' && grep -q \"'parts/mtn_wave\" '${W}/mpi_partition_dir/namelist.atmosphere' && ${MPIRUN} 2 '${MPI_EXE}' run '${MPI_REF_MWP2}/init/mtn_wave_init.nc' '${W}/x_dir' --namelist '${W}/mpi_partition_dir/namelist.atmosphere' --steps 1 --partition '${MPI_REF_MWP2}/package/mtn_wave.graph.info.part.2' || exit 1")
 set_tests_properties(mpi_err_partition_dir PROPERTIES LABELS mpi PROCESSORS 2 FIXTURES_REQUIRED work_dir)
+add_test(NAME mpi_err_ranks_3 COMMAND ${CMAKE_COMMAND} -E env ${MPI_ENV} ${PY} ${T}/expect_error.py
+  "run on 3 ranks: only 2 and 4 ranks have a verified port" sh -c
+  "${MPIRUN} 3 '${MPI_EXE}' run '${MPI_REF_MWP2}/init/mtn_wave_init.nc' '${W}/x_dir' --namelist '${MPI_REF_MWP2}/steps/namelist.atmosphere' --steps 1 || exit 1")
+set_tests_properties(mpi_err_ranks_3 PROPERTIES LABELS mpi PROCESSORS 2 FIXTURES_REQUIRED work_dir)
 add_test(NAME mpi_err_ranks_10 COMMAND ${CMAKE_COMMAND} -E env ${MPI_ENV} ${PY} ${T}/expect_error.py
-  "run on 10 ranks: more than 9 ranks have no verified port" sh -c
+  "run on 10 ranks: only 2 and 4 ranks have a verified port" sh -c
   "${MPIRUN} 10 '${MPI_EXE}' run '${MPI_REF_MWP2}/init/mtn_wave_init.nc' '${W}/x_dir' --namelist '${MPI_REF_MWP2}/steps/namelist.atmosphere' --steps 1 || exit 1")
 set_tests_properties(mpi_err_ranks_10 PROPERTIES LABELS mpi PROCESSORS 2 FIXTURES_REQUIRED work_dir)

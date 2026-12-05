@@ -104,8 +104,11 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   init_atmosphere with NCAR's GOCART aerosol climatology (`QNWFA_QNIFA_SIGMA_MONTHLY.dat`): `nwfa` and `nifa` of the
   init are non-zero, so the model keeps them (the "climatological GOCART data" branch of
   `init_thompson_aerosols_forMPAS`); against `mpas842-dbl-rgthag-001` with the same counts. An init with GOCART
-  aerosols is refused with `convection_permitting` (RGCPTHA runs MPAS's profiles) and on several ranks, once the log
-  says which branch was taken (tools/cppmpas.cpp). A limited-area run with
+  aerosols with `convection_permitting` (RGCPTHAG: RGCPTHA with RGTHAG's init, steps, forecast and the restart from its
+  12:10 checkpoint, `mpas842-dbl-rgcpthag-001`) and on 4 ranks (RGTHAGP4, `mpas842-dbl-rgthagp4-001`) is verified as
+  well: a restart cannot tell from its checkpoint whether the aerosols came from the climatology or from MPAS's profiles
+  (`init_thompson_aerosols_forMPAS` returns before its test on a restart), so every configuration a restart accepts
+  has a run of both kinds. A limited-area run with
   `mp_thompson_aerosols` stays refused (a scheme override), so `lbc_nwfa` / `lbc_nifa` are never read.
 - **RGCPTHA (aerosol-aware Thompson with `convection_permitting`).** RGCP24 with `config_microp_scheme =
   'mp_thompson_aerosols'`: RGTHA's microphysics, scalars and shortwave aerosol optics, and the MYNN PBL's mixing of
@@ -356,14 +359,23 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   (RGMPT), `config_n_microp` (RGNMIC), the greenness cadence (RGGRN), `mp_thompson_aerosols` with
   `convection_permitting` (RGCPTHA) and the other single scheme changes of `convection_permitting` (RGCPKF, RGCPTDK,
   RGCPNTK, RGCPNMP, RGCPCFT, RGCPCAM), every `config_noahmp_iopt_*` value other than the Registry default
-  (RGNMA ... RGNMH), `config_urban_physics = true` (RGURB), an init with GOCART aerosols (RGTHAG), RGKFSND's
+  (RGNMA ... RGNMH), `config_urban_physics = true` (RGURB), RGKFSND's
   soundings (Kain-Fritsch), the LES models (SCLES, SCTKE) and SC's Kessler restart;
-  a variable-resolution mesh (meshDensity other than 1), more than 9 ranks and a `config_block_decomp_file_prefix` with a directory.
+  a variable-resolution mesh (meshDensity other than 1), a rank count other than 2 and 4 (MPAS's own N-rank runs; the
+  partition decides each rank's libmvec tails, the operands of the reductions and the soundings' owner ranks) and a
+  `config_block_decomp_file_prefix` with a directory. On 2 ranks only what the 2-rank references run (MW, JW, SC, RG,
+  RG24 and RGR24's restart): the physics suite only with RG's options (`mesoscale_reference`, its own schemes, every
+  other option at its Registry default, no soundings, no limited-area mesh); every other configuration above is
+  verified on 4 ranks only.
   The soundings run only in the configurations of RGSND, RGKFSND and RGCPSND (`check_soundings_configuration`, on
   several ranks RGSND's and RGCPSND's only), and `config_o3climatology = false` is refused with a physics suite (no
   reference runs it).
 - **Several MPI ranks on the GPU (`cppmpas_mpi_gpu`, CMake options `CPPMPAS_MPI` and `CPPMPAS_ENABLE_CUDA`).** The
-  same runs and the same N-rank checks as `cppmpas_mpi` (tools/cppmpas.cpp), with each rank's kernels on a GPU of its node (rank r on device r modulo the node's
+  N-rank checks of `cppmpas_mpi` and, on top, only the runs tests/mpi_gpu.cmake makes (`check_physics_supported_on_ranks`
+  with the GPU build): MW, JW and SC from their init files (no restart), RG's options on 2 and 4 ranks from an init or
+  a restart file (RG, RG24, RGR24) and RGCP's on 4 ranks from an init file; every single change, override set,
+  soundings run, limited-area run and `convection_permitting` restart of the CPU build's N-rank list is refused there
+  (its device halo packing and reductions have no N-rank GPU run). Each rank's kernels run on a GPU of its node (rank r on device r modulo the node's
   devices; several ranks share one device). A halo exchange packs the sent elements on the device, the host waits for
   the pack kernels, passes the buffers through MPI (host memory: no CUDA-aware MPI is needed), and an unpack kernel
   writes the received values into the halo elements (src/core/halo.cpp). At 9c9ad20 all 62 tests of
@@ -381,7 +393,15 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   reservation (the GPU tests have not run yet).
 - **Refused configurations.** The clock refuses a `config_stop_time` that disagrees with `config_run_duration`, one
   that is not a positive whole number of steps after the start, a stop time in a run without `--streams`, and a
-  `restart_timestamp` file in any form other than the one MPAS writes. With `mesoscale_reference`, the RGSST switches, RGOV intervals and RGOFF switches are each accepted
+  `restart_timestamp` file in any form other than the one MPAS writes. The streams: a run that would write one file
+  name twice (a template coarser than its stream's interval, or two streams naming one file: MPAS appends a record or
+  leaves the file) is refused before it writes; an output file that exists before the run is left as it was and not
+  written (MPAS's default `clobber_mode`, `never_modify`: an error in the log, the run goes on); a stream named
+  `invariant` read at `initial_only` (MPAS's package `no_invariant_stream` off), a 'surface' record 10000 days or more
+  before the clock (MPAS finds none and stops) and an `xtime` of that file in a form other than
+  `YYYY-MM-DD_hh:mm:ss` are refused. Undefined in MPAS and refused: Thompson's 1 km reflectivity with no level
+  midpoint at or above 1 km (as WSM6's), and Noah's vegetated point without leaves (`TRANSP` would read the previous
+  point's `PC`). With `mesoscale_reference`, the RGSST switches, RGOV intervals and RGOFF switches are each accepted
   only as a complete set, one set at a time. RGKF, RGNMP, RGCFT, RGSFC, RGTDK and RGTHA each change one scheme
   in that suite (RGTHA's change with `convection_permitting` too: RGCPTHA, not with an override set, a `config_mynn_*`
   option or the soundings), `config_microp_re = true` (RGRE; with `convection_permitting`, RGCPRE and its restart RGCPRRE), the
@@ -410,13 +430,21 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   JW's restart; the LES surface options without an LES model, and surface values other than SCLES's and SCTKE's.
 - **Accepted without a run of exactly that configuration.** Two kinds of configuration stay accepted although no
   reference ran them exactly. (1) A verified change on another mesh: the scheme and option changes above are
-  verified on x1.10242 (RGURB on x1.40962), and the same change on x1.40962, on the variable-resolution x5.30210 or on
-  a global mesh of another size is accepted, because the namelist does not name the mesh and the changed code runs
-  the same per column on every mesh (the meshes themselves are verified with the suites: RG120, RGV48). The one
-  exception is the microphysics off, refused on any mesh but x1.10242 with 55 levels (above). Several ranks and
-  limited-area meshes keep their own refusals. (2) The free clock and time-step options with a change:
-  `config_dt`, the start and stop times, `config_run_duration` and `config_len_disp` (RGDEF, RGDT and RGLY verify
-  other values with the suites) are accepted with any verified change.
+  verified on x1.10242 (RGURB on x1.40962), and the same change on x1.40962 or on a global quasi-uniform mesh of
+  another size is accepted, because the namelist does not name the mesh and the changed code runs the same per column
+  on every mesh (the meshes themselves are verified with the suites: RG120, RGV48). The exceptions: the microphysics
+  off, refused on any mesh but x1.10242 with 55 levels (above); on a variable-resolution mesh (meshDensity other than
+  1) the schemes whose `dx = len_disp / meshDensity**0.25` site (scalar `pow` or a libmvec lane, read from the
+  reference executable per loop) or whose column use of `dx` RGV48 has not run: `convection_permitting`,
+  Grell-Freitas, Kain-Fritsch, MYNN, the MM5 and MYNN surface layers, the Thompson cloud fraction and UGWP
+  (`check_physics_on_mesh`); New Tiedtke with a cell whose `dx` is below 15 km (its `dxref` branch); and a level at
+  or above 50 km, the top of MPAS's `epssm` transition (mpas_atm_core.F:1352-1381; JW's 45 km top runs the transition
+  itself, every other reference's top is at 30 km; atm_compute_damping_coefs). Several ranks and limited-area meshes keep their own refusals. (2) The free
+  clock and time-step options with a change: `config_dt`, the start and stop times, `config_run_duration` and
+  `config_len_disp` (RGDEF, RGDT, RGLY and RGXT verify other values with the suites) are accepted with any verified
+  change; the physics' `xtime_s` is MPAS's seconds since the start modulo one day (RGXT: dt 588 s past 24 h), and a CAM
+  run with a step one day or more after its start is refused (MPAS zeroes the absorptivities again there; no CAM
+  reference runs that long).
 - **CPU suites.** With the Intel `libmvec` preload, run `ctest -LE long` and `ctest -L long` for the short and
   long suites, respectively. The CPU build skips the GPU tests. At `b4a43b8`, the CPU workflow passed all 4,099
   CPU tests (2,741 short, 1,358 long), the several-rank tests included.

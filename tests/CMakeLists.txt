@@ -723,6 +723,22 @@ set(RG_STREAM_FILES diag.2026-10-12_00.00.00 history.2026-10-12_00.00.00 history
 add_test(NAME dycore_run_RG_streams COMMAND ${CMAKE_COMMAND} -E env sh -c
   "rm -rf '${W}/dycore_RG_streams' && mkdir -p '${W}/dycore_RG_streams' && '${EXE}' run '${REF_RG}/init/x1.10242.init.nc' '${W}/dycore_RG_streams' --namelist '${REF_RG}/forecast/namelist.atmosphere' --streams '${REF_RG}/forecast/streams.atmosphere' --scalars qv,qc,qr,qi,qs,qg --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
 set_tests_properties(dycore_run_RG_streams PROPERTIES FIXTURES_SETUP dycore_RG_streams TIMEOUT 1800)
+# the output files of a --streams run (tools/cppmpas.cpp): a template that names one file for two writes (MPAS appends
+# a record to the file it has open, mpas_stream_manager.F:3268, 3346) is refused before anything is written (RG's
+# forecast streams with the history template 'history.nc': writes at 00:00 and 01:00); a file that exists before its
+# first write is left as it was (clobber_mode never_modify, the default: MPAS logs the error and goes on,
+# mpas_atm_core.F:704-706): RG's forecast for one step, history.2026-10-12_00.00.00.nc there before the run
+add_test(NAME err_streams_one_name COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/err_streams_one_name' && mkdir -p '${W}/err_streams_one_name/out' && cp '${REF_RG}/forecast/'stream_list.* '${W}/err_streams_one_name/' && sed 's/history[.][$]Y-[$]M-[$]D_[$]h[.][$]m[.][$]s[.]nc/history.nc/' '${REF_RG}/forecast/streams.atmosphere' > '${W}/err_streams_one_name/streams.atmosphere' && grep -q '\"history.nc\"' '${W}/err_streams_one_name/streams.atmosphere' && ${Python3_EXECUTABLE} -I '${T}/expect_error.py' \"stream 'output' writes history.nc at 2026-10-12_01:00:00, a file it wrote before in this run\" '${EXE}' run '${REF_RG}/init/x1.10242.init.nc' '${W}/err_streams_one_name/out' --namelist '${REF_RG}/forecast/namelist.atmosphere' --streams '${W}/err_streams_one_name/streams.atmosphere' --scalars qv,qc,qr,qi,qs,qg --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' && test -z \"$(ls '${W}/err_streams_one_name/out')\"")
+add_test(NAME streams_clobber_never COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "set -e; d='${W}/streams_clobber_never'; rm -rf \"$d\" && mkdir -p \"$d/out\" && cp '${REF_RG}/forecast/'stream_list.* '${REF_RG}/forecast/streams.atmosphere' \"$d/\" && sed \"s/config_run_duration = .*/config_run_duration = '0_00:10:00'/\" '${REF_RG}/forecast/namelist.atmosphere' > \"$d/namelist.atmosphere\" && grep -q \"'0_00:10:00'\" \"$d/namelist.atmosphere\" && echo keep > \"$d/out/history.2026-10-12_00.00.00.nc\" && '${EXE}' run '${REF_RG}/init/x1.10242.init.nc' \"$d/out\" --namelist \"$d/namelist.atmosphere\" --streams \"$d/streams.atmosphere\" --scalars qv,qc,qr,qi,qs,qg --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' > \"$d/run.log\" 2>&1 && grep -q \"Writing to stream 'output' would clobber file 'history.2026-10-12_00.00.00.nc'\" \"$d/run.log\" && grep -qx keep \"$d/out/history.2026-10-12_00.00.00.nc\" && test -s \"$d/out/diag.2026-10-12_00.00.00.nc\"")
+set_tests_properties(err_streams_one_name streams_clobber_never PROPERTIES FIXTURES_REQUIRED work_dir TIMEOUT 600)
+# check_dycore_supported runs before atm_core_init (tools/cppmpas.cpp): MW's forecast namelist with JW's config_zd (no
+# reference's dycore set) and config_start_time = 'file' without a restart_timestamp file, which atm_core_init would
+# refuse first (atm_start_time_stamp)
+add_test(NAME err_dycore_before_init COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/err_dycore_before_init' && mkdir -p '${W}/err_dycore_before_init' && sed -e 's/config_zd = 10500.0/config_zd = 22000.0/' -e \"s/config_start_time = '0000-01-01_00:00:00'/config_start_time = 'file'/\" '${REF_MW}/forecast/namelist.atmosphere' > '${W}/err_dycore_before_init/namelist.atmosphere' && grep -q \"config_start_time = 'file'\" '${W}/err_dycore_before_init/namelist.atmosphere' && ${Python3_EXECUTABLE} -I '${T}/expect_error.py' \"this combination of the dycore options\" '${EXE}' run '${INIT_MW}' '${W}/err_dycore_before_init' --namelist '${W}/err_dycore_before_init/namelist.atmosphere' --scalars qv --steps 1 --every 0")
+set_tests_properties(err_dycore_before_init PROPERTIES FIXTURES_REQUIRED work_dir)
 foreach(file IN LISTS RG_STREAM_FILES)
   add_test(NAME dycore_RG_streams_${file} COMMAND ${PY} ${CPPMPAS_MPAS_COMPARE}
     ${REF_RG}/forecast/${file}.nc ${W}/dycore_RG_streams/${file}.nc)
@@ -818,6 +834,26 @@ set_tests_properties(dycore_run_RGDT PROPERTIES FIXTURES_SETUP dycore_RGDT TIMEO
 add_test(NAME dycore_RGDT_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
   ${REF_RGDT}/forecast ${W}/dycore_RGDT ${W}/dycore_RGDT.json 6 821)
 set_tests_properties(dycore_RGDT_all PROPERTIES FIXTURES_REQUIRED dycore_RGDT)
+# RGXT: RG with config_dt = 588 s and a 24:10:24 forecast (mpas842-dbl-rgxt-001, cppmpas-data ci/rgxt): the first
+# radiation step after one day (86436 s; the 30 min alarm rings at the first step past each time) is at a time whose
+# minutes are not exact, where the physics' xtime_s is the seconds since the start modulo one day
+# (mpas_atm_core.F:1027-1029, ESMF_TimeIntervalMod.F90:501-504) and the shortwave hour angle's xtime rounds as MPAS's.
+# Steps 0-10 (165 variables) and the forecast's 12 files (history at the start and at 24:10:24, diagnostics every 3 h,
+# the checkpoint at 12:15:00; 1475 variables)
+set(REF_RGXT ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgxt-001/RGXT)
+set(RGXT_OPTS "--scalars qv,qc,qr,qi,qs,qg --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
+add_test(NAME dycore_run_RGXT COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/dycore_RGXT' && mkdir -p '${W}/dycore_RGXT' && '${EXE}' run '${REF_RGXT}/init/x1.10242.init.nc' '${W}/dycore_RGXT' --namelist '${REF_RGXT}/steps/namelist.atmosphere' --steps 10 ${RGXT_OPTS}")
+set_tests_properties(dycore_run_RGXT PROPERTIES FIXTURES_SETUP dycore_RGXT TIMEOUT 1800)
+add_test(NAME dycore_RGXT_steps COMMAND ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE} ${REF_RGXT}/steps
+  ${W}/dycore_RGXT ${W}/dycore_RGXT_compare.json 165)
+set_tests_properties(dycore_RGXT_steps PROPERTIES FIXTURES_REQUIRED dycore_RGXT)
+add_test(NAME dycore_run_long_RGXT COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/dycore_long_RGXT' && mkdir -p '${W}/dycore_long_RGXT' && '${EXE}' run '${REF_RGXT}/init/x1.10242.init.nc' '${W}/dycore_long_RGXT' --namelist '${REF_RGXT}/forecast/namelist.atmosphere' --streams '${REF_RGXT}/forecast/streams.atmosphere' --every 0 ${RGXT_OPTS}")
+set_tests_properties(dycore_run_long_RGXT PROPERTIES FIXTURES_SETUP dycore_long_RGXT TIMEOUT 10800 LABELS long)
+add_test(NAME dycore_RGXT_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+  ${REF_RGXT}/forecast ${W}/dycore_long_RGXT ${W}/dycore_long_RGXT.json 12 1475)
+set_tests_properties(dycore_RGXT_all PROPERTIES FIXTURES_REQUIRED dycore_long_RGXT LABELS long)
 
 # RG's radiation calls replayed (tests/radiation_replay): cppmpas run of RG's steps configuration for 4 steps with
 # CPPMPAS_RADIATION_DUMP set writes the radiation calls of steps 1 and 4 (00:00 and 00:30: the inputs and the outputs
@@ -1109,6 +1145,13 @@ function(cppmpas_mesh_case case tag mesh restart)
 endfunction()
 cppmpas_mesh_case(RG120 mpas842-dbl-rg120-001 x1.40962 01.12.00)
 cppmpas_mesh_case(RGV48 mpas842-dbl-rgv48-001 x5.30210 01.04.00)
+# a scheme whose dx_p = len_disp / meshDensity**0.25 site no variable-resolution reference has run (RGV48 runs
+# mesoscale_reference's own schemes): RGV48's steps namelist with config_radt_cld_scheme = 'cld_fraction_thompson'
+# (accepted on x1 meshes, RGCFT) is refused on x5.30210 before the first step (phys::check_physics_on_mesh)
+set(REF_RGV48_ERR ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgv48-001/RGV48)
+add_test(NAME err_varres_cft COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/err_varres_cft' && mkdir -p '${W}/err_varres_cft/out' && sed \"/config_physics_suite/a\\    config_radt_cld_scheme = 'cld_fraction_thompson'\" '${REF_RGV48_ERR}/steps/namelist.atmosphere' > '${W}/err_varres_cft/namelist.atmosphere' && grep -q cld_fraction_thompson '${W}/err_varres_cft/namelist.atmosphere' && ${Python3_EXECUTABLE} -I '${T}/expect_error.py' \"physics: config_radt_cld_scheme = 'cld_fraction_thompson' on a variable-resolution mesh (meshDensity other than 1) has no verified port\" '${EXE}' run '${REF_RGV48_ERR}/init/x5.30210.init.nc' '${W}/err_varres_cft/out' --namelist '${W}/err_varres_cft/namelist.atmosphere' --scalars qv,qc,qr,qi,qs,qg --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' --steps 1 --every 0")
+set_tests_properties(err_varres_cft PROPERTIES FIXTURES_REQUIRED work_dir)
 
 # RGL (mpas842-dbl-rgl-001, cppmpas-data ci/rgl): a limited-area forecast. The 3621-cell circle around 40 N, 20 E
 # cut from x1.40962 by MPAS-Limited-Area, init_atmosphere case 7 and case 9 (the lbc phase: lbc.*.nc every 6 h from
@@ -1530,12 +1573,6 @@ cppmpas_rg_override(RGTHA mpas842-dbl-rgtha-001 2121 1162 SCALARS qv,qc,qr,qi,qs
 # and nwfa2d comes from their lowest level
 cppmpas_rg_override(RGTHAG mpas842-dbl-rgthag-001 2121 1162 SCALARS qv,qc,qr,qi,qs,qg,ni,nr,nc,nifa,nwfa
   THOMPSON STEPVARS 220)
-# RGTHAG's init with convection_permitting (RGCPTHA's steps namelist): the init's GOCART aerosols are verified with
-# mesoscale_reference only, refused once physics_init has logged the branch (tools/cppmpas.cpp)
-set(REF_RGTHAG ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgthag-001/RGTHAG)
-add_test(NAME err_RGTHAG_cp COMMAND ${CMAKE_COMMAND} -E env sh -c
-  "rm -rf '${W}/err_RGTHAG_cp' && mkdir -p '${W}/err_RGTHAG_cp' && ${Python3_EXECUTABLE} -I '${T}/expect_error.py' \"physics: mp_thompson_aerosols with the init's GOCART aerosols (nwfa or nifa not zero) with config_physics_suite = 'convection_permitting' has no verified port\" '${EXE}' run '${REF_RGTHAG}/init/x1.10242.init.nc' '${W}/err_RGTHAG_cp' --namelist '${CMAKE_SOURCE_DIR}/tests/namelists/RGCPTHA/steps/namelist.atmosphere' --scalars qv,qc,qr,qi,qs,qg,ni,nr,nc,nifa,nwfa --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' --thompson '${REF_RGTHAG}/tables' --steps 1 --every 0")
-set_tests_properties(err_RGTHAG_cp PROPERTIES FIXTURES_REQUIRED work_dir)
 # RGRE (mpas842-dbl-rgre-001, cppmpas-data ci/rgre): mesoscale_reference with config_microp_re = true on RGOV's set-up:
 # WSM6's mp_wsm6_effectRad_run (physics/module_mp_wsm6.cpp) gives re_cloud / re_ice / re_snow, which RRTMG LW and SW
 # read (has_reqc = has_reqi = has_reqs = 1, inflg = iceflg = 5, physics/module_ra_rrtmg.cpp); the restart carries them
@@ -1546,6 +1583,13 @@ cppmpas_rg_override(RGRE mpas842-dbl-rgre-001 2068 1128)
 # absorptivities are recomputed at the restart (not in the restart stream). CAM_ABS_DATA.DBL and CAM_AEROPT_DATA.DBL
 # come from the build's tables (--tables).
 cppmpas_rg_override(RGCAM mpas842-dbl-rgcam-001 2464 1128 HISTORY_3H)
+# CAM with a step one day after the start (xtime_s modulo one day: abstot / absnxt / emstot zeroed again, RL:549-570,
+# RS:651-674): no reference reaches it (RGCAM's forecast is 24 h), refused before the first step (146 steps of 600 s:
+# the 146th starts at 24:10)
+set(REF_RGCAM_CPU ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgcam-001/RGCAM)
+add_test(NAME err_cam_past_day COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/err_cam_past_day' && mkdir -p '${W}/err_cam_past_day' && ${Python3_EXECUTABLE} -I '${T}/expect_error.py' \"the CAM radiation with a step one day or more after the start\" '${EXE}' run '${REF_RGCAM_CPU}/init/x1.10242.init.nc' '${W}/err_cam_past_day' --namelist '${REF_RGCAM_CPU}/steps/namelist.atmosphere' --scalars qv,qc,qr,qi,qs,qg --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' --steps 146 --every 0")
+set_tests_properties(err_cam_past_day PROPERTIES FIXTURES_REQUIRED work_dir)
 # RGIAU (mpas842-dbl-rgiau-001, cppmpas-data ci/rgiau): RG's mesoscale_reference package with config_IAU_option = 'on'
 # and the default 6 h window (core_atmosphere/atm_iau.hpp). The increment file is the reference's
 # iau/x1.10242.AmB.2026-10-12_00.00.00.nc (0.25 times the difference of the 06 UTC and 00 UTC initial states);
@@ -1855,6 +1899,11 @@ function(cppmpas_rgcp_single case tag stepvars fvars rvars)
     set_tests_properties(dycore_${case}_${phase}_all PROPERTIES FIXTURES_REQUIRED dycore_${case}_${phase} LABELS long)
   endforeach()
 endfunction()
+# RGCPTHAG (mpas842-dbl-rgcpthag-001, cppmpas-data ci/rgtha "RGCPTHAG"): RGCPTHA with RGTHAG's init (NCAR's GOCART
+# aerosol climatology): the convection_permitting runs keep the init's nwfa and nifa; the steps, the 24 h forecast and
+# the restart from its 12:10 checkpoint (a restart cannot tell its aerosols' origin, so both kinds are verified)
+cppmpas_rgcp_single(RGCPTHAG mpas842-dbl-rgcpthag-001 ${RGCPTHA_STEPVARS} ${RGCPTHA_FORECAST_VARIABLES}
+  ${RGCPTHA_RESTART_VARIABLES} "--scalars qv,qc,qr,qi,qs,qg,ni,nr,nc,nifa,nwfa --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' --thompson '${CPPMPAS_REFS_DIR}/mpas842-dbl-rgcpthag-001/RGCPTHAG/tables'")
 # case, release, variables of steps 0-10, of the 19 forecast/ files, of the 7 restart/ files
 # (the counts are set once: the GPU tests below use them too)
 set(RGCPKF_STEPVARS 187)
@@ -2311,9 +2360,11 @@ add_test(NAME hardening_lw_layers COMMAND ${_hc} lw_layers $<TARGET_FILE:test_ra
   ${CPPMPAS_MPAS_TABLES} ${CPPMPAS_CPPWRF_RRTMG}/rrtmg_lw_tables.bin ${CPPMPAS_CPPWRF_RRTMG}/rrtmg_sw_tables.bin)
 add_test(NAME hardening_noah COMMAND ${_hc} noah $<TARGET_FILE:test_noah_column> ${W}/hardening_noah
   ${CPPMPAS_NOAH_TABLES})
-set_tests_properties(hardening_wsm6_1km hardening_mcica hardening_lw_layers hardening_noah PROPERTIES
-  FIXTURES_REQUIRED work_dir)
-set(GPU_HARDENING_COLUMNS wsm6_1km mcica lw_layers noah)
+add_test(NAME hardening_thompson_1km COMMAND ${_hc} thompson_1km $<TARGET_FILE:test_thompson_column>
+  ${W}/hardening_thompson ${CPPMPAS_THOMPSON_TABLES})
+set_tests_properties(hardening_wsm6_1km hardening_mcica hardening_lw_layers hardening_noah hardening_thompson_1km
+  PROPERTIES FIXTURES_REQUIRED work_dir)
+set(GPU_HARDENING_COLUMNS wsm6_1km mcica lw_layers noah thompson_1km)
 if(CPPMPAS_ENABLE_CUDA)
   # the CUDA build of a test source: a generated .cu that includes it (as the library's sources, CMakeLists.txt)
   function(cppmpas_cuda_test name src)
@@ -2330,6 +2381,7 @@ if(CPPMPAS_ENABLE_CUDA)
   cppmpas_cuda_test(test_gpu_wsm6_column wsm6_column/test_wsm6_column.cpp)
   cppmpas_cuda_test(test_gpu_radiation_column radiation_column/test_radiation_column.cpp)
   cppmpas_cuda_test(test_gpu_noah_column noah_column/test_noah_column.cpp)
+  cppmpas_cuda_test(test_gpu_thompson_column thompson_column/test_thompson_column.cpp)
   # the CAM radiation's column kernel against the CPU port on the columns of cam_column, bit for bit, also in launches
   # of 3 columns (tests/cam_column/gpu_check.sh)
   cppmpas_cuda_test(test_gpu_cam_column cam_column/test_cam_column.cpp)
@@ -2345,8 +2397,10 @@ if(CPPMPAS_ENABLE_CUDA)
     ${CPPMPAS_CPPWRF_RRTMG}/rrtmg_sw_tables.bin --vs $<TARGET_FILE:test_radiation_column>)
   add_test(NAME gpu_hardening_noah COMMAND ${GPU} -- ${_hc} noah $<TARGET_FILE:test_gpu_noah_column> ${W}/gpu_hardening_noah
     ${CPPMPAS_NOAH_TABLES} --vs $<TARGET_FILE:test_noah_column>)
+  add_test(NAME gpu_hardening_thompson_1km COMMAND ${GPU} -- ${_hc} thompson_1km $<TARGET_FILE:test_gpu_thompson_column>
+    ${W}/gpu_hardening_thompson ${CPPMPAS_THOMPSON_TABLES} --vs $<TARGET_FILE:test_thompson_column>)
   set_tests_properties(gpu_hardening_wsm6_1km gpu_hardening_mcica gpu_hardening_lw_layers gpu_hardening_noah
-    gpu_cam_column PROPERTIES FIXTURES_REQUIRED work_dir)
+    gpu_hardening_thompson_1km gpu_cam_column PROPERTIES FIXTURES_REQUIRED work_dir)
   # libm::log / log10 and the libmvec lanes mvec_log / mvec_log10 on the device against the host, bit for bit
   add_executable(test_gpu_mvec_log test_gpu_mvec_log.cu)
   target_link_libraries(test_gpu_mvec_log PRIVATE cppmpas_cuda)

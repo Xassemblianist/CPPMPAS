@@ -11,6 +11,8 @@
 //  * check_lbc_restart_supported: a limited-area restart with mesoscale_reference or convection_permitting only;
 //  * check_lbc_physics_supported: a limited-area run with either suite and its own schemes and scalars only;
 //  * seconds_between across month, year and leap-day boundaries, against add_seconds.
+//  * a stream 'invariant' read at 'initial_only' (MPAS's no_invariant_stream off) refused, of any type;
+//  * latest_record_before: the 'surface' stream's record search with MPAS's 10000-day window and its xtime forms.
 //
 // usage: test_lbc <scratch dir>
 #include <cstdio>
@@ -162,6 +164,47 @@ int main(int argc, char** argv) {
     expect(throws_with([&] { make_surface_stream(streams("sfc.xml", "", sfc), dir, pk, dt); },
                        "reference_time (stream 'surface') has no verified port"),
            "reference_time on the surface stream is refused");
+  }
+  {  // a stream 'invariant' with input_interval 'initial_only' turns MPAS's no_invariant_stream off, whatever its type
+    ActivePackages pk;
+    for (const char* type : {"none", "output", "input"}) {
+      const std::string inv = std::string("<immutable_stream name=\"invariant\" type=\"") + type +
+                              "\" filename_template=\"x.static.nc\" input_interval=\"initial_only\" />\n";
+      expect(throws_with([&] { make_stream_manager(read_streams_file(streams("inv.xml", "", inv)), pk, {"qv"}, false); },
+                         "a stream 'invariant' with input_interval 'initial_only'"),
+             "a stream 'invariant' read at initial_only is refused, of any type");
+    }
+    const std::string inv_none = "<immutable_stream name=\"invariant\" type=\"none\" filename_template=\"x.static.nc\" "
+                                 "input_interval=\"none\" />\n";
+    expect(runs([&] { make_stream_manager(read_streams_file(streams("inv_none.xml", "", inv_none)), pk, {"qv"}, false); }),
+           "a stream 'invariant' with input_interval 'none' passes (no_invariant_stream stays on)");
+  }
+  {  // the 'surface' stream's record (MPAS_seekStream, MPAS_STREAM_LATEST_BEFORE): the latest at or before the time and
+     // less than 10000 days before it, the first of equal ones; xtime only as YYYY-MM-DD_hh:mm:ss, blank-padded
+    std::string when;
+    const std::string pad(45, ' ');
+    const std::vector<std::string> x = {"2026-10-12_00:00:00" + pad, "2026-10-12_06:00:00" + pad,
+                                        "2026-10-12_06:00:00" + pad, "2026-10-12_12:00:00" + pad};
+    expect(latest_record_before(x, "2026-10-12_09:00:00", when) == 1 && when == "2026-10-12_06:00:00",
+           "the latest record at or before the time, the first of two equal ones");
+    expect(latest_record_before(x, "2026-10-12_12:00:00", when) == 3, "a record at the time itself");
+    expect(latest_record_before(x, "2026-10-11_23:59:59", when) == -1, "no record at or before the time");
+    // 1999-01-01 to 2026-10-12 is 10146 days: MPAS's minTimeDiff (10000 days) finds no record
+    expect(latest_record_before({"1999-01-01_00:00:00" + pad}, "2026-10-12_00:00:00", when) == -1,
+           "a record 10000 days or more before the time is not found");
+    expect(latest_record_before({"1999-01-01_00:00:00" + pad, "2026-09-30_00:00:00" + pad}, "2026-10-12_00:00:00",
+                                when) == 1,
+           "a record less than 10000 days before the time is found");
+    // 10000 days exactly (2026-10-12 - 10000 days = 1999-05-27): not found; one second less: found
+    expect(latest_record_before({"1999-05-27_00:00:00" + pad}, "2026-10-12_00:00:00", when) == -1 &&
+               latest_record_before({"1999-05-27_00:00:01" + pad}, "2026-10-12_00:00:00", when) == 0,
+           "the 10000-day window is strict, as MPAS's timeDiff < minTimeDiff");
+    expect(throws_with([&] { latest_record_before({"2026-10-12 00:00:00" + pad}, "2026-10-12_09:00:00", when); },
+                       "is not YYYY-MM-DD_hh:mm:ss"),
+           "a non-canonical xtime is refused");
+    expect(throws_with([&] { latest_record_before({"2026-10-12_00:00:00.5" + pad}, "2026-10-12_09:00:00", when); },
+                       "is not YYYY-MM-DD_hh:mm:ss"),
+           "an xtime with a fraction is refused");
   }
   {  // the suites of a limited-area restart
     expect(runs([&] { check_lbc_restart_supported(true, "mesoscale_reference"); }),

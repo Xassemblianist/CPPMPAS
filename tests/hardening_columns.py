@@ -8,6 +8,9 @@ the two programs must be the same bytes (the GPU build against the CPU build).
   hardening_columns.py wsm6_1km <test_wsm6_column> <work dir> [--vs <cpu program>]
       WSM6 with l_diags on a 55-level column 550 m deep: no level midpoint at or above 1 km AGL, where
       mpas_atmphys_driver_microphysics.F:722-724 read zp(kte+1) past the column (Error); a 30 km column runs.
+  hardening_columns.py thompson_1km <test_thompson_column> <work dir> <Thompson tables dir> [--vs <cpu program>]
+      Thompson with l_diags on the same shallow column: mpas_atmphys_driver_microphysics.F:774-776 read zp(kte+1)
+      (Error, as WSM6's); a 30 km column runs.
   hardening_columns.py mcica <test_radiation_column> <work dir> <tables dir> <lw tables> <sw tables> [--vs ...]
       RRTMG on 2-level columns (maximum-random overlap): 3 radiation layers, where the KISS seed of MCICA_SUBCOL
       reads the bottom four (Error); 3 levels (4 layers) run.
@@ -18,7 +21,8 @@ the two programs must be the same bytes (the GPU build against the CPU build).
       Noah (USGS) on a restart with a land point of vegetation category 0 (REDPRM reads its tables at 0: Error), a
       cold start with soil category 31 (above SOILPARM's 19: Error), a cold start without config_sfc_snowalbedo and
       vegetation category 0 (MAXALB(0): Error), a vegetation table whose cropland has NROOT = 0 on a vegetated point
-      (CANRES reads ZSOIL(0): Error); the unmodified points run.
+      (CANRES reads ZSOIL(0): Error) and also LAIMIN = LAIMAX = 0 (XLAI = 0: TRANSP would read the previous point's
+      PC, Error); the unmodified points run.
 """
 import os
 import shutil
@@ -92,6 +96,17 @@ def main():
         expect_run([prog, work / "deep.bin", work / "deep.out", "l_diags"], work / "deep.out",
                    "WSM6 l_diags, 55 levels 30 km deep",
                    vs and [vs, work / "deep.bin", work / "deep_vs.out", "l_diags"], work / "deep_vs.out")
+    elif case == "thompson_1km":
+        tables = args[3]
+        cols = HERE / "thompson_column" / "columns.py"
+        make([cols, "make", work / "shallow.bin", 7, 55, 1, 55, 60.0, 7, 550.0])
+        expect_error([prog, work / "shallow.bin", work / "shallow.out", work / "shallow_init.bin", tables, "l_diags"],
+                     "refl10cm_1km: no level midpoint at or above 1 km AGL", "Thompson l_diags, 55 levels 550 m deep")
+        make([cols, "make", work / "deep.bin", 7, 55, 2, 55, 60.0, 8])
+        expect_run([prog, work / "deep.bin", work / "deep.out", work / "deep_init.bin", tables, "l_diags"],
+                   work / "deep.out", "Thompson l_diags, 55 levels 30 km deep",
+                   vs and [vs, work / "deep.bin", work / "deep_vs.out", work / "deep_vs_init.bin", tables, "l_diags"],
+                   work / "deep_vs.out")
     elif case == "mcica":
         tables, lw, sw = args[3:6]
         cols = HERE / "radiation_column" / "columns.py"
@@ -154,15 +169,16 @@ def main():
         (t0 / "VEGPARM.TBL").write_text("\n".join(veg))
         expect_error([prog, work / "cold.bin", work / "o4.out", t0], "NROOT = 0 (CANRES reads ZSOIL(0))",
                      "Noah, cropland with NROOT = 0")
-        # and with LAIMIN = LAIMAX = 0: XLAI = 0 skips CANRES, TRANSP is reached
+        # and with LAIMIN = LAIMAX = 0: XLAI = 0 skips CANRES, so TRANSP would read the PC of the previous point
+        # (MPAS: lsm's variable), refused before it (and before TRANSP's division by NROOT)
         t1 = work / "tables_nroot0_lai0"
         shutil.copytree(t0, t1)
         fields[8] = fields[8].replace(fields[8].strip(), "0.00")
         fields[9] = fields[9].replace(fields[9].strip(), "0.00")
         veg[k] = ",".join(fields)
         (t1 / "VEGPARM.TBL").write_text("\n".join(veg))
-        expect_error([prog, work / "cold.bin", work / "o5.out", t1], "NROOT = 0 (TRANSP divides by NROOT)",
-                     "Noah, cropland with NROOT = 0 and no leaves")
+        expect_error([prog, work / "cold.bin", work / "o5.out", t1],
+                     "with XLAI <= 0 (TRANSP reads the PC of the previous point)", "Noah, cropland with no leaves")
         expect_run([prog, work / "cold.bin", work / "cold.out", tables], work / "cold.out", "Noah cold start",
                    vs and [vs, work / "cold.bin", work / "cold_vs.out", tables], work / "cold_vs.out")
         expect_run([prog, work / "restart.bin", work / "restart.out", tables], work / "restart.out", "Noah restart",

@@ -174,3 +174,11 @@ foreach(item
   cppmpas_gpu_props(mpi_gpu_err_${name} FIXTURES_REQUIRED work_dir LABELS mpi)
   set_tests_properties(mpi_gpu_err_${name} PROPERTIES PROCESSORS 4)
 endforeach()
+# configurations cppmpas_mpi accepts on several ranks and no test here runs (check_physics_supported_on_ranks with
+# gpu: RG's options on 2 and 4 ranks, RGCP's on 4 from an init file): RGKF's Kain-Fritsch on 4 ranks (RGKFP4 is a
+# CPU-build run only), refused on cppmpas_mpi_gpu before the run
+add_test(NAME mpi_gpu_err_rgkf_gpu COMMAND ${GPU} -- ${CMAKE_COMMAND} -E env ${MPI_ENV} ${PY} ${T}/expect_error.py
+  "physics: config_convection_scheme = 'cu_kain_fritsch' on 4 ranks of the GPU build has no verified port" sh -c
+  "${MPIRUN} 4 '${MPI_GPU_EXE}' run '${ref}/init/x1.10242.init.nc' '${W}/x_dir' --namelist '${NML}/RGKF/steps/namelist.atmosphere' --scalars qv,qc,qr,qi,qs,qg --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' --steps 1 --partition '${ref}/${MPI_RG_PART}' || exit 1")
+cppmpas_gpu_props(mpi_gpu_err_rgkf_gpu FIXTURES_REQUIRED work_dir LABELS mpi)
+set_tests_properties(mpi_gpu_err_rgkf_gpu PROPERTIES PROCESSORS 4)

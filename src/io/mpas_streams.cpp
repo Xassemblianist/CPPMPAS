@@ -10,6 +10,7 @@
 #include <sstream>
 
 #include "core/error.hpp"
+#include "core/mpas_timekeeping.hpp"
 #include "io/mpas_reader.hpp"
 #include "io/netcdf_file.hpp"
 #include "io/registry.hpp"
@@ -282,6 +283,13 @@ StreamManager make_stream_manager(const std::vector<StreamSpec>& specs, const Ac
   std::set<std::string> names;
   for (const auto& s : specs) {
     if (!names.insert(s.name).second) throw Error("streams: stream '" + s.name + "' defined twice");
+    // the package no_invariant_stream (mpas_atm_core_interface.F:196-201): off when the streams file has a stream named
+    // 'invariant' with input_interval 'initial_only', whatever its type and packages; MPAS then takes the mesh fields
+    // out of the input and restart streams (Registry.xml:608, 657). CPPMPAS keeps the package on (no reference has
+    // such a stream), so the stream is refused here
+    if (s.name == "invariant" && s.input_interval == "initial_only")
+      throw Error("streams: a stream 'invariant' with input_interval 'initial_only' (the package no_invariant_stream "
+                  "off) has no verified port");
     const bool active = any_active(s.packages, packages);
     // the limited-area 'lbc_in' stream (packages="limited_area") is read by mpas_atm_update_bdy_tend
     // (core_atmosphere/atm_boundaries.hpp setup_lbc_stream checks it), not by the stream loop of atm_core_run
@@ -395,24 +403,45 @@ SurfaceStream make_surface_stream(const std::string& streams_path, const std::st
   return ss;
 }
 
+long latest_record_before(const std::vector<std::string>& xtimes, const std::string& now_stamp, std::string& when) {
+  // MPAS_seekStream, MPAS_STREAM_LATEST_BEFORE (mpas_io_streams.F:271-295): minTimeDiff starts at 10000 days, and a
+  // record at or before the time whose distance to it is smaller than minTimeDiff becomes the record (the first of
+  // equal ones); none: 0, a read error (mpas_atm_core.F:797-801 stops the run). Each xtime is parsed by mpas_set_time:
+  // only the form YYYY-MM-DD_hh:mm:ss, blank- or NUL-padded, has a verified port
+  constexpr long long kWindow = 10000LL * 86400;
+  long record = -1;
+  long long best = kWindow;
+  for (std::size_t k = 0; k < xtimes.size(); ++k) {
+    const std::string& x = xtimes[k];
+    const std::string xt = x.substr(0, 19);
+    if (!is_time_stamp(xt) || x.find_first_not_of(std::string(" \0", 2), 19) != std::string::npos)
+      throw Error("streams: the 'surface' file's xtime '" + x.substr(0, x.find_last_not_of(std::string(" \0", 2)) + 1) +
+                  "' is not YYYY-MM-DD_hh:mm:ss (mpas_set_time's other forms have no verified port)");
+    const long long d = seconds_between(xt, now_stamp);
+    if (d >= 0 && d < best) {
+      record = static_cast<long>(k);
+      best = d;
+      when = xt;
+    }
+  }
+  return record;
+}
+
 void read_surface_stream(const SurfaceStream& s, const Mesh& m, RegistryPools& p, const std::string& now_stamp,
                          std::vector<std::string>& log) {
   const std::string path = s.dir + "/" + s.spec.filename_template;
   const NcFile f = NcFile::open_read(path);
-  // MPAS_STREAM_LATEST_BEFORE: the latest record whose xtime is at or before the clock time (the stamps compare as
-  // strings: YYYY-MM-DD_hh:mm:ss with real-data years)
   const std::size_t nrec = f.dim_len("Time");
-  long record = -1;
-  std::string when;
+  std::vector<std::string> xtimes;
   for (std::size_t k = 0; k < nrec; ++k) {
     const std::vector<char> x = f.get_char("xtime", static_cast<long>(k));
-    const std::string xt = std::string(x.begin(), x.end()).substr(0, 19);
-    if (xt <= now_stamp && (record < 0 || xt > when)) {
-      record = static_cast<long>(k);
-      when = xt;
-    }
+    xtimes.emplace_back(x.begin(), x.end());
   }
-  if (record < 0) throw Error("Error reading input stream surface: " + path + " has no record at or before " + now_stamp);
+  std::string when;
+  const long record = latest_record_before(xtimes, now_stamp, when);
+  if (record < 0)
+    throw Error("Error reading input stream surface: " + path + " has no record at or before " + now_stamp +
+                " and less than 10000 days before it");
   for (const auto& name : s.fields) {
     FArray<real> tmp;
     read_registry_field_record(f, m, name, record, tmp);

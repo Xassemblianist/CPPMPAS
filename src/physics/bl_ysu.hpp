@@ -154,7 +154,6 @@ CPPMPAS_HD inline void get_pblh(
     const T* zw1d,
     const T* dz1d,
     T landsea) {
-  using std::tanh;
 
   constexpr T sbl_lim = static_cast<T>(200.0);
   constexpr T sbl_damp = static_cast<T>(400.0);

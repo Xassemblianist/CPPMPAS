@@ -94,6 +94,10 @@ struct SurfaceStream {
     while (ring <= now) ring += interval;
   }
 };
+// MPAS_seekStream with MPAS_STREAM_LATEST_BEFORE over the records' xtime values: the index of the latest record at or
+// before now_stamp and less than 10000 days before it (its stamp in when), or -1; an xtime that is not
+// YYYY-MM-DD_hh:mm:ss (blank- or NUL-padded) is an error.
+long latest_record_before(const std::vector<std::string>& xtimes, const std::string& now_stamp, std::string& when);
 // The surface stream of streams_path (its <file> list read from that directory); dir: where its file is (default:
 // the directory of streams_path).
 SurfaceStream make_surface_stream(const std::string& streams_path, const std::string& dir, const ActivePackages& packages,

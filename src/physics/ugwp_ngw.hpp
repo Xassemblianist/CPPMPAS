@@ -55,7 +55,7 @@ struct NgwState {
 };
 
 // NG:16-148 ugwpv1_ngw_init on the host: lat_r(1..n_lat) = latCell (MPAS passes the whole array, n_lat = nCells
-// + 1), rdzw / dzu (1..levs), the table latitudes ugwp_taulat(1..ntau_d1y); writes jindx1_tau, jindx2_tau,
+// + 1; the driver passes n_lat = nCells: the garbage cell's jindx / ddy, never read, are not computed), rdzw / dzu (1..levs), the table latitudes ugwp_taulat(1..ntau_d1y); writes jindx1_tau, jindx2_tau,
 // ddy_j1tau, ddy_j2tau (1..n_lat) and the state.
 void ugwpv1_ngw_init(const double* lat_r, int n_lat, int levs, double dtp, const double* rdzw, const double* dzu,
                      int ntau_d1y, double knob_ugwp_tauamp, const double* ugwp_taulat, int* jindx1_tau,
