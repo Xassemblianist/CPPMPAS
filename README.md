@@ -1,5 +1,7 @@
 # CPPMPAS
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24886515.svg)](https://doi.org/10.5281/zenodo.24886515)
+
 CPPMPAS is a C++20 port of MPAS-Atmosphere v8.4.2 in FP64 (`PRECISION=double`). One source tree builds `cppmpas`
 for the CPU with optional OpenMP, `cppmpas_mpi` for several MPI ranks on the CPU, `cppmpas_gpu` for one NVIDIA
 GPU, and `cppmpas_mpi_gpu` for several ranks on a GPU. The GPU backend is CUDA.
@@ -185,6 +187,10 @@ the GPU. Physics initialization, scalar setup and stream I/O run on the host. CU
 and uses a chunked device buffer for column work. Ranks that share a GPU each keep to their share of its memory.
 Where the device supports concurrent managed access, `AsyncRegion` queues kernels on one stream and waits at the
 end. [CUDA test coverage](docs/STATUS.md)
+
+## Citation
+
+Cite CPPMPAS with its concept DOI, which covers every version: [10.5281/zenodo.24886515](https://doi.org/10.5281/zenodo.24886515) (1.0.1: [10.5281/zenodo.24886516](https://doi.org/10.5281/zenodo.24886516)). The citation metadata are in [CITATION.cff](CITATION.cff).
 
 ## License
 
