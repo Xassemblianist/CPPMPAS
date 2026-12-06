@@ -120,7 +120,8 @@ void check_les_supported(const LesConfig& c, const LesContext& x) {
   const real heat = c.config_surface_heat_flux, moist = c.config_surface_moisture_flux,
              drag = c.config_surface_drag_coefficient;
   const bool surface_values =
-      smag_set ? heat == 0.0 && moist == 0.0 && drag == 0.0 : heat == 0.1 && moist == 0.0001 && drag == 0.0013;
+      smag_set ? heat == real(0.0) && moist == real(0.0) && drag == real(0.0)
+               : heat == real(0.1) && moist == real(0.0001) && drag == real(0.0013);
   if (!surface_values)
     no("config_les_model = '" + c.config_les_model + "' with config_surface_heat_flux = " +
        std::to_string(c.config_surface_heat_flux) + ", config_surface_moisture_flux = " +
