@@ -18,7 +18,8 @@ difference from a pinned MPAS executable**. Comparisons use tolerance 0, and `-0
 | Record | Each archive's `provenance.json`; checksums in the [reference index](REFERENCES.md) |
 
 The claim covers this executable, not every build of the source. Another compiler, other flags or MPAS's default
-single-precision build change MPAS's own bits. An FP32 identity build is in progress and is not part of this page.
+single-precision build change MPAS's own bits. The FP32 build against MPAS's `PRECISION=single` executable is on the
+1.1.0 candidate, not on `01e9511`: see [FP32 (1.1.0 candidate)](#fp32-110-candidate).
 
 ## CPU
 
@@ -144,6 +145,40 @@ three runs. Only CPPMPAS was timed on this VM.
 
 MPAS has no timing on the same hardware for the 40,962-cell mesh, so no MPAS comparison is given for it. No timing
 was taken at `01e9511`.
+
+## FP32 (1.1.0 candidate)
+
+This section is about the 1.1.0 candidate (the FP64 1.0.1 code with the FP32 build merged; its sha and full CPU run
+are in the [changelog](../CHANGELOG.md)), not about `01e9511`. The FP32 build (`cppmpas_fp32`, real = float; on CUDA `cppmpas_fp32_gpu`) is compared at tolerance 0 with
+MPAS-Atmosphere 8.4.2 built with `make gfortran CORE=atmosphere PRECISION=single` (MPAS's default precision), with the
+Intel `libmvec` preload of its 4-lane float functions (cppmpas-data `ci/mvec_intel_r4`). The single-precision
+references are the `mpas842-sgl-*` releases of the [reference index](REFERENCES.md#single-precision-references); their
+AMD and Intel runs are identical (refcompare). How the build reproduces MPAS single is in [the FP32 plan](FP32_PLAN.md).
+
+**CPU.** The cases below pass at tolerance 0 in the candidate's full CPU workflow, with their GPU twins skipped
+(CPU build).
+
+| Group | Cases (each: steps 0-10, the forecast's every stream file and, where the reference has one, the restart run) |
+| --- | --- |
+| Idealized | MW, JW, SC (Kessler), the LES models SCLES and SCTKE |
+| `mesoscale_reference` | RG, RGR, RG24; the single changes RGKF, RGTDK, RGNMP, RGCFT, RGSFC, RGTHA, RGUGWP, RGNGW, RGCAM, RGMYNN; the option sets RGRE, RGOV, RGOFF, RGSST, RGIAU, RGOML, RGNMA .. RGNMH; x1.40962: RGDT, RGDEF, RGURB; the limited area RGL, RGLR |
+| `convection_permitting` | RGCP, RGCP24, RGCPR; the single changes RGCPKF, RGCPTDK, RGCPNTK, RGCPNMP, RGCPCFT, RGCPTHA, RGCPCAM, RGCPYSU, RGCPYSO; the option sets RGCPOV, RGCPOFF, RGCPSST, RGCPRE, RGCPRRE; the limited area RGCPL, RGCPLR; the MYNN sets RGMYL, RGMYP, RGMYM, RGMYB, RGMYC, RGMYT, RGMY2 |
+| Column checks | `fp32_thompson_column`, `fp32_mynn_column`, `fp32_cam_column` (MPAS's own scheme code built with MPAS single's flags) |
+
+**CUDA.** Every CPU FP32 test of a real-data case has a GPU twin (`gpu_<name>`), and the steps and init blocks are
+also compared with the CPU FP32 run's (`gpu_fp32_*_vs_cpu`). Proven so far, on one Colab Tesla T4 (`sm_75`, driver
+580.82.07, nvcc 13.0.88), before the merge: MW, JW and SC at `be287fd` (39 of 39 GPU tests; the float libm, the
+float selections and no approximate or min / max instruction in the device code), and RG, RGR, RG24, RGCP, RGCP24,
+RGCPR and the 30 single-change, option-set and LES cases of `mesoscale_reference` at `3a8c0b2` (263 of 263 GPU tests:
+5 checks, 40 MW / JW / SC tests, 218 real-data twins); no bit differed from MPAS single or from the CPU FP32 run.
+The GPU twins of the cases merged later (the CAM radiation, the `convection_permitting` single changes and option
+sets, RGCPL / RGCPLR, the MYNN sets, RGCPYSU, RGCPYSO, RGMYNN) and the GPU proof of the candidate itself are not run yet.
+
+**Not in FP32.** One rank only (no single-precision multi-rank reference; CMake refuses an FP32 MPI build). The
+schemes 'off' other than the convection, the GWDO and the cloud fraction (RGXLW .. RGCPXLSM), the soundings, the
+ozone climatology off, a variable-resolution mesh and any mesh other than x1.10242, x1.40962 or RGL's limited area
+with a physics suite are refused, each with an `err_fp32_*` test. RGXT, RGCPTHAG, the overlap, greenness and
+microphysics-top options, and RGV48 have no single-precision reference.
 
 ## Known gaps
 

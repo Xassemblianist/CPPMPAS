@@ -60,8 +60,12 @@ FP64 build does for PRECISION=double (CONSTITUTION.md). This file is the plan an
   err_fp32_* test (tests/fp32.cmake):
   - check_dycore_supported (atm_dycore.cpp): a scheme other than 'suite' with mesoscale_reference (except the
     verified single changes, fp32_single_change: cu_kain_fritsch, cu_tiedtke, sf_noahmp, sf_monin_obukhov,
-    cld_fraction_thompson, mp_thompson_aerosols, bl_ugwp_gwdo, cam_lw / cam_sw, the convection / GWDO / cloud fraction
-    'off') or convection_permitting (except its verified single changes: cam_lw / cam_sw); config_radt_cld_overlap, config_microphysics_top, config_n_microp, config_greeness_update
+    cld_fraction_thompson, mp_thompson_aerosols, bl_ugwp_gwdo, cam_lw / cam_sw, bl_mynn (RGMYNN), the convection /
+    GWDO / cloud fraction 'off') or convection_permitting (except its verified single changes: cu_kain_fritsch,
+    cu_tiedtke, cu_ntiedtke, sf_noahmp, cld_fraction_thompson, mp_thompson_aerosols, cam_lw / cam_sw, bl_ysu with
+    sf_monin_obukhov_rev or sf_monin_obukhov (RGCPYSU, RGCPYSO), the convection / GWDO / cloud fraction 'off'): the
+    longwave radiation, the microphysics or the land surface 'off' (RGXLW .. RGCPXLSM, FP64 references only) is
+    refused with either suite (err_fp32_physics_scheme, err_fp32_physics_suite); config_radt_cld_overlap, config_microphysics_top, config_n_microp, config_greeness_update
     (config_radt_cld_dcorrlen is refused there too but never reaches it alone; config_oml1d, config_urban_physics and
     the LES models are verified by RGOML, RGURB, SCLES and SCTKE); a variable-resolution mesh (meshDensity other than 1
     anywhere: every reference has 1, so the meshDensity pows are pow(1, x)); a physics suite on another mesh than
@@ -71,7 +75,7 @@ FP64 build does for PRECISION=double (CONSTITUTION.md). This file is the plan an
     verifies (the soundings, the ozone climatology off; config_frac_seaice and config_do_DAcycling are refused by the
     namelist table first: the SST / skin / deep-soil updates (RGSST), config_microp_re (RGRE), the buckets and the
     convection / PBL intervals (RGOV), the albedo options and config_ysu_pblmix (RGOFF) are verified) and every
-    config_mynn_* value off MPAS's default that is not one whole option set of RGMYL .. RGMYT (each set verified by its single reference; a set's value alone, which the FP64 build accepts, stays refused).
+    config_mynn_* value off MPAS's default that is not one whole option set of RGMYL .. RGMYT or RGMY2 (each set verified by its single reference; a set's value alone stays refused, as in the FP64 build).
   - (the lateral boundaries and the IAU are verified by RGL, RGLR and RGIAU: the run command's early refusals are
     gone)
   - CMake: no FP32 MPI build (CPPMPAS_SINGLE_PRECISION with CPPMPAS_MPI).
@@ -169,8 +173,9 @@ convection_permitting RGCPCAM (rgcpcam-002); the single changes of convection_pe
 RGCPTDK (rgcpkftdk-002), RGCPNTK, RGCPNMP (rgcpntknmp-002), RGCPCFT, RGCPTHA (rgcpcfttha-002), and its option sets
 RGCPOV, RGCPOFF (rgcpovoff-002), RGCPSST (rgcpsst-002), RGCPRE / RGCPRRE (rgcpre-002), the limited area RGCPL /
 RGCPLR (rgcpl-002); the MYNN option sets RGMYL, RGMYP (rgmylp-002), RGMYM, RGMYB (rgmymb-002), RGMYC (rgmycd-002),
-RGMYT (rgmyt2-002), each set whole. RGCPYSU / RGCPYSO (rgcpys-002), RGMYNN (rgmynn-002) and RGMY2 (rgmyt2-002) have
-single references, but this code base has no FP64 port of them yet. AMD and Intel references
+RGMYT (rgmyt2-002), each set whole; RGMY2 (closure 2.0, rgmyt2-002); the PBL / surface-layer pairs RGCPYSU and
+RGCPYSO (convection_permitting with YSU and the revised or the original MM5 surface layer, rgcpys-002) and RGMYNN
+(mesoscale_reference with MYNN, rgmynn-002), identical on their first run (CI 47609780799; no numeric change). AMD and Intel references
 are identical (refcompare). mpas842-sgl-rg-001 / -002 (RG, mesoscale_reference) exist for phase 2. Lane rules read
 from the single executable so far: atm_recover_large_step_variables, atm_init_coupled_diagnostics,
 atm_initialize_deformation_weights (sphere path), Kessler's sedimentation and production loops (n >= 4); the

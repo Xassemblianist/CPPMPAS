@@ -28,6 +28,16 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   VM, CPPMPAS `c072a36` ran the 6 h RG120 and RGCP120 forecasts 6.4 and 3.3 times as fast as CPPMPAS `ab21efb`.
   Every timed CPPMPAS run matched its reference at tolerance 0.
   See [speed measurements](VERIFICATION.md#speed) and the [timing report](../tools/timing/README.md).
+- **FP32 (1.1.0 candidate).** On the 1.1.0 candidate, not on `01e9511`: `cppmpas_fp32` (real = float) against MPAS
+  8.4.2 `PRECISION=single` (`mpas842-sgl-*`), at tolerance 0, one rank. Verified on the CPU: MW, JW, SC, SCLES,
+  SCTKE; RG, RGR, RG24 and `mesoscale_reference`'s single changes and option sets (RGKF, RGTDK, RGNMP, RGCFT, RGSFC,
+  RGTHA, RGUGWP, RGNGW, RGCAM, RGMYNN, RGRE, RGOV, RGOFF, RGSST, RGIAU, RGOML, RGNMA .. RGNMH, RGDT, RGDEF, RGURB, RGL,
+  RGLR); RGCP, RGCP24, RGCPR and `convection_permitting`'s (RGCPKF, RGCPTDK, RGCPNTK, RGCPNMP, RGCPCFT, RGCPTHA,
+  RGCPCAM, RGCPYSU, RGCPYSO, RGCPOV, RGCPOFF, RGCPSST, RGCPRE, RGCPRRE, RGCPL, RGCPLR, RGMYL, RGMYP, RGMYM, RGMYB,
+  RGMYC, RGMYT, RGMY2). On CUDA (`cppmpas_fp32_gpu`, a Tesla T4 before the merge): MW, JW, SC, SCLES, SCTKE, RG, RGR, RG24, RGCP,
+  RGCP24, RGCPR and the `mesoscale_reference` cases above but RGCAM and RGMYNN; the other cases have GPU tests that
+  have not run yet. Everything else is refused in the FP32 build (an `err_fp32_*` test each). See
+  [FP32 verification](VERIFICATION.md#fp32-110-candidate) and the [FP32 plan](FP32_PLAN.md).
 - **RG.** Both builds match `mpas842-dbl-rg-004` for the checked fields at steps 0 through 10 and all
   702 variables in the 5 forecast stream files.
 - **RGCP, RGCP24.** RG and RG24 with the `convection_permitting` suite (Thompson, Grell-Freitas, MYNN
@@ -457,5 +467,5 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   long suites, respectively. The CPU build skips the GPU tests. At `01e9511`, the CPU workflow (run 47456695388)
   passed all 4,946 CPU tests (2,860 short, 2,086 long), the several-rank tests included.
 
-Open work includes FP32 identity (in progress), larger meshes, more MPI ranks, runs on
+Open work includes the GPU proof of the FP32 candidate and FP32 beyond one rank, larger meshes, more MPI ranks, runs on
 several GPUs and performance work. See the [known gaps](VERIFICATION.md#known-gaps).

@@ -2,6 +2,23 @@
 
 The dates below are milestone commit dates.
 
+## 1.1.0 candidate (unreleased)
+
+The FP64 1.0.1 code with the FP32 build merged: `cppmpas_fp32` (real = float) and, on CUDA, `cppmpas_fp32_gpu`,
+bit-identical to MPAS-Atmosphere 8.4.2 `PRECISION=single` at tolerance 0 on one rank. The FP64 results are those of
+1.0.0 until the candidate's own GPU proof. [FP32 verification](docs/VERIFICATION.md#fp32-110-candidate)
+
+- **FP32 on the CPU.** MW, JW, SC, the LES models, RG, RGR, RG24, RGCP, RGCP24, RGCPR and the single changes, option
+  sets and MYNN sets of both suites listed in the [case catalog](docs/STATUS.md), each with its `mpas842-sgl-*`
+  reference; the Thompson, MYNN and CAM column checks in FP32. Everything else is refused in the FP32 build, with an
+  `err_fp32_*` test each. Candidate run: pending.
+- **FP32 on CUDA.** A GPU twin of every real-data FP32 test. Proven before the merge on a Tesla T4 for MW, JW, SC and
+  36 real-data cases (263 of 263 GPU tests at `3a8c0b2`); the candidate's GPU proof is pending.
+- **CI.** `tools/ci/ci_submit.sh` splits a plan of more than 256 test jobs (GitHub's matrix limit) into runs of at most
+  256 jobs by the tests' cases (`tools/ci/split_plan.py`) and merges their summaries.
+- **Citation.** The Zenodo concept DOI [10.5281/zenodo.24886515](https://doi.org/10.5281/zenodo.24886515) in the README
+  and `CITATION.cff`.
+
 ## 1.0.1 (2026-12-06)
 
 Documents only, for the archived release: `CITATION.cff` with the version and date. The code and every result are
