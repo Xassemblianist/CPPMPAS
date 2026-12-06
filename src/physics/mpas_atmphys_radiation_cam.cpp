@@ -262,6 +262,49 @@ struct CamColumnKernel {
   }
 };
 
+#if defined(CPPMPAS_USE_CUDA)
+// The host's check, before each launch, that every array the column kernel reads or writes through a pointer is
+// managed or device memory (core/backend.hpp require_device_visible): the tables (dev_tables and the store the
+// CamTables pointers point into), abstot / absnxt / emstot, the ozone and aerosol levels (FP32: the r8 copies pin8 /
+// hybi8; FP64: the pools' pin / m_hybi) and every pool view the kernel was given (a null view, one a run without that
+// field never reads, is skipped). An array left in host memory is then an Error naming it, not an invalid read in
+// the kernel (the FP32 pin8 / hybi8 were std::vectors: radozn's pin read faulted on the GPU).
+void check_device_arrays(const CamColumnKernel& K, const cam::CamTables& T) {
+  auto req = [](const void* p, const char* what) { gpu::require_device_visible(p, what); };
+  auto opt = [](const void* p, const char* what) {
+    if (p) gpu::require_device_visible(p, what);
+  };
+  req(K.T, "camrad: the CAM tables (dev_tables)");
+  req(T.ah2onw, "camrad: ah2onw"); req(T.eh2onw, "camrad: eh2onw"); req(T.ah2ow, "camrad: ah2ow");
+  req(T.cn_ah2ow, "camrad: cn_ah2ow"); req(T.cn_eh2ow, "camrad: cn_eh2ow"); req(T.ln_ah2ow, "camrad: ln_ah2ow");
+  req(T.ln_eh2ow, "camrad: ln_eh2ow");
+  req(T.ksul, "camrad: ksul"); req(T.wsul, "camrad: wsul"); req(T.gsul, "camrad: gsul");
+  req(T.ksslt, "camrad: ksslt"); req(T.wsslt, "camrad: wsslt"); req(T.gsslt, "camrad: gsslt");
+  req(T.kcphil, "camrad: kcphil"); req(T.wcphil, "camrad: wcphil"); req(T.gcphil, "camrad: gcphil");
+  req(K.abstot, "camrad: abstot"); req(K.absnxt, "camrad: absnxt"); req(K.emstot, "camrad: emstot");
+#if defined(CPPMPAS_SINGLE_PRECISION)
+  req(K.pin8, "camrad: pin8 (the r8 pin)");
+  req(K.hybi8, "camrad: hybi8 (the r8 m_hybi(:,1))");
+#else
+  req(K.pin.p, "camrad: pin");
+  req(K.m_hybi.p, "camrad: m_hybi");
+#endif
+  req(K.ozmixm.p, "camrad: ozmixm");
+  for (int n = 1; n <= K.naer_c; ++n) req(K.aerosols[n].p, "camrad: aerosols");
+  req(K.m_ps.p, "camrad: m_ps");
+  opt(K.latCell.p, "camrad: latCell"); opt(K.lonCell.p, "camrad: lonCell"); opt(K.sfc_albedo.p, "camrad: sfc_albedo");
+  opt(K.sfc_emiss.p, "camrad: sfc_emiss"); opt(K.skintemp.p, "camrad: skintemp"); opt(K.snow.p, "camrad: snow");
+  opt(K.xice.p, "camrad: xice"); opt(K.xland.p, "camrad: xland"); opt(K.cldfrac.p, "camrad: cldfrac");
+  opt(K.qv_p.p, "camrad: qv_p"); opt(K.qc_p.p, "camrad: qc_p"); opt(K.qi_p.p, "camrad: qi_p");
+  opt(K.qs_p.p, "camrad: qs_p"); opt(K.t_p.p, "camrad: t_p"); opt(K.pres2_hyd_p.p, "camrad: pres2_hyd_p");
+  opt(K.pres_hyd_p.p, "camrad: pres_hyd_p"); opt(K.zmid_p.p, "camrad: zmid_p"); opt(K.pi_p.p, "camrad: pi_p");
+  for (const auto* v : {&K.rthratenlw, &K.rthratensw, &K.swupt, &K.swuptc, &K.swdnt, &K.swdntc, &K.swupb, &K.swupbc,
+                        &K.swdnb, &K.swdnbc, &K.lwupt, &K.lwuptc, &K.lwdnt, &K.lwdntc, &K.lwupb, &K.lwupbc, &K.lwdnb,
+                        &K.lwdnbc, &K.glw, &K.lwcf, &K.olrtoa, &K.gsw, &K.swcf, &K.coszr})
+    opt(v->p, "camrad: an output pool field");
+}
+#endif
+
 // camrad (RC:197-787) on its..ite with dolw / dosw; radt in minutes. The values of the call on the host, the columns
 // in CamColumnKernel.
 void camrad(bool dolw, bool dosw, real xtime_s, real radt, RadiationPools& m, CamPools& cp, const PhysicsVars& v,
@@ -386,10 +429,16 @@ void camrad(bool dolw, bool dosw, real xtime_s, real radt, RadiationPools& m, Ca
   K.cldfrac = m.cldfrac; K.pin = m.pin; K.ozmixm = m.ozmixm; K.m_hybi = cp.m_hybi; K.m_ps = cp.m_ps;
   for (int n = 1; n <= naer_c; ++n) K.aerosols[n] = cp.aerosols[n];
 #if defined(CPPMPAS_SINGLE_PRECISION)
-  cam.pin8.assign(std::size_t(levsiz), real(0.0));
-  for (int k = 1; k <= levsiz; ++k) cam.pin8[std::size_t(k - 1)] = m.pin(k);
-  cam.hybi8.assign(std::size_t(paerlev), real(0.0));
-  for (int k = 1; k <= paerlev; ++k) cam.hybi8[std::size_t(k - 1)] = cp.m_hybi(k, 1);
+  {
+    // the kernel reads them: FStorage (managed memory in the CUDA build), filled on the host through the iterator
+    // constructor, whose block no launch still queued in physics_driver's AsyncRegion uses (core/field.hpp; assign
+    // with a fill value would queue a device fill the host writes could precede)
+    std::vector<double> p8(static_cast<std::size_t>(levsiz)), h8(static_cast<std::size_t>(paerlev));
+    for (int k = 1; k <= levsiz; ++k) p8[std::size_t(k - 1)] = m.pin(k);
+    for (int k = 1; k <= paerlev; ++k) h8[std::size_t(k - 1)] = cp.m_hybi(k, 1);
+    cam.pin8 = FStorage<double>(p8.begin(), p8.end());
+    cam.hybi8 = FStorage<double>(h8.begin(), h8.end());
+  }
   K.pin8 = cam.pin8.data();
   K.hybi8 = cam.hybi8.data();
 #else
@@ -407,6 +456,7 @@ void camrad(bool dolw, bool dosw, real xtime_s, real radt, RadiationPools& m, Ca
   // the bytes of one column (the Column and its arrays, about 0.3 MB at 55 levels)
   const std::size_t bpc = cam::Column::block_bytes(T, pver, levsiz, num_months, paerlev);
 #if defined(CPPMPAS_USE_CUDA)
+  check_device_arrays(K, T);
   // one thread per column, each in its bpc bytes of the column work buffer (in chunks of columns when the buffer
   // does not hold every column: core/column_work.hpp)
   column_for(its, ite, bpc, [=] CPPMPAS_LAMBDA(int i, const ColumnWork& w) {

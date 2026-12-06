@@ -520,11 +520,26 @@ FP32_GPU_MUTATIONS = [
 ]
 
 
+# The device-visibility check of the CAM column kernel's arrays (mpas_atmphys_radiation_cam.cpp check_device_arrays,
+# core/backend_cuda.cu device_visible): the FP32 RGCAM run and gpu_backend. Appended last, so the numbers of the
+# mutants above stay.
+CAM_VISIBLE_GPU_MUTATIONS = [
+    # FP32: the kernel's r8 pin in host memory again (the std::vector of f9646d6, whose read in radozn faulted on the
+    # GPU): camrad's device-visibility check (check_device_arrays) refuses the launch
+    (CAMD, "  K.pin8 = cam.pin8.data();",
+     "  static std::vector<double> host_pin8;\n  host_pin8.assign(cam.pin8.begin(), cam.pin8.end());\n"
+     "  K.pin8 = host_pin8.data();", ["gpu_fp32_dycore_run_RGCAM"]),
+    # the device-visibility check passes host memory (core/backend_cuda.cu device_visible)
+    (BC, "  return a.type == cudaMemoryTypeManaged || a.type == cudaMemoryTypeDevice;", "  return true;",
+     ["gpu_backend"]),
+]
+
+
 def mutants():
     return ([m for m in GPU_MUTATIONS] + [cpu_mutant(p) + (t,) for p, t in CPU_MUTANTS] + PHYSICS_MUTATIONS +
             HARDENING_MUTATIONS + [cpu_mutant(p) + (t,) for p, t in RESTART_MUTANTS] + CP_GPU_MUTATIONS +
             PERF_GPU_MUTATIONS + ASYNC_GPU_MUTATIONS + ASYNC2_GPU_MUTATIONS + THA_GPU_MUTATIONS + CAM_GPU_MUTATIONS +
-            MPI_GPU_MUTATIONS + BUDGET_GPU_MUTATIONS + FP32_GPU_MUTATIONS)
+            MPI_GPU_MUTATIONS + BUDGET_GPU_MUTATIONS + FP32_GPU_MUTATIONS + CAM_VISIBLE_GPU_MUTATIONS)
 
 
 def build(b):

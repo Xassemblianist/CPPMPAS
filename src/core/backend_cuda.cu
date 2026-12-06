@@ -183,6 +183,22 @@ void* managed_alloc(std::size_t bytes) {
 void managed_free(void* p) noexcept {
   if (p && cudaFree(p) != cudaSuccess) (void)cudaGetLastError();
 }
+bool device_visible(const void* p) noexcept {
+  if (!p) return false;
+  cudaPointerAttributes a{};
+  if (cudaPointerGetAttributes(&a, p) != cudaSuccess) {
+    (void)cudaGetLastError();
+    return false;
+  }
+  return a.type == cudaMemoryTypeManaged || a.type == cudaMemoryTypeDevice;
+}
+void require_device_visible(const void* p, const char* what) {
+  if (device_visible(p)) return;
+  char msg[384];
+  std::snprintf(msg, sizeof msg, "%s: the array at %p is not device memory (managed or device): a kernel cannot read it",
+                what, p);
+  throw Error(msg);
+}
 
 // The cache of managed blocks. Sizes are rounded up to a class (512 B below 1 MiB, 64 KiB above), and a block is
 // reused only for its own class. Before a new block is allocated, the cache is freed when the live and cached bytes

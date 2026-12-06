@@ -30,6 +30,9 @@
 //     (cudaDevAttrConcurrentManagedAccess); without it every launch waits, as outside a region;
 // 16. with the region timers on (CPPMPAS_TIMERS, set by the test), a kernel_fail inside a timed region of an
 //     AsyncRegion is still the Error of the region's end (the timer's wait at its end leaves it recorded).
+// 17. device_visible / require_device_visible (the host's check of a kernel's arrays before its launch, as camrad's):
+//     true for an FStorage block (also an element inside it) and device memory; false for null, a std::vector's
+//     block and a static host array, for which require_device_visible is an Error naming the array.
 // Checks 13-15's queued expectations need concurrent managed access; without it they print a skip.
 //
 // usage: test_gpu_backend    exit 0 ok, 1 failure, 77 no CUDA device
@@ -38,6 +41,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <string>
+#include <vector>
 
 #include "core/backend.hpp"
 #include "core/column_work.hpp"
@@ -381,6 +385,28 @@ int main() {
     });
     check(tmsg == "test_gpu_backend: timed element 3 failed",
           "a kernel_fail in a timed region of an AsyncRegion is the Error of the region's end");
+  }
+
+  // 17. the device-visibility check of a kernel's arrays
+  {
+    FStorage<double> fs(64, 1.0);
+    std::vector<double> hv(64, 1.0);
+    static double hs[64] = {};
+    void* dm = nullptr;
+    const bool dm_ok = cudaMalloc(&dm, 256) == cudaSuccess;
+    check(gpu::device_visible(fs.data()) && gpu::device_visible(fs.data() + 63),
+          "device_visible: an FStorage block and an element inside it");
+    check(dm_ok && gpu::device_visible(dm), "device_visible: device memory (cudaMalloc)");
+    check(!gpu::device_visible(nullptr) && !gpu::device_visible(hv.data()) && !gpu::device_visible(hs),
+          "device_visible: false for null, a std::vector's block and a static host array");
+    check(error_of([&] { gpu::require_device_visible(fs.data(), "test_gpu_backend: fs"); }).empty(),
+          "require_device_visible: no Error for an FStorage block");
+    const std::string vmsg = error_of([&] { gpu::require_device_visible(hv.data(), "test_gpu_backend: hv"); });
+    check(vmsg.rfind("test_gpu_backend: hv: ", 0) == 0 && vmsg.find("not device memory") != std::string::npos,
+          "require_device_visible: a std::vector's block is an Error naming the array");
+    check(!error_of([&] { gpu::require_device_visible(nullptr, "test_gpu_backend: null"); }).empty(),
+          "require_device_visible: null is an Error");
+    if (dm_ok) (void)cudaFree(dm);
   }
 
   std::printf("%s\n", failures ? "FAILED" : "all checks passed");

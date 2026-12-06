@@ -157,6 +157,12 @@ std::string memory_report();
 std::string describe();
 void* managed_alloc(std::size_t bytes);  // cudaMallocManaged; Error when the device memory is short
 void managed_free(void* p) noexcept;
+// true when a kernel may read p: managed or device memory (cudaPointerGetAttributes). false for null and for host
+// memory (a std::vector's block, a static array), which a kernel reads as an invalid address.
+bool device_visible(const void* p) noexcept;
+// Error "<what>: ... not device memory" unless device_visible(p): the host's check of a kernel's arrays before its
+// launch, so an array left in host memory is an Error naming it instead of a fault inside the kernel
+void require_device_visible(const void* p, const char* what);
 // The process's cache of managed blocks (core/field.hpp ManagedVector): managed_take returns a block of at least
 // bytes, a cached one of the same size class when there is one, else a new one (managed_alloc; the cache is freed
 // first when the new block would not fit the device beside it); managed_give puts it back in the cache. Error as
