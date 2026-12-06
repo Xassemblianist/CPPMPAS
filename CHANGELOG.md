@@ -11,7 +11,10 @@ bit-identical to MPAS-Atmosphere 8.4.2 `PRECISION=single` at tolerance 0 on one 
 - **FP32 on the CPU.** MW, JW, SC, the LES models, RG, RGR, RG24, RGCP, RGCP24, RGCPR and the single changes, option
   sets and MYNN sets of both suites listed in the [case catalog](docs/STATUS.md), each with its `mpas842-sgl-*`
   reference; the Thompson, MYNN and CAM column checks in FP32. Everything else is refused in the FP32 build, with an
-  `err_fp32_*` test each. Candidate run: pending.
+  `err_fp32_*` test each. The full CPU workflow at `7291958` (split into runs 47616350150 and 47616360851) passed
+  every test but the FP32 runs without the physics suite, which two option checks of 1.0 refused in float (a float
+  compared with a double literal); fixed in `40ef8f8` and `ad8698b` (FP64 unchanged), whose MW, JW, SC, SCLES,
+  SCTKE FP32 tests and unit, namelist, error and init tests passed (run 47648917532).
 - **FP32 on CUDA.** A GPU twin of every real-data FP32 test. Proven before the merge on a Tesla T4 for MW, JW, SC and
   36 real-data cases (263 of 263 GPU tests at `3a8c0b2`); the candidate's GPU proof is pending.
 - **CI.** `tools/ci/ci_submit.sh` splits a plan of more than 256 test jobs (GitHub's matrix limit) into runs of at most

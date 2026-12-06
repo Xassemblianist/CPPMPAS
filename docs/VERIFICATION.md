@@ -155,8 +155,11 @@ Intel `libmvec` preload of its 4-lane float functions (cppmpas-data `ci/mvec_int
 references are the `mpas842-sgl-*` releases of the [reference index](REFERENCES.md#single-precision-references); their
 AMD and Intel runs are identical (refcompare). How the build reproduces MPAS single is in [the FP32 plan](FP32_PLAN.md).
 
-**CPU.** The cases below pass at tolerance 0 in the candidate's full CPU workflow, with their GPU twins skipped
-(CPU build).
+**CPU.** The cases below pass at tolerance 0 on the CPU (their GPU twins are skipped in the CPU build): the full CPU
+workflow at `7291958` (runs 47616350150 and 47616360851, one plan split in two) passed 5,273 of 5,307 CPU tests,
+every FP64 test among them; the 34 others were the FP32 runs without the physics suite and their comparisons,
+refused by two option checks that compared a float with a double literal. After the fixes (`40ef8f8`, `ad8698b`)
+run 47648917532 passed those cases' FP32 tests with the unit, namelist, error and init tests (240 of 240).
 
 | Group | Cases (each: steps 0-10, the forecast's every stream file and, where the reference has one, the restart run) |
 | --- | --- |
