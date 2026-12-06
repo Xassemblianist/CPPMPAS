@@ -598,8 +598,8 @@ void check_physics_supported(const PhysicsConfig& c) {
                 "off RG's value has no verified port in the FP32 build");
   // the config_mynn_* options: MPAS's defaults (RGCP, mpas842-sgl-rgcp-002) or exactly one whole option set of the
   // single-precision references RGMYL, RGMYP (mpas842-sgl-rgmylp-002), RGMYM, RGMYB (rgmymb-002), RGMYC
-  // (rgmycd-002), RGMYT (rgmyt2-002); a single value of a set alone (which the FP64 build accepts) is no reference's
-  // run
+  // (rgmycd-002), RGMYT and RGMY2 (closure 2.0; rgmyt2-002); a single value of a set alone is no reference's run (the
+  // FP64 build refuses it too, mynn_options_refused, with its own message)
   if (const std::vector<std::string> v = mynn_changes(c); !v.empty()) {
     bool whole = false;
     for (const auto& set : mynn_sets())

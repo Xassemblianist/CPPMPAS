@@ -242,9 +242,14 @@ fp32_set_props(fp32_dycore_run_RGR_restart PROPERTIES FIXTURES_SETUP fp32_dycore
 fp32_add_test(NAME fp32_dycore_RGR_restart_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
   ${REF32_RGR}/restart ${W}/fp32_dycore_RGR ${W}/fp32_dycore_RGR.json 5 712)
 fp32_set_props(fp32_dycore_RGR_restart_all PROPERTIES FIXTURES_REQUIRED fp32_dycore_RGR)
-# mesoscale_reference in the FP32 build: every single change the namelist's verified list accepts (core/namelist.cpp)
-# has a single-precision reference since RGCAM (atm_dycore.cpp fp32_single_change), so no mesoscale_reference input
-# reaches that refusal (err_fp32_physics_scheme, its CAM input, is gone)
+# mesoscale_reference in the FP32 build: only with every scheme 'suite' or one of the single changes the single
+# references verify (atm_dycore.cpp fp32_single_change). One scheme 'off' other than the convection, the GWDO or the
+# cloud fraction (RGXLW, RGXMP, RGXLSM, RGCPXLW, RGCPXMP, RGCPXLSM: FP64 references only) is refused before the run:
+# RG's steps namelist with config_radt_lw_scheme = 'off' (RGXLW's change), RGCP's with config_lsm_scheme = 'off'
+# (RGCPXLSM's change)
+set(edit32 "s/config_physics_suite = 'mesoscale_reference'/&\\n    config_radt_lw_scheme = 'off'/")
+add_test(NAME err_fp32_physics_scheme COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "mkdir -p '${W}' && sed \"${edit32}\" '${REF32_RG}/steps/namelist.atmosphere' > '${W}/err_fp32_physics_scheme.nml' && grep -q \"config_radt_lw_scheme = 'off'\" '${W}/err_fp32_physics_scheme.nml' && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"a scheme other than 'suite' with config_physics_suite = 'mesoscale_reference' has no verified port in the FP32 build\" '${EXE32}' run '${INIT32_RG}' '${W}/err_fp32_physics_scheme' --namelist '${W}/err_fp32_physics_scheme.nml' --scalars qv,qc,qr,qi,qs,qg --steps 1 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
 # RG24 (mpas842-sgl-rg24-001, label long): RG's 24 h forecast as the reference made it (history and diagnostics every
 # 3 h, the restart file at 12:10): every file of its forecast directory, every variable and attribute
 set(REF32_RG24 ${CPPMPAS_REFS_DIR}/mpas842-sgl-rg24-001/RG24)
@@ -434,6 +439,10 @@ endforeach()
 # of RGMYP's set, which the FP64 build accepts alone): only whole sets are verified in FP32
 add_test(NAME err_fp32_mynn COMMAND ${ERR32}
   "mkdir -p '${W}' && ${EDIT_NML_S} '${REF32_RGCP}/steps/namelist.atmosphere' '${W}/err_fp32_mynn.nml' physics config_mynn_cloudpdf 0 && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"the MYNN option config_mynn_cloudpdf = 0 (a config_mynn_* value off MPAS's default) has no verified port in the FP32 build\" '${EXE32}' run '${REF32_RGCP}/init/x1.10242.init.nc' '${W}/err_fp32_mynn' --namelist '${W}/err_fp32_mynn.nml' ${RGCP32_ARGS} --steps 1")
+# convection_permitting with one scheme 'off' that only FP64 references run (RGCP's steps namelist with
+# config_lsm_scheme = 'off', RGCPXLSM's change): refused before the run (atm_dycore.cpp fp32_single_change)
+add_test(NAME err_fp32_physics_suite COMMAND ${ERR32}
+  "mkdir -p '${W}' && ${EDIT_NML_S} '${REF32_RGCP}/steps/namelist.atmosphere' '${W}/err_fp32_physics_suite.nml' physics config_lsm_scheme \"'off'\" && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"a scheme other than 'suite' with config_physics_suite = 'convection_permitting' has no verified port in the FP32 build\" '${EXE32}' run '${REF32_RGCP}/init/x1.10242.init.nc' '${W}/err_fp32_physics_suite' --namelist '${W}/err_fp32_physics_suite.nml' ${RGCP32_ARGS} --steps 1")
 # meshes: RGCP's init with one cell of meshDensity 0.5; with 54 levels; MW's mesh (1600 cells) cut to 55 levels with
 # RGCP's namelist
 foreach(spec "mesh_density|density|${REF32_RGCP}/init/x1.10242.init.nc|a variable-resolution mesh (meshDensity other than 1) has no verified port in the FP32 build"
@@ -591,6 +600,15 @@ cppmpas_fp32_rg_case(RGMYB mpas842-sgl-rgmymb-002 ${_cp} 187 7 1045 "" 0 0 7200 
 cppmpas_fp32_rg_case(RGMYC mpas842-sgl-rgmycd-002 ${_cp} 187 7 1045 "" 0 0 7200 ARGS --thompson '@REF@/tables')
 cppmpas_fp32_rg_case(RGMYT mpas842-sgl-rgmyt2-002 ${_cp} 187 7 1045 restart.2026-10-12_03.10.00.nc 3 573 7200
   ARGS --thompson '@REF@/tables')
+# RGMY2: MYNN closure 2.0 on RGCP24's package (mpas842-sgl-rgmyt2-002: steps 0-10, the 6 h forecast, as RGMYP)
+cppmpas_fp32_rg_case(RGMY2 mpas842-sgl-rgmyt2-002 ${_cp} 187 7 1045 "" 0 0 7200 ARGS --thompson '@REF@/tables')
+# The PBL / surface-layer pairs no suite runs (cppmpas-data ci/rgpbl): YSU with the revised (RGCPYSU) or the original
+# (RGCPYSO) MM5 surface layer on RGCP24's package (mpas842-sgl-rgcpys-002), MYNN with its surface layer on RG24's
+# package (RGMYNN, mpas842-sgl-rgmynn-002: WSM6's scalars and MYNN's ni, no Thompson tables): steps 0-10, the 24 h
+# forecast (19 files) and the restart run from the 12:10 checkpoint (7 files)
+cppmpas_fp32_rg_case(RGCPYSU mpas842-sgl-rgcpys-002 ${_cp} 187 19 2202 ${_c12} 7 942 7200 ARGS --thompson '@REF@/tables')
+cppmpas_fp32_rg_case(RGCPYSO mpas842-sgl-rgcpys-002 ${_cp} 187 19 2202 ${_c12} 7 942 7200 ARGS --thompson '@REF@/tables')
+cppmpas_fp32_rg_case(RGMYNN mpas842-sgl-rgmynn-002 qv,qc,qr,qi,qs,qg,ni 176 19 2203 ${_c12} 7 949 7200)
 # ---------------------------------------------------------------------------------------------------------------
 # FP32 on CUDA (cppmpas_fp32_gpu, CMake options CPPMPAS_ENABLE_CUDA + CPPMPAS_FP32_GPU): the CUDA build's kernels in
 # float, with glibc 2.41's float functions and libmvec's 4-lane float lanes on the device (core/libm.hpp). The same

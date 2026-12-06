@@ -210,7 +210,8 @@ void check_dycore_supported(const DycoreConfig& c, const Mesh& m, const State& s
   // RGCP24's package: Kain-Fritsch, the original and the New Tiedtke (RGCPKF, RGCPTDK: mpas842-sgl-rgcpkftdk-002;
   // RGCPNTK), Noah-MP (RGCPNMP: rgcpntknmp-002), Thompson's cloud fraction and the aerosol-aware Thompson (RGCPCFT,
   // RGCPTHA: rgcpcfttha-002), the CAM radiation (RGCPCAM, rgcpcam-002), the convection, GWDO or cloud fraction 'off'
-  // (RGCPOFF, rgcpovoff-002)
+  // (RGCPOFF, rgcpovoff-002), and the PBL / surface-layer pairs YSU with the revised or the original MM5 surface layer
+  // (RGCPYSU, RGCPYSO: mpas842-sgl-rgcpys-002); with mesoscale_reference also MYNN (RGMYNN: rgmynn-002, below)
   auto fp32_single_change = [&c, cp](const std::string* x) {
     if (cp) {
       if (*x == "off")
@@ -222,6 +223,9 @@ void check_dycore_supported(const DycoreConfig& c, const Mesh& m, const State& s
       if (x == &c.config_microp_scheme) return *x == "mp_thompson_aerosols";
       if (x == &c.config_radt_lw_scheme) return *x == "cam_lw";
       if (x == &c.config_radt_sw_scheme) return *x == "cam_sw";
+      if (x == &c.config_pbl_scheme) return *x == "bl_ysu";  // RGCPYSU, RGCPYSO
+      if (x == &c.config_sfclayer_scheme)
+        return c.config_pbl_scheme == "bl_ysu" && (*x == "sf_monin_obukhov_rev" || *x == "sf_monin_obukhov");
       return false;
     }
     // the convection, the GWDO or the cloud fraction 'off' (RGOFF, mpas842-sgl-rgoff-002)
@@ -233,6 +237,7 @@ void check_dycore_supported(const DycoreConfig& c, const Mesh& m, const State& s
     if (x == &c.config_radt_cld_scheme) return *x == "cld_fraction_thompson";
     if (x == &c.config_microp_scheme) return *x == "mp_thompson_aerosols";  // RGTHA (mpas842-sgl-rgtha-002)
     if (x == &c.config_gwdo_scheme) return *x == "bl_ugwp_gwdo";  // RGUGWP, RGNGW (mpas842-sgl-rgugwp-002, rgngw-002)
+    if (x == &c.config_pbl_scheme) return *x == "bl_mynn";  // RGMYNN (mpas842-sgl-rgmynn-002), MYNN's surface layer
     // the CAM longwave and shortwave radiation (RGCAM, mpas842-sgl-rgcam-002)
     if (x == &c.config_radt_lw_scheme) return *x == "cam_lw";
     if (x == &c.config_radt_sw_scheme) return *x == "cam_sw";

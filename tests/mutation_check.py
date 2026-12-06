@@ -3401,11 +3401,28 @@ MUTATIONS += [
     ("src/physics/mpas_atmphys_radiation_cam.cpp", "      const real qv = qv_p(i, k), qc = qc_p(i, k);",
      "      const double qv = qv_p(i, k), qc = qc_p(i, k);", ["fp32_cam_column"]),
 ]
-# mutants 1271, 1289 and 1291 are stale (the MYNN refusal accepts the verified sets; err_fp32_physics_scheme and
-# err_fp32_physics_suite are gone: no input reaches fp32_single_change's refusal): the MYNN check on its new line
+# mutants 1271 and 1291 are stale (the MYNN refusal accepts the verified sets; fp32_single_change decides for both
+# suites), 1289 is not killed (the last return of mesoscale_reference's list is reached by no input the FP64 checks
+# accept): the MYNN check on its new line here, the scheme refusal's 'off' lines below (1307, 1308)
 MUTATIONS += [
     ("src/physics/mpas_atmphys_control.cpp", "    if (!whole)\n      throw Error(\"physics: the MYNN option \"",
      "    if (false)\n      throw Error(\"physics: the MYNN option \"", ["err_fp32_mynn"]),
+]
+
+# FP32 on the merged main: the scheme refusal of fp32_single_change for the schemes 'off' that only FP64 references run
+# (err_fp32_physics_scheme: RGXLW's change; err_fp32_physics_suite: RGCPXLSM's), and the PBL / surface-layer pairs it
+# accepts (RGCPYSU, RGCPYSO: mpas842-sgl-rgcpys-002; RGMYNN: rgmynn-002), each pair's run refused without its line
+MUTATIONS += [
+    (DY, '      if (*x == "off")\n        return x == &c.config_convection_scheme',
+     '      if (*x == "off")\n        return true || x == &c.config_convection_scheme', ["err_fp32_physics_suite"]),
+    (DY, '    if (*x == "off")\n      return x == &c.config_convection_scheme',
+     '    if (*x == "off")\n      return true || x == &c.config_convection_scheme', ["err_fp32_physics_scheme"]),
+    (DY, '      if (x == &c.config_pbl_scheme) return *x == "bl_ysu";  // RGCPYSU, RGCPYSO',
+     '      if (x == &c.config_pbl_scheme) return false;  // RGCPYSU, RGCPYSO', ["fp32_dycore_run_RGCPYSU"]),
+    (DY, '        return c.config_pbl_scheme == "bl_ysu" && (*x == "sf_monin_obukhov_rev" || *x == "sf_monin_obukhov");',
+     '        return c.config_pbl_scheme == "bl_ysu" && (*x == "sf_monin_obukhov_rev");', ["fp32_dycore_run_RGCPYSO"]),
+    (DY, '    if (x == &c.config_pbl_scheme) return *x == "bl_mynn";  // RGMYNN',
+     '    if (x == &c.config_pbl_scheme) return false;  // RGMYNN', ["fp32_dycore_run_RGMYNN"]),
 ]
 
 def ctest(build, regex):
