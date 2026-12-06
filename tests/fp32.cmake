@@ -59,12 +59,11 @@ add_test(NAME fp32_dycore_restart_MW_output60_all COMMAND ${PY} ${T}/compare_arr
 set_tests_properties(fp32_dycore_restart_MW_output60_all PROPERTIES FIXTURES_REQUIRED fp32_dycore_restart_long_MW
   LABELS long)
 
-# the FP32 build refuses what no single-precision reference verifies (atm_dycore.cpp check_dycore_supported):
-# convection_permitting with a scheme other than 'suite' (RGCP's steps namelist with config_microp_scheme =
-# 'mp_thompson_aerosols', which the FP64 build runs (RGCPTHA): refused before the run)
-set(editcp32 "s/config_physics_suite = 'convection_permitting'/&\\n    config_microp_scheme = 'mp_thompson_aerosols'/")
-add_test(NAME err_fp32_physics_suite COMMAND ${CMAKE_COMMAND} -E env sh -c
-  "mkdir -p '${W}' && sed \"${editcp32}\" '${REF32_RGCP}/steps/namelist.atmosphere' > '${W}/err_fp32_physics_suite.nml' && grep -q mp_thompson_aerosols '${W}/err_fp32_physics_suite.nml' && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"a scheme other than 'suite' with config_physics_suite = 'convection_permitting' has no verified port in the FP32 build\" '${EXE32}' run '${REF32_RGCP}/init/x1.10242.init.nc' '${W}/err_fp32_physics_suite' --namelist '${W}/err_fp32_physics_suite.nml' --scalars qv,qc,qr,qi,qs,qg,ni,nr,nc,nifa,nwfa --steps 1 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' --thompson '${REF32_RGCP}/tables'")
+# the FP32 build refuses the schemes no single-precision reference verifies (atm_dycore.cpp check_dycore_supported's
+# fp32_single_change): every convection_permitting single change of the namelist's verified list (core/namelist.cpp)
+# now has its single reference, so no input of this code base reaches that refusal (err_fp32_physics_suite, whose input
+# was RGCPTHA's mp_thompson_aerosols, is gone; the YSU / MYNN pairs of RGCPYSU, RGCPYSO and RGMYNN reach it again once
+# the namelist accepts them)
 
 set(REF32_JW ${CPPMPAS_REFS_DIR}/mpas842-sgl-jw-002/JW)
 set(INIT32_JW ${REF32_JW}/init/x1.40962.init.nc)

@@ -3196,13 +3196,11 @@ MUTATIONS += [
     ("src/physics/mpas_atmphys_radiation_cam.cpp", "      const real qv = qv_p(i, k), qc = qc_p(i, k);",
      "      const double qv = qv_p(i, k), qc = qc_p(i, k);", ["fp32_cam_column"]),
 ]
-# mutants 1212, 1230 and 1232 are stale (the MYNN refusal accepts the verified sets; err_fp32_physics_scheme is gone):
-# the same checks on the new lines
+# mutants 1212, 1230 and 1232 are stale (the MYNN refusal accepts the verified sets; err_fp32_physics_scheme and
+# err_fp32_physics_suite are gone: no input reaches fp32_single_change's refusal): the MYNN check on its new line
 MUTATIONS += [
     ("src/physics/mpas_atmphys_control.cpp", "    if (!whole)\n      throw Error(\"physics: the MYNN option \"",
      "    if (false)\n      throw Error(\"physics: the MYNN option \"", ["err_fp32_mynn"]),
-    ("src/core_atmosphere/atm_dycore.cpp", '      if (*x != "suite" && !fp32_single_change(x))',
-     "      if (false)", ["err_fp32_physics_suite"]),
 ]
 
 def ctest(build, regex):
