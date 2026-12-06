@@ -3201,7 +3201,7 @@ MUTATIONS += [
 MUTATIONS += [
     ("src/physics/mpas_atmphys_control.cpp", "    if (!whole)\n      throw Error(\"physics: the MYNN option \"",
      "    if (false)\n      throw Error(\"physics: the MYNN option \"", ["err_fp32_mynn"]),
-    ("src/core_atmosphere/atm_dycore.cpp", '      if (*x != "suite" && !(!cp && fp32_single_change(x)))',
+    ("src/core_atmosphere/atm_dycore.cpp", '      if (*x != "suite" && !fp32_single_change(x))',
      "      if (false)", ["err_fp32_physics_suite"]),
 ]
 

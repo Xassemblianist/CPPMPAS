@@ -211,7 +211,7 @@ function(cppmpas_fp32_rg_case case tag scalars nsteps nfc_files nfc_vars rst nrs
   set(init "${ref}/init/x1.10242.init.nc")
   if(case MATCHES "^RG(DEF|DT|URB)$")
     set(init "${ref}/init/x1.40962.init.nc")
-  elseif(case MATCHES "^RGLR?$")
+  elseif(case MATCHES "^RG(CP)?LR?$")
     set(init "${ref}/init/rgl.init.nc")
   endif()
   set(args "--scalars ${scalars} --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' ${O_ARGS}")
@@ -404,6 +404,11 @@ cppmpas_fp32_rg_case(RGL mpas842-sgl-rgl-002 ${_s} 165 15 1772 "" 0 0 7200
   ARGS --lbc-dir '@REF@/lbc' STEPARGS --lbc-streams '@REF@/steps/streams.atmosphere')
 cppmpas_fp32_rg_case(RGLR mpas842-sgl-rglr-002 ${_s} 0 16 2068 restart.2026-10-12_09.00.00.nc 11 1336 7200 NOSTEPS
   ARGS --lbc-dir '@REF@/lbc')
+# RGCPL and RGCPLR: RGL and RGLR with config_physics_suite = 'convection_permitting' (mpas842-sgl-rgcpl-002, both cases)
+cppmpas_fp32_rg_case(RGCPL mpas842-sgl-rgcpl-002 qv,qc,qr,qi,qs,qg,ni,nr 187 15 1823 "" 0 0 7200
+  ARGS --lbc-dir '@REF@/lbc' --thompson '@REF@/tables' STEPARGS --lbc-streams '@REF@/steps/streams.atmosphere')
+cppmpas_fp32_rg_case(RGCPLR mpas842-sgl-rgcpl-002 qv,qc,qr,qi,qs,qg,ni,nr 0 16 2160 restart.2026-10-12_09.00.00.nc 11
+  1387 7200 NOSTEPS ARGS --lbc-dir '@REF@/lbc' --thompson '@REF@/tables')
 # RGTHA: Thompson with the aerosols (mp_thompson_aerosols) on the single-change package: scalars ni, nr, nc, nifa, nwfa,
 # the reference run's Thompson tables, the RRTMG shortwave aerosol optics (aer_opt 3)
 cppmpas_fp32_rg_case(RGTHA mpas842-sgl-rgtha-002 qv,qc,qr,qi,qs,qg,ni,nr,nc,nifa,nwfa 220 16 2121 ${_r} 9 1162 7200
@@ -469,6 +474,10 @@ cppmpas_fp32_rg_case(RGURB mpas842-sgl-rgurb-002 ${_s} 165 16 2198 ${_r} 9 1193 
 # literals without _r8 binary32, abstot / absnxt / emstot stored as REAL between the calls (physics/
 # mpas_atmphys_radiation_cam.cpp, physics/cam/)
 cppmpas_fp32_rg_case(RGCAM mpas842-sgl-rgcam-002 ${_s} 165 20 2464 ${_r} 9 1128 7200)
+# RGCPCAM: the CAM radiation with convection_permitting (RGCP24's package, the restarts at 12:00 and 24:00, the
+# restart run from 12:00)
+cppmpas_fp32_rg_case(RGCPCAM mpas842-sgl-rgcpcam-002 qv,qc,qr,qi,qs,qg,ni,nr 187 20 2564 ${_r} 9 1177 7200
+  ARGS --thompson '@REF@/tables')
 # The MYNN option sets with convection_permitting (cppmpas-data ci/rgmy, two cases per release): RGCP24's package
 # with one whole config_mynn_* set, steps 0-10 (187 variables) and the 6 h forecast (RGMYL: 2 h), RGMYT also the
 # restart run from 03:10; the Thompson tables of each reference run
@@ -477,5 +486,6 @@ cppmpas_fp32_rg_case(RGMYL mpas842-sgl-rgmylp-002 ${_cp} 187 5 827 "" 0 0 7200 A
 cppmpas_fp32_rg_case(RGMYP mpas842-sgl-rgmylp-002 ${_cp} 187 7 1045 "" 0 0 7200 ARGS --thompson '@REF@/tables')
 cppmpas_fp32_rg_case(RGMYM mpas842-sgl-rgmymb-002 ${_cp} 187 7 1045 "" 0 0 7200 ARGS --thompson '@REF@/tables')
 cppmpas_fp32_rg_case(RGMYB mpas842-sgl-rgmymb-002 ${_cp} 187 7 1045 "" 0 0 7200 ARGS --thompson '@REF@/tables')
+cppmpas_fp32_rg_case(RGMYC mpas842-sgl-rgmycd-002 ${_cp} 187 7 1045 "" 0 0 7200 ARGS --thompson '@REF@/tables')
 cppmpas_fp32_rg_case(RGMYT mpas842-sgl-rgmyt2-002 ${_cp} 187 7 1045 restart.2026-10-12_03.10.00.nc 3 573 7200
   ARGS --thompson '@REF@/tables')
