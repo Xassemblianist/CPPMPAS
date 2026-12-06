@@ -134,7 +134,13 @@ recipe writes in single precision: cppmpas-data 62eec37); the NOAA-GSL UGWP drag
 mpas842-sgl-rgugwp-002) and RGNGW (with the non-stationary drag and its diagnostics, mpas842-sgl-rgngw-002: kind_phys is
 RKIND, so the NGW's state and arithmetic are binary32; its exp / sin loops 4-lane); RGOML (the 1-d ocean mixed layer,
 mpas842-sgl-rgoml-002); the LES models SCLES and SCTKE (mpas842-sgl-scles-002, sctke-002); RGURB (Noah-MP with the
-urban physics on x1.40962, mpas842-sgl-rgurb-002). AMD and Intel references
+urban physics on x1.40962, mpas842-sgl-rgurb-002); the CAM radiation, RGCAM (mpas842-sgl-rgcam-002) and with
+convection_permitting RGCPCAM (rgcpcam-002); the single changes of convection_permitting on RGCP24's package, RGCPKF,
+RGCPTDK (rgcpkftdk-002), RGCPNTK, RGCPNMP (rgcpntknmp-002), RGCPCFT, RGCPTHA (rgcpcfttha-002), and its option sets
+RGCPOV, RGCPOFF (rgcpovoff-002), RGCPSST (rgcpsst-002), RGCPRE / RGCPRRE (rgcpre-002), the limited area RGCPL /
+RGCPLR (rgcpl-002); the MYNN option sets RGMYL, RGMYP (rgmylp-002), RGMYM, RGMYB (rgmymb-002), RGMYC (rgmycd-002),
+RGMYT (rgmyt2-002), each set whole. RGCPYSU / RGCPYSO (rgcpys-002), RGMYNN (rgmynn-002) and RGMY2 (rgmyt2-002) have
+single references, but this code base has no FP64 port of them yet. AMD and Intel references
 are identical (refcompare). mpas842-sgl-rg-001 / -002 (RG, mesoscale_reference) exist for phase 2. Lane rules read
 from the single executable so far: atm_recover_large_step_variables, atm_init_coupled_diagnostics,
 atm_initialize_deformation_weights (sphere path), Kessler's sedimentation and production loops (n >= 4); the
