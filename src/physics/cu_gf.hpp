@@ -94,8 +94,8 @@ CPPMPAS_HD inline void cup_env(const real* z, real* qes, real* he, real* hes, co
     if (ierr == 0) {
       const real e = satvap(t[k]);
       qes[k] = real(0.622) * e / maxr(p[k] - e, real(1.e-8));
-      if (qes[k] <= real(1.E-08)) qes[k] = real(1.E-08);
-      if (qes[k] < q[k]) qes[k] = q[k];
+      if (CPPMPAS_LE32(qes[k], real(1.E-08))) qes[k] = real(1.E-08);
+      if (CPPMPAS_LT32(qes[k], q[k])) qes[k] = q[k];
     }
   }
   for (int k = 1; k <= ktf; ++k) {  // GF:2387-2395
@@ -362,24 +362,24 @@ CPPMPAS_HD inline void cup_dd_edt(int ierr, const real* us, const real* vs, cons
   }
   if (ierr == 0) {  // GF:2069-2113
     real pef = (real(1.591) - real(.639) * vshear + real(.0953) * (vshear * vshear) - real(.00496) * (vshear * vshear * vshear));
-    if (pef > real(0.9)) pef = real(0.9);
-    if (pef < real(0.1)) pef = real(0.1);
+    if (CPPMPAS_GT32(pef, real(0.9))) pef = real(0.9);
+    if (CPPMPAS_LT32(pef, real(0.1))) pef = real(0.1);
     const real zkbc = z[kbcon] * real(3.281e-3);
     real prezk = real(.02);
     if (zkbc > real(3.))
       prezk = real(.96729352) + zkbc * (-real(.70034167) + zkbc * (real(.162179896) + zkbc * (-real(1.2569798E-2) + zkbc * (real(4.2772E-4) - zkbc * real(5.44E-6)))));
     if (zkbc > 25) prezk = real(2.4);
     real pefb = real(1.) / (real(1.) + prezk);
-    if (pefb > real(0.9)) pefb = real(0.9);
-    if (pefb < real(0.1)) pefb = real(0.1);
+    if (CPPMPAS_GT32(pefb, real(0.9))) pefb = real(0.9);
+    if (CPPMPAS_LT32(pefb, real(0.1))) pefb = real(0.1);
     edt = real(1.) - real(.5) * (pefb + pef);
     const real einc = real(.2) * edt;
     edtc = edt + real(1 - 2) * einc;  // k = 1
   }
   if (ierr == 0) {  // GF:2114-2122
     edtc = -edtc * pwav / pwev;
-    if (edtc > edtmax) edtc = edtmax;
-    if (edtc < edtmin) edtc = edtmin;
+    if (CPPMPAS_GT32(edtc, edtmax)) edtc = edtmax;
+    if (CPPMPAS_LT32(edtc, edtmin)) edtc = edtmin;
   }
 }
 
@@ -461,8 +461,8 @@ CPPMPAS_HD inline void cup_forcing_ens_3d(real& closure_n, real xland, real& aa0
         for (int ne = 1; ne <= 16; ++ne) xff_ens3[ne] = real(0.);
     }
     real xk = (xaa0 - aa1) / mbdt;  // GF:2773-2780
-    if (xk <= 0 && xk > -real(1.e-2)) xk = -real(1.e-2);
-    if (xk > 0 && xk < real(1.e-2)) xk = real(1.e-2);
+    if (CPPMPAS_LE32(xk, real(0)) && CPPMPAS_GT32(xk, -real(1.e-2))) xk = -real(1.e-2);
+    if (CPPMPAS_GT32(xk, real(0)) && CPPMPAS_LT32(xk, real(1.e-2))) xk = real(1.e-2);
     // ne = 1 (GF:2784-2949), nall = 0
     if (xland < real(0.1)) {  // GF:2806-2824 (maxens > 0)
       if (ierr2 > 0 || ierr3 > 0) {
@@ -1827,7 +1827,7 @@ CPPMPAS_HD inline void cu_grell_freitas_column(const GfDriverIn& in, GfDriverOut
     c.rhoi[k] = in.rho[k];
     c.t2d[k] = in.t[k];
     c.q2d[k] = in.q[k];
-    if (c.q2d[k] < real(1.e-08)) c.q2d[k] = real(1.e-08);
+    if (CPPMPAS_LT32(c.q2d[k], real(1.e-08))) c.q2d[k] = real(1.e-08);
     c.tn[k] = c.t2d[k] + (in.rthften[k] + in.rthraten[k] + in.rthblten[k]) * in.pi[k] * in.dt;
     c.qo[k] = c.q2d[k] + (in.rqvften[k] + in.rqvblten[k]) * in.dt;
     if (c.tn[k] < real(200.)) c.tn[k] = c.t2d[k];

@@ -190,8 +190,8 @@ CPPMPAS_HD inline void snowpack(real sneqv, real dtsec, real& snowh, real& snden
   for (int j = 4; j >= 1; --j) pexp = (real(1.) + pexp) * bfac * esdcx / real(j + 1);
   pexp = pexp + real(1.);
   real dsx = sndens * (pexp);
-  if (dsx > real(0.40)) dsx = real(0.40);
-  if (dsx < real(0.05)) dsx = real(0.05);
+  if (CPPMPAS_GT32(dsx, real(0.40))) dsx = real(0.40);
+  if (CPPMPAS_LT32(dsx, real(0.05))) dsx = real(0.05);
   sndens = dsx;
   if (tsnowc >= real(0.)) {
     real dw = real(0.13) * dthr / real(24.);
@@ -263,7 +263,7 @@ CPPMPAS_HD inline void snopac(real& etp, real& eta, real prcp, real& prcpf, bool
       real seh = rch * (t1 - th2);
       real t14 = (t1 * t1) * (t1 * t1);
       flx3 = fdown - flx1 - flx2 - emissi * IceConst::sigma * t14 - ssoil - seh - etanrg;
-      if (flx3 <= real(0.0)) flx3 = real(0.0);
+      if (CPPMPAS_LE32(flx3, real(0.0))) flx3 = real(0.0);
       real ex = flx3 * real(0.001) / IceConst::lsubf;
       snomlt = ex * dt;
       if (sneqv - snomlt >= esdmin) {
@@ -305,7 +305,7 @@ CPPMPAS_HD inline void sflx_glacial(real ffrozp, real dt, int nsoil, const real*
   real zsoil[kMaxSoilLevels];
   zsoil[0] = -sldpth[0];
   for (int kz = 1; kz < nsoil; ++kz) zsoil[kz] = -sldpth[kz] + zsoil[kz - 1];
-  if (sneqv < real(0.10)) {
+  if (CPPMPAS_LT32(sneqv, real(0.10))) {
     sneqv = real(0.10);
     snowh = real(0.50);
   }
@@ -519,8 +519,8 @@ CPPMPAS_HD inline void snowpack(real esd, real dtsec, real& snowh, real& sndens,
   for (int j = 4; j >= 1; --j) pexp = (real(1.) + pexp) * bfac * esdcx / real(j + 1);
   pexp = pexp + real(1.);
   real dsx = sndens * (pexp);
-  if (dsx > real(0.40)) dsx = real(0.40);
-  if (dsx < real(0.05)) dsx = real(0.05);
+  if (CPPMPAS_GT32(dsx, real(0.40))) dsx = real(0.40);
+  if (CPPMPAS_LT32(dsx, real(0.05))) dsx = real(0.05);
   sndens = dsx;
   if (tsnowc >= real(0.)) {
     real dw = real(0.13) * dthr / real(24.);
@@ -593,7 +593,7 @@ CPPMPAS_HD inline void snopac(real& etp, real prcp, bool snowng, int nsoil, real
       real seh = rch * (t1 - th2);
       real t14 = (t1 * t1) * (t1 * t1);
       flx3 = fdown - flx1 - flx2 - emissi * IceConst::sigma * t14 - ssoil - seh - etanrg;
-      if (flx3 <= real(0.0)) flx3 = real(0.0);
+      if (CPPMPAS_LE32(flx3, real(0.0))) flx3 = real(0.0);
       real ex = flx3 * real(0.001) / IceConst::lsubf;
       snomlt = ex * dt;
       if (esd - snomlt >= esdmin) {
@@ -646,7 +646,7 @@ CPPMPAS_HD inline bool sflx_seaice(const Opts& op, real ffrozp, real dt, int nso
   for (int kz = 0; kz < nsoil; ++kz) zsoil[kz] = -sithick * real(kz + 1) / real(nsoil);
   z0brd = real(0.001);
   bool snowng = false, frzgra = false;
-  if (sneqv < real(0.01)) {
+  if (CPPMPAS_LT32(sneqv, real(0.01))) {
     sneqv = real(0.01);
     snowh = real(0.05);
   }

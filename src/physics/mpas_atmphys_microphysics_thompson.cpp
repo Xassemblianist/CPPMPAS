@@ -58,7 +58,7 @@ void init_thompson_clouddroplets_forMPAS(int nCellsSolve, FView<const int> landm
       nt_c(iCell) = real(100.e6);
     }
     const real a = real(1000.e6) / nt_c(iCell) + real(2.);
-    mu_c(iCell) = real(15.) < a ? real(15.) : a;  // MIN(15., (1000.e6/nt_c(iCell) + 2.))
+    mu_c(iCell) = CPPMPAS_LT32(real(15.), a) ? real(15.) : a;  // MIN(15., (1000.e6/nt_c(iCell) + 2.))
   });
 }
 
@@ -373,7 +373,7 @@ void driver_microphysics_thompson(const thompson::ThompsonView& tv, Microphysics
         if (qv1d[k] < real(0.0)) {  // MT:1325-1333
           if (k < kte - 2 && k > kts + 1) {
             const real a = real(0.5) * (P(qv_p, i, k - 1) + P(qv_p, i, k + 1));
-            P(qv_p, i, k) = real(1.E-7) > a ? real(1.E-7) : a;  // MAX(1.E-7, ...)
+            P(qv_p, i, k) = CPPMPAS_GT32(real(1.E-7), a) ? real(1.E-7) : a;  // MAX(1.E-7, ...)
           } else {
             P(qv_p, i, k) = real(1.E-7);
           }
@@ -420,7 +420,7 @@ void driver_microphysics_thompson(const thompson::ThompsonView& tv, Microphysics
       thompson::calc_refl10cm(*T, qv1d, qc1d, qr1d, nr1d, qs1d, qg1d, t1d, p1d, dBZ1d, kts, kte, cppmpas_cw_);
       int kp = 1;
       for (int k = kts; k <= kte; ++k) {
-        dBZ1d[k] = -real(35.) > dBZ1d[k] ? -real(35.) : dBZ1d[k];  // max(-35._RKIND, dBZ1d(k))
+        dBZ1d[k] = CPPMPAS_GT32(-real(35.), dBZ1d[k]) ? -real(35.) : dBZ1d[k];  // max(-35._RKIND, dBZ1d(k))
         m.refl10cm(k, i) = dBZ1d[k];
         if (zp[k] < real(1000.)) kp = k;
       }

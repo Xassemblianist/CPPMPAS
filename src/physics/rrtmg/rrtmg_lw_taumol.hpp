@@ -4,6 +4,7 @@
 #pragma once
 
 #include "core/backend.hpp"
+#include "core/minmax.hpp"
 #include "physics/rrtmg/parkind.hpp"
 #include "physics/rrtmg/strided.hpp"
 #include "physics/rrtmg/rrtmg_lw_tables.hpp"
@@ -251,19 +252,19 @@ CPPMPAS_FORCEINLINE void rrtmg_lw_taugb03(
   for (int lay = lay0; lay < (laytrop < lay1 ? laytrop : lay1); ++lay) {
   speccomb = colh2o[lay] + rat_h2oco2[lay]*colco2[lay];
   specparm = colh2o[lay]/speccomb;
-  if (specparm  >=  oneminus) specparm = oneminus;
+  if (CPPMPAS_GE32(specparm, oneminus)) specparm = oneminus;
   specmult = rb(8.)*(specparm);
   js = 1 + static_cast<int>(specmult);
   fs = std::fmod(specmult, rb(1.0));
   speccomb1 = colh2o[lay] + rat_h2oco2_1[lay]*colco2[lay];
   specparm1 = colh2o[lay]/speccomb1;
-  if (specparm1  >=  oneminus) specparm1 = oneminus;
+  if (CPPMPAS_GE32(specparm1, oneminus)) specparm1 = oneminus;
   specmult1 = rb(8.)*(specparm1);
   js1 = 1 + static_cast<int>(specmult1);
   fs1 = std::fmod(specmult1, rb(1.0));
   speccomb_mn2o = colh2o[lay] + refrat_m_a*colco2[lay];
   specparm_mn2o = colh2o[lay]/speccomb_mn2o;
-  if (specparm_mn2o  >=  oneminus) specparm_mn2o = oneminus;
+  if (CPPMPAS_GE32(specparm_mn2o, oneminus)) specparm_mn2o = oneminus;
   specmult_mn2o = rb(8.)*specparm_mn2o;
   jmn2o = 1 + static_cast<int>(specmult_mn2o);
   fmn2o = std::fmod(specmult_mn2o, rb(1.0));
@@ -277,7 +278,7 @@ CPPMPAS_FORCEINLINE void rrtmg_lw_taugb03(
   }
   speccomb_planck = colh2o[lay]+refrat_planck_a*colco2[lay];
   specparm_planck = colh2o[lay]/speccomb_planck;
-  if (specparm_planck  >=  oneminus) specparm_planck=oneminus;
+  if (CPPMPAS_GE32(specparm_planck, oneminus)) specparm_planck=oneminus;
   specmult_planck = rb(8.)*specparm_planck;
   jpl= 1 + static_cast<int>(specmult_planck);
   fpl = std::fmod(specmult_planck, rb(1.0));
@@ -374,13 +375,13 @@ CPPMPAS_FORCEINLINE void rrtmg_lw_taugb03(
   for (int lay = (laytrop > lay0 ? laytrop : lay0); lay < (nlayers < lay1 ? nlayers : lay1); ++lay) {
   speccomb = colh2o[lay] + rat_h2oco2[lay]*colco2[lay];
   specparm = colh2o[lay]/speccomb;
-  if (specparm  >=  oneminus) specparm = oneminus;
+  if (CPPMPAS_GE32(specparm, oneminus)) specparm = oneminus;
   specmult = rb(4.)*(specparm);
   js = 1 + static_cast<int>(specmult);
   fs = std::fmod(specmult, rb(1.0));
   speccomb1 = colh2o[lay] + rat_h2oco2_1[lay]*colco2[lay];
   specparm1 = colh2o[lay]/speccomb1;
-  if (specparm1  >=  oneminus) specparm1 = oneminus;
+  if (CPPMPAS_GE32(specparm1, oneminus)) specparm1 = oneminus;
   specmult1 = rb(4.)*(specparm1);
   js1 = 1 + static_cast<int>(specmult1);
   fs1 = std::fmod(specmult1, rb(1.0));
@@ -394,7 +395,7 @@ CPPMPAS_FORCEINLINE void rrtmg_lw_taugb03(
   fac111 = fs1 * fac11[lay];
   speccomb_mn2o = colh2o[lay] + refrat_m_b*colco2[lay];
   specparm_mn2o = colh2o[lay]/speccomb_mn2o;
-  if (specparm_mn2o  >=  oneminus) specparm_mn2o = oneminus;
+  if (CPPMPAS_GE32(specparm_mn2o, oneminus)) specparm_mn2o = oneminus;
   specmult_mn2o = rb(4.)*specparm_mn2o;
   jmn2o = 1 + static_cast<int>(specmult_mn2o);
   fmn2o = std::fmod(specmult_mn2o, rb(1.0));
@@ -408,7 +409,7 @@ CPPMPAS_FORCEINLINE void rrtmg_lw_taugb03(
   }
   speccomb_planck = colh2o[lay]+refrat_planck_b*colco2[lay];
   specparm_planck = colh2o[lay]/speccomb_planck;
-  if (specparm_planck  >=  oneminus) specparm_planck=oneminus;
+  if (CPPMPAS_GE32(specparm_planck, oneminus)) specparm_planck=oneminus;
   specmult_planck = rb(4.)*specparm_planck;
   jpl= 1 + static_cast<int>(specmult_planck);
   fpl = std::fmod(specmult_planck, rb(1.0));
@@ -494,19 +495,19 @@ CPPMPAS_FORCEINLINE void rrtmg_lw_taugb04(
   for (int lay = lay0; lay < (laytrop < lay1 ? laytrop : lay1); ++lay) {
   speccomb = colh2o[lay] + rat_h2oco2[lay]*colco2[lay];
   specparm = colh2o[lay]/speccomb;
-  if (specparm  >=  oneminus) specparm = oneminus;
+  if (CPPMPAS_GE32(specparm, oneminus)) specparm = oneminus;
   specmult = rb(8.)*(specparm);
   js = 1 + static_cast<int>(specmult);
   fs = std::fmod(specmult, rb(1.0));
   speccomb1 = colh2o[lay] + rat_h2oco2_1[lay]*colco2[lay];
   specparm1 = colh2o[lay]/speccomb1;
-  if (specparm1  >=  oneminus) specparm1 = oneminus;
+  if (CPPMPAS_GE32(specparm1, oneminus)) specparm1 = oneminus;
   specmult1 = rb(8.)*(specparm1);
   js1 = 1 + static_cast<int>(specmult1);
   fs1 = std::fmod(specmult1, rb(1.0));
   speccomb_planck = colh2o[lay]+refrat_planck_a*colco2[lay];
   specparm_planck = colh2o[lay]/speccomb_planck;
-  if (specparm_planck  >=  oneminus) specparm_planck=oneminus;
+  if (CPPMPAS_GE32(specparm_planck, oneminus)) specparm_planck=oneminus;
   specmult_planck = rb(8.)*specparm_planck;
   jpl= 1 + static_cast<int>(specmult_planck);
   fpl = std::fmod(specmult_planck, rb(1.0));
@@ -599,13 +600,13 @@ CPPMPAS_FORCEINLINE void rrtmg_lw_taugb04(
   for (int lay = (laytrop > lay0 ? laytrop : lay0); lay < (nlayers < lay1 ? nlayers : lay1); ++lay) {
   speccomb = colo3[lay] + rat_o3co2[lay]*colco2[lay];
   specparm = colo3[lay]/speccomb;
-  if (specparm  >=  oneminus) specparm = oneminus;
+  if (CPPMPAS_GE32(specparm, oneminus)) specparm = oneminus;
   specmult = rb(4.)*(specparm);
   js = 1 + static_cast<int>(specmult);
   fs = std::fmod(specmult, rb(1.0));
   speccomb1 = colo3[lay] + rat_o3co2_1[lay]*colco2[lay];
   specparm1 = colo3[lay]/speccomb1;
-  if (specparm1  >=  oneminus) specparm1 = oneminus;
+  if (CPPMPAS_GE32(specparm1, oneminus)) specparm1 = oneminus;
   specmult1 = rb(4.)*(specparm1);
   js1 = 1 + static_cast<int>(specmult1);
   fs1 = std::fmod(specmult1, rb(1.0));
@@ -619,7 +620,7 @@ CPPMPAS_FORCEINLINE void rrtmg_lw_taugb04(
   fac111 = fs1 * fac11[lay];
   speccomb_planck = colo3[lay]+refrat_planck_b*colco2[lay];
   specparm_planck = colo3[lay]/speccomb_planck;
-  if (specparm_planck  >=  oneminus) specparm_planck=oneminus;
+  if (CPPMPAS_GE32(specparm_planck, oneminus)) specparm_planck=oneminus;
   specmult_planck = rb(4.)*specparm_planck;
   jpl= 1 + static_cast<int>(specmult_planck);
   fpl = std::fmod(specmult_planck, rb(1.0));
@@ -708,25 +709,25 @@ CPPMPAS_FORCEINLINE void rrtmg_lw_taugb05(
   for (int lay = lay0; lay < (laytrop < lay1 ? laytrop : lay1); ++lay) {
   speccomb = colh2o[lay] + rat_h2oco2[lay]*colco2[lay];
   specparm = colh2o[lay]/speccomb;
-  if (specparm  >=  oneminus) specparm = oneminus;
+  if (CPPMPAS_GE32(specparm, oneminus)) specparm = oneminus;
   specmult = rb(8.)*(specparm);
   js = 1 + static_cast<int>(specmult);
   fs = std::fmod(specmult, rb(1.0));
   speccomb1 = colh2o[lay] + rat_h2oco2_1[lay]*colco2[lay];
   specparm1 = colh2o[lay]/speccomb1;
-  if (specparm1  >=  oneminus) specparm1 = oneminus;
+  if (CPPMPAS_GE32(specparm1, oneminus)) specparm1 = oneminus;
   specmult1 = rb(8.)*(specparm1);
   js1 = 1 + static_cast<int>(specmult1);
   fs1 = std::fmod(specmult1, rb(1.0));
   speccomb_mo3 = colh2o[lay] + refrat_m_a*colco2[lay];
   specparm_mo3 = colh2o[lay]/speccomb_mo3;
-  if (specparm_mo3  >=  oneminus) specparm_mo3 = oneminus;
+  if (CPPMPAS_GE32(specparm_mo3, oneminus)) specparm_mo3 = oneminus;
   specmult_mo3 = rb(8.)*specparm_mo3;
   jmo3 = 1 + static_cast<int>(specmult_mo3);
   fmo3 = std::fmod(specmult_mo3, rb(1.0));
   speccomb_planck = colh2o[lay]+refrat_planck_a*colco2[lay];
   specparm_planck = colh2o[lay]/speccomb_planck;
-  if (specparm_planck  >=  oneminus) specparm_planck=oneminus;
+  if (CPPMPAS_GE32(specparm_planck, oneminus)) specparm_planck=oneminus;
   specmult_planck = rb(8.)*specparm_planck;
   jpl= 1 + static_cast<int>(specmult_planck);
   fpl = std::fmod(specmult_planck, rb(1.0));
@@ -823,13 +824,13 @@ CPPMPAS_FORCEINLINE void rrtmg_lw_taugb05(
   for (int lay = (laytrop > lay0 ? laytrop : lay0); lay < (nlayers < lay1 ? nlayers : lay1); ++lay) {
   speccomb = colo3[lay] + rat_o3co2[lay]*colco2[lay];
   specparm = colo3[lay]/speccomb;
-  if (specparm  >=  oneminus) specparm = oneminus;
+  if (CPPMPAS_GE32(specparm, oneminus)) specparm = oneminus;
   specmult = rb(4.)*(specparm);
   js = 1 + static_cast<int>(specmult);
   fs = std::fmod(specmult, rb(1.0));
   speccomb1 = colo3[lay] + rat_o3co2_1[lay]*colco2[lay];
   specparm1 = colo3[lay]/speccomb1;
-  if (specparm1  >=  oneminus) specparm1 = oneminus;
+  if (CPPMPAS_GE32(specparm1, oneminus)) specparm1 = oneminus;
   specmult1 = rb(4.)*(specparm1);
   js1 = 1 + static_cast<int>(specmult1);
   fs1 = std::fmod(specmult1, rb(1.0));
@@ -843,7 +844,7 @@ CPPMPAS_FORCEINLINE void rrtmg_lw_taugb05(
   fac111 = fs1 * fac11[lay];
   speccomb_planck = colo3[lay]+refrat_planck_b*colco2[lay];
   specparm_planck = colo3[lay]/speccomb_planck;
-  if (specparm_planck  >=  oneminus) specparm_planck=oneminus;
+  if (CPPMPAS_GE32(specparm_planck, oneminus)) specparm_planck=oneminus;
   specmult_planck = rb(4.)*specparm_planck;
   jpl= 1 + static_cast<int>(specmult_planck);
   fpl = std::fmod(specmult_planck, rb(1.0));
@@ -1009,19 +1010,19 @@ CPPMPAS_FORCEINLINE void rrtmg_lw_taugb07(
   for (int lay = lay0; lay < (laytrop < lay1 ? laytrop : lay1); ++lay) {
   speccomb = colh2o[lay] + rat_h2oo3[lay]*colo3[lay];
   specparm = colh2o[lay]/speccomb;
-  if (specparm  >=  oneminus) specparm = oneminus;
+  if (CPPMPAS_GE32(specparm, oneminus)) specparm = oneminus;
   specmult = rb(8.)*(specparm);
   js = 1 + static_cast<int>(specmult);
   fs = std::fmod(specmult, rb(1.0));
   speccomb1 = colh2o[lay] + rat_h2oo3_1[lay]*colo3[lay];
   specparm1 = colh2o[lay]/speccomb1;
-  if (specparm1  >=  oneminus) specparm1 = oneminus;
+  if (CPPMPAS_GE32(specparm1, oneminus)) specparm1 = oneminus;
   specmult1 = rb(8.)*(specparm1);
   js1 = 1 + static_cast<int>(specmult1);
   fs1 = std::fmod(specmult1, rb(1.0));
   speccomb_mco2 = colh2o[lay] + refrat_m_a*colo3[lay];
   specparm_mco2 = colh2o[lay]/speccomb_mco2;
-  if (specparm_mco2  >=  oneminus) specparm_mco2 = oneminus;
+  if (CPPMPAS_GE32(specparm_mco2, oneminus)) specparm_mco2 = oneminus;
   specmult_mco2 = rb(8.)*specparm_mco2;
   jmco2 = 1 + static_cast<int>(specmult_mco2);
   fmco2 = std::fmod(specmult_mco2, rb(1.0));
@@ -1035,7 +1036,7 @@ CPPMPAS_FORCEINLINE void rrtmg_lw_taugb07(
   }
   speccomb_planck = colh2o[lay]+refrat_planck_a*colo3[lay];
   specparm_planck = colh2o[lay]/speccomb_planck;
-  if (specparm_planck  >=  oneminus) specparm_planck=oneminus;
+  if (CPPMPAS_GE32(specparm_planck, oneminus)) specparm_planck=oneminus;
   specmult_planck = rb(8.)*specparm_planck;
   jpl= 1 + static_cast<int>(specmult_planck);
   fpl = std::fmod(specmult_planck, rb(1.0));
@@ -1323,19 +1324,19 @@ CPPMPAS_FORCEINLINE void rrtmg_lw_taugb09(
   for (int lay = lay0; lay < (laytrop < lay1 ? laytrop : lay1); ++lay) {
   speccomb = colh2o[lay] + rat_h2och4[lay]*colch4[lay];
   specparm = colh2o[lay]/speccomb;
-  if (specparm  >=  oneminus) specparm = oneminus;
+  if (CPPMPAS_GE32(specparm, oneminus)) specparm = oneminus;
   specmult = rb(8.)*(specparm);
   js = 1 + static_cast<int>(specmult);
   fs = std::fmod(specmult, rb(1.0));
   speccomb1 = colh2o[lay] + rat_h2och4_1[lay]*colch4[lay];
   specparm1 = colh2o[lay]/speccomb1;
-  if (specparm1  >=  oneminus) specparm1 = oneminus;
+  if (CPPMPAS_GE32(specparm1, oneminus)) specparm1 = oneminus;
   specmult1 = rb(8.)*(specparm1);
   js1 = 1 + static_cast<int>(specmult1);
   fs1 = std::fmod(specmult1, rb(1.0));
   speccomb_mn2o = colh2o[lay] + refrat_m_a*colch4[lay];
   specparm_mn2o = colh2o[lay]/speccomb_mn2o;
-  if (specparm_mn2o  >=  oneminus) specparm_mn2o = oneminus;
+  if (CPPMPAS_GE32(specparm_mn2o, oneminus)) specparm_mn2o = oneminus;
   specmult_mn2o = rb(8.)*specparm_mn2o;
   jmn2o = 1 + static_cast<int>(specmult_mn2o);
   fmn2o = std::fmod(specmult_mn2o, rb(1.0));
@@ -1349,7 +1350,7 @@ CPPMPAS_FORCEINLINE void rrtmg_lw_taugb09(
   }
   speccomb_planck = colh2o[lay]+refrat_planck_a*colch4[lay];
   specparm_planck = colh2o[lay]/speccomb_planck;
-  if (specparm_planck  >=  oneminus) specparm_planck=oneminus;
+  if (CPPMPAS_GE32(specparm_planck, oneminus)) specparm_planck=oneminus;
   specmult_planck = rb(8.)*specparm_planck;
   jpl= 1 + static_cast<int>(specmult_planck);
   fpl = std::fmod(specmult_planck, rb(1.0));
@@ -1689,19 +1690,19 @@ CPPMPAS_FORCEINLINE void rrtmg_lw_taugb12(
   for (int lay = lay0; lay < (laytrop < lay1 ? laytrop : lay1); ++lay) {
   speccomb = colh2o[lay] + rat_h2oco2[lay]*colco2[lay];
   specparm = colh2o[lay]/speccomb;
-  if (specparm  >=  oneminus) specparm = oneminus;
+  if (CPPMPAS_GE32(specparm, oneminus)) specparm = oneminus;
   specmult = rb(8.)*(specparm);
   js = 1 + static_cast<int>(specmult);
   fs = std::fmod(specmult, rb(1.0));
   speccomb1 = colh2o[lay] + rat_h2oco2_1[lay]*colco2[lay];
   specparm1 = colh2o[lay]/speccomb1;
-  if (specparm1  >=  oneminus) specparm1 = oneminus;
+  if (CPPMPAS_GE32(specparm1, oneminus)) specparm1 = oneminus;
   specmult1 = rb(8.)*(specparm1);
   js1 = 1 + static_cast<int>(specmult1);
   fs1 = std::fmod(specmult1, rb(1.0));
   speccomb_planck = colh2o[lay]+refrat_planck_a*colco2[lay];
   specparm_planck = colh2o[lay]/speccomb_planck;
-  if (specparm_planck  >=  oneminus) specparm_planck=oneminus;
+  if (CPPMPAS_GE32(specparm_planck, oneminus)) specparm_planck=oneminus;
   specmult_planck = rb(8.)*specparm_planck;
   jpl= 1 + static_cast<int>(specmult_planck);
   fpl = std::fmod(specmult_planck, rb(1.0));
@@ -1871,19 +1872,19 @@ CPPMPAS_FORCEINLINE void rrtmg_lw_taugb13(
   for (int lay = lay0; lay < (laytrop < lay1 ? laytrop : lay1); ++lay) {
   speccomb = colh2o[lay] + rat_h2on2o[lay]*coln2o[lay];
   specparm = colh2o[lay]/speccomb;
-  if (specparm  >=  oneminus) specparm = oneminus;
+  if (CPPMPAS_GE32(specparm, oneminus)) specparm = oneminus;
   specmult = rb(8.)*(specparm);
   js = 1 + static_cast<int>(specmult);
   fs = std::fmod(specmult, rb(1.0));
   speccomb1 = colh2o[lay] + rat_h2on2o_1[lay]*coln2o[lay];
   specparm1 = colh2o[lay]/speccomb1;
-  if (specparm1  >=  oneminus) specparm1 = oneminus;
+  if (CPPMPAS_GE32(specparm1, oneminus)) specparm1 = oneminus;
   specmult1 = rb(8.)*(specparm1);
   js1 = 1 + static_cast<int>(specmult1);
   fs1 = std::fmod(specmult1, rb(1.0));
   speccomb_mco2 = colh2o[lay] + refrat_m_a*coln2o[lay];
   specparm_mco2 = colh2o[lay]/speccomb_mco2;
-  if (specparm_mco2  >=  oneminus) specparm_mco2 = oneminus;
+  if (CPPMPAS_GE32(specparm_mco2, oneminus)) specparm_mco2 = oneminus;
   specmult_mco2 = rb(8.)*specparm_mco2;
   jmco2 = 1 + static_cast<int>(specmult_mco2);
   fmco2 = std::fmod(specmult_mco2, rb(1.0));
@@ -1897,13 +1898,13 @@ CPPMPAS_FORCEINLINE void rrtmg_lw_taugb13(
   }
   speccomb_mco = colh2o[lay] + refrat_m_a3*coln2o[lay];
   specparm_mco = colh2o[lay]/speccomb_mco;
-  if (specparm_mco  >=  oneminus) specparm_mco = oneminus;
+  if (CPPMPAS_GE32(specparm_mco, oneminus)) specparm_mco = oneminus;
   specmult_mco = rb(8.)*specparm_mco;
   jmco = 1 + static_cast<int>(specmult_mco);
   fmco = std::fmod(specmult_mco, rb(1.0));
   speccomb_planck = colh2o[lay]+refrat_planck_a*coln2o[lay];
   specparm_planck = colh2o[lay]/speccomb_planck;
-  if (specparm_planck  >=  oneminus) specparm_planck=oneminus;
+  if (CPPMPAS_GE32(specparm_planck, oneminus)) specparm_planck=oneminus;
   specmult_planck = rb(8.)*specparm_planck;
   jpl= 1 + static_cast<int>(specmult_planck);
   fpl = std::fmod(specmult_planck, rb(1.0));
@@ -2153,25 +2154,25 @@ CPPMPAS_FORCEINLINE void rrtmg_lw_taugb15(
   for (int lay = lay0; lay < (laytrop < lay1 ? laytrop : lay1); ++lay) {
   speccomb = coln2o[lay] + rat_n2oco2[lay]*colco2[lay];
   specparm = coln2o[lay]/speccomb;
-  if (specparm  >=  oneminus) specparm = oneminus;
+  if (CPPMPAS_GE32(specparm, oneminus)) specparm = oneminus;
   specmult = rb(8.)*(specparm);
   js = 1 + static_cast<int>(specmult);
   fs = std::fmod(specmult, rb(1.0));
   speccomb1 = coln2o[lay] + rat_n2oco2_1[lay]*colco2[lay];
   specparm1 = coln2o[lay]/speccomb1;
-  if (specparm1  >=  oneminus) specparm1 = oneminus;
+  if (CPPMPAS_GE32(specparm1, oneminus)) specparm1 = oneminus;
   specmult1 = rb(8.)*(specparm1);
   js1 = 1 + static_cast<int>(specmult1);
   fs1 = std::fmod(specmult1, rb(1.0));
   speccomb_mn2 = coln2o[lay] + refrat_m_a*colco2[lay];
   specparm_mn2 = coln2o[lay]/speccomb_mn2;
-  if (specparm_mn2  >=  oneminus) specparm_mn2 = oneminus;
+  if (CPPMPAS_GE32(specparm_mn2, oneminus)) specparm_mn2 = oneminus;
   specmult_mn2 = rb(8.)*specparm_mn2;
   jmn2 = 1 + static_cast<int>(specmult_mn2);
   fmn2 = std::fmod(specmult_mn2, rb(1.0));
   speccomb_planck = coln2o[lay]+refrat_planck_a*colco2[lay];
   specparm_planck = coln2o[lay]/speccomb_planck;
-  if (specparm_planck  >=  oneminus) specparm_planck=oneminus;
+  if (CPPMPAS_GE32(specparm_planck, oneminus)) specparm_planck=oneminus;
   specmult_planck = rb(8.)*specparm_planck;
   jpl= 1 + static_cast<int>(specmult_planck);
   fpl = std::fmod(specmult_planck, rb(1.0));
@@ -2340,19 +2341,19 @@ CPPMPAS_FORCEINLINE void rrtmg_lw_taugb16(
   for (int lay = lay0; lay < (laytrop < lay1 ? laytrop : lay1); ++lay) {
   speccomb = colh2o[lay] + rat_h2och4[lay]*colch4[lay];
   specparm = colh2o[lay]/speccomb;
-  if (specparm  >=  oneminus) specparm = oneminus;
+  if (CPPMPAS_GE32(specparm, oneminus)) specparm = oneminus;
   specmult = rb(8.)*(specparm);
   js = 1 + static_cast<int>(specmult);
   fs = std::fmod(specmult, rb(1.0));
   speccomb1 = colh2o[lay] + rat_h2och4_1[lay]*colch4[lay];
   specparm1 = colh2o[lay]/speccomb1;
-  if (specparm1  >=  oneminus) specparm1 = oneminus;
+  if (CPPMPAS_GE32(specparm1, oneminus)) specparm1 = oneminus;
   specmult1 = rb(8.)*(specparm1);
   js1 = 1 + static_cast<int>(specmult1);
   fs1 = std::fmod(specmult1, rb(1.0));
   speccomb_planck = colh2o[lay]+refrat_planck_a*colch4[lay];
   specparm_planck = colh2o[lay]/speccomb_planck;
-  if (specparm_planck  >=  oneminus) specparm_planck=oneminus;
+  if (CPPMPAS_GE32(specparm_planck, oneminus)) specparm_planck=oneminus;
   specmult_planck = rb(8.)*specparm_planck;
   jpl= 1 + static_cast<int>(specmult_planck);
   fpl = std::fmod(specmult_planck, rb(1.0));

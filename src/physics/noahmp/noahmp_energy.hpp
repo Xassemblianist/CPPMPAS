@@ -6,6 +6,7 @@
 #include <type_traits>
 #include "core/backend.hpp"
 #include "core/precision.hpp"
+#include "core/minmax.hpp"
 #include "physics/noahmp/noahmp_rad_therm.hpp"
 #include "physics/noahmp/noahmp_var.hpp"
 
@@ -418,9 +419,9 @@ CPPMPAS_HD inline void ResistanceAboveCanopyChen97(NoahmpType& noahmp, int Itera
   RLOGT = rlog(ZSLT / ZT);
   real USTARK = energy.state.FrictionVelVeg * VKRM;
 
-  if (SIMM < real(1.0e-6)) SIMM = real(1.0e-6);
+  if (CPPMPAS_LT32(SIMM, real(1.0e-6))) SIMM = real(1.0e-6);
   energy.state.ExchCoeffMomAbvCan = sel_max(USTARK / SIMM, CXCH);
-  if (SIMH < real(1.0e-6)) SIMH = real(1.0e-6);
+  if (CPPMPAS_LT32(SIMH, real(1.0e-6))) SIMH = real(1.0e-6);
   energy.state.ExchCoeffShAbvCan = sel_max(USTARK / SIMH, CXCH);
 
   if ((BTGH * energy.state.ExchCoeffShAbvCan * DTHV) != real(0.0)) {
@@ -697,9 +698,9 @@ CPPMPAS_HD inline void ResistanceBareGroundChen97(NoahmpType& noahmp, int IndIte
   RLOGT = rlog(ZSLT / ZT);
   real USTARK = energy.state.FrictionVelBare * VKRM;
 
-  if (SIMM < real(1.0e-6)) SIMM = real(1.0e-6);
+  if (CPPMPAS_LT32(SIMM, real(1.0e-6))) SIMM = real(1.0e-6);
   energy.state.ExchCoeffMomBare = sel_max(USTARK / SIMM, CXCH);
-  if (SIMH < real(1.0e-6)) SIMH = real(1.0e-6);
+  if (CPPMPAS_LT32(SIMH, real(1.0e-6))) SIMH = real(1.0e-6);
   energy.state.ExchCoeffShBare = sel_max(USTARK / SIMH, CXCH);
 
   if (BTGH * energy.state.ExchCoeffShBare * DTHV != real(0.0)) {
@@ -1385,7 +1386,7 @@ CPPMPAS_HD inline void SoilWaterSupercoolKoren99(NoahmpType& noahmp,
   constexpr real ErrorThr = real(0.005);
 
   real SoilExpB = water.param.SoilExpCoeffB(IndSoil);
-  if (water.param.SoilExpCoeffB(IndSoil) > SoilExpBMax) SoilExpB = SoilExpBMax;
+  if (CPPMPAS_GT32(water.param.SoilExpCoeffB(IndSoil), SoilExpBMax)) SoilExpB = SoilExpBMax;
   int NumIter = 0;
   int IndCnt = 0;
 
@@ -1420,7 +1421,7 @@ CPPMPAS_HD inline void SoilWaterSupercoolKoren99(NoahmpType& noahmp,
                               ((SoilTemperature - ConstFreezePoint) / SoilTemperature),
                           real(-1.0) / SoilExpB) *
                      water.param.SoilMoistureSat(IndSoil);
-      if (FlerFac < real(0.02)) FlerFac = real(0.02);
+      if (CPPMPAS_LT32(FlerFac, real(0.02))) FlerFac = real(0.02);
       SoilWatSupercool = sel_min(FlerFac, SoilMoisture);
     }
   }

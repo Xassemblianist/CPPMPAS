@@ -1651,7 +1651,7 @@ CPPMPAS_HD inline void mynn_tendencies(const Const& C, int kte, const TendIn& I,
       const real th_new = thl[k] + C.xlvcp / I.exner[k] * I.sqc[k] + C.xlscp / I.exner[k] * I.sqi[k];
       const real t = th_new * I.exner[k];
       const real qsat = qsat_blend(t, C.t0c, tice, p[k]);
-      if (I.sqc[k] > real(0.0) || I.sqi[k] > real(0.0)) {  // initially saturated
+      if (cmp_gt(I.sqc[k], real(0.0)) || cmp_gt(I.sqi[k], real(0.0))) {  // initially saturated
         sqv2[k] = fmn(sqw2[k], qsat);
         const real portion_qc = I.sqc[k] / (I.sqc[k] + I.sqi[k]);
         const real portion_qi = I.sqi[k] / (I.sqc[k] + I.sqi[k]);
@@ -2464,10 +2464,10 @@ CPPMPAS_HD inline void scale_aware(real dx, real PBL1, real& Psig_bl, real& Psig
   dxdh = fmx(real(2.5) * dx, real(10.)) / fmn(PBL1 + real(500.), real(3500.));  // BS:6301
   pw = libm::pow(dxdh, real(0.667));
   Psig_shcu = ((dxdh * dxdh) + real(0.145) * pw) / ((dxdh * dxdh) + real(0.172) * pw + real(0.170));  // BS:6328
-  if (Psig_bl > real(1.0)) Psig_bl = real(1.0);
-  if (Psig_bl < real(0.0)) Psig_bl = real(0.0);
-  if (Psig_shcu > real(1.0)) Psig_shcu = real(1.0);
-  if (Psig_shcu < real(0.0)) Psig_shcu = real(0.0);
+  if (CPPMPAS_GT32(Psig_bl, real(1.0))) Psig_bl = real(1.0);
+  if (CPPMPAS_LT32(Psig_bl, real(0.0))) Psig_bl = real(0.0);
+  if (CPPMPAS_GT32(Psig_shcu, real(1.0))) Psig_shcu = real(1.0);
+  if (CPPMPAS_LT32(Psig_shcu, real(0.0))) Psig_shcu = real(0.0);
 }
 
 // BS:6346-6395

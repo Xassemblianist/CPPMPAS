@@ -155,7 +155,7 @@ CPPMPAS_HD inline void rrtmg_sw_inatm_layer(int l, const SwViews& v) {
 // the cosine of the zenith angle and the band albedos (RRTMG_SWRAD: all four are the albedo)
 CPPMPAS_HD inline void rrtmg_sw_core_scalars(const SwViews& v, rb coszen, rb asdir, rb asdif, rb aldir, rb aldif) {
   rb prmu0 = coszen;
-  if (prmu0 <= rb(1.e-10)) prmu0 = rb(1.e-10);  // zepzen
+  if (CPPMPAS_LE32(prmu0, rb(1.e-10))) prmu0 = rb(1.e-10);  // zepzen
   v.dscal[0] = prmu0;
   v.dscal[1] = asdir;
   v.dscal[2] = asdif;
