@@ -178,9 +178,19 @@ void check_dycore_supported(const DycoreConfig& c, const Mesh& m, const State& s
   // (RGNMP, mpas842-sgl-rgnmp-002), the original MM5 surface layer (RGSFC, mpas842-sgl-rgsfc-002), Thompson's cloud
   // fraction (RGCFT, mpas842-sgl-rgcft-002), the CAM radiation (RGCAM, mpas842-sgl-rgcam-002)
   // convection_permitting (RGCP) with the single changes its single-precision references verify, one at a time on
-  // RGCP24's package: the CAM radiation (RGCPCAM, mpas842-sgl-rgcpcam-002)
+  // RGCP24's package: Kain-Fritsch, the original and the New Tiedtke (RGCPKF, RGCPTDK: mpas842-sgl-rgcpkftdk-002;
+  // RGCPNTK), Noah-MP (RGCPNMP: rgcpntknmp-002), Thompson's cloud fraction and the aerosol-aware Thompson (RGCPCFT,
+  // RGCPTHA: rgcpcfttha-002), the CAM radiation (RGCPCAM, rgcpcam-002), the convection, GWDO or cloud fraction 'off'
+  // (RGCPOFF, rgcpovoff-002)
   auto fp32_single_change = [&c, cp](const std::string* x) {
     if (cp) {
+      if (*x == "off")
+        return x == &c.config_convection_scheme || x == &c.config_gwdo_scheme || x == &c.config_radt_cld_scheme;
+      if (x == &c.config_convection_scheme)
+        return *x == "cu_kain_fritsch" || *x == "cu_tiedtke" || *x == "cu_ntiedtke";
+      if (x == &c.config_lsm_scheme) return *x == "sf_noahmp";
+      if (x == &c.config_radt_cld_scheme) return *x == "cld_fraction_thompson";
+      if (x == &c.config_microp_scheme) return *x == "mp_thompson_aerosols";
       if (x == &c.config_radt_lw_scheme) return *x == "cam_lw";
       if (x == &c.config_radt_sw_scheme) return *x == "cam_sw";
       return false;

@@ -59,8 +59,8 @@ FP64 build does for PRECISION=double (CONSTITUTION.md). This file is the plan an
   err_fp32_* test (tests/fp32.cmake):
   - check_dycore_supported (atm_dycore.cpp): a scheme other than 'suite' with mesoscale_reference (except the
     verified single changes, fp32_single_change: cu_kain_fritsch, cu_tiedtke, sf_noahmp, sf_monin_obukhov,
-    cld_fraction_thompson, mp_thompson_aerosols, bl_ugwp_gwdo, the convection / GWDO / cloud fraction 'off') or
-    convection_permitting; config_radt_cld_overlap, config_microphysics_top, config_n_microp, config_greeness_update
+    cld_fraction_thompson, mp_thompson_aerosols, bl_ugwp_gwdo, cam_lw / cam_sw, the convection / GWDO / cloud fraction
+    'off') or convection_permitting (except its verified single changes: cam_lw / cam_sw); config_radt_cld_overlap, config_microphysics_top, config_n_microp, config_greeness_update
     (config_radt_cld_dcorrlen is refused there too but never reaches it alone; config_oml1d, config_urban_physics and
     the LES models are verified by RGOML, RGURB, SCLES and SCTKE); a variable-resolution mesh (meshDensity other than 1
     anywhere: every reference has 1, so the meshDensity pows are pow(1, x)); a physics suite on another mesh than
@@ -70,15 +70,15 @@ FP64 build does for PRECISION=double (CONSTITUTION.md). This file is the plan an
     verifies (the soundings, the ozone climatology off; config_frac_seaice and config_do_DAcycling are refused by the
     namelist table first: the SST / skin / deep-soil updates (RGSST), config_microp_re (RGRE), the buckets and the
     convection / PBL intervals (RGOV), the albedo options and config_ysu_pblmix (RGOFF) are verified) and every
-    config_mynn_* value off MPAS's default (the option sets RGMYL .. RGMYT have FP64 references only).
+    config_mynn_* value off MPAS's default that is not one whole option set of RGMYL .. RGMYT (each set verified by its single reference; a set's value alone, which the FP64 build accepts, stays refused).
   - (the lateral boundaries and the IAU are verified by RGL, RGLR and RGIAU: the run command's early refusals are
     gone)
   - CMake: no FP32 MPI build (CPPMPAS_SINGLE_PRECISION with CPPMPAS_MPI) and no FP32 CUDA build.
   SC's Kessler, RG's mesoscale_reference and RGCP's convection_permitting (every scheme 'suite', the options at their
   defaults, one rank, RG's mesh) and the single changes of mesoscale_reference above are verified; the other physics
-  code compiles in FP32 but is unverified, and CAM's r8 copies throw.
+  code compiles in FP32 but is unverified.
 - Left as they are (inert under the refusals): atm_compute_mesh_scaling's cell loop keeps the double build's pair
-  rule (meshDensity is 1); the double build's pair rules of CAM (refused; each needs its 4-lane rule before its refusal is lifted); a double
+  rule (meshDensity is 1); a double
   input variable is read and rounded to float (no reference has one; netCDF's NC_ERANGE for a value beyond the float
   range is an error where MPAS gives Inf).
 - Mixed kinds as declared in the convection_permitting schemes: Thompson (mp_thompson.hpp `RK` for MT's REAL, double
@@ -161,6 +161,20 @@ routines' four logarithms in one 4-lane call; MM5's sfclayinit folds 2.*ATAN(1.)
 rounded). Shared kernels in float: the KF tables (KF_LUTAB) are instantiated for float as CPPWRF's; Noah-MP's TOPMODEL
 groundwater (GroundWaterTopModelMod.F90:131) keeps its real(kind=8) power in double.
 
+## CAM radiation in MPAS single (RGCAM, RGCPCAM; fp32_cam_column)
+
+CAM is r8 in MPAS single, but its literals without `_r8` are default REAL constants (binary32, widened where an r8
+takes them): in the port every such literal is `real(...)` and the `_r8` / `d0` ones that are inexact in binary32 or
+meet an integer stay double (radclwmx's `cldmin = 1.0d-80`, radcswmx's `0.999999_r8`, `0.85_r8`, `0.725_r8`, `0.7_r8`,
+`0.001_r8`, param_cldoptics_calc's `0.01_r8`, `1.e-10_r8`, `1.0_r8/nrh`); a REAL expression of literals folds in
+binary32 (`1./250.`); gffgch's `log10(ps)` is the fold of log10 of binary32 1013.246 (the single .rodata). REAL
+variables: camrad's XT24, TLOCTM, HRANG, XXLAT and coszrs (4-lane `_ZGVbN4v_sinf` / `_ZGVbN4v_cosf` for the first
+4*(n/4) columns, `sincosf` / `cosf` for the rest), q, landfrac, snowh, TSK**4 of lwups; radini's dummies (gravit =
+100.*gravx in REAL); aerosol_init's `1.e-7*(1.-hybi)`; the persistent abstot_3d / absnxt_3d / emstot_3d (what later
+calls read is the r8 value rounded to binary32). r8: oznint (`JULIAN + 1.0_r8`, getfactors). The DATA wavmin / wavmax
+are REAL, so `wavmin(ns) == 0.700_r8` (and 0.701, 0.702) never holds and radcswmx's intervals 10-16 keep interval 9's
+indxsl = 1. The r8 loops keep the double build's 2-lane rules (column check with 16 and 17 columns).
+
 ## libmvec call sites of the single executable (all schemes)
 
 `nm -D` of the mpas-8.4.2-single executables: atmosphere_model imports the 4-lane `_ZGVbN4v_{atanf,cosf,expf,logf,
@@ -195,18 +209,18 @@ unrolled copies), and what verifies each:
 | module_mp_thompson::qr_acr_qs | N2v_exp x4, N2vv_pow x2 | build_tables only (the tables are the reference's files) |
 | module_mp_thompson::table_dropevap | N2vv_pow x1 | fp32_thompson_column (thompson_init dump) |
 | module_mp_thompson::thompson_init | N2v_exp x10 | fp32_thompson_column (thompson_init dump) |
-| module_ra_cam::aer_trn | N2v_exp x1 | open |
-| module_ra_cam::camrad | N2v_log x8, N4v_cosf x2, N4v_sinf x1 | open |
-| module_ra_cam::radabs | N2v_exp x10, N2v_log x8, N2vv_pow x2 | open |
-| module_ra_cam::radems | N2v_exp x9, N2v_log x4, N2vv_pow x1 | open |
-| module_ra_cam_support::cldclw | N2v_exp x1, N2v_log x1 | open |
-| module_ra_cam_support::cldems | N2v_exp x1 | open |
-| module_ra_cam_support::trcabn | N2v_exp x3 | open |
-| module_ra_cam_support::trcab | N2v_exp x3 | open |
-| module_ra_cam_support::trcems | N2v_exp x3 | open |
-| module_ra_cam_support::trcmix | N2v_cos x2 | open |
-| module_ra_cam_support::trcplk | N2v_exp x9, N2vv_pow x2 | open |
-| module_ra_cam_support::trcpth | N2v_exp x10, N2vv_pow x2 | open |
+| module_ra_cam::aer_trn | N2v_exp x1 | RGCAM, fp32_cam_column |
+| module_ra_cam::camrad | N2v_log x8, N4v_cosf x2, N4v_sinf x1 | RGCAM, fp32_cam_column (coszrs in REAL: 4 lanes for 4*(n/4) columns, sincosf / cosf for the rest) |
+| module_ra_cam::radabs | N2v_exp x10, N2v_log x8, N2vv_pow x2 | RGCAM, fp32_cam_column |
+| module_ra_cam::radems | N2v_exp x9, N2v_log x4, N2vv_pow x1 | RGCAM, fp32_cam_column |
+| module_ra_cam_support::cldclw | N2v_exp x1, N2v_log x1 | RGCAM, fp32_cam_column |
+| module_ra_cam_support::cldems | N2v_exp x1 | RGCAM, fp32_cam_column |
+| module_ra_cam_support::trcabn | N2v_exp x3 | RGCAM, fp32_cam_column |
+| module_ra_cam_support::trcab | N2v_exp x3 | RGCAM, fp32_cam_column |
+| module_ra_cam_support::trcems | N2v_exp x3 | RGCAM, fp32_cam_column |
+| module_ra_cam_support::trcmix | N2v_cos x2 | RGCAM, fp32_cam_column |
+| module_ra_cam_support::trcplk | N2v_exp x9, N2vv_pow x2 | RGCAM, fp32_cam_column |
+| module_ra_cam_support::trcpth | N2v_exp x10, N2vv_pow x2 | RGCAM, fp32_cam_column |
 | module_ra_rrtmg_sw_aerosols::calc_aerosol_rrtmg_sw | N4v_expf x2, N4v_logf x16 | RGTHA (the expf of the RH loop; the logf are the Angstrom options MPAS does not run) |
 | module_sf_bep_bem::albwindow | N4v_sinf x2, N4vv_powf x4 | open |
 | module_sf_bep_bem::bep1d | N4vv_powf x16 | open |
