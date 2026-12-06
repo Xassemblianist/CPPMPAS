@@ -23,20 +23,20 @@ namespace {
 namespace pc = physics_constants;
 
 // src/framework/mpas_constants.F:43-56 (prandtl = 1.0) and the DM module parameters (DM:26-28)
-constexpr real prandtl = 1.0;
-constexpr real epsilon_bv = 1.e-06;
-constexpr real c_k = 0.25;
+constexpr real prandtl = real(1.0);
+constexpr real epsilon_bv = real(1.e-06);
+constexpr real c_k = real(0.25);
 // calculate_n2's constants (DM:470): with DO_PHYSICS, svp1 ... ep_2 of mpas_atmphys_constants; cp, gravity and rvord
 // of mpas_constants (Cp is cp: Fortran names are case-insensitive)
-constexpr real qc_cr = 0.00001;  // DM:496
+constexpr real qc_cr = real(0.00001);  // DM:496
 // folded by gfortran as by the compiler here: 1000.*svp1 (611.1999999999999, 0x6f4988), xlv*xlv (6.25e12, 0x6f4998),
 // xlv/cp (2488.8003982080636, 0x6f49a0); 1.9*c_k and max(0., 0.93 - 1.9*c_k) of DM:427 (0x6f49b8, 0x6f49b0)
-constexpr real esw_scale = 1000. * pc::svp1;
+constexpr real esw_scale = real(1000.) * pc::svp1;
 constexpr real xlv_xlv = pc::xlv * pc::xlv;
 constexpr real xlv_cp = pc::xlv / pc::cp;
-constexpr real c_diss_a = 1.9 * c_k;
-constexpr real c_diss_b = (0.0 > 0.93 - 1.9 * c_k) ? 0.0 : 0.93 - 1.9 * c_k;
-static_assert(c_diss_a == 0.475 && c_diss_b == 0.45500000000000007, "DM:427 constants as the reference folds them");
+constexpr real c_diss_a = real(1.9) * c_k;
+constexpr real c_diss_b = (real(0.0) > real(0.93) - real(1.9) * c_k) ? real(0.0) : real(0.93) - real(1.9) * c_k;
+static_assert(c_diss_a == real(0.475) && c_diss_b == real(0.45500000000000007), "DM:427 constants as the reference folds them");
 
 std::string rtrim(std::string s) {
   while (!s.empty() && s.back() == ' ') s.pop_back();
@@ -71,9 +71,9 @@ LesConfig read_les_config(const std::string& namelist_path) {
   LesConfig c;
   c.config_les_model = get("config_les_model");      // Registry.xml:149
   c.config_les_surface = get("config_les_surface");  // :154
-  c.config_surface_heat_flux = std::strtod(get("config_surface_heat_flux").c_str(), nullptr);          // :159
-  c.config_surface_moisture_flux = std::strtod(get("config_surface_moisture_flux").c_str(), nullptr);  // :164
-  c.config_surface_drag_coefficient = std::strtod(get("config_surface_drag_coefficient").c_str(), nullptr);  // :169
+  c.config_surface_heat_flux = c_strtoreal(get("config_surface_heat_flux"));          // :159
+  c.config_surface_moisture_flux = c_strtoreal(get("config_surface_moisture_flux"));  // :164
+  c.config_surface_drag_coefficient = c_strtoreal(get("config_surface_drag_coefficient"));  // :169
   c.model = les_model_from_string(c.config_les_model);        // TI:6068
   c.surface = les_surface_from_string(c.config_les_surface);  // TI:6069
   return c;
@@ -132,9 +132,9 @@ void les_allocate(const Mesh& m, const std::vector<std::string>& scalar_names, L
   const int nC = m.nCells + 1, nL = m.nVertLevels;
   if (!les.eddy_visc_vert.allocated()) {
     // diag fields (Registry.xml:1996-2006), MPAS's extents and default 0
-    les.eddy_visc_vert.allocate({nL, nC}, 0.0);
-    les.prandtl_3d_inv.allocate({nL, nC}, 0.0);
-    les.bn2.allocate({nL, nC}, 0.0);
+    les.eddy_visc_vert.allocate({nL, nC}, real(0.0));
+    les.prandtl_3d_inv.allocate({nL, nC}, real(0.0));
+    les.bn2.allocate({nL, nC}, real(0.0));
   }
   les.index_tke = les.index_qc = 0;
   for (std::size_t k = 0; k < scalar_names.size(); ++k) {
@@ -169,18 +169,18 @@ void les_eddy_viscosities(const Mesh& m, const LesConfig& c, LesFields& les, int
   parallel_for(1, m.nCells, [=, m = view(m)] CPPMPAS_LAMBDA(int iCell) {
     Column<real> theta(nVertLevels + 1), temp(nVertLevels + 1), qvsw(nVertLevels + 1), coefa(nVertLevels + 1);
     for (int k = 1; k <= nVertLevels; ++k) {  // DM:512-526
-      theta[k] = theta_m(k, iCell) / (1.0 + pc::rvord * scalars(index_qv, k, iCell));
+      theta[k] = theta_m(k, iCell) / (real(1.0) + pc::rvord * scalars(index_qv, k, iCell));
       temp[k] = exner(k, iCell) * theta[k];
       const real p = pressure_b(k, iCell) + pp(k, iCell);
       real esw = esw_scale * libm::exp(pc::svp2 * (temp[k] - pc::svpt0) / (temp[k] - pc::svp3));  // exp@plt
-      if (p < esw) esw = p * 0.99;  // fix for pressure < esw
+      if (p < esw) esw = p * real(0.99);  // fix for pressure < esw
       qvsw[k] = pc::ep_2 * esw / (p - esw);
-      coefa[k] = (1.0 + pc::xlv * qvsw[k] / pc::R_d / temp[k]) /
-                 (1.0 + xlv_xlv * qvsw[k] / pc::cp / pc::R_v / temp[k] / temp[k]);
+      coefa[k] = (real(1.0) + pc::xlv * qvsw[k] / pc::R_d / temp[k]) /
+                 (real(1.0) + xlv_xlv * qvsw[k] / pc::cp / pc::R_v / temp[k] / temp[k]);
     }
     for (int k = 2; k <= nVertLevels - 1; ++k) {  // DM:529-562
-      const real dz = 0.5 * (m.zgrid(k + 2, iCell) + m.zgrid(k + 1, iCell)) - 0.5 * (m.zgrid(k, iCell) + m.zgrid(k - 1, iCell));
-      const real rdz = 1.0 / dz;
+      const real dz = real(0.5) * (m.zgrid(k + 2, iCell) + m.zgrid(k + 1, iCell)) - real(0.5) * (m.zgrid(k, iCell) + m.zgrid(k - 1, iCell));
+      const real rdz = real(1.0) / dz;
       bool dry_bv_frequency = true;
       if (index_qc > 0) {  // if moist simulation, qc exists
         if (scalars(index_qc, k, iCell) >= qc_cr) dry_bv_frequency = false;
@@ -200,7 +200,7 @@ void les_eddy_viscosities(const Mesh& m, const LesConfig& c, LesFields& les, int
   });
 
   // les_models (DM:208-460)
-  const real pr_inv = 1. / prandtl;  // DM:270
+  const real pr_inv = real(1.) / prandtl;  // DM:270
   // DM:274-275: config_len_disp**3 as (len*len)*len, as smagorinsky_2d (atm_dissipation.cpp)
   h_mom_eddy_visc4 = config_visc4_2dsmag * (config_len_disp * config_len_disp * config_len_disp);
   h_theta_eddy_visc4 = h_mom_eddy_visc4;
@@ -208,7 +208,7 @@ void les_eddy_viscosities(const Mesh& m, const LesConfig& c, LesFields& les, int
   // multiplies (the reference forms (len*len)*0.01, the same product)
   const real cl = c_s * config_len_disp;
   const real kfac = cl * cl;
-  const real kmax = (0.01 * (config_len_disp * config_len_disp)) * invDt;
+  const real kmax = (real(0.01) * (config_len_disp * config_len_disp)) * invDt;
   const real len2 = config_len_disp * config_len_disp;
   const real ck_len = c_k * config_len_disp;  // c_k*l_horizontal, l_horizontal = config_len_disp (DM:397, 408)
   const int model = c.model;
@@ -217,17 +217,17 @@ void les_eddy_viscosities(const Mesh& m, const LesConfig& c, LesFields& les, int
     Column<real> dudz(nVertLevels + 1), dvdz(nVertLevels + 1), dwdz(nVertLevels + 1);
     Column<real> dwdx(nVertLevels + 2), dwdy(nVertLevels + 2);
     for (int k = 1; k <= nVertLevels; ++k) {  // DM:283-292
-      dudx[k] = 0.0;
-      dudy[k] = 0.0;
-      dvdx[k] = 0.0;
-      dvdy[k] = 0.0;
-      dudz[k] = 0.0;
-      dvdz[k] = 0.0;
-      dwdz[k] = 0.0;
+      dudx[k] = real(0.0);
+      dudy[k] = real(0.0);
+      dvdx[k] = real(0.0);
+      dvdy[k] = real(0.0);
+      dudz[k] = real(0.0);
+      dvdz[k] = real(0.0);
+      dwdz[k] = real(0.0);
     }
     for (int k = 1; k <= nVertLevels + 1; ++k) {  // DM:295-298
-      dwdx[k] = 0.0;
-      dwdy[k] = 0.0;
+      dwdx[k] = real(0.0);
+      dwdy[k] = real(0.0);
     }
     for (int iEdge = 1; iEdge <= m.nEdgesOnCell(iCell); ++iEdge) {  // DM:301-326 (iEdge: the local edge number)
       const int ie = m.edgesOnCell(iEdge, iCell);
@@ -243,38 +243,38 @@ void les_eddy_viscosities(const Mesh& m, const LesConfig& c, LesFields& les, int
       }
       const real dc = m.deformation_coef_c(iEdge, iCell), ds = m.deformation_coef_s(iEdge, iCell);
       for (int k = 1; k <= nVertLevels + 1; ++k) {
-        const real wk = 0.5 * (w(k, cell1) + w(k, cell2));
+        const real wk = real(0.5) * (w(k, cell1) + w(k, cell2));
         dwdx[k] = dwdx[k] + dc * wk;
         dwdy[k] = dwdy[k] + ds * wk;
       }
     }
     for (int k = 1; k <= nVertLevels; ++k) {  // DM:329-332
-      const real rdz = 1. / (m.zgrid(k + 1, iCell) - m.zgrid(k, iCell));
+      const real rdz = real(1.) / (m.zgrid(k + 1, iCell) - m.zgrid(k, iCell));
       dwdz[k] = (w(k + 1, iCell) - w(k, iCell)) * rdz;
     }
     for (int k = 2; k <= nVertLevels - 1; ++k) {  // DM:335-339
       const real rdz =
-          1. / (m.zgrid(k + 2, iCell) + m.zgrid(k + 1, iCell) - m.zgrid(k, iCell) - m.zgrid(k - 1, iCell));
+          real(1.) / (m.zgrid(k + 2, iCell) + m.zgrid(k + 1, iCell) - m.zgrid(k, iCell) - m.zgrid(k - 1, iCell));
       dudz[k] = (uCell(k + 1, iCell) - uCell(k - 1, iCell)) * rdz;
       dvdz[k] = (vCell(k + 1, iCell) - vCell(k - 1, iCell)) * rdz;
     }
     {  // DM:341-344
       const int k = 1;
-      const real rdz = 1. / (m.zgrid(k + 1, iCell) - m.zgrid(k, iCell));
+      const real rdz = real(1.) / (m.zgrid(k + 1, iCell) - m.zgrid(k, iCell));
       dudz[k] = (uCell(k + 1, iCell) - uCell(k, iCell)) * rdz;
       dvdz[k] = (vCell(k + 1, iCell) - vCell(k, iCell)) * rdz;
     }
     {  // DM:346-349
       const int k = nVertLevels - 1;
-      const real rdz = 1. / (m.zgrid(k + 1, iCell) - m.zgrid(k, iCell));
+      const real rdz = real(1.) / (m.zgrid(k + 1, iCell) - m.zgrid(k, iCell));
       dudz[k + 1] = (uCell(k + 1, iCell) - uCell(k, iCell)) * rdz;
       dvdz[k + 1] = (vCell(k + 1, iCell) - vCell(k, iCell)) * rdz;
     }
     // DM:352-359: d_11 ... d_23 (dudx ... dvdz become the strain components in place: each is read only here)
     for (int k = 1; k <= nVertLevels; ++k) {
-      const real d_11 = 2. * dudx[k];
-      const real d_22 = 2. * dvdy[k];
-      const real d_33 = 2. * dwdz[k];
+      const real d_11 = real(2.) * dudx[k];
+      const real d_22 = real(2.) * dvdy[k];
+      const real d_33 = real(2.) * dwdz[k];
       const real d_12 = dudy[k] + dvdx[k];
       const real d_13 = dwdx[k] + dudz[k];
       const real d_23 = dwdy[k] + dvdz[k];
@@ -294,30 +294,30 @@ void les_eddy_viscosities(const Mesh& m, const LesConfig& c, LesFields& les, int
 
     if (model == LES_MODEL_3D_SMAGORINSKY) {  // DM:361-371
       for (int k = 1; k <= nVertLevels; ++k) {
-        const real def2 = 0.5 * (d_11[k] * d_11[k] + d_22[k] * d_22[k] + d_33[k] * d_33[k]) + d_12[k] * d_12[k] +
+        const real def2 = real(0.5) * (d_11[k] * d_11[k] + d_22[k] * d_22[k] + d_33[k] * d_33[k]) + d_12[k] * d_12[k] +
                           d_13[k] * d_13[k] + d_23[k] * d_23[k];
         // max(0., x): maxpd / maxsd with x the destination (0x261e56, 0x261f6e); min: minpd / minsd, the bound the
         // source (0x261e63, 0x261f7a)
-        const real s = std::sqrt(sel_gt(def2 - pr_inv * bn2(k, iCell), 0.0));
+        const real s = std::sqrt(sel_gt(def2 - pr_inv * bn2(k, iCell), real(0.0)));
         eddy_visc_horz(k, iCell) = sel_lt(kfac * s, kmax);
         const real delta_z = m.zgrid(k + 1, iCell) - m.zgrid(k, iCell);
         eddy_visc_vert(k, iCell) = (c_s * delta_z) * (c_s * delta_z) * s;
       }
     } else {  // LES_MODEL_PROGNOSTIC_15_ORDER, DM:373-443
       for (int k = 1; k <= nVertLevels; ++k)  // DM:376-379: maxsd with tke the destination (0x2618e9)
-        scalars(index_tke, k, iCell) = sel_gt(scalars(index_tke, k, iCell), 0.0);
+        scalars(index_tke, k, iCell) = sel_gt(scalars(index_tke, k, iCell), real(0.0));
       for (int k = 1; k <= nVertLevels; ++k) {  // DM:382-443
         const real tke = scalars(index_tke, k, iCell);
         const real delta_z = m.zgrid(k + 1, iCell) - m.zgrid(k, iCell);
-        const real delta_s = libm::pow(len2 * delta_z, 1. / 3.);  // pow@plt, exponent 0.3333333333333333
+        const real delta_s = libm::pow(len2 * delta_z, real(1.) / real(3.));  // pow@plt, exponent 0.3333333333333333
         const real bv = sel_gt(std::sqrt(std::fabs(bn2(k, iCell))), epsilon_bv);
         real tke_length = delta_s;
         // isentropic mixing formulation; the continuation line of DM:389-390 is the only statement under the if
-        if (bn2(k, iCell) > 1.e-06) tke_length = 0.76 * std::sqrt(tke) / bv;
+        if (bn2(k, iCell) > real(1.e-06)) tke_length = real(0.76) * std::sqrt(tke) / bv;
         tke_length = sel_lt(tke_length, delta_z);
         // min(delta_s, max(tke_length, 0.01*delta_s)): maxsd with 0.01*delta_s the destination, then minsd with
         // delta_s the source (0x262862, 0x262866)
-        real diss_length = sel_lt(sel_gt(0.01 * delta_s, tke_length), delta_s);
+        real diss_length = sel_lt(sel_gt(real(0.01) * delta_s, tke_length), delta_s);
         if (bn2(k, iCell) <= 0) diss_length = delta_s;
         // non-isotropic mixing (DM:397-399)
         const real l_vertical = sel_lt(delta_z, tke_length);
@@ -325,12 +325,12 @@ void les_eddy_viscosities(const Mesh& m, const LesConfig& c, LesFields& les, int
         // DM:408-413
         real eddy_visc_h = ck_len * std::sqrt(tke);
         eddy_visc_h = sel_lt(eddy_visc_h, kmax);
-        eddy_visc_h = sel_gt(eddy_visc_h, 0.01);
+        eddy_visc_h = sel_gt(eddy_visc_h, real(0.01));
         real eddy_visc_v = c_k * l_vertical * std::sqrt(tke);
         // min(eddy_visc_v, bound): minsd with the bound the destination (0x2625f5); max(0.01, x): maxsd with x the
         // destination (0x262615), as for eddy_visc_h (0x2625ae, 0x2625c1)
-        eddy_visc_v = sel_lt((0.01 * (delta_z * delta_z)) * invDt, eddy_visc_v);
-        eddy_visc_v = sel_gt(eddy_visc_v, 0.01);
+        eddy_visc_v = sel_lt((real(0.01) * (delta_z * delta_z)) * invDt, eddy_visc_v);
+        eddy_visc_v = sel_gt(eddy_visc_v, real(0.01));
         eddy_visc_horz(k, iCell) = eddy_visc_h;  // DM:415-416
         eddy_visc_vert(k, iCell) = eddy_visc_v;
         if (dynamics_substep == 1) {
@@ -339,12 +339,12 @@ void les_eddy_viscosities(const Mesh& m, const LesConfig& c, LesFields& les, int
                                         eddy_visc_v * (d_33[k] * d_33[k] + d_13[k] * d_13[k] + d_23[k] * d_23[k]);
           const real buoyancy = -eddy_visc_v * bn2(k, iCell);
           const real c_dissipation = c_diss_a + c_diss_b * diss_length / delta_s;
-          const real dissipation = -c_dissipation * libm::pow(tke, 1.5) / diss_length;  // pow@plt, exponent 1.5
-          prandtl_3d_inv(k, iCell) = 1.0 + (2.0 * l_vertical / delta_z);  // DM:435
+          const real dissipation = -c_dissipation * libm::pow(tke, real(1.5)) / diss_length;  // pow@plt, exponent 1.5
+          prandtl_3d_inv(k, iCell) = real(1.0) + (real(2.0) * l_vertical / delta_z);  // DM:435
           // DM:440-441
           tend_scalars(index_tke, k, iCell) = rho_zz(k, iCell) * (shear_production + buoyancy + dissipation);
         } else {
-          prandtl_3d_inv(k, iCell) = 1.0 + (2.0 * l_vertical / delta_z);  // DM:435
+          prandtl_3d_inv(k, iCell) = real(1.0) + (real(2.0) * l_vertical / delta_z);  // DM:435
         }
       }
     }
@@ -369,17 +369,17 @@ void u_dissipation_les(const Mesh& m, const LesDissipation& l, const FArray<real
     Column<real> turb_vflux(nVertLevels + 2);
     const int cell1 = m.cellsOnEdge(1, iEdge);
     const int cell2 = m.cellsOnEdge(2, iEdge);
-    turb_vflux[nVertLevels + 1] = 0.0;  // no turbulent flux out of the domain
-    turb_vflux[1] = 0.0;
+    turb_vflux[nVertLevels + 1] = real(0.0);  // no turbulent flux out of the domain
+    turb_vflux[1] = real(0.0);
     for (int k = 2; k <= nVertLevels; ++k) {  // DM:901-912
       const real rho_k_cell1 = m.fzm(k) * rho_zz(k, cell1) * m.zz(k, cell1) * eddy_visc_vert(k, cell1) +
                                m.fzp(k) * rho_zz(k - 1, cell1) * m.zz(k - 1, cell1) * eddy_visc_vert(k - 1, cell1);
       const real rho_k_cell2 = m.fzm(k) * rho_zz(k, cell2) * m.zz(k, cell2) * eddy_visc_vert(k, cell2) +
                                m.fzp(k) * rho_zz(k - 1, cell2) * m.zz(k - 1, cell2) * eddy_visc_vert(k - 1, cell2);
-      const real rho_k_at_w = 0.5 * (rho_k_cell1 + rho_k_cell2);
+      const real rho_k_at_w = real(0.5) * (rho_k_cell1 + rho_k_cell2);
       const real zz_cell1 = m.fzm(k) * m.zz(k, cell1) + m.fzp(k) * m.zz(k - 1, cell1);
       const real zz_cell2 = m.fzm(k) * m.zz(k, cell2) + m.fzp(k) * m.zz(k - 1, cell2);
-      const real zz_at_w = 0.5 * (zz_cell1 + zz_cell2);
+      const real zz_at_w = real(0.5) * (zz_cell1 + zz_cell2);
       turb_vflux[k] = -(rho_k_at_w * zz_at_w * m.rdzu(k) * (u(k, iEdge) - u(k - 1, iEdge)));
     }
     if (surface == LES_SURFACE_SPECIFIED) {  // DM:914-917
@@ -407,8 +407,8 @@ void w_dissipation_les(const Mesh& m, const LesDissipation& l, const FArray<real
     Column<real> turb_vflux(nVertLevels + 2);
     for (int k = 1; k <= nVertLevels; ++k)  // DM:1130-1134
       turb_vflux[k] = -(rho_zz(k, iCell) * eddy_visc_vert(k, iCell) * m.zz(k, iCell) *
-                        (2.0 * m.zz(k, iCell) * m.rdzw(k) * (w(k + 1, iCell) - w(k, iCell)) + divergence(k, iCell)));
-    turb_vflux[nVertLevels + 1] = 0.0;
+                        (real(2.0) * m.zz(k, iCell) * m.rdzw(k) * (w(k + 1, iCell) - w(k, iCell)) + divergence(k, iCell)));
+    turb_vflux[nVertLevels + 1] = real(0.0);
     for (int k = 2; k <= nVertLevels; ++k)  // DM:1139-1142
       tend_w_euler(k, iCell) = tend_w_euler(k, iCell) - m.rdzu(k) * (turb_vflux[k] - turb_vflux[k - 1]);
   });
@@ -424,7 +424,7 @@ void scalar_mixing_horizontal(const Mesh& m, const LesDissipation& l, real prand
   const int num_scalars = l.scalars->extent(0);
   for (int iScalar = 1; iScalar <= num_scalars; ++iScalar) {  // DM:1336-1407
     parallel_for(1, m.nCells, [=, m = view(m)] CPPMPAS_LAMBDA(int iCell) {  // DM:1341-1372
-      for (int k = 1; k <= nVertLevels; ++k) delsq_theta(k, iCell) = 0.0;
+      for (int k = 1; k <= nVertLevels; ++k) delsq_theta(k, iCell) = real(0.0);
       const real r_areaCell = m.invAreaCell(iCell);
       for (int i = 1; i <= m.nEdgesOnCell(iCell); ++i) {
         const int iEdge = m.edgesOnCell(i, iCell);
@@ -436,12 +436,12 @@ void scalar_mixing_horizontal(const Mesh& m, const LesDissipation& l, real prand
           real theta_turb_flux =
               edge_sign * (scalars(iScalar, k, cell2) - scalars(iScalar, k, cell1)) * rho_edge(k, iEdge);
           delsq_theta(k, iCell) = delsq_theta(k, iCell) + theta_turb_flux;
-          theta_turb_flux = theta_turb_flux * 0.5 * (eddy_visc_horz(k, cell1) + eddy_visc_horz(k, cell2)) * pr_scale;
+          theta_turb_flux = theta_turb_flux * real(0.5) * (eddy_visc_horz(k, cell1) + eddy_visc_horz(k, cell2)) * pr_scale;
           tend_scalars(iScalar, k, iCell) = tend_scalars(iScalar, k, iCell) + theta_turb_flux;
         }
       }
     });
-    if (h_theta_eddy_visc4 > 0.0) {  // DM:1378-1405 (cellSolveStart..cellSolveEnd)
+    if (h_theta_eddy_visc4 > real(0.0)) {  // DM:1378-1405 (cellSolveStart..cellSolveEnd)
       parallel_for(1, m.nCellsSolve(), [=, m = view(m)] CPPMPAS_LAMBDA(int iCell) {
         const real r_areaCell = h_theta_eddy_visc4 * prandtl_inv * m.invAreaCell(iCell);
         for (int i = 1; i <= m.nEdgesOnCell(iCell); ++i) {
@@ -477,8 +477,8 @@ void scalar_dissipation_les(const Mesh& m, const LesDissipation& l, real prandtl
   parallel_for(1, m.nCellsSolve(), [=, m = view(m)] CPPMPAS_LAMBDA(int iCell) {  // DM:1477-1595
     Column<real> turb_vflux(nVertLevels + 2), prandtl_1d_inverse(nVertLevels + 2), rho_k_at_w(nVertLevels + 1),
         zz_at_w(nVertLevels + 1);
-    turb_vflux[nVertLevels + 1] = 0.;  // no turbulent flux out of the domain
-    turb_vflux[1] = 0.;
+    turb_vflux[nVertLevels + 1] = real(0.);  // no turbulent flux out of the domain
+    turb_vflux[1] = real(0.);
     if (model == LES_MODEL_3D_SMAGORINSKY) {  // DM:1483-1487
       for (int k = 2; k <= nVertLevels; ++k) prandtl_1d_inverse[k] = prandtl_inv;
     } else {  // prognostic_1.5_order, DM:1501-1504
@@ -492,15 +492,15 @@ void scalar_dissipation_les(const Mesh& m, const LesDissipation& l, real prandtl
       turb_vflux[k] = -(prandtl_1d_inverse[k] * rho_k_at_w[k] * zz_at_w[k] * m.rdzu(k) *
                         (theta_m(k, iCell) - theta_m(k - 1, iCell)));
     }
-    real moisture_flux = 0.0;
+    real moisture_flux = real(0.0);
     const bool flux_bc = surface == LES_SURFACE_SPECIFIED;  // LES_SURFACE_VARYING is refused (DM:1532-1535)
     if (flux_bc) {  // DM:1523-1544
       moisture_flux = moisture_flux_cfg;
       const real heat_flux = heat_flux_cfg;
       const real qv_cell = scalars(index_qv, 1, iCell);
       const real theta_m_cell = theta_m(1, iCell);
-      const real theta_cell = theta_m_cell / (1.0 + pc::rvord * qv_cell);  // (rv/rgas): folded
-      const real theta_m_flux = heat_flux * (1.0 + pc::rvord * qv_cell) + pc::rvord * theta_cell * moisture_flux;
+      const real theta_cell = theta_m_cell / (real(1.0) + pc::rvord * qv_cell);  // (rv/rgas): folded
+      const real theta_m_flux = heat_flux * (real(1.0) + pc::rvord * qv_cell) + pc::rvord * theta_cell * moisture_flux;
       turb_vflux[1] = theta_m_flux * rho_zz(1, iCell);
       moisture_flux = moisture_flux * rho_zz(1, iCell);
       turb_vflux[nVertLevels + 1] = turb_vflux[nVertLevels];
@@ -514,8 +514,8 @@ void scalar_dissipation_les(const Mesh& m, const LesDissipation& l, real prandtl
       // rho_k_at_w and zz_at_w of DM:1569-1573 are the values of DM:1515-1517 (the same expressions of the same
       // inputs); the fluxes of each scalar in turn (turb_vflux reused): each tendency reads only its own scalar's
       for (int iScalar = 1; iScalar <= num_scalars; ++iScalar) {
-        turb_vflux[nVertLevels + 1] = 0.0;  // DM:1563-1566
-        turb_vflux[1] = 0.0;
+        turb_vflux[nVertLevels + 1] = real(0.0);  // DM:1563-1566
+        turb_vflux[1] = real(0.0);
         for (int k = 2; k <= nVertLevels; ++k)  // DM:1576-1581
           turb_vflux[k] = -(prandtl_1d_inverse[k] * rho_k_at_w[k] * zz_at_w[k] * m.rdzu(k) *
                             (scalars(iScalar, k, iCell) - scalars(iScalar, k - 1, iCell)));

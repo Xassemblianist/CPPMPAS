@@ -2,7 +2,8 @@
 # item: a cache entry (the reference tags as tests/CMakeLists.txt names them; "common" is what every job needs).
 # source: release:<tag> (an asset of Xassemblianist/cppmpas-data), parts:<tag> (the joined <file>.part* assets of
 # that release; the SHA-256 is that of the joined archive, docs/REFERENCES.md), url:<address>.
-# The rrtmg tables are CPPWRF data/rrtmg at the commit in the address (CPPMPAS_CPPWRF_RRTMG).
+# The rrtmg tables are CPPWRF data/rrtmg at the commit in the address (CPPMPAS_CPPWRF_RRTMG; the _r4 images: the FP32
+# build's, WRF real*4's reduction).
 # item	file	sha256	bytes	source
 common	mountain_wave.tar.gz	5fa30c2976668d4207110b5873221cff614e1ea301a8cec10f219c17874f9f6b	203865	release:inputs
 common	supercell.tar.gz	4d17c93d1305b577954fca27ce78e39168d5619d91d52ba25cd07592c7fdad97	3507814	release:inputs
@@ -12,8 +13,18 @@ common	mmm-physics-a4baf7f.tar.gz	a7bbe605594000952f0b865853e97acde6cdb6813cb8a3
 common	mpas-8.4.2-double-7be24aab56bb8e3b7ffa87bf9fa03e1b7a1ba9e8b751e9e9ad77300e3866b43e.tar.zst	40313ccf86994cfa8c6e97f1982378e80232850e0c9332c4c6acb775600d66c4	22735624	release:mpas-build
 common	rrtmg_lw_tables.bin	64b16150bf5f138d2e7091e7e5df164403ce7931a2e3eedaedce46fa563aea84	1435576	url:https://raw.githubusercontent.com/Xassemblianist/CPPWRF/9fc925b632e22fb8229c23c3bef1a0ef296ce577/data/rrtmg/rrtmg_lw_tables.bin
 common	rrtmg_sw_tables.bin	21b48f5f0ee1583e0ac4ccccd38615c43821b4cdaf9fa3baeb693ff754e7a0f9	841044	url:https://raw.githubusercontent.com/Xassemblianist/CPPWRF/9fc925b632e22fb8229c23c3bef1a0ef296ce577/data/rrtmg/rrtmg_sw_tables.bin
+common	rrtmg_lw_tables_r4.bin	98824557012a90e10e7854a796a9a7de1dd031885ea232bb548a6de410842988	718924	url:https://raw.githubusercontent.com/Xassemblianist/CPPWRF/48a5292ed0a81dfdc8f86cd4471217e5fd7654fa/data/rrtmg/rrtmg_lw_tables_r4.bin
+common	rrtmg_sw_tables_r4.bin	856987110847252ae68d573a619bd3675a62eb464ee4768bba115f1e5c7b0e78	421500	url:https://raw.githubusercontent.com/Xassemblianist/CPPWRF/48a5292ed0a81dfdc8f86cd4471217e5fd7654fa/data/rrtmg/rrtmg_sw_tables_r4.bin
 mpas842-dbl-mw-001	mpas842-dbl-mw-001.tar.zst	264e7da4a84df30762b8802f8db5c0218183e025a722d17ca0f9948855507235	26920295	parts:mpas842-dbl-mw-001
 mpas842-dbl-mw-003	mpas842-dbl-mw-003.tar.zst	40decbd87b26ac699236f369c0d4952457f55530ceb65d6d96a8ef799f0ca43d	27488159	parts:mpas842-dbl-mw-003
+mpas842-sgl-mw-001	mpas842-sgl-mw-001.tar.zst	f629c832aaba5b252f7b7e1b2aa74346f41f970959c25fad253c6f51d8d0a1b3	19717142	parts:mpas842-sgl-mw-001
+mpas842-sgl-jw-002	mpas842-sgl-jw-002.tar.zst	7de27268e5a2d1ea4bb0b99a5bf7ebd3200085f935f7cc6a8574993ab6d5d497	653303816	parts:mpas842-sgl-jw-002
+mpas842-sgl-sc-002	mpas842-sgl-sc-002.tar.zst	4cd77f4c1bc327ab2c40dd166472d6bb0f03e2277db7fdf7390b27b5bfde1f9e	227401236	parts:mpas842-sgl-sc-002
+mpas842-sgl-rg-002	mpas842-sgl-rg-002.tar.zst	7b4be0e246dd204b261ee15c9c5ba5d999bde2515ee11263ca3ef6a58b030502	911732600	parts:mpas842-sgl-rg-002
+mpas842-sgl-rgr-001	mpas842-sgl-rgr-001.tar.zst	8a74eae4f95246dafb83631ef4a0f79b9fe2dac8da1ec576e19299d31cc493b6	775575749	parts:mpas842-sgl-rgr-001
+mpas842-sgl-rg24-001	mpas842-sgl-rg24-001.tar.zst	9379a478e601560e509ae22f7433be482bc38cea4c09e26aff8d999f6db6c773	1189086992	parts:mpas842-sgl-rg24-001
+mpas842-sgl-rgcp-002	mpas842-sgl-rgcp-002.tar.zst	d0216c5b3a9761c9929e27a15c1ca02496b04c6388d684bebf199dc7244e8d92	1155141942	parts:mpas842-sgl-rgcp-002
+mpas842-sgl-rgcpr-001	mpas842-sgl-rgcpr-001.tar.zst	7491ac59cce31c7358d6daeeb7c34d8fa709d927b10e8dcd178414928b1218d3	1368013102	parts:mpas842-sgl-rgcpr-001
 mpas842-dbl-mwp2-001	mpas842-dbl-mwp2-001.tar.zst	db1131601f6113056268770563603a014c733b5446498d6b6122e313813c8e25	27674541	parts:mpas842-dbl-mwp2-001
 mpas842-dbl-mwp4-001	mpas842-dbl-mwp4-001.tar.zst	d32722b978e62410b1b776f3407e0e79ac4c50ace06ba94be201d7c1090ef209	27662729	parts:mpas842-dbl-mwp4-001
 mpas842-dbl-sc-001	mpas842-dbl-sc-001.tar.zst	ea47e824a970973f05e907e0ef1cc912ffe816b60df2e59df3360bceca674f39	403858595	parts:mpas842-dbl-sc-001
@@ -131,3 +142,28 @@ mpas842-dbl-rgmy2-001	mpas842-dbl-rgmy2-001.tar.zst	d686ed170d2a6182d402d064fe85
 mpas842-dbl-rgxt-001	mpas842-dbl-rgxt-001.tar.zst	439beb3198aa1b5fe77735d5ff66ffc263f63f43e771df42f935540514591b63	1617667125	parts:mpas842-dbl-rgxt-001
 mpas842-dbl-rgcpthag-001	mpas842-dbl-rgcpthag-001.tar.zst	b1b3571df8947d544611d220f890665f7801776eeaaad9f06bbd81bb3a415dc7	3297139189	parts:mpas842-dbl-rgcpthag-001
 mpas842-dbl-rgthagp4-001	mpas842-dbl-rgthagp4-001.tar.zst	8a246ab0f9039b0ac773f77c4c5d2fe2100bcca1efa0cee3b7007d69dacb3e1e	3215363388	parts:mpas842-dbl-rgthagp4-001
+mpas842-sgl-rgkf-002	mpas842-sgl-rgkf-002.tar.zst	8bac65cf26dfd25731eaa809dcc7f1968382fc8cadad3b851e3142f792ecd382	1424436397	parts:mpas842-sgl-rgkf-002
+mpas842-sgl-rgtdk-002	mpas842-sgl-rgtdk-002.tar.zst	22d91ec1cdc9ba27e6ff9ec7e2ff73668ade86d6f2e76f2e2f5490f71d2a7674	1422457619	parts:mpas842-sgl-rgtdk-002
+mpas842-sgl-rgnmp-002	mpas842-sgl-rgnmp-002.tar.zst	53cd3887094f764c00a85e3a95ad80ac4ede6c8823b69a4e2888bcb6a1ae74cc	1429210143	parts:mpas842-sgl-rgnmp-002
+mpas842-sgl-rgcft-002	mpas842-sgl-rgcft-002.tar.zst	ae561b8b5b8a8bff4f6af4bdb6c852e4699e360bc0ad249d8be29191ac98a6ac	1428394655	parts:mpas842-sgl-rgcft-002
+mpas842-sgl-rgsfc-002	mpas842-sgl-rgsfc-002.tar.zst	038a4f542ba620689c6bb0174622f47fb5af97877d4ed18c92c92fd2bd33a217	1427002261	parts:mpas842-sgl-rgsfc-002
+mpas842-sgl-rgre-002	mpas842-sgl-rgre-002.tar.zst	9a68822ad1fc0c0f331382311e2a085c7123ac562df360ed61e3bd3d440a4984	1428057472	parts:mpas842-sgl-rgre-002
+mpas842-sgl-rgov-002	mpas842-sgl-rgov-002.tar.zst	b8e6d8aceb728cfe061e792e2923eef6da840956ab8db689557df44ebabce62c	1432165641	parts:mpas842-sgl-rgov-002
+mpas842-sgl-rgoff-002	mpas842-sgl-rgoff-002.tar.zst	db566a2fbf0a0df58258d11563d24ea4b6e32547a97ed315ed3fcbf238fce028	1419769433	parts:mpas842-sgl-rgoff-002
+mpas842-sgl-rgsst-002	mpas842-sgl-rgsst-002.tar.zst	de658abb39d574f8c3e116f9413c75f219ee7d36287f1542f76e12b069c5fe91	1803591144	parts:mpas842-sgl-rgsst-002
+mpas842-sgl-rgdt-002	mpas842-sgl-rgdt-002.tar.zst	732c9f252dc52e5e0566114bece2eebe12d545497589b2d2ea2d31a08581609a	2593265787	parts:mpas842-sgl-rgdt-002
+mpas842-sgl-rgnmcd-002	mpas842-sgl-rgnmcd-002.tar.zst	be7cb10e300cc1445f6cf9d6096657d6f53b21f7d7c33dd638bebb90e95fb347	2857419154	parts:mpas842-sgl-rgnmcd-002
+mpas842-sgl-rgnmef-002	mpas842-sgl-rgnmef-002.tar.zst	83821c39520575b8e75148c5a1b55af5e53efbdc457624207ee193c6869d7109	2856649832	parts:mpas842-sgl-rgnmef-002
+mpas842-sgl-rgnmgh-002	mpas842-sgl-rgnmgh-002.tar.zst	2710550dbdaf9a2e0194fa9d10a69a1e322ba73e283c29b8b596e2aef0b0b175	2856120314	parts:mpas842-sgl-rgnmgh-002
+mpas842-sgl-rgdef-002	mpas842-sgl-rgdef-002.tar.zst	7dbda7de1f550f48d6d5ffb3651f0c5b9a1bbbb6e9f3099e8d6b924c8c95e62f	3180004168	parts:mpas842-sgl-rgdef-002
+mpas842-sgl-rgl-002	mpas842-sgl-rgl-002.tar.zst	cce02ffa35c1b4e5c7b507acb186a34d75a71a12f8c7d16afbed77fbe48fcd46	312106348	parts:mpas842-sgl-rgl-002
+mpas842-sgl-rglr-002	mpas842-sgl-rglr-002.tar.zst	476580d98a84a76419449aeda9600498982d2c7f3af3cbea7ddfb8b60e0822f9	374777182	parts:mpas842-sgl-rglr-002
+mpas842-sgl-rgnmab-002	mpas842-sgl-rgnmab-002.tar.zst	06de0907b6d3cbfc7a7ce86327f53d29434fbc3c4050a3adcc37967580cf5fe0	2854970533	parts:mpas842-sgl-rgnmab-002
+mpas842-sgl-rgtha-002	mpas842-sgl-rgtha-002.tar.zst	d30cc54a07d10190d5190a81d63aa0024bb392ef0ebc9253675c79f272e0b042	1738196741	parts:mpas842-sgl-rgtha-002
+mpas842-sgl-rgiau-002	mpas842-sgl-rgiau-002.tar.zst	747599408165f8c58729ad6278bb2c2df743ab531c7373c9c602050b4f25d76d	1494343285	parts:mpas842-sgl-rgiau-002
+mpas842-sgl-rgugwp-002	mpas842-sgl-rgugwp-002.tar.zst	8745a3b3e2bd51b49130b0e7d720a6298b4cb037e34ceb782a653b3178befe95	1435864223	parts:mpas842-sgl-rgugwp-002
+mpas842-sgl-rgngw-002	mpas842-sgl-rgngw-002.tar.zst	8f9d2f606b7da3b070ee7eff89c6eacc437188794de398d09a425cee7811248d	1454797169	parts:mpas842-sgl-rgngw-002
+mpas842-sgl-rgoml-002	mpas842-sgl-rgoml-002.tar.zst	28d07f5be94b7d3a20cb781bf4bd4d0c99b36271b47cbd5cae81b411b33784e4	1435363092	parts:mpas842-sgl-rgoml-002
+mpas842-sgl-scles-002	mpas842-sgl-scles-002.tar.zst	50e74ace9dd71419f6e430a6610ab2f622cab71dab7109eb265d1b255aef5171	249308150	parts:mpas842-sgl-scles-002
+mpas842-sgl-sctke-002	mpas842-sgl-sctke-002.tar.zst	acaf73cef8b9fcb106c4237fdc2785561194cd6475d2e5cc4629049b50346222	246351895	parts:mpas842-sgl-sctke-002
+mpas842-sgl-rgurb-002	mpas842-sgl-rgurb-002.tar.zst	543f81f5c5b6df591ffed8f99e365cbef1dc2d69f7e4fb7efe0114b3608cb126	4727841006	parts:mpas842-sgl-rgurb-002

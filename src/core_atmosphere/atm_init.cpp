@@ -27,15 +27,16 @@ namespace {
 
 // Physical constants, src/framework/mpas_constants.F:47-48, :50-51 (gfortran folds the parameter expressions with one
 // correctly rounded operation each, as the C++ compiler does here)
-constexpr real rgas = 287.0;
-constexpr real rv = 461.6;
-constexpr real cp = 7.0 * rgas / 2.0;
+constexpr real rgas = real(287.0);
+constexpr real rv = real(461.6);
+constexpr real cp = real(7.0) * rgas / real(2.0);
 constexpr real rvord = rv / rgas;
 
 // pi as acos(m1) (CORE:1292-1293) and 2.*asin(1.0) (CORE:1698): folded at compile time in the reference (no acos or
 // asin call in atm_compute_damping_coefs; atm_initialize_deformation_weights calls asin only in the geometry
-// functions) to the double nearest pi
-constexpr real kPi = 0x1.921fb54442d18p+1;
+// functions) to the double nearest pi; the single-precision build folds them in REAL(4) to the float nearest pi, which
+// is that double rounded to float (0x1.921fb6p+1)
+constexpr real kPi = static_cast<real>(0x1.921fb54442d18p+1);
 
 }  // namespace
 
@@ -43,33 +44,33 @@ void allocate_init_fields(Mesh& m, State& s, Diag& d, bool restart) {
   if (m.nVertLevels <= 0) throw Error("atm_mpas_init_block: the mesh has no vertical levels (not an init file)");
   const int nC = m.nCells + 1, nE = m.nEdges + 1, nV = m.nVertices + 1, nL = m.nVertLevels, nL1 = m.nVertLevels + 1;
   // Registry default value 0 / 0.0 for all of them (no default_value, gen_inc.c:615-630; specZoneMask* "0.0")
-  m.invAreaCell.allocate({nC}, 0.0);
-  m.invDvEdge.allocate({nE}, 0.0);
-  m.invDcEdge.allocate({nE}, 0.0);
-  m.invAreaTriangle.allocate({nV}, 0.0);
-  m.edgesOnCell_sign.allocate({m.maxEdges, nC}, 0.0);
-  m.edgesOnVertex_sign.allocate({m.vertexDegree, nV}, 0.0);
-  m.zb_cell.allocate({nL1, m.maxEdges, nC}, 0.0);
-  m.zb3_cell.allocate({nL1, m.maxEdges, nC}, 0.0);
+  m.invAreaCell.allocate({nC}, real(0.0));
+  m.invDvEdge.allocate({nE}, real(0.0));
+  m.invDcEdge.allocate({nE}, real(0.0));
+  m.invAreaTriangle.allocate({nV}, real(0.0));
+  m.edgesOnCell_sign.allocate({m.maxEdges, nC}, real(0.0));
+  m.edgesOnVertex_sign.allocate({m.vertexDegree, nV}, real(0.0));
+  m.zb_cell.allocate({nL1, m.maxEdges, nC}, real(0.0));
+  m.zb3_cell.allocate({nL1, m.maxEdges, nC}, real(0.0));
   m.kiteForCell.allocate({m.maxEdges, nC}, 0);
   m.advCellsForEdge.allocate({15, nE}, 0);
   m.nAdvCellsForEdge.allocate({nE}, 0);
-  m.adv_coefs.allocate({15, nE}, 0.0);
-  m.adv_coefs_3rd.allocate({15, nE}, 0.0);
+  m.adv_coefs.allocate({15, nE}, real(0.0));
+  m.adv_coefs_3rd.allocate({15, nE}, real(0.0));
   for (auto* a : {&m.deformation_coef_c2, &m.deformation_coef_s2, &m.deformation_coef_cs, &m.deformation_coef_c,
                   &m.deformation_coef_s})
-    a->allocate({m.maxEdges, nC}, 0.0);
-  m.meshScalingDel2.allocate({nE}, 0.0);
-  m.meshScalingDel4.allocate({nE}, 0.0);
-  m.meshScalingRegionalCell.allocate({nC}, 0.0);
-  m.meshScalingRegionalEdge.allocate({nE}, 0.0);
-  m.etp.allocate({nL}, 0.0);
-  m.etm.allocate({nL}, 0.0);
-  m.ewp.allocate({nL1}, 0.0);
-  m.ewm.allocate({nL1}, 0.0);
-  m.specZoneMaskCell.allocate({nC}, 0.0);
-  m.specZoneMaskEdge.allocate({nE}, 0.0);
-  m.specZoneMaskVertex.allocate({nV}, 0.0);
+    a->allocate({m.maxEdges, nC}, real(0.0));
+  m.meshScalingDel2.allocate({nE}, real(0.0));
+  m.meshScalingDel4.allocate({nE}, real(0.0));
+  m.meshScalingRegionalCell.allocate({nC}, real(0.0));
+  m.meshScalingRegionalEdge.allocate({nE}, real(0.0));
+  m.etp.allocate({nL}, real(0.0));
+  m.etm.allocate({nL}, real(0.0));
+  m.ewp.allocate({nL1}, real(0.0));
+  m.ewm.allocate({nL1}, real(0.0));
+  m.specZoneMaskCell.allocate({nC}, real(0.0));
+  m.specZoneMaskEdge.allocate({nE}, real(0.0));
+  m.specZoneMaskVertex.allocate({nV}, real(0.0));
   m.nearestRelaxationCell.allocate({nC}, 0);
   // a restart run read these from the restart stream (Registry.xml:670-690) into the arrays MPAS allocated
   if (restart) {
@@ -86,12 +87,12 @@ void allocate_init_fields(Mesh& m, State& s, Diag& d, bool restart) {
                     " was not read from the restart stream");
     return;
   }
-  s.theta_m.allocate({nL, nC}, 0.0);
-  s.rho_zz.allocate({nL, nC}, 0.0);
-  d.ru.allocate({nL, nE}, 0.0);
-  d.rw.allocate({nL1, nC}, 0.0);
+  s.theta_m.allocate({nL, nC}, real(0.0));
+  s.rho_zz.allocate({nL, nC}, real(0.0));
+  d.ru.allocate({nL, nE}, real(0.0));
+  d.rw.allocate({nL1, nC}, real(0.0));
   for (auto* a : {&d.rho_p, &d.rtheta_base, &d.rtheta_p, &d.exner, &d.exner_base, &d.pressure_p, &d.pressure_base})
-    a->allocate({nL, nC}, 0.0);
+    a->allocate({nL, nC}, real(0.0));
 }
 
 // mpas_atm_core.F:1184-1271
@@ -102,11 +103,11 @@ void atm_compute_signs(Mesh& m, std::vector<std::string>& log) {
     for (int i = 1; i <= vertexDegree; ++i) {
       if (m.edgesOnVertex(i, iVtx) <= nEdges) {
         if (iVtx == m.verticesOnEdge(2, m.edgesOnVertex(i, iVtx)))
-          m.edgesOnVertex_sign(i, iVtx) = 1.0;
+          m.edgesOnVertex_sign(i, iVtx) = real(1.0);
         else
-          m.edgesOnVertex_sign(i, iVtx) = -1.0;
+          m.edgesOnVertex_sign(i, iVtx) = -real(1.0);
       } else {
-        m.edgesOnVertex_sign(i, iVtx) = 0.0;
+        m.edgesOnVertex_sign(i, iVtx) = real(0.0);
       }
     }
   });
@@ -115,13 +116,13 @@ void atm_compute_signs(Mesh& m, std::vector<std::string>& log) {
       const int e = m.edgesOnCell(i, iCell);
       if (e <= nEdges) {
         const int side = (iCell == m.cellsOnEdge(1, e)) ? 1 : 2;
-        m.edgesOnCell_sign(i, iCell) = side == 1 ? 1.0 : -1.0;
+        m.edgesOnCell_sign(i, iCell) = side == 1 ? real(1.0) : -real(1.0);
         for (int k = 1; k <= nL1; ++k) {
           m.zb_cell(k, i, iCell) = m.zb(k, side, e);
           m.zb3_cell(k, i, iCell) = m.zb3(k, side, e);
         }
       } else {
-        m.edgesOnCell_sign(i, iCell) = 0.0;
+        m.edgesOnCell_sign(i, iCell) = real(0.0);
       }
     }
   });
@@ -152,27 +153,27 @@ void atm_compute_signs(Mesh& m, std::vector<std::string>& log) {
 // mpas_atm_core.F:459-473
 void atm_compute_inverses(Mesh& m) {
   parallel_for(1, m.nCells, [=, m = view(m)] CPPMPAS_LAMBDA(int iCell) {
-    m.invAreaCell(iCell) = 1.0 / m.areaCell(iCell);
+    m.invAreaCell(iCell) = real(1.0) / m.areaCell(iCell);
   });
   parallel_for(1, m.nEdges, [=, m = view(m)] CPPMPAS_LAMBDA(int iEdge) {
-    m.invDvEdge(iEdge) = 1.0 / m.dvEdge(iEdge);
+    m.invDvEdge(iEdge) = real(1.0) / m.dvEdge(iEdge);
   });
   parallel_for(1, m.nEdges, [=, m = view(m)] CPPMPAS_LAMBDA(int iEdge) {
-    m.invDcEdge(iEdge) = 1.0 / m.dcEdge(iEdge);
+    m.invDcEdge(iEdge) = real(1.0) / m.dcEdge(iEdge);
   });
   parallel_for(1, m.nVertices, [=, m = view(m)] CPPMPAS_LAMBDA(int iVertex) {
-    m.invAreaTriangle(iVertex) = 1.0 / m.areaTriangle(iVertex);
+    m.invAreaTriangle(iVertex) = real(1.0) / m.areaTriangle(iVertex);
   });
 }
 
 // mpas_atm_core.F:1620-1850
 void atm_initialize_deformation_weights(Mesh& m, int nCells, bool on_a_sphere, real sphere_radius) {
   const real x_period = m.x_period, y_period = m.y_period;  // :1665, :1668-1669
-  fill_all(m.deformation_coef_c2, 0.0);                     // :1692-1696
-  fill_all(m.deformation_coef_s2, 0.0);
-  fill_all(m.deformation_coef_cs, 0.0);
-  fill_all(m.deformation_coef_c, 0.0);
-  fill_all(m.deformation_coef_s, 0.0);
+  fill_all(m.deformation_coef_c2, real(0.0));                     // :1692-1696
+  fill_all(m.deformation_coef_s2, real(0.0));
+  fill_all(m.deformation_coef_cs, real(0.0));
+  fill_all(m.deformation_coef_c, real(0.0));
+  fill_all(m.deformation_coef_s, real(0.0));
   const real pii = kPi;  // :1698
   FArray<real> theta_abs_a({nCells + 1});  // theta_abs(nCells): element iCell is the cell's own (read in its thread)
   const auto theta_abs = theta_abs_a.view();
@@ -207,10 +208,10 @@ void atm_initialize_deformation_weights(Mesh& m, int nCells, bool on_a_sphere, r
         yc[i] = m.yVertex(iv) / sphere_radius;
         zc[i] = m.zVertex(iv) / sphere_radius;
       }
-      if (zc[1] == 1.0) {  // :1742-1750
-        theta_abs[iCell] = pii / 2.;
+      if (zc[1] == real(1.0)) {  // :1742-1750
+        theta_abs[iCell] = pii / real(2.);
       } else {
-        theta_abs[iCell] = pii / 2. - mpas_sphere_angle(xc[1], yc[1], zc[1], xc[2], yc[2], zc[2], 0.0, 0.0, 1.0);
+        theta_abs[iCell] = pii / real(2.) - mpas_sphere_angle(xc[1], yc[1], zc[1], xc[2], yc[2], zc[2], real(0.0), real(0.0), real(1.0));
       }
       thetat[1] = theta_abs[iCell];  // :1760-1772
       for (int i = 1; i <= n - 1; ++i) {
@@ -220,22 +221,23 @@ void atm_initialize_deformation_weights(Mesh& m, int nCells, bool on_a_sphere, r
         dl_sphere[i] = sphere_radius * mpas_arc_length(xc[1], yc[1], zc[1], xc[i + 1], yc[i + 1], zc[i + 1]);
         if (i > 1) thetat[i] = thetat[i - 1] + thetav[i - 1];
       }
-      // :1776-1779. gfortran vectorised this loop: pairs i = (1,2), (3,4), ... call _ZGVbN2v_cos and _ZGVbN2v_sin
-      // (one lane each); an odd last i calls sincos@plt (reference executable, atm_initialize_deformation_weights
-      // +0x1a90 ... +0x1b23).
+      // :1776-1779. gfortran vectorised this loop: the lanes i = 1 .. kLanes*(cnt/kLanes) call libmvec's cos and sin
+      // (one lane each), the remaining i sincos. Double precision: pairs (1,2), (3,4), ... of _ZGVbN2v_cos /
+      // _ZGVbN2v_sin, an odd last i sincos@plt (reference executable, atm_initialize_deformation_weights +0x1a90 ...
+      // +0x1b23). Single precision: groups of four of _ZGVbN4v_cosf / _ZGVbN4v_sinf (the loop unrolled for up to
+      // six groups, +0x1a0e ... +0x1bbc; cnt <= 3 takes the scalar loop, +0x1ec1), the remaining i sincosf@plt
+      // (+0x1c53 ... +0x1d0d).
       const int cnt = n - 1;
-      int i = 1;
-      for (; i + 1 <= cnt; i += 2) {
-        for (int l = i; l <= i + 1; ++l) {
-          xp[l] = libm::mvec_cos(thetat[l]) * dl_sphere[l];
-          yp[l] = libm::mvec_sin(thetat[l]) * dl_sphere[l];
+      for (int i = 1; i <= cnt; ++i) {
+        if (libm::mvec_lane(i - 1, cnt)) {
+          xp[i] = libm::mvec_cos(thetat[i]) * dl_sphere[i];
+          yp[i] = libm::mvec_sin(thetat[i]) * dl_sphere[i];
+        } else {
+          real s, c;
+          libm::sincos(thetat[i], &s, &c);
+          xp[i] = c * dl_sphere[i];
+          yp[i] = s * dl_sphere[i];
         }
-      }
-      if (i <= cnt) {
-        real s, c;
-        libm::sincos(thetat[i], &s, &c);
-        xp[i] = c * dl_sphere[i];
-        yp[i] = s * dl_sphere[i];
       }
     } else {
       for (int i = 1; i <= n - 1; ++i) {  // :1783-1787
@@ -256,19 +258,19 @@ void atm_initialize_deformation_weights(Mesh& m, int nCells, bool on_a_sphere, r
     for (int i = 2; i <= n - 1; ++i) {
       int ip1 = i + 1;
       if (ip1 == n) ip1 = 1;
-      thetat[i] = mpas_plane_angle(0.0, 0.0, 0.0, xp[i] - xp[i - 1], yp[i] - yp[i - 1], 0.0, xp[ip1] - xp[i],
-                                   yp[ip1] - yp[i], 0.0, 0.0, 0.0, 1.0);
+      thetat[i] = mpas_plane_angle(real(0.0), real(0.0), real(0.0), xp[i] - xp[i - 1], yp[i] - yp[i - 1], real(0.0), xp[ip1] - xp[i],
+                                   yp[ip1] - yp[i], real(0.0), real(0.0), real(0.0), real(1.0));
       thetat[i] = thetat[i] + thetat[i - 1];
     }
 
-    real area_cell = 0.;  // :1814-1822, atan2@plt
+    real area_cell = real(0.);  // :1814-1822, atan2@plt
     for (int i = 1; i <= n - 1; ++i) {
       int ip1 = i + 1;
       if (ip1 == n) ip1 = 1;
       const real dx = xp[ip1] - xp[i];
       const real dy = yp[ip1] - yp[i];
-      area_cell = area_cell + 0.25 * (xp[i] + xp[ip1]) * (yp[ip1] - yp[i]) - 0.25 * (yp[i] + yp[ip1]) * (xp[ip1] - xp[i]);
-      thetat[i] = libm::atan2(dy, dx) - pii / 2.;
+      area_cell = area_cell + real(0.25) * (xp[i] + xp[ip1]) * (yp[ip1] - yp[i]) - real(0.25) * (yp[i] + yp[ip1]) * (xp[ip1] - xp[i]);
+      thetat[i] = libm::atan2(dy, dx) - pii / real(2.);
     }
 
     for (int i = 1; i <= n - 1; ++i) {  // :1826-1846; sin / cos of thetat(i) fused into one sincos@plt
@@ -330,8 +332,8 @@ void atm_adv_coef_compression(Mesh& m) {
     for (int iCell = 1; iCell <= n; ++iCell) m.advCellsForEdge(iCell, iEdge) = cell_list[iCell];
 
     for (int j = 1; j <= 15; ++j) {  // :1465-1466
-      adv(j, iEdge) = 0.;
-      adv3(j, iEdge) = 0.;
+      adv(j, iEdge) = real(0.);
+      adv3(j, iEdge) = real(0.);
     }
     auto slot = [&](int c) {  // the last j with cell_list(j) == c (0: none)
       int j_in = 0;
@@ -358,13 +360,13 @@ void atm_adv_coef_compression(Mesh& m) {
       adv3(j_in, iEdge) = adv3(j_in, iEdge) - m.deriv_two(iCell + 1, 2, iEdge);
     }
     for (int j = 1; j <= n; ++j) {  // :1506-1509
-      adv(j, iEdge) = -((m.dcEdge(iEdge) * m.dcEdge(iEdge)) * adv(j, iEdge) / 12.);
-      adv3(j, iEdge) = -((m.dcEdge(iEdge) * m.dcEdge(iEdge)) * adv3(j, iEdge) / 12.);
+      adv(j, iEdge) = -((m.dcEdge(iEdge) * m.dcEdge(iEdge)) * adv(j, iEdge) / real(12.));
+      adv3(j, iEdge) = -((m.dcEdge(iEdge) * m.dcEdge(iEdge)) * adv3(j, iEdge) / real(12.));
     }
     j_in = slot(cell1);  // :1513-1517
-    adv(j_in, iEdge) = adv(j_in, iEdge) + 0.5;
+    adv(j_in, iEdge) = adv(j_in, iEdge) + real(0.5);
     j_in = slot(cell2);  // :1519-1523
-    adv(j_in, iEdge) = adv(j_in, iEdge) + 0.5;
+    adv(j_in, iEdge) = adv(j_in, iEdge) + real(0.5);
     for (int j = 1; j <= n; ++j) {  // :1527-1530
       adv(j, iEdge) = m.dvEdge(iEdge) * adv(j, iEdge);
       adv3(j, iEdge) = m.dvEdge(iEdge) * adv3(j, iEdge);
@@ -388,34 +390,34 @@ void atm_couple_coef_3rd_order(Mesh& m, const InitConfig& cfg) {
 // last cell pow@plt (reference executable, atm_compute_mesh_scaling +0x8e0 ... +0x9ad).
 void atm_compute_mesh_scaling(Mesh& m, const InitConfig& cfg) {
   const int nEdges = m.nEdges, nCells = m.nCells;
-  fill_all(m.meshScalingDel2, 1.0);  // :1153-1154
-  fill_all(m.meshScalingDel4, 1.0);
+  fill_all(m.meshScalingDel2, real(1.0));  // :1153-1154
+  fill_all(m.meshScalingDel4, real(1.0));
   if (cfg.config_h_ScaleWithMesh) {
     parallel_for(1, nEdges, [=, m = view(m)] CPPMPAS_LAMBDA(int iEdge) {  // :1156-1161
       const int cell1 = m.cellsOnEdge(1, iEdge);
       const int cell2 = m.cellsOnEdge(2, iEdge);
-      m.meshScalingDel2(iEdge) = 1.0 / libm::pow((m.meshDensity(cell1) + m.meshDensity(cell2)) / 2.0, 0.25);
-      m.meshScalingDel4(iEdge) = 1.0 / libm::pow((m.meshDensity(cell1) + m.meshDensity(cell2)) / 2.0, 0.75);
+      m.meshScalingDel2(iEdge) = real(1.0) / libm::pow((m.meshDensity(cell1) + m.meshDensity(cell2)) / real(2.0), real(0.25));
+      m.meshScalingDel4(iEdge) = real(1.0) / libm::pow((m.meshDensity(cell1) + m.meshDensity(cell2)) / real(2.0), real(0.75));
     });
   }
-  fill_all(m.meshScalingRegionalCell, 1.0);  // :1167-1168
-  fill_all(m.meshScalingRegionalEdge, 1.0);
+  fill_all(m.meshScalingRegionalCell, real(1.0));  // :1167-1168
+  fill_all(m.meshScalingRegionalEdge, real(1.0));
   if (cfg.config_h_ScaleWithMesh) {
     parallel_for(1, nEdges, [=, m = view(m)] CPPMPAS_LAMBDA(int iEdge) {  // :1170-1174
       const int cell1 = m.cellsOnEdge(1, iEdge);
       const int cell2 = m.cellsOnEdge(2, iEdge);
-      m.meshScalingRegionalEdge(iEdge) = 1.0 / libm::pow((m.meshDensity(cell1) + m.meshDensity(cell2)) / 2.0, 0.25);
+      m.meshScalingRegionalEdge(iEdge) = real(1.0) / libm::pow((m.meshDensity(cell1) + m.meshDensity(cell2)) / real(2.0), real(0.25));
     });
     // :1176-1178, one thread per pair of cells (the two lanes), then the odd last cell
     parallel_for(1, nCells / 2, [=, m = view(m)] CPPMPAS_LAMBDA(int pair) {
       const int iCell = 2 * pair - 1;
-      m.meshScalingRegionalCell(iCell) = 1.0 / libm::mvec_pow(m.meshDensity(iCell), 0.25);
-      m.meshScalingRegionalCell(iCell + 1) = 1.0 / libm::mvec_pow(m.meshDensity(iCell + 1), 0.25);
+      m.meshScalingRegionalCell(iCell) = real(1.0) / libm::mvec_pow(m.meshDensity(iCell), real(0.25));
+      m.meshScalingRegionalCell(iCell + 1) = real(1.0) / libm::mvec_pow(m.meshDensity(iCell + 1), real(0.25));
     });
     const int iCell = nCells / 2 * 2 + 1;
     if (iCell <= nCells)
       serial([=, m = view(m)] CPPMPAS_LAMBDA() {
-        m.meshScalingRegionalCell(iCell) = 1.0 / libm::pow(m.meshDensity(iCell), 0.25);
+        m.meshScalingRegionalCell(iCell) = real(1.0) / libm::pow(m.meshDensity(iCell), real(0.25));
       });
   }
 }
@@ -426,13 +428,13 @@ void atm_compute_damping_coefs(Mesh& m, const InitConfig& cfg) {
   fits_column(nVertLevels, "atm_compute_damping_coefs");
   const real pii = kPi;  // :1292-1293
   const real config_zd = cfg.config_zd, config_xnutr = cfg.config_xnutr;
-  fill_all(m.dss, 0.0);  // :1304
+  fill_all(m.dss, real(0.0));  // :1304
   parallel_for(1, nCells, [=, m = view(m)] CPPMPAS_LAMBDA(int iCell) {  // :1305-1313
     const real zt = m.zgrid(nVertLevels + 1, iCell);
     for (int k = 1; k <= nVertLevels; ++k) {
-      const real z = 0.5 * (m.zgrid(k, iCell) + m.zgrid(k + 1, iCell));
+      const real z = real(0.5) * (m.zgrid(k, iCell) + m.zgrid(k + 1, iCell));
       if (z > config_zd) {
-        const real s = libm::sin(0.5 * pii * (z - config_zd) / (zt - config_zd));
+        const real s = libm::sin(real(0.5) * pii * (z - config_zd) / (zt - config_zd));
         m.dss(k, iCell) = config_xnutr * (s * s);
       }
     }
@@ -464,10 +466,10 @@ void atm_compute_damping_coefs(Mesh& m, const InitConfig& cfg) {
   Column<real> height_u_levels(nVertLevels + 1), epssm_coeff_u(nVertLevels + 1),
       height_w_levels(nVertLevels + 2), epssm_coeff_w(nVertLevels + 2);
   const real transition_width = transition_upper_bound - transition_lower_bound;  // :1330
-  std::fill(height_w_levels.begin(), height_w_levels.end(), 0.0);                 // :1335
+  std::fill(height_w_levels.begin(), height_w_levels.end(), real(0.0));                 // :1335
   for (int k = 1; k <= nVertLevels; ++k) {                                        // :1336-1339
-    height_w_levels[k + 1] = height_w_levels[k] + 1.0 / m.rdzw(k);
-    height_u_levels[k] = 0.5 * (height_w_levels[k + 1] + height_w_levels[k]);
+    height_w_levels[k + 1] = height_w_levels[k] + real(1.0) / m.rdzw(k);
+    height_u_levels[k] = real(0.5) * (height_w_levels[k + 1] + height_w_levels[k]);
   }
   for (int k = 1; k <= nVertLevels; ++k) {  // :1352-1366
     if (height_u_levels[k] <= transition_lower_bound) {
@@ -476,11 +478,11 @@ void atm_compute_damping_coefs(Mesh& m, const InitConfig& cfg) {
       epssm_coeff_u[k] = max_coeff;
     } else {
       const real z = (height_u_levels[k] - transition_lower_bound) / transition_width;
-      const real s = libm::sin(0.5 * pii * z);
+      const real s = libm::sin(real(0.5) * pii * z);
       epssm_coeff_u[k] = min_coeff + s * s * (max_coeff - min_coeff);
     }
-    m.etp(k) = 0.5 * (1.0 + epssm_coeff_u[k]);
-    m.etm(k) = 0.5 * (1.0 - epssm_coeff_u[k]);
+    m.etp(k) = real(0.5) * (real(1.0) + epssm_coeff_u[k]);
+    m.etm(k) = real(0.5) * (real(1.0) - epssm_coeff_u[k]);
   }
   for (int k = 1; k <= nVertLevels + 1; ++k) {  // :1367-1381
     if (height_w_levels[k] <= transition_lower_bound) {
@@ -489,11 +491,11 @@ void atm_compute_damping_coefs(Mesh& m, const InitConfig& cfg) {
       epssm_coeff_w[k] = max_coeff;
     } else {
       const real z = (height_w_levels[k] - transition_lower_bound) / transition_width;
-      const real s = libm::sin(0.5 * pii * z);
+      const real s = libm::sin(real(0.5) * pii * z);
       epssm_coeff_w[k] = min_coeff + s * s * (max_coeff - min_coeff);
     }
-    m.ewp(k) = 0.5 * (1.0 + epssm_coeff_w[k]);
-    m.ewm(k) = 0.5 * (1.0 - epssm_coeff_w[k]);
+    m.ewp(k) = real(0.5) * (real(1.0) + epssm_coeff_w[k]);
+    m.ewm(k) = real(0.5) * (real(1.0) - epssm_coeff_w[k]);
   }
   });
 }
@@ -503,13 +505,13 @@ void mpas_atm_setup_bdy_masks(Mesh& m) {
   constexpr int nRelaxZone = 5;
   const int nCells = m.nCells;
   parallel_for_n(m.bdyMaskCell.size(), [=, m = view(m)] CPPMPAS_LAMBDA(std::size_t k) {  // :697-699, whole arrays
-    if (m.bdyMaskCell.data()[k] > nRelaxZone) m.specZoneMaskCell.data()[k] = 1.0;
+    if (m.bdyMaskCell.data()[k] > nRelaxZone) m.specZoneMaskCell.data()[k] = real(1.0);
   });
   parallel_for_n(m.bdyMaskEdge.size(), [=, m = view(m)] CPPMPAS_LAMBDA(std::size_t k) {
-    if (m.bdyMaskEdge.data()[k] > nRelaxZone) m.specZoneMaskEdge.data()[k] = 1.0;
+    if (m.bdyMaskEdge.data()[k] > nRelaxZone) m.specZoneMaskEdge.data()[k] = real(1.0);
   });
   parallel_for_n(m.bdyMaskVertex.size(), [=, m = view(m)] CPPMPAS_LAMBDA(std::size_t k) {
-    if (m.bdyMaskVertex.data()[k] > nRelaxZone) m.specZoneMaskVertex.data()[k] = 1.0;
+    if (m.bdyMaskVertex.data()[k] > nRelaxZone) m.specZoneMaskVertex.data()[k] = real(1.0);
   });
   fill_all(m.nearestRelaxationCell, nCells + 1);  // :702
   parallel_for(1, nCells, [=, m = view(m)] CPPMPAS_LAMBDA(int iCell) {  // :708-722
@@ -518,7 +520,7 @@ void mpas_atm_setup_bdy_masks(Mesh& m) {
       return dx * dx + dy * dy + dz * dz;
     };
     if (m.bdyMaskCell(iCell) == nRelaxZone + 1) {
-      real dmin = 1.0e36;
+      real dmin = real(1.0e36);
       for (int j = 1; j <= m.nEdgesOnCell(iCell); ++j) {
         const int i = m.cellsOnCell(j, iCell);
         if (m.bdyMaskCell(i) == nRelaxZone) {
@@ -537,7 +539,7 @@ void mpas_atm_setup_bdy_masks(Mesh& m) {
       return dx * dx + dy * dy + dz * dz;
     };
     if (m.bdyMaskCell(iCell) == nRelaxZone + 2) {
-      real dmin = 1.0e36;
+      real dmin = real(1.0e36);
       for (int j = 1; j <= m.nEdgesOnCell(iCell); ++j) {
         const int i = m.cellsOnCell(j, iCell);
         if (m.bdyMaskCell(i) == nRelaxZone + 1) {
@@ -570,7 +572,7 @@ void atm_init_coupled_diagnostics(const Mesh& m, State& s, Diag& d) {
     if (s.scalar_names[k] == "qv") index_qv = static_cast<int>(k) + 1;
   if (index_qv == 0) throw Error("atm_init_coupled_diagnostics: qv is not an active scalar");
   constexpr real rcv = rgas / (cp - rgas);  // :7538
-  constexpr real p0 = 1.e5;                 // :7539
+  constexpr real p0 = real(1.e5);                 // :7539
   constexpr real rgas_p0 = rgas / p0;       // (rgas/p0) of :7635-7636, folded
   const auto zz = m.zz.cview();
   auto theta_m = s.theta_m.view();
@@ -578,7 +580,7 @@ void atm_init_coupled_diagnostics(const Mesh& m, State& s, Diag& d) {
 
   parallel_for(1, m.nCells, [=, s = view(s)] CPPMPAS_LAMBDA(int iCell) {  // :7543-7549
     for (int k = 1; k <= nVertLevels; ++k) {
-      theta_m(k, iCell) = s.theta(k, iCell) * (1. + rvord * s.scalars(index_qv, k, iCell));
+      theta_m(k, iCell) = s.theta(k, iCell) * (real(1.) + rvord * s.scalars(index_qv, k, iCell));
       rho_zz(k, iCell) = s.rho(k, iCell) / zz(k, iCell);
     }
   });
@@ -586,11 +588,11 @@ void atm_init_coupled_diagnostics(const Mesh& m, State& s, Diag& d) {
     const int cell1 = m.cellsOnEdge(1, iEdge);
     const int cell2 = m.cellsOnEdge(2, iEdge);
     for (int k = 1; k <= nVertLevels; ++k)
-      d.ru(k, iEdge) = 0.5 * s.u(k, iEdge) * (rho_zz(k, cell1) + rho_zz(k, cell2));
+      d.ru(k, iEdge) = real(0.5) * s.u(k, iEdge) * (rho_zz(k, cell1) + rho_zz(k, cell2));
   });
   parallel_for(1, m.nCells, [=, m = view(m), s = view(s), d = view(d)] CPPMPAS_LAMBDA(int iCell) {  // :7572-7582
-    d.rw(1, iCell) = 0.0;
-    d.rw(nVertLevels + 1, iCell) = 0.0;
+    d.rw(1, iCell) = real(0.0);
+    d.rw(nVertLevels + 1, iCell) = real(0.0);
     for (int k = 2; k <= nVertLevels; ++k) {
       d.rw(k, iCell) = s.w(k, iCell) * (m.fzp(k) * rho_zz(k - 1, iCell) + m.fzm(k) * rho_zz(k, iCell)) *
                        (m.fzp(k) * zz(k - 1, iCell) + m.fzm(k) * zz(k, iCell));
@@ -602,7 +604,7 @@ void atm_init_coupled_diagnostics(const Mesh& m, State& s, Diag& d) {
       for (int k = 2; k <= nVertLevels; ++k) {
         const real flux = (m.fzm(k) * d.ru(k, iEdge) + m.fzp(k) * d.ru(k - 1, iEdge));
         d.rw(k, iCell) = d.rw(k, iCell) - m.edgesOnCell_sign(i, iCell) *
-                                              (m.zb_cell(k, i, iCell) + std::copysign(1.0, flux) * m.zb3_cell(k, i, iCell)) *
+                                              (m.zb_cell(k, i, iCell) + std::copysign(real(1.0), flux) * m.zb3_cell(k, i, iCell)) *
                                               flux * (m.fzp(k) * zz(k - 1, iCell) + m.fzm(k) * zz(k, iCell));
       }
     }
@@ -625,6 +627,14 @@ void atm_init_coupled_diagnostics(const Mesh& m, State& s, Diag& d) {
       d.exner(k, iCell) = vector ? libm::mvec_pow(xe, rcv) : libm::pow(xe, rcv);
       d.exner_base(k, iCell) = vector ? libm::mvec_pow(xb, rcv) : libm::pow(xb, rcv);
     };
+#if defined(CPPMPAS_SINGLE_PRECISION)
+    // The single-precision reference (atm_init_coupled_diagnostics of the mpas-build asset mpas-8.4.2-single-7be24aab:
+    // _ZGVbN4vv_powf at +0x3f8f and +0x401f) runs the vectorised k loop only for nVertLevels >= 33 (cmpl $0x1f on
+    // nVertLevels - 1 before the alias checks, +0x3d20; fewer levels: the scalar loop at +0x4a24, powf@plt), four
+    // levels per call over k = 1 .. 4*(nVertLevels/4), the remaining levels powf@plt
+    for (int k = 1; k <= nVertLevels; ++k) lane(k, nVertLevels >= 33 && libm::mvec_lane(k - 1, nVertLevels));
+    return;
+#endif
     if (nVertLevels <= 2) {
       for (int k = 1; k <= nVertLevels; ++k) lane(k, false);
       return;
@@ -691,15 +701,15 @@ void atm_core_init_len_disp(Mesh& m, InitConfig& cfg, std::vector<std::string>& 
   if (!m.nominalMinDc.allocated()) throw Error("atm_core_init: nominalMinDc was not read");
   real& nominalMinDc = m.nominalMinDc(1);
   log.push_back("");
-  if (cfg.config_len_disp > 0.0) {  // :170-185
+  if (cfg.config_len_disp > real(0.0)) {  // :170-185
     log.push_back("Setting nominalMinDc to " + num(cfg.config_len_disp) + " based on namelist option config_len_disp");
-    if (nominalMinDc > 0.0 && std::fabs(nominalMinDc - cfg.config_len_disp) > 1.0e-6 * cfg.config_len_disp) {
+    if (nominalMinDc > real(0.0) && std::fabs(nominalMinDc - cfg.config_len_disp) > real(1.0e-6) * cfg.config_len_disp) {
       log.push_back("WARNING: nominalMinDc was read from input file as a positive value (" + num(nominalMinDc) +
                     ") that differs");
       log.push_back("WARNING: from the specified config_len_disp value (" + num(cfg.config_len_disp) + ")");
     }
     nominalMinDc = cfg.config_len_disp;
-  } else if (nominalMinDc > 0.0) {  // :190-192
+  } else if (nominalMinDc > real(0.0)) {  // :190-192
     log.push_back("Setting config_len_disp to " + num(nominalMinDc) + " based on nominalMinDc value in input file");
     cfg.config_len_disp = nominalMinDc;
   } else {  // :193-199
@@ -758,7 +768,7 @@ void mpas_atm_run_compatibility(const Mesh& m, const InitConfig& cfg, std::vecto
   if (cfg.config_positive_definite)
     log.push_back("WARNING: The positive definite advection option is currently unimplemented, and setting "
                   "config_positive_definite = true will enable monotonic advection.");
-  if (cfg.config_epssm != 0.0)
+  if (cfg.config_epssm != real(0.0))
     log.push_back("WARNING: The specification of the off-centering parameter for the vertically implicit acoustic "
                   "integration using config_epssm in the &nhyd_model namelist group is no longer supported.");
 }
@@ -806,7 +816,7 @@ bool mesh_scaling_unverified(const Mesh& m, const InitConfig& cfg) {
   // a variable-resolution mesh: the pow@plt of the edge loops and the _ZGVbN2vv_pow lanes of meshScalingRegionalCell
   // (initdump_RGV48_meshScaling*, dycore_RGV48_*). An odd nCells sends the last cell of that loop through scalar
   // pow@plt (atm_compute_mesh_scaling), which no reference has: unverified unless its meshDensity is 1 (pow = 1).
-  return m.nCells % 2 != 0 && m.meshDensity(m.nCells) != 1.0;
+  return m.nCells % 2 != 0 && m.meshDensity(m.nCells) != real(1.0);
 }
 
 std::vector<std::string> init_block_verified_fields(int nVertLevels, bool scaled_mesh) {
@@ -823,7 +833,14 @@ std::vector<std::string> init_block_verified_fields(int nVertLevels, bool scaled
   for (const auto& n : all) {
     if (std::find(v.begin(), v.end(), n) != v.end()) continue;
     if (scaled_mesh && std::find(scaling.begin(), scaling.end(), n) != scaling.end()) continue;
+#if defined(CPPMPAS_SINGLE_PRECISION)
+    // FP32: the exner loop's 4-lane powf (nVertLevels >= 33) and its scalar powf (the tail, and every level below 33)
+    // are both exercised by the single references (RG 55 levels, MW 70, SC 40, JW 26: all scalar)
+    (void)nVertLevels;
+    (void)pow_tail;
+#else
     if ((nVertLevels % 2 != 0 || nVertLevels <= 2) && std::find(pow_tail.begin(), pow_tail.end(), n) != pow_tail.end()) continue;
+#endif
     v.push_back(n);
   }
   return v;

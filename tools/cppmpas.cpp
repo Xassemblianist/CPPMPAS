@@ -380,6 +380,10 @@ int run(int argc, char** argv) {
       throw Error("Neither config_run_duration nor config_stop_time were specified.");
     if (a.streams.empty() && clock_nml.at("config_stop_time") != "none")
       throw Error("run: config_stop_time without --streams has no verified port (--steps gives the run's length)");
+#if defined(CPPMPAS_SINGLE_PRECISION)
+    // the FP32 build (MPAS PRECISION=single): the lateral boundaries (RGL, RGLR: mpas842-sgl-rgl-002, rglr-002) and
+    // the IAU (RGIAU, mpas842-sgl-rgiau-002) as the FP64 build's checks below allow them
+#endif
     const std::vector<std::string> want = active_scalars(cfg);
     if (a.scalars != want) throw Error("--scalars must be the scalars the namelist activates");
     // several ranks: the partition file MPAS would read, config_block_decomp_file_prefix + N in the run directory
@@ -516,8 +520,14 @@ int run(int argc, char** argv) {
       } else if (!a.ugwp_streams.empty() || !a.ugwp_oro_dir.empty() || !a.ugwp_ngw_dir.empty()) {
         throw Error("run: --ugwp-streams / --ugwp-oro-dir / --ugwp-ngw-dir without config_gwdo_scheme = 'bl_ugwp_gwdo'");
       }
+#if defined(CPPMPAS_SINGLE_PRECISION)
+      // MPAS single reads RRTMG_LW_DATA / RRTMG_SW_DATA and reduces them in single precision: CPPWRF's real*4 images
+      pr.rrtmg_lw_tables = a.rrtmg + "/rrtmg_lw_tables_r4.bin";
+      pr.rrtmg_sw_tables = a.rrtmg + "/rrtmg_sw_tables_r4.bin";
+#else
       pr.rrtmg_lw_tables = a.rrtmg + "/rrtmg_lw_tables.bin";
       pr.rrtmg_sw_tables = a.rrtmg + "/rrtmg_sw_tables.bin";
+#endif
     }
     // the lbc_in stream (mpas_atm_bdy_checks, mpas_atm_boundaries.F:852-868, runs in atm_core_init: the stream's
     // interval is checked here, before it)
@@ -991,6 +1001,7 @@ int run(int argc, char** argv) {
 #else
     std::cout << "backend cpu\n";
 #endif
+    std::cout << "precision " << precision_name << "\n";  // real: float32 (cppmpas_fp32, cppmpas_fp32_gpu) or float64
     // a kernel writes the architecture it was compiled for (0 for the host): the backend that runs the kernels
     FArray<int> arch({64}, -1);
     const auto av = arch.view();

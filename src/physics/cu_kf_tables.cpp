@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// See cu_kf_tables.hpp. Copied from CPPWRF 0ba7a75 src/phys/cu_kf/kf_tables.cpp (KF_LUTAB, module_cu_kfeta.F:2855-2982).
+// See cu_kf_tables.hpp. Copied from CPPWRF 0ba7a75 src/phys/cu_kf/kf_tables.cpp (KF_LUTAB, module_cu_kfeta.F:2855-2982),
+// a template on the precision as CPPWRF 492d33c9's.
 #include "physics/cu_kf_tables.hpp"
 
 #include <cmath>
@@ -8,8 +9,8 @@
 
 namespace cppmpas::phys::cu_kf {
 
-void init_kf_tables(KFTables<double>& tables, double svp1, double svp2, double svp3, double svpt0) {
-    using T = double;
+template <typename T>
+void init_kf_tables(KFTables<T>& tables, T svp1, T svp2, T svp3, T svpt0) {
     using std::exp;
     using std::log;
     using std::pow;
@@ -86,5 +87,11 @@ void init_kf_tables(KFTables<double>& tables, double svp1, double svp2, double s
         tables.alu[i] = libm::log(a1);
     }
 }
+
+template void init_kf_tables<double>(KFTables<double>&, double, double, double, double);
+// MPAS's single-precision build: KF_LUTAB in real*4 (its -O3 object calls the scalar expf@plt, powf@plt and logf@plt
+// only: objdump of the mpas-8.4.2-single asset's atmosphere_model, __module_cu_kfeta_MOD_kf_lutab), CPPWRF's float
+// instantiation (CPPWRF 492d33c9 src/phys/cu_kf/kf_tables.cpp:91)
+template void init_kf_tables<float>(KFTables<float>&, float, float, float, float);
 
 }  // namespace cppmpas::phys::cu_kf

@@ -3229,6 +3229,164 @@ MUTATIONS += [
       'dycore_JW_step1_theta', 'dycore_JW_step1_pressure_p']),
 ]
 
+# --- FP32 (the single-precision build, tests/fp32.cmake): appended after the FP64 1.0 mutants in merge order; the
+# indices their comments name are those of the FP32 branch (1184 there is 1244 here: add 60)
+MUTATIONS += [
+    # the FP32 build (tests/fp32.cmake): the 4-lane rules read from the single-precision executable, the host libm
+    # independence, the double-rounding check and the refusal of the physics suites
+    ("src/core_atmosphere/atm_dycore.cpp", "      const bool vector = libm::mvec_lane(k - 1, nVertLevels);",
+     "      const bool vector = false;", ["fp32_dycore_MW_mpas_compare"]),
+    (A, "lane(k, nVertLevels >= 33 && libm::mvec_lane(k - 1, nVertLevels));",
+     "lane(k, nVertLevels >= 71 && libm::mvec_lane(k - 1, nVertLevels));", ["fp32_dycore_MW_mpas_compare", "fp32_initdump_MW_all"]),
+    (A, "        if (libm::mvec_lane(i - 1, cnt)) {", "        if (false) {", ["fp32_initdump_JW_all"]),
+    ("CMakeLists.txt", "  add_executable(cppmpas_fp32_cli tools/cppmpas.cpp src/core/glibc_mathf_host.cpp)",
+     "  add_executable(cppmpas_fp32_cli tools/cppmpas.cpp)", ["unit_fp32_host_libm"]),
+    ("src/core_atmosphere/atm_dycore.cpp", "constexpr real rgas = real(287.0);", "constexpr real rgas = real(287.00001525878907);",
+     ["unit_fp32_double_rounding"]),
+    (X, "      if (suite != \"none\")\n        throw Error(\"dycore: config_physics_suite = '\" + suite +",
+     "      if (false)\n        throw Error(\"dycore: config_physics_suite = '\" + suite +", ["err_fp32_physics_suite"]),
+    # Kessler's libmvec lanes (4 floats wide in the FP32 build)
+    ("src/physics/mp_kessler.hpp", "CPPMPAS_HD inline bool lane(int i, int n) { return ::cppmpas::libm::mvec_lane(i, n); }",
+     "CPPMPAS_HD inline bool lane(int i, int n) { return false; }", ["fp32_dycore_SC_output30_all", "fp32_dycore_SC_restart_all"]),
+    # FP32 RG (mpas842-sgl-rg-002, mpas842-sgl-rgr-001): the 4-lane rules, the working-precision helpers of the shared
+    # kernels, the real*4 RRTMG tables, the single-precision radar constants and the refusal of other schemes
+    ("src/physics/sf_sfclayrev.hpp", "CPPMPAS_HD inline bool lane(int i, int n) { return ::cppmpas::libm::mvec_lane(i, n); }",
+     "CPPMPAS_HD inline bool lane(int i, int n) { return false; }", ["fp32_dycore_RG_mpas_compare"]),
+    ("src/physics/sf_noah_ice.hpp", "CPPMPAS_HD inline real rpow(real a, real b) { return ::cppmpas::libm::pow(a, b); }",
+     "CPPMPAS_HD inline real rpow(real a, real b) { return real(::cppmpas::libm::pow(double(a), double(b))); }",
+     ["fp32_dycore_RG_mpas_compare"]),
+    ("src/physics/mp_radar.hpp", "  t.m_w_0 = {0x1.213d1a0000000p+3, -0x1.634d6c0000000p+0};",
+     "  t.m_w_0 = {0x1.213d1a5047315p+3, -0x1.634d6f1c00d6dp+0};", ["fp32_dycore_RG_streams_all"]),
+    ("src/core_atmosphere/diagnostics/mpas_isobaric_diagnostics.cpp", "  (libm::mvec_lane((iCell) - 1, nCells) ? libm::mvec_exp",
+     "  ((iCell) <= nCells - nCells % 2 ? libm::mvec_exp", ["fp32_dycore_RG_streams_all"]),
+    (X, '      pr.rrtmg_lw_tables = a.rrtmg + "/rrtmg_lw_tables_r4.bin";',
+     '      pr.rrtmg_lw_tables = a.rrtmg + "/rrtmg_lw_tables.bin";', ["fp32_dycore_RG_mpas_compare"]),
+    ("src/physics/mp_radar.hpp", "pow(6.0 / PIx * volg, double(real(1.) / real(3.)));", "pow(6.0 / PIx * volg, 1. / 3.);",
+     ["fp32_dycore_RG_streams_all"]),
+    ("src/physics/mp_radar.hpp", "  return ::cppmpas::libm::mvec_exp(gammln);",
+     "  return real(::cppmpas::libm::mvec_exp(tmp + ::cppmpas::libm::mvec_log(stp * ser / x)));",
+     ["fp32_dycore_RG_streams_all"]),
+    ("src/physics/mp_wsm6.hpp", "CPPMPAS_HD inline bool lane(int i, int n) { return ::cppmpas::libm::mvec_lane(i, n); }",
+     "CPPMPAS_HD inline bool lane(int i, int n) { return false; }", ["fp32_dycore_RG_mpas_compare"]),
+    ("src/core_atmosphere/atm_dycore.cpp", '      if (*x != "suite") no32(', "      if (false) no32(", ["err_fp32_physics_scheme"]),
+    ("src/physics/mpas_atmphys_control.cpp", '    throw Error("physics: config_sst_update, config_sstdiurn_update',
+     '    if (false) throw Error("physics: config_sst_update, config_sstdiurn_update', ["err_fp32_physics_option"]),
+    # FP32 RGCP (mpas842-sgl-rgcp-002, convection_permitting): Thompson's kinds and lane rules, GAMMLN's REAL result,
+    # MYNN's kind_phys8 locals, SQRT in the argument's kind and 4-lane rules, a Grell-Freitas literal, the refusal of
+    # other schemes with convection_permitting
+    ("src/physics/mp_thompson.hpp", "ze_graupel[k]) * 1.e18;  // a REAL sum times 1.d18",
+     "ze_graupel[k]) * RK(1.e18);  // a REAL sum times 1.d18", ["fp32_thompson_column"]),
+    ("src/physics/mpas_atmphys_functions.hpp", "  return real(TMP + ::cppmpas::libm::log(STP * SER / X));",
+     "  return real(TMP) + real(::cppmpas::libm::log(STP * SER / X));", ["fp32_thompson_column"]),
+    ("src/physics/mp_thompson.hpp", "    (void)n;\n    return ::cppmpas::libm::pow(a, b);",
+     "    (void)n;\n    return ::cppmpas::libm::mvec_pow(a, b);", ["fp32_thompson_column", "fp32_dycore_RGCP_mpas_compare"]),
+    ("src/physics/mp_thompson.hpp", "  CPPMPAS_COLUMN_LEVELS(double, prr_wau, NK)", "  CPPMPAS_COLUMN_LEVELS(RK, prr_wau, NK)",
+     ["fp32_thompson_column"]),
+    ("src/physics/bl_mynn.hpp", "CPPMPAS_HD inline float msqrt(float x) { return std::sqrt(x); }",
+     "CPPMPAS_HD inline double msqrt(float x) { return __builtin_sqrt(x); }",
+     ["fp32_mynn_column", "fp32_dycore_RGCP_mpas_compare"]),
+    ("src/physics/bl_mynn.hpp", "        const bool ln = libm::mvec_lane(k - kts, n);", "        const bool ln = false;",
+     ["fp32_dycore_RGCP_mpas_compare"]),
+    ("src/physics/bl_mynn.hpp", "      const real ld = libm::kLanes == 4 ? libm::mvec_pow(l, d) : libm::pow(l, d);",
+     "      const real ld = libm::pow(l, d);", ["fp32_dycore_RGCP_mpas_compare"]),
+    ("src/physics/bl_mynn.hpp", "    const double elsq = el[k] * el[k];", "    const real elsq = el[k] * el[k];",
+     ["fp32_mynn_column", "fp32_dycore_RGCP_mpas_compare"]),
+    ("src/physics/cu_gf.hpp", "  const real temp = temp2 - real(273.155);", "  const real temp = temp2 - 273.155;",
+     ["fp32_dycore_RGCP_mpas_compare"]),
+    ("src/core_atmosphere/atm_dycore.cpp",
+     "      if (*x != \"suite\") no32(\"a scheme other than 'suite' with config_physics_suite = '\" + c.config_physics_suite + \"'\");",
+     "      if (*x != \"suite\") no32(\"a scheme other than 'suite' with config_physics_suite = 'mesoscale_reference'\");",
+     ["err_fp32_physics_suite"]),
+    # the FP32 refusals of the MYNN option sets, of a variable-resolution mesh, of a physics suite on another mesh, of
+    # the LES models, the LBCs and the IAU, and of the dycore option list (each with its err_fp32_* test)
+    ("src/physics/mpas_atmphys_control.cpp", "  if (const std::vector<std::string> v = mynn_changes(c); !v.empty())\n    throw Error(\"physics: the MYNN option \"",
+     "  if (const std::vector<std::string> v = mynn_changes(c); false)\n    throw Error(\"physics: the MYNN option \"", ["err_fp32_mynn"]),
+    ("src/core_atmosphere/atm_dycore.cpp", "      if (m.meshDensity(iCell) != real(1.0)) no32m(", "      if (false) no32m(",
+     ["err_fp32_mesh_density"]),
+    ("src/core_atmosphere/atm_dycore.cpp", "    if (suite && (m.nCells != 10242 || m.nVertLevels != 55))",
+     "    if (suite && (m.nCells != 10242))", ["err_fp32_mesh_levels"]),
+    ("src/core_atmosphere/atm_dycore.cpp", "    if (suite && (m.nCells != 10242 || m.nVertLevels != 55))",
+     "    if (suite && (m.nVertLevels != 55))", ["err_fp32_mesh_cells"]),
+    ("src/core_atmosphere/atm_dycore.cpp", '  if (c.config_les_model != "none") no32(', '  if (false) no32(', ["err_fp32_les"]),
+    ("tools/cppmpas.cpp", "    if (cfg.config_apply_lbcs)\n      throw Error(\"dycore: config_apply_lbcs = true has no verified port in the FP32",
+     "    if (false)\n      throw Error(\"dycore: config_apply_lbcs = true has no verified port in the FP32", ["err_fp32_lbcs"]),
+    ("tools/cppmpas.cpp", '    if (clock_nml.at("config_iau_option") != "off")', "    if (false)", ["err_fp32_iau"]),
+    ("src/core_atmosphere/atm_dycore.cpp", "    if (c.physics_option_changed || c.config_oml1d || c.config_urban_physics)",
+     "    if (false)", ["err_fp32_dycore_overlap", "err_fp32_dycore_oml1d"]),
+]
+
+# FP32 single changes of mesoscale_reference (tests/fp32.cmake cppmpas_fp32_rg_case): the 4-lane rules of KF, Tiedtke,
+# Noah-MP and the MM5 surface layer read from the single executable, binary32 literals of the wrappers and kernels,
+# and the refusal of the changes no single reference verifies
+MUTATIONS += [
+    ("src/physics/cu_kf.hpp", "CPPMPAS_HD inline float pow(float a, float b, int i, int n) {\n  return ::cppmpas::libm::mvec_lane(i, n) ?",
+     "CPPMPAS_HD inline float pow(float a, float b, int i, int n) {\n  return false ?", ["fp32_dycore_RGKF_mpas_compare"]),
+    ("src/physics/cu_kf.hpp", "CPPMPAS_HD inline float exp4(float a, int i, int n) {\n  return ::cppmpas::libm::mvec_lane(i, n) ?",
+     "CPPMPAS_HD inline float exp4(float a, int i, int n) {\n  return false ?", ["fp32_dycore_RGKF_mpas_compare"]),
+    ("src/physics/module_cu_tiedtke.cpp", "CPPMPAS_HD inline bool lane(int i, int n) { return libm::mvec_lane(i, n); }",
+     "CPPMPAS_HD inline bool lane(int i, int n) { return n > 1 && !((n & 1) && i == n - 1); }", ["fp32_dycore_RGTDK_mpas_compare"]),
+    ("src/physics/module_cu_tiedtke.cpp", "const real dot = -real(0.5) * g *", "const real dot = -0.5 * g *",
+     ["fp32_dycore_RGTDK_mpas_compare"]),
+    # (the pair rule and the 4-lane rule select the same lanes for Noah-MP's 4 soil layers and 4 MOST logarithms, and
+    # for the MM5 surface layer's last two columns the vector and the scalar powf agree: those mutants are equivalent
+    # on the references; the lanes against the scalar functions are tested)
+    ("src/physics/noahmp/noahmp_energy.hpp", "inline constexpr int kMostLogN = std::is_same_v<real, float> ? 4 : 2;",
+     "inline constexpr int kMostLogN = std::is_same_v<real, float> ? 2 : 2;", ["fp32_dycore_RGNMP_mpas_compare"]),
+    ("src/physics/noahmp/noahmp_water.hpp", "vm::exp(-SoilImpPara * (real(1.0) - SoilIceFrac(LoopInd1)),\n                                                        LoopInd1 - 1, NumSoilLayer)",
+     "rexp(-SoilImpPara * (real(1.0) - SoilIceFrac(LoopInd1)))", ["fp32_dycore_RGNMP_mpas_compare"]),
+    ("src/physics/sf_sfclay.hpp", "  return libm::mvec_lane(i, n) ? libm::mvec_pow(a, b) : libm::pow(a, b);",
+     "  return libm::pow(a, b);", ["fp32_dycore_RGSFC_mpas_compare"]),
+    ("src/physics/sf_sfclay.hpp", "const real ZOLN = -real(N) * real(0.01);", "const real ZOLN = -real(N) * 0.01;",
+     ["fp32_dycore_RGSFC_mpas_compare"]),
+    ("src/physics/sf_sfclay.hpp", "const real VISC = (real(1.32) + real(0.009) * (SCR3 - real(273.15))) * real(1.E-5);",
+     "const real VISC = (1.32 + 0.009 * (SCR3 - 273.15)) * 1.E-5;", ["fp32_dycore_RGSFC_mpas_compare"]),
+    ("src/physics/mp_thompson_cldfra3.hpp", "qvs1d[k] = qvsw - (qvsw - qvsi) * (-real(12.0) - TC) / (-real(12.0) + real(20.));",
+     "qvs1d[k] = qvsw - (qvsw - qvsi) * (-12.0 - TC) / (-12.0 + 20.);", ["fp32_dycore_RGCFT_mpas_compare"]),
+    ("src/core_atmosphere/atm_dycore.cpp", "    return false;\n  };\n  // mesoscale_reference (RG",
+     "    return true;\n  };\n  // mesoscale_reference (RG", ["err_fp32_physics_scheme"]),
+]
+
+# FP32 option sets (RGSST, RGRE, RGOV, RGOFF verified): the options no single reference runs stay refused
+MUTATIONS += [
+    ("src/physics/mpas_atmphys_control.cpp", '  if (c.config_sounding_interval != "none" || !c.config_frac_seaice',
+     '  if (!c.config_frac_seaice', ["err_fp32_physics_option", "err_fp32_physics_sounding"]),
+]
+# the lines of mutants 1210, 1213 and 1214 changed by the single changes and the x1.40962 cases (their fragments are
+# stale): the same checks on the new lines
+MUTATIONS += [
+    ("src/core_atmosphere/atm_dycore.cpp", '      if (*x != "suite" && !(!cp && fp32_single_change(x)))',
+     "      if (false)", ["err_fp32_physics_suite", "err_fp32_physics_scheme"]),
+    ("src/core_atmosphere/atm_dycore.cpp", "    if (suite && ((m.nCells != 10242 && m.nCells != 40962 && m.nCells != 3621) || m.nVertLevels != 55))",
+     "    if (false)", ["err_fp32_mesh_levels", "err_fp32_mesh_cells"]),
+]
+
+# FP32 RGTHA (Thompson aerosols: the aerosol profile's 4-lane expf, the RRTMG SW aerosol optics in REAL)
+MUTATIONS += [
+    ("src/physics/mpas_atmphys_microphysics_thompson.cpp", "        const bool lane = libm::mvec_lane(i, n);",
+     "        const bool lane = false;", ["fp32_dycore_RGTHA_mpas_compare"]),
+    ("src/physics/ra_rrtmg_sw_aerosols_tables.inc", "  real raod_lut[3][8][14], ssa_lut[3][8][14], asy_lut[3][8][14];",
+     "  double raod_lut[3][8][14], ssa_lut[3][8][14], asy_lut[3][8][14];", ["fp32_dycore_RGTHA_mpas_compare"]),
+    ("src/physics/ra_rrtmg_sw_aerosols.hpp", "  const real e = real(0.01) * rv * p / (rv + real(0.62197));",
+     "  const real e = 0.01 * rv * p / (rv + 0.62197);", ["fp32_dycore_RGTHA_mpas_compare"]),
+]
+
+# FP32 RGIAU (the IAU's REAL statements), RGOML (the mixed layer's REAL arithmetic), RGNGW (the NGW's 4-lane loops, the
+# driver's REAL literals; initsolv_wmsdis' 4-lane cosf / sinf give sincosf's values for its four angles: no mutant)
+MUTATIONS += [
+    ("src/core_atmosphere/atm_iau.cpp", "const real theta = theta_m(k, i) / (real(1.) + kRvord * scalars(index_qv, k, i));",
+     "const real theta = theta_m(k, i) / (1. + kRvord * scalars(index_qv, k, i));", ["fp32_dycore_RGIAU_mpas_compare"]),
+    ("src/physics/sf_oml.hpp", "  const real A1 = (tml - thp) * h - real(0.5) * Gam * h * h;                  // SO:79",
+     "  const real A1 = (tml - thp) * h - 0.5 * Gam * h * h;                  // SO:79", ["fp32_dycore_RGOML_mpas_compare"]),
+    ("src/physics/ugwp_ngw.hpp", "CPPMPAS_HD inline bool vector_lane(int t, int n) { return libm::mvec_lane(t, n); }",
+     "CPPMPAS_HD inline bool vector_lane(int t, int n) { return false; }", ["fp32_dycore_RGNGW_mpas_compare"]),
+    ("src/physics/mpas_atmphys_driver_ugwp.cpp", "    const real rad2deg = real(180.) / real(3.1415926);  // GD:303",
+     "    const real rad2deg = 180. / 3.1415926;  // GD:303", ["fp32_dycore_RGNGW_mpas_compare"]),
+    # mutant 1218's line with config_oml1d verified: the remaining options off their defaults stay refused
+    ("src/core_atmosphere/atm_dycore.cpp", "    if (c.physics_option_changed)\n      no32(\"config_radt_cld_overlap",
+     "    if (false)\n      no32(\"config_radt_cld_overlap", ["err_fp32_dycore_overlap"]),
+]
+
+
 def ctest(build, regex):
     """CTest on the tests the regex selects, one at a time (-j 1 overrides CTEST_PARALLEL_LEVEL)"""
     # without CTEST_OUTPUT_ON_FAILURE: a failing test's own output could hold a line that reads as another test's status

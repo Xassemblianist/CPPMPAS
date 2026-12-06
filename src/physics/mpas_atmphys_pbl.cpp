@@ -27,7 +27,7 @@ void driver_pbl_mynn(int itimestep, PblPools& mp, const PhysicsVars& vp, int its
   if (const char* r = mp.mynn.refused())
     throw Error(std::string("driver_pbl: bl_mynn with ") + r + " has no verified port");
   // init_pbl (PB:744-747) fills bl_mynn_common before any driver_pbl: mynn_const from mynn_init_pbl()
-  if (!(mp.mynn_const.cp > 0.) || !(mp.mynn_const.grav > 0.) || !(mp.mynn_const.r_d > 0.))
+  if (!(mp.mynn_const.cp > real(0.)) || !(mp.mynn_const.grav > real(0.)) || !(mp.mynn_const.r_d > real(0.)))
     throw Error("driver_pbl: bl_mynn without init_pbl (mynn_const is not mynn_init_pbl()'s)");
   // nc, nifa and nwfa come together (mp_thompson_aerosols, the package mp_thompson_aers_in): RGCPTHA
   const bool aers = mp.f_nc && mp.f_nifa && mp.f_nwfa;
@@ -105,15 +105,15 @@ void driver_pbl_mynn(int itimestep, PblPools& mp, const PhysicsVars& vp, int its
     xland_p[I(i)] = m.xland(i);
     kpbl_p[I(i)] = 1;
     znt_p[I(i)] = m.znt(i);
-    uoce_p[I(i)] = 0.;
-    voce_p[I(i)] = 0.;
+    uoce_p[I(i)] = real(0.);
+    voce_p[I(i)] = real(0.);
   });
   parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {  // PB:372-376
     for (int k = kts; k <= kte; ++k) rthraten_p(i, k) = m.rthratenlw(k, i) + m.rthratensw(k, i);
   });
   const real len_disp = m.config_len_disp;
   parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {  // PB:451-458 (meshDensity**0.25: scalar pow@plt)
-    dx_p[I(i)] = len_disp / libm::pow(m.meshDensity(i), 0.25);
+    dx_p[I(i)] = len_disp / libm::pow(m.meshDensity(i), real(0.25));
     ch_p[I(i)] = m.ch(i);
     qsfc_p[I(i)] = m.qsfc(i);
     rmol_p[I(i)] = m.rmol(i);
@@ -143,34 +143,34 @@ void driver_pbl_mynn(int itimestep, PblPools& mp, const PhysicsVars& vp, int its
       subqv_p(i, k) = m.sub_qv(k, i);
       detthl_p(i, k) = m.det_thl(k, i);
       detqv_p(i, k) = m.det_qv(k, i);
-      dqke_p(i, k) = 0.;
-      qbuoy_p(i, k) = 0.;
-      qdiss_p(i, k) = 0.;
-      qshear_p(i, k) = 0.;
-      qwt_p(i, k) = 0.;
-      rqsblten_p(i, k) = 0.;
-      rncblten_p(i, k) = 0.;
-      rniblten_p(i, k) = 0.;
-      rnifablten_p(i, k) = 0.;
-      rnwfablten_p(i, k) = 0.;
-      pattern_spp_pbl(i, k) = 0.;
+      dqke_p(i, k) = real(0.);
+      qbuoy_p(i, k) = real(0.);
+      qdiss_p(i, k) = real(0.);
+      qshear_p(i, k) = real(0.);
+      qwt_p(i, k) = real(0.);
+      rqsblten_p(i, k) = real(0.);
+      rncblten_p(i, k) = real(0.);
+      rniblten_p(i, k) = real(0.);
+      rnifablten_p(i, k) = real(0.);
+      rnwfablten_p(i, k) = real(0.);
+      pattern_spp_pbl(i, k) = real(0.);
     }
     kbl_plume_p[I(i)] = 0;
-    maxwidthbl_p[I(i)] = 0.;
-    maxmfbl_p[I(i)] = 0.;
+    maxwidthbl_p[I(i)] = real(0.);
+    maxmfbl_p[I(i)] = real(0.);
     zbl_plume_p[I(i)] = 0;
   });
   parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {  // PB:512-527
     for (int k = kts; k <= kte; ++k) {
-      rublten_p(i, k) = 0.;
-      rvblten_p(i, k) = 0.;
-      rthblten_p(i, k) = 0.;
-      rqvblten_p(i, k) = 0.;
-      rqcblten_p(i, k) = 0.;
-      rqiblten_p(i, k) = 0.;
-      kzh_p(i, k) = 0.;
-      kzm_p(i, k) = 0.;
-      kzq_p(i, k) = 0.;
+      rublten_p(i, k) = real(0.);
+      rvblten_p(i, k) = real(0.);
+      rthblten_p(i, k) = real(0.);
+      rqvblten_p(i, k) = real(0.);
+      rqcblten_p(i, k) = real(0.);
+      rqiblten_p(i, k) = real(0.);
+      kzh_p(i, k) = real(0.);
+      kzm_p(i, k) = real(0.);
+      kzq_p(i, k) = real(0.);
     }
   });
 
@@ -404,8 +404,8 @@ void driver_pbl(int itimestep, PblPools& mp, const PhysicsVars& vp, int its, int
     xland_p[I(i)] = m.xland(i);
     kpbl_p[I(i)] = 1;
     znt_p[I(i)] = m.znt(i);
-    uoce_p[I(i)] = 0.;
-    voce_p[I(i)] = 0.;
+    uoce_p[I(i)] = real(0.);
+    voce_p[I(i)] = real(0.);
   });
   parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {  // PB:372-376
     for (int k = kts; k <= kte; ++k) rthraten_p(i, k) = m.rthratenlw(k, i) + m.rthratensw(k, i);
@@ -419,23 +419,23 @@ void driver_pbl(int itimestep, PblPools& mp, const PhysicsVars& vp, int its, int
     v10_p[I(i)] = m.v10(i);
     delta_p[I(i)] = m.delta(i);
     wstar_p[I(i)] = m.wstar(i);
-    ctopo_p[I(i)] = 1.;
-    ctopo2_p[I(i)] = 1.;
+    ctopo_p[I(i)] = real(1.);
+    ctopo2_p[I(i)] = real(1.);
   });
   parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {  // PB:411-417
-    for (int k = kts; k <= kte; ++k) exch_p(i, k) = 0.;
+    for (int k = kts; k <= kte; ++k) exch_p(i, k) = real(0.);
   });
   parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {  // PB:512-527
     for (int k = kts; k <= kte; ++k) {
-      rublten_p(i, k) = 0.;
-      rvblten_p(i, k) = 0.;
-      rthblten_p(i, k) = 0.;
-      rqvblten_p(i, k) = 0.;
-      rqcblten_p(i, k) = 0.;
-      rqiblten_p(i, k) = 0.;
-      kzh_p(i, k) = 0.;
-      kzm_p(i, k) = 0.;
-      kzq_p(i, k) = 0.;
+      rublten_p(i, k) = real(0.);
+      rvblten_p(i, k) = real(0.);
+      rthblten_p(i, k) = real(0.);
+      rqvblten_p(i, k) = real(0.);
+      rqcblten_p(i, k) = real(0.);
+      rqiblten_p(i, k) = real(0.);
+      kzh_p(i, k) = real(0.);
+      kzm_p(i, k) = real(0.);
+      kzq_p(i, k) = real(0.);
     }
   });
 

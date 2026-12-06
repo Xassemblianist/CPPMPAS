@@ -40,8 +40,8 @@ void mpas_initialize_vectors(Mesh& m) {
   auto& lvu = m.localVerticalUnitVectors;
   auto& env = m.edgeNormalVectors;
   auto& ctp = m.cellTangentPlane;
-  fill_all(env, 0.0);  // :693-694, whole arrays
-  fill_all(lvu, 0.0);
+  fill_all(env, real(0.0));  // :693-694, whole arrays
+  fill_all(lvu, real(0.0));
 
   parallel_for(1, nCells, [=, m = view(m), lvu = view(lvu)] CPPMPAS_LAMBDA(int iCell) {  // :697-706
     if (m.on_a_sphere) {
@@ -49,9 +49,9 @@ void mpas_initialize_vectors(Mesh& m) {
       mpas_unit_vec_in_r3(v);
       for (int d = 1; d <= 3; ++d) lvu(d, iCell) = v[d - 1];
     } else {
-      lvu(1, iCell) = 0.;
-      lvu(2, iCell) = 0.;
-      lvu(3, iCell) = 1.;
+      lvu(1, iCell) = real(0.);
+      lvu(2, iCell) = real(0.);
+      lvu(3, iCell) = real(1.);
     }
   });
 
@@ -81,7 +81,7 @@ void mpas_initialize_vectors(Mesh& m) {
                            ctp = view(ctp)] CPPMPAS_LAMBDA(int iCell) {  // :756-769
     const int iEdge = m.edgesOnCell(1, iCell);
     const real rHat[3] = {lvu(1, iCell), lvu(2, iCell), lvu(3, iCell)};
-    real normalDotRHat = 0.0;  // :761 SUM
+    real normalDotRHat = real(0.0);  // :761 SUM
     for (int d = 1; d <= 3; ++d) normalDotRHat = normalDotRHat + env(d, iEdge) * rHat[d - 1];
     real xHatPlane[3];
     for (int d = 1; d <= 3; ++d) xHatPlane[d - 1] = env(d, iEdge) - normalDotRHat * rHat[d - 1];  // :762
@@ -99,7 +99,7 @@ void mpas_initialize_vectors(Mesh& m) {
 namespace {
 
 // evaluate_rbf, mpas_rbf_interpolation.F:1369-1376 (integer 1 -> 1.0)
-CPPMPAS_HD real evaluate_rbf(real rSquared) { return 1.0 / std::sqrt(1.0 + rSquared); }
+CPPMPAS_HD real evaluate_rbf(real rSquared) { return real(1.0) / std::sqrt(real(1.0) + rSquared); }
 
 // mpas_set_up_vector_dirichlet_rbf_matrix_and_rhs, mpas_rbf_interpolation.F:1527-1559; arrays (pointCount, dims)
 CPPMPAS_HD void set_up_vector_dirichlet_rbf_matrix_and_rhs(int pointCount, int dimensions, const real* sourcePoints,
@@ -110,21 +110,21 @@ CPPMPAS_HD void set_up_vector_dirichlet_rbf_matrix_and_rhs(int pointCount, int d
   auto M = [&](int i, int j) -> real& { return matrix[(i - 1) + pointCount * (j - 1)]; };
   for (int j = 1; j <= pointCount; ++j) {
     for (int i = j; i <= pointCount; ++i) {
-      real s = 0.0;  // :1546 SUM((p_i - p_j)**2) / alpha**2
+      real s = real(0.0);  // :1546 SUM((p_i - p_j)**2) / alpha**2
       for (int d = 1; d <= dimensions; ++d) {
         const real t = S(i, d) - S(j, d);
         s = s + t * t;
       }
       const real rSquared = s / (alpha * alpha);
       const real rbfValue = evaluate_rbf(rSquared);
-      real dot = 0.0;  // :1548
+      real dot = real(0.0);  // :1548
       for (int d = 1; d <= dimensions; ++d) dot = dot + U(i, d) * U(j, d);
       M(i, j) = rbfValue * dot;  // :1549-1550
       M(j, i) = M(i, j);
     }
   }
   for (int j = 1; j <= pointCount; ++j) {  // :1554-1557
-    real s = 0.0;
+    real s = real(0.0);
     for (int d = 1; d <= dimensions; ++d) {
       const real t = destinationPoint[d - 1] - S(j, d);
       s = s + t * t;
@@ -140,12 +140,12 @@ CPPMPAS_HD void elgs(real* A, int N, int* INDX) {
   LocalArray<real, kMaxRbfPoints + 3> C(N + 1);
   for (int I = 1; I <= N; ++I) INDX[I - 1] = I;
   for (int I = 1; I <= N; ++I) {  // :1805-1812
-    real C1 = 0.0;
+    real C1 = real(0.0);
     for (int J = 1; J <= N; ++J) C1 = maxsd(C1, std::fabs(a(I, J)));
     C[I] = C1;
   }
   for (int J = 1; J <= N - 1; ++J) {  // :1816-1844
-    real PI1 = 0.0;
+    real PI1 = real(0.0);
     int K = 0;
     for (int I = J; I <= N; ++I) {
       const real PI = std::fabs(a(INDX[I - 1], J)) / C[INDX[I - 1]];
@@ -213,17 +213,17 @@ CPPMPAS_HD void mpas_rbf_interp_func_3D_plane_vec_const_dir_comp_coeffs(int poin
 
   for (int i = 1; i <= pc; ++i) {  // :1110-1115, four 3-term SUMs
     for (int r = 1; r <= 2; ++r) {
-      real s = 0.0;
+      real s = real(0.0);
       for (int d = 1; d <= 3; ++d) s = s + SP(i, d) * PB(r, d);
       PSP(i, r) = s;
-      real u = 0.0;
+      real u = real(0.0);
       for (int d = 1; d <= 3; ++d) u = u + UV(i, d) * PB(r, d);
       PUV(i, r) = u;
     }
   }
   real planarDestinationPoint[2];  // :1116-1117
   for (int r = 1; r <= 2; ++r) {
-    real s = 0.0;
+    real s = real(0.0);
     for (int d = 1; d <= 3; ++d) s = s + destinationPoint[d - 1] * PB(r, d);
     planarDestinationPoint[r - 1] = s;
   }
@@ -242,7 +242,7 @@ CPPMPAS_HD void mpas_rbf_interp_func_3D_plane_vec_const_dir_comp_coeffs(int poin
     MAT(pc + 1, i) = MAT(i, pc + 1);
     MAT(pc + 2, i) = MAT(i, pc + 2);
   }
-  for (int i = 1; i <= 2; ++i) RHS(pc + i, i) = 1.0;  // :1130-1132
+  for (int i = 1; i <= 2; ++i) RHS(pc + i, i) = real(1.0);  // :1130-1132
 
   auto matrixCopy = matrix;  // :1135-1137
   LocalArray<int, kMs> pivotIndices(static_cast<int>(ms));
@@ -262,7 +262,7 @@ void mpas_init_reconstruct(Mesh& m) {
     throw Error("mpas_init_reconstruct: maxEdges = " + std::to_string(m.maxEdges) + " is more than the " +
                 std::to_string(kMaxRbfPoints) + " points of the RBF work arrays (kMaxRbfPoints)");
   auto& cr = m.coeffs_reconstruct;
-  fill_all(cr, 0.0);                   // :124
+  fill_all(cr, real(0.0));                   // :124
   const int nCells = m.nCellsSolve();  // :117-121
   parallel_for(1, nCells, [=, m = view(m), cr = view(cr)] CPPMPAS_LAMBDA(int iCell) {
     const int pointCount = m.nEdgesOnCell(iCell);
@@ -276,9 +276,9 @@ void mpas_init_reconstruct(Mesh& m) {
       loc[(i - 1) + pc * 2] = m.zEdge(iEdge);
       for (int d = 1; d <= 3; ++d) nrm[(i - 1) + pc * (d - 1)] = m.edgeNormalVectors(d, iEdge);
     }
-    real alpha = 0.0;  // :153-158
+    real alpha = real(0.0);  // :153-158
     for (int i = 1; i <= pointCount; ++i) {
-      real s = 0.0;
+      real s = real(0.0);
       for (int d = 1; d <= 3; ++d) {
         const real t = cellCenter[d - 1] - loc[(i - 1) + pc * (d - 1)];
         s = s + t * t;

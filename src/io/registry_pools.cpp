@@ -4,6 +4,7 @@
 #include <sstream>
 
 #include "core/error.hpp"
+#include "core/namelist.hpp"
 
 namespace cppmpas {
 
@@ -65,7 +66,7 @@ FArray<real>& RegistryPools::R(const std::string& name) {
   if (it != r.end()) return it->second;
   const RegistryVar& rv = active_var(*this, name, "real");
   // src/tools/registry/gen_inc.c:615-630: an empty default is 0
-  const real def = rv.default_value.empty() ? 0.0 : std::stod(rv.default_value);
+  const real def = rv.default_value.empty() ? real(0.0) : c_strtoreal(rv.default_value);
   FArray<real>& a = r[name];
   a.allocate(extents(rv), def);
   return a;

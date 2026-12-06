@@ -2,8 +2,10 @@
 // The C++ side of the Thompson column check: test_thompson_column <in.bin> <out.bin> <init.bin> <tables dir>
 // [l_diags] runs init_thompson_clouddroplets_forMPAS, thompson_init (dump to init.bin) and driver_microphysics_thompson
 // (src/physics/mpas_atmphys_microphysics_thompson.cpp) on the columns of in.bin as harness.F90 runs MPAS's own code,
-// and writes the same out.bin layout (tests/thompson_column/columns.py).
+// and writes the same out.bin layout (tests/thompson_column/columns.py). Built against cppmpas_fp32 (real = float), it
+// reads and writes in.bin / out.bin in binary32 (CPPMPAS_COLUMN_FP32, build_ref.sh single).
 #include <cmath>
+#include <limits>
 #include <bit>
 #include <cstdint>
 #include <cstdio>
@@ -28,12 +30,12 @@ int main(int argc, char** argv) {
   std::FILE* in = std::fopen(argv[1], "rb");
   if (!in) return 2;
   std::int32_t hdr[5];
-  double dt;
-  if (std::fread(hdr, 4, 5, in) != 5 || std::fread(&dt, 8, 1, in) != 1) return 2;
+  real dt;
+  if (std::fread(hdr, 4, 5, in) != 5 || std::fread(&dt, sizeof(real), 1, in) != 1) return 2;
   const int nC = hdr[0], nV = hdr[1], nsteps = hdr[2], nscal = hdr[4];
   auto rd = [&](FArray<real>& a, std::vector<int> ext) {
     a.allocate(ext);
-    if (std::fread(a.data(), 8, a.size(), in) != a.size()) throw cppmpas::Error("short in.bin");
+    if (std::fread(a.data(), sizeof(real), a.size(), in) != a.size()) throw cppmpas::Error("short in.bin");
   };
   FArray<real> zgrid, zz, rho_zz, theta_m, w, scalars, exner, pb, pp, exb, rtb, rtp, sfc, rainprod, evapprod, rec, rei,
       res, rainnc, snownc, graupelnc, rland, nt_c, mu_c;
@@ -88,7 +90,8 @@ int main(int argc, char** argv) {
     m.n_microp = n_microp;
     FArray<real> refl10cm({nV, nC}, -999.), refl_max({nC}, -999.), refl_1km({nC}, -999.), refl_1km_max({nC}, 3.),
         relhum({nV, nC}, -999.);
-    for (int i = 2; i <= nC; i += 3) refl_1km_max(i) = std::bit_cast<double>(0x7FF8000000000000ULL);  // as harness.F90
+    // as harness.F90: 0x7FF8000000000000 (FP64), 0x7FC00000 (FP32)
+    for (int i = 2; i <= nC; i += 3) refl_1km_max(i) = std::numeric_limits<real>::quiet_NaN();
     m.l_diags = diags;
     m.relhum = relhum.view(); m.refl10cm = refl10cm.view(); m.refl10cm_max = refl_max.view();
     m.refl10cm_1km = refl_1km.view(); m.refl10cm_1km_max = refl_1km_max.view();
@@ -96,11 +99,13 @@ int main(int argc, char** argv) {
     std::FILE* out = std::fopen(argv[2], "wb");
     if (!out) return 2;
     bool ok = true;
-    auto wr = [&](const FArray<real>& a) { ok = ok && std::fwrite(a.data(), 8, a.size(), out) == a.size(); };
+    auto wr = [&](const FArray<real>& a) {
+      ok = ok && std::fwrite(a.data(), sizeof(real), a.size(), out) == a.size();
+    };
     wr(nt_c); wr(mu_c);
-    const double nm = n_microp;
-    ok = ok && std::fwrite(&dt_microp, 8, 1, out) == 1;
-    ok = ok && std::fwrite(&nm, 8, 1, out) == 1;
+    const real nm = real(n_microp);
+    ok = ok && std::fwrite(&dt_microp, sizeof(real), 1, out) == 1;
+    ok = ok && std::fwrite(&nm, sizeof(real), 1, out) == 1;
     for (int step = 1; step <= nsteps; ++step) {
       cppmpas::phys::driver_microphysics_thompson(tables.v, m, 1, nC);
       wr(scalars); wr(theta_m); wr(rtp); wr(exner); wr(pp); wr(sfc); wr(tsp); wr(rtd); wr(dth); wr(precipw);

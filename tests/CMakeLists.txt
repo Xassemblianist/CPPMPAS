@@ -3965,6 +3965,8 @@ foreach(kind lw mp)
   set_tests_properties(err_lbc_physics_${kind}off PROPERTIES FIXTURES_REQUIRED inputs)
 endforeach()
 
+# the FP32 build against the single-precision references (CMake option CPPMPAS_FP32)
+include(${CMAKE_CURRENT_SOURCE_DIR}/fp32.cmake)
 # runs on several ranks (CMake option CPPMPAS_MPI)
 include(${CMAKE_CURRENT_SOURCE_DIR}/mpi.cmake)
 # the same runs on the GPU (cppmpas_mpi_gpu: CPPMPAS_MPI with CPPMPAS_ENABLE_CUDA)

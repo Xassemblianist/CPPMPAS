@@ -110,6 +110,21 @@ CPPMPAS_HD inline double log(double a, int i, int n) {
 CPPMPAS_HD inline double exp4(double a, int i, int n) {
   return (i < (n & ~3)) ? ::cppmpas::libm::mvec_exp(a) : ::cppmpas::libm::exp(a);
 }
+#if defined(CPPMPAS_SINGLE_PRECISION)
+// MPAS's single-precision build (objdump of the mpas-8.4.2-single asset's kf_eta_para): the same loops call libmvec's
+// 4-lane float functions for iterations 0 .. 4*(n/4)-1 and the scalar function for the n mod 4 last (libm::mvec_lane):
+// the ES loop (KF:561, one _ZGVbN4v_expf, three expf@plt), the EXN of QDT and Q0 (KF:1296, 1298: two _ZGVbN4vv_powf,
+// six powf@plt) and of QG (KF:1798: one _ZGVbN4vv_powf, three powf@plt)
+CPPMPAS_HD inline float pow(float a, float b, int i, int n) {
+  return ::cppmpas::libm::mvec_lane(i, n) ? ::cppmpas::libm::mvec_pow(a, b) : ::cppmpas::libm::pow(a, b);
+}
+CPPMPAS_HD inline float exp4(float a, int i, int n) {
+  return ::cppmpas::libm::mvec_lane(i, n) ? ::cppmpas::libm::mvec_exp(a) : ::cppmpas::libm::exp(a);
+}
+CPPMPAS_HD inline float exp(float a, int i, int n) { return exp4(a, i, n); }
+// the cloud fractions WRF has and MPAS does not (unset views): no lane rule to read; scalar logf
+CPPMPAS_HD inline float log(float a, int, int) { return ::cppmpas::libm::log(a); }
+#endif
 }  // namespace vm
 // CPPWRF's fatal codes (CPPWRF src/core/backend.hpp:1119-1120) and raise_fatal: a hard error of the column
 inline constexpr int kFatalKfQgSurface = 2;

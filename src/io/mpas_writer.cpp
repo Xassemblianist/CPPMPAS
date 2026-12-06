@@ -8,6 +8,7 @@
 #include <random>
 #include <set>
 
+#include "core/namelist.hpp"
 #include "core/par.hpp"
 #include "io/registry.hpp"
 
@@ -116,6 +117,14 @@ std::vector<int> prewrite_reindex(const Mesh& m, const std::string& name, const 
 const std::set<std::string> kConnectivity = {"cellsOnCell", "edgesOnCell", "verticesOnCell", "cellsOnEdge",
                                              "verticesOnEdge", "edgesOnEdge", "cellsOnVertex", "edgesOnVertex"};
 
+// a real field's values in MPAS's real kind (kNcReal)
+void put_real(NcFile& f, const std::string& name, const std::vector<float>& v, long record) {
+  f.put_float(name, v, record);
+}
+void put_real(NcFile& f, const std::string& name, const std::vector<double>& v, long record) {
+  f.put_double(name, v, record);
+}
+
 // An element field (inner values per element, local order) in file order. On one rank every element is the
 // block's. On several ranks the I/O decomposition is the owned elements 1..n*Solve with their global IDs
 // indexTo*ID (add_field_indices.inc:1-74, MPAS_io_set_var_indices, mpas_io.F:1677-1750): every rank sends them to
@@ -196,22 +205,22 @@ void write_values(NcFile* f, MpasInput& in, const std::string& name) {
     if (f) f->put_int(name, out, record);
   } else if (ref.scalar_slot > 0) {
     const FArray<real>& s = *ref.r;
-    std::vector<double> local(static_cast<std::size_t>(m.nVertLevels) * m.nCells);
+    std::vector<real> local(static_cast<std::size_t>(m.nVertLevels) * m.nCells);
     for (int i = 1; i <= m.nCells; ++i)
       for (int k = 1; k <= m.nVertLevels; ++k)
         local[static_cast<std::size_t>(i - 1) * m.nVertLevels + (k - 1)] = s(ref.scalar_slot, k, i);
-    const std::vector<double> out = element_file_values(m, Element::Cell, m.nVertLevels, local);
-    if (f) f->put_double(name, out, record);
+    const std::vector<real> out = element_file_values(m, Element::Cell, m.nVertLevels, local);
+    if (f) put_real(*f, name, out, record);
   } else {
     if (!ref.r->allocated()) throw Error("write " + name + ": the field was neither read nor computed");
-    std::vector<double> local(ref.r->data(), ref.r->data() + ref.r->size());
-    const std::vector<double> out = file_values(m, rv, *ref.r, local);
-    if (f) f->put_double(name, out, record);
+    std::vector<real> local(ref.r->data(), ref.r->data() + ref.r->size());
+    const std::vector<real> out = file_values(m, rv, *ref.r, local);
+    if (f) put_real(*f, name, out, record);
   }
 }
 
 nc_type nc_type_of(const RegistryVar& rv) {
-  return rv.type == "real" ? NC_DOUBLE : rv.type == "integer" ? NC_INT : NC_CHAR;
+  return rv.type == "real" ? kNcReal : rv.type == "integer" ? NC_INT : NC_CHAR;
 }
 
 int cmode_of(int format) {
@@ -333,7 +342,7 @@ void write_history(MpasInput& in, const std::string& path, const std::vector<std
           // gen_inc.c:39-41, 55-58: missing_value becomes _FillValue, written as a number of the field's type
           // (the Noah-MP fields: -9999 / -9999.)
           if (rv.type == "integer") f.put_att_int(n, k, std::stoi(v));
-          else f.put_att_double(n, k, std::stod(v));
+          else f.put_att_real(n, k, c_strtoreal(v));
         } else {
           f.put_att_text(n, k, v);
         }
@@ -347,10 +356,10 @@ void write_history(MpasInput& in, const std::string& path, const std::vector<std
     f.put_att_text("", "Conventions", "MPAS");   // mpas_atm_core_interface.F:55
     f.put_att_text("", "git_version", trimmed(opt.git_version));
     f.put_att_text("", "on_a_sphere", yes_no(m.on_a_sphere));
-    f.put_att_double("", "sphere_radius", m.sphere_radius);
+    f.put_att_real("", "sphere_radius", m.sphere_radius);
     f.put_att_text("", "is_periodic", yes_no(m.is_periodic));
-    f.put_att_double("", "x_period", m.x_period);
-    f.put_att_double("", "y_period", m.y_period);
+    f.put_att_real("", "x_period", m.x_period);
+    f.put_att_real("", "y_period", m.y_period);
     f.put_att_text("", "history", "mpirun -n " + std::to_string(opt.nprocs) + " ./atmosphere_model");
     f.put_att_text("", "parent_id", trimmed(m.parent_id));
     f.put_att_text("", "mesh_spec", trimmed(m.mesh_spec));
@@ -358,9 +367,9 @@ void write_history(MpasInput& in, const std::string& path, const std::vector<std
       const auto& [type, value] = tv;
       if (type == "real") {
         std::size_t used = 0;
-        const double d = std::stod(value, &used);
+        (void)std::stod(value, &used);
         if (used != value.size()) throw Error("history: real attribute " + name + " = '" + value + "'");
-        f.put_att_double("", name, d);
+        f.put_att_real("", name, c_strtoreal(value));  // an RKIND attribute (mpas_subdriver.F:532-557)
       } else if (type == "integer") {
         std::size_t used = 0;
         const int i = std::stoi(value, &used);

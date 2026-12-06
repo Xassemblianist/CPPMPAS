@@ -57,7 +57,8 @@ extract)
     # the reference build's tables (RRTMG_*_DATA.DBL, OZONE_*.TBL, VEGPARM.TBL, ...), checked with the asset's list
     zstd -dc "$dir"/mpas-8.4.2-double-*.tar.zst | tar -xf - -C "$data/mpasbuild" --strip-components=1 build/SHA256SUMS build/tables
     (cd "$data/mpasbuild" && grep -E '  \./tables/' SHA256SUMS | sha256sum --strict -c --quiet -)
-    cp "$dir"/rrtmg_lw_tables.bin "$dir"/rrtmg_sw_tables.bin "$data/rrtmg/"
+    cp "$dir"/rrtmg_lw_tables.bin "$dir"/rrtmg_sw_tables.bin "$dir"/rrtmg_lw_tables_r4.bin "$dir"/rrtmg_sw_tables_r4.bin \
+      "$data/rrtmg/"
   else
     mkdir -p "$data/refs/$item"
     zstd -dc "$dir/$item.tar.zst" | tar -xf - -C "$data/refs/$item"

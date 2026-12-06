@@ -154,18 +154,18 @@ void lsm_from_MPAS(const LsmConfig& cfg, const LsmPools& pools, Local& loc, int 
     L.at(L.vegfra_p, i) = p.vegfra(i);
     L.at(L.xice_p, i) = p.xice(i);
     L.at(L.xland_p, i) = p.xland(i);
-    L.at(L.qz0_p, i) = 0.;
-    L.at(L.flxsnow_p, i) = 0.;
-    L.at(L.fvbsnow_p, i) = 0.;
-    L.at(L.fbursnow_p, i) = 0.;
-    L.at(L.fgsnsnow_p, i) = 0.;
-    L.at(L.frc_urb_p, i) = 0.;
-    L.at(L.ust_urb_p, i) = 0.;
+    L.at(L.qz0_p, i) = real(0.);
+    L.at(L.flxsnow_p, i) = real(0.);
+    L.at(L.fvbsnow_p, i) = real(0.);
+    L.at(L.fbursnow_p, i) = real(0.);
+    L.at(L.fgsnsnow_p, i) = real(0.);
+    L.at(L.frc_urb_p, i) = real(0.);
+    L.at(L.ust_urb_p, i) = real(0.);
     L.at(L.utype_urb_p, i) = 0;
   });
   parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {  // :442-447
-    L.at(L.sr_p, i) = 0.;
-    L.at(L.rainbl_p, i) = 0.;
+    L.at(L.sr_p, i) = real(0.);
+    L.at(L.rainbl_p, i) = real(0.);
   });
   if (microp)  // :449-459
     parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {
@@ -175,7 +175,7 @@ void lsm_from_MPAS(const LsmConfig& cfg, const LsmPools& pools, Local& loc, int 
   if (convection)  // :460-468
     parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) { L.at(L.rainbl_p, i) = L.at(L.rainbl_p, i) + p.raincv(i); });
   parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {  // :470-474
-    L.at(L.swdown_p, i) = p.gsw(i) / (1. - p.sfc_albedo(i));
+    L.at(L.swdown_p, i) = p.gsw(i) / (real(1.) - p.sfc_albedo(i));
   });
 }
 
@@ -246,10 +246,10 @@ void correct_tsk_over_seaice(int ims, int its, int ite, real xice_thresh, const 
     const std::size_t ii = std::size_t(i - ims);
     tsk_sea[ii] = tsk[ii];  // :39-40
     tsk_ice[ii] = tsk[ii];
-    if (xice[ii] >= xice_thresh && xice[ii] <= 1.) {  // :42
-      tsk_sea[ii] = sel_max(tsk_sea[ii], 271.4);  // :44 (maxsd: the second operand when either is NaN)
-      if (xice[ii] < 0.2 && tsk_ice[ii] < 253.15) tsk_ice[ii] = 253.15;  // :48
-      if (xice[ii] < 0.1 && tsk_ice[ii] < 263.15) tsk_ice[ii] = 263.15;  // :49
+    if (xice[ii] >= xice_thresh && xice[ii] <= real(1.)) {  // :42
+      tsk_sea[ii] = sel_max(tsk_sea[ii], real(271.4));  // :44 (maxsd: the second operand when either is NaN)
+      if (xice[ii] < real(0.2) && tsk_ice[ii] < real(253.15)) tsk_ice[ii] = real(253.15);  // :48
+      if (xice[ii] < real(0.1) && tsk_ice[ii] < real(263.15)) tsk_ice[ii] = real(263.15);  // :49
     }
   });
 }
@@ -267,7 +267,7 @@ void seaice_from_MPAS(const LsmConfig& cfg, const LsmPools& pools, const LsmVars
     L.at(L.snoalb_p, i) = p.snoalb(i);
     L.at(L.br_p, i) = p.br(i);
     L.at(L.chs_p, i) = p.chs(i);
-    L.at(L.swdown_p, i) = p.gsw(i) / (1. - p.sfc_albedo(i));
+    L.at(L.swdown_p, i) = p.gsw(i) / (real(1.) - p.sfc_albedo(i));
     for (int n = 1; n <= num_soils; ++n) L.at(L.tslb_p, i, n) = p.tslb(n, i);
     L.at(L.z0_p, i) = p.z0(i);
     L.at(L.snow_p, i) = p.snow(i);
@@ -278,9 +278,9 @@ void seaice_from_MPAS(const LsmConfig& cfg, const LsmPools& pools, const LsmVars
     L.at(L.acsnom_p, i) = p.acsnom(i);
     L.at(L.acsnow_p, i) = p.acsnow(i);
     L.at(L.sfcrunoff_p, i) = p.sfcrunoff(i);
-    L.at(L.albsi_p, i) = 0.65;   // seaice_albedo_default (mpas_atmphys_vars.F:651)
-    L.at(L.snowsi_p, i) = 0.001;  // seaice_snowdepth_min (:654)
-    L.at(L.icedepth_p, i) = 3.0;  // seaice_thickness_default (:652)
+    L.at(L.albsi_p, i) = real(0.65);   // seaice_albedo_default (mpas_atmphys_vars.F:651)
+    L.at(L.snowsi_p, i) = real(0.001);  // seaice_snowdepth_min (:654)
+    L.at(L.icedepth_p, i) = real(3.0);  // seaice_thickness_default (:652)
     L.at(L.hfx_p, i) = p.hfx(i);
     L.at(L.lh_p, i) = p.lh(i);
     L.at(L.qfx_p, i) = p.qfx(i);
@@ -288,9 +288,9 @@ void seaice_from_MPAS(const LsmConfig& cfg, const LsmPools& pools, const LsmVars
     L.at(L.grdflx_p, i) = p.grdflx(i);
     L.at(L.qsfc_p, i) = p.qsfc(i);
     L.at(L.chs2_p, i) = p.chs2(i);
-    if (p.xice(i) >= v.xice_threshold && p.xice(i) <= 1.) {  // :275-281
-      L.at(L.sfc_albedo_p, i) = (p.sfc_albedo(i) - 0.08 * (1. - p.xice(i))) / p.xice(i);
-      L.at(L.sfc_emiss_p, i) = (p.sfc_emiss(i) - 0.98 * (1. - p.xice(i))) / p.xice(i);
+    if (p.xice(i) >= v.xice_threshold && p.xice(i) <= real(1.)) {  // :275-281
+      L.at(L.sfc_albedo_p, i) = (p.sfc_albedo(i) - real(0.08) * (real(1.) - p.xice(i))) / p.xice(i);
+      L.at(L.sfc_emiss_p, i) = (p.sfc_emiss(i) - real(0.98) * (real(1.) - p.xice(i))) / p.xice(i);
     } else {
       L.at(L.sfc_emiss_p, i) = p.sfc_emiss(i);
       L.at(L.sfc_albedo_p, i) = p.sfc_albedo(i);
@@ -299,8 +299,8 @@ void seaice_from_MPAS(const LsmConfig& cfg, const LsmPools& pools, const LsmVars
   correct_tsk_over_seaice(L.ims, its, ite, v.xice_threshold, L.xice_p, L.tsk_p, L.tsk_sea, L.tsk_ice);  // :285-286
   parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) { L.at(L.tsk_p, i) = L.at(L.tsk_ice, i); });  // :287-289
   parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {  // :293-296
-    L.at(L.sr_p, i) = 0.;
-    L.at(L.rainbl_p, i) = 0.;
+    L.at(L.sr_p, i) = real(0.);
+    L.at(L.rainbl_p, i) = real(0.);
   });
   if (microp)  // :297-304
     parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {
@@ -325,19 +325,19 @@ void seaice_to_MPAS(const LsmConfig& cfg, LsmPools& pools, const LsmVars& v, Loc
   parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {  // :387-405
     auto sea = [&](const FView<const real>& f, int ii) { return f(ii - v.ims + 1); };  // (ims:ime) of the sfclayer
     const real x = L.at(L.xice_p, i);
-    if (x >= v.xice_threshold && x <= 1.) {
-      p.cpm(i) = x * p.cpm(i) + (1. - x) * sea(v.cpm_sea, i);
-      L.at(L.chs_p, i) = x * L.at(L.chs_p, i) + (1. - x) * sea(v.chs_sea, i);
-      L.at(L.chs2_p, i) = x * L.at(L.chs2_p, i) + (1. - x) * sea(v.chs2_sea, i);
-      L.at(L.cqs2_p, i) = x * L.at(L.cqs2_p, i) + (1. - x) * sea(v.cqs2_sea, i);
-      L.at(L.hfx_p, i) = x * L.at(L.hfx_p, i) + (1. - x) * sea(v.hfx_sea, i);
-      L.at(L.lh_p, i) = x * L.at(L.lh_p, i) + (1. - x) * sea(v.lh_sea, i);
-      L.at(L.qfx_p, i) = x * L.at(L.qfx_p, i) + (1. - x) * sea(v.qfx_sea, i);
-      L.at(L.qgh_p, i) = x * L.at(L.qgh_p, i) + (1. - x) * sea(v.qgh_sea, i);
-      L.at(L.qsfc_p, i) = x * L.at(L.qsfc_p, i) + (1. - x) * sea(v.qsfc_sea, i);
-      L.at(L.tsk_p, i) = x * L.at(L.tsk_p, i) + (1. - x) * L.at(L.tsk_sea, i);
-      L.at(L.sfc_albedo_p, i) = x * L.at(L.sfc_albedo_p, i) + (1. - x) * 0.08;
-      L.at(L.sfc_emiss_p, i) = x * L.at(L.sfc_emiss_p, i) + (1. - x) * 0.98;
+    if (x >= v.xice_threshold && x <= real(1.)) {
+      p.cpm(i) = x * p.cpm(i) + (real(1.) - x) * sea(v.cpm_sea, i);
+      L.at(L.chs_p, i) = x * L.at(L.chs_p, i) + (real(1.) - x) * sea(v.chs_sea, i);
+      L.at(L.chs2_p, i) = x * L.at(L.chs2_p, i) + (real(1.) - x) * sea(v.chs2_sea, i);
+      L.at(L.cqs2_p, i) = x * L.at(L.cqs2_p, i) + (real(1.) - x) * sea(v.cqs2_sea, i);
+      L.at(L.hfx_p, i) = x * L.at(L.hfx_p, i) + (real(1.) - x) * sea(v.hfx_sea, i);
+      L.at(L.lh_p, i) = x * L.at(L.lh_p, i) + (real(1.) - x) * sea(v.lh_sea, i);
+      L.at(L.qfx_p, i) = x * L.at(L.qfx_p, i) + (real(1.) - x) * sea(v.qfx_sea, i);
+      L.at(L.qgh_p, i) = x * L.at(L.qgh_p, i) + (real(1.) - x) * sea(v.qgh_sea, i);
+      L.at(L.qsfc_p, i) = x * L.at(L.qsfc_p, i) + (real(1.) - x) * sea(v.qsfc_sea, i);
+      L.at(L.tsk_p, i) = x * L.at(L.tsk_p, i) + (real(1.) - x) * L.at(L.tsk_sea, i);
+      L.at(L.sfc_albedo_p, i) = x * L.at(L.sfc_albedo_p, i) + (real(1.) - x) * real(0.08);
+      L.at(L.sfc_emiss_p, i) = x * L.at(L.sfc_emiss_p, i) + (real(1.) - x) * real(0.98);
     }
   });
   parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {  // :408-438
@@ -385,7 +385,7 @@ void init_lsm(const LsmConfig& cfg, LsmPools& p, const std::string& table_dir, n
       // :129 reads MAXALB(IVGTYP) with no check of the category: outside 1..LUCATS MPAS reads out of bounds
       if (!cfg.config_sfc_snowalbedo && (p.ivgtyp(iCell) < 1 || p.ivgtyp(iCell) > tables.lucats))
         throw Error("module_sf_noahlsm.F: lsminit: IVGTYP outside the vegetation table (MAXALB(IVGTYP) out of bounds)");
-      if (!cfg.config_sfc_snowalbedo) p.snoalb(iCell) = tables.maxalb[p.ivgtyp(iCell) - 1] * 0.01;
+      if (!cfg.config_sfc_snowalbedo) p.snoalb(iCell) = tables.maxalb[p.ivgtyp(iCell) - 1] * real(0.01);
     }
     if (errflag == 1)  // :136-138
       throw Error("module_sf_noahlsm.F: lsminit: out of range value of ISLTYP. Is this field in the input?");
@@ -393,24 +393,24 @@ void init_lsm(const LsmConfig& cfg, LsmPools& p, const std::string& table_dir, n
     for (int iCell = 1; iCell <= p.nCells; ++iCell)
       if (p.isltyp(iCell) > tables.slcats)
         throw Error("module_sf_noahlsm.F: lsminit: ISLTYP above the soil table (BB(ISLTYP) out of bounds)");
-    constexpr real blim = 5.5, hlice = 3.335e5, t0 = 273.15;  // :101-103
+    constexpr real blim = real(5.5), hlice = real(3.335e5), t0 = real(273.15);  // :101-103
     for (int iCell = 1; iCell <= p.nCells; ++iCell) {  // :140-170
       const int st = p.isltyp(iCell) - 1;
       real bx = tables.bb[st];
       real smcmax = tables.maxsmc[st];
       real psisat = tables.satpsi[st];
-      if ((bx > 0.0) && (smcmax > 0.0) && (psisat > 0.0)) {
+      if ((bx > real(0.0)) && (smcmax > real(0.0)) && (psisat > real(0.0))) {
         for (int ns = 1; ns <= p.nSoilLevels; ++ns) {
-          if (p.tslb(ns, iCell) < 273.149) {
+          if (p.tslb(ns, iCell) < real(273.149)) {
             bx = tables.bb[st];
             smcmax = tables.maxsmc[st];
             psisat = tables.satpsi[st];
             if (bx > blim) bx = blim;
             // fk = (((hlice/(gravity*(-psisat))) * ((tslb-t0)/tslb))**(-1/bx))*smcmax (:153-154)
             real fk = libm::pow((hlice / (pc::gravity * (-psisat))) * ((p.tslb(ns, iCell) - t0) / p.tslb(ns, iCell)),
-                                -(1. / bx)) *
+                                -(real(1.) / bx)) *
                       smcmax;
-            if (fk < 0.02) fk = 0.02;
+            if (fk < real(0.02)) fk = real(0.02);
             p.sh2o(ns, iCell) = std::min(fk, p.smois(ns, iCell));  // :156 (minsd operand order as MIN(fk, smois))
             real free = 0;
             noah::NoahKernel::frh2o(free, p.tslb(ns, iCell), p.smois(ns, iCell), p.sh2o(ns, iCell), smcmax, bx,
@@ -491,9 +491,9 @@ void driver_seaice(const LsmConfig& cfg, LsmPools& p, const LsmVars& v, int its,
     a.noahres = L.noahres_p.data(); a.potevp = L.potevp_p.data(); a.snopcx = L.snopcx_p.data();
   }
   // mpas_atmphys_vars.F:637-654 (parameters)
-  a.seaice_albedo_opt = 0; a.seaice_albedo_default = 0.65; a.seaice_thickness_opt = 0;
-  a.seaice_thickness_default = 3.0; a.seaice_snowdepth_opt = 0; a.seaice_snowdepth_max = 1.e10;
-  a.seaice_snowdepth_min = 0.001;
+  a.seaice_albedo_opt = 0; a.seaice_albedo_default = real(0.65); a.seaice_thickness_opt = 0;
+  a.seaice_thickness_default = real(3.0); a.seaice_snowdepth_opt = 0; a.seaice_snowdepth_max = real(1.e10);
+  a.seaice_snowdepth_min = real(0.001);
   a.xice_threshold = v.xice_threshold; a.num_soil_layers = v.num_soils; a.sf_urban_physics = 0;
   a.ims = v.ims; a.ime = v.ime; a.its = its; a.ite = ite; a.kms = v.kms; a.kts = v.kms;
   noahdrv::seaice_noah(a);
@@ -511,13 +511,13 @@ void atmphys_sfc_diagnostics(const LsmConfig& cfg, LsmPools& pools, real xice_th
     if (!p.t2mxy.p || !p.q2mxy.p) throw Error("atmphys_sfc_diagnostics: sf_noahmp without t2mxy / q2mxy");
     parallel_for(1, p.nCellsSolve, [=] CPPMPAS_LAMBDA(int i) {  // :95-116
       const real rho = p.surface_pressure(i) / (pc::R_d * p.skintemp(i));
-      if ((p.xland(i) - 1.5 > 0.) || (p.xland(i) - 1.5 <= 0. && p.xice(i) >= xice_threshold)) {
-        if (p.cqs2(i) < 1.e-5) {
+      if ((p.xland(i) - real(1.5) > real(0.)) || (p.xland(i) - real(1.5) <= real(0.) && p.xice(i) >= xice_threshold)) {
+        if (p.cqs2(i) < real(1.e-5)) {
           p.q2(i) = p.qsfc(i);
         } else {
           p.q2(i) = p.qsfc(i) - p.qfx(i) / (rho * p.cqs2(i));
         }
-        if (p.chs2(i) < 1.e-5) {
+        if (p.chs2(i) < real(1.e-5)) {
           p.t2m(i) = p.skintemp(i);
         } else {
           p.t2m(i) = p.skintemp(i) - p.hfx(i) / (rho * pc::cp * p.chs2(i));
@@ -532,12 +532,12 @@ void atmphys_sfc_diagnostics(const LsmConfig& cfg, LsmPools& pools, real xice_th
   }
   parallel_for(1, p.nCellsSolve, [=] CPPMPAS_LAMBDA(int i) {
     const real rho = p.surface_pressure(i) / (pc::R_d * p.skintemp(i));
-    if (p.cqs2(i) < 1.e-5) {
+    if (p.cqs2(i) < real(1.e-5)) {
       p.q2(i) = p.qsfc(i);
     } else {
       p.q2(i) = p.qsfc(i) - p.qfx(i) / (rho * p.cqs2(i));
     }
-    if (p.chs2(i) < 1.e-5) {
+    if (p.chs2(i) < real(1.e-5)) {
       p.t2m(i) = p.skintemp(i);
     } else {
       p.t2m(i) = p.skintemp(i) - p.hfx(i) / (rho * pc::cp * p.chs2(i));

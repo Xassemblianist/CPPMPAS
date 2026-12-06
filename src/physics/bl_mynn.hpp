@@ -41,6 +41,7 @@
 //    (BS:529, 0x4020a402fcc79298) and phh*b2/(b1*pmz)**(1.0/3.0) (BS:537, 0x4014cd03bbf9773e; pmz = phh = 1. are
 //    constants there), and exp(-1.) of BS:2869-2870 (0x3fd78b56362cef38).
 //  * MAX(a, b) and MIN(a, b) are maxsd / minsd with a as the destination: a > b ? a : b, a < b ? a : b.
+#include <cmath>
 #include <cstdio>
 
 #include "core/backend.hpp"
@@ -62,20 +63,34 @@ inline constexpr int NUP = 8;               // BS:4718
 inline constexpr std::size_t kWorkBytes =
     column_bytes<real>(KM) * (121 + 5 + 2 + 13 + 6 + 2 + 16 + 6 + 20 + 9) + column_bytes<real>(KM * (NUP + 1)) * 15;
 
-CPPMPAS_HD inline real fmx(real a, real b) { return sel_gt(a, b); }  // MAX(a, b): maxsd, a the destination
-CPPMPAS_HD inline real fmn(real a, real b) { return sel_lt(a, b); }  // MIN(a, b): minsd
+// SQRT in the argument's kind (sqrtsd / sqrtss): a float argument gives a float, so the arithmetic around it stays in
+// the working precision (__builtin_sqrt would return a double and carry the expression into double in FP32)
+CPPMPAS_HD inline float msqrt(float x) { return std::sqrt(x); }
+CPPMPAS_HD inline double msqrt(double x) { return __builtin_sqrt(x); }
+// MAX(a, b): maxsd / maxss, a the destination; MIN(a, b): minsd / minss. Arguments of two kinds (the
+// kind_phys8 locals of mym_turbulence and mym_condensation with a kind_phys one) in the wider kind, as gfortran.
+template <class A, class B>
+CPPMPAS_HD inline auto fmx(A a, B b) {
+  using T = decltype(a + b);
+  return sel_gt(T(a), T(b));
+}
+template <class A, class B>
+CPPMPAS_HD inline auto fmn(A a, B b) {
+  using T = decltype(a + b);
+  return sel_lt(T(a), T(b));
+}
 CPPMPAS_HD inline real fabs_(real a) { return __builtin_fabs(a); }  // ABS: andpd (sign cleared)
 // the libmvec rule (CPPWRF 7fac5bf src/core/backend.hpp:197): lanes for the pairs from the loop start, the scalar
 // libm for an odd last iteration and a 1-trip loop; i is the 0-based iteration, n the trip count
 CPPMPAS_HD inline bool lane(int i, int n) { return n > 1 && !((n & 1) && i == n - 1); }
 
 // ---- mynn_shared.F90 ----
-inline constexpr real j0 = .611583699e03, j1 = .444606896e02, j2 = .143177157e01, j3 = .264224321e-1,
-                      j4 = .299291081e-3, j5 = .203154182e-5, j6 = .702620698e-8, j7 = .379534310e-11,
-                      j8 = -.321582393e-13;
-inline constexpr real k0 = .609868993e03, k1 = .499320233e02, k2 = .184672631e01, k3 = .402737184e-1,
-                      k4 = .565392987e-3, k5 = .521693933e-5, k6 = .307839583e-7, k7 = .105785160e-9,
-                      k8 = .161444444e-12;
+inline constexpr real j0 = real(.611583699e03), j1 = real(.444606896e02), j2 = real(.143177157e01), j3 = real(.264224321e-1),
+                      j4 = real(.299291081e-3), j5 = real(.203154182e-5), j6 = real(.702620698e-8), j7 = real(.379534310e-11),
+                      j8 = -real(.321582393e-13);
+inline constexpr real k0 = real(.609868993e03), k1 = real(.499320233e02), k2 = real(.184672631e01), k3 = real(.402737184e-1),
+                      k4 = real(.565392987e-3), k5 = real(.521693933e-5), k6 = real(.307839583e-7), k7 = real(.105785160e-9),
+                      k8 = real(.161444444e-12);
 CPPMPAS_HD inline real esat_l(real xc) {
   return j0 + xc * (j1 + xc * (j2 + xc * (j3 + xc * (j4 + xc * (j5 + xc * (j6 + xc * (j7 + xc * j8)))))));
 }
@@ -84,31 +99,31 @@ CPPMPAS_HD inline real esat_i(real xc) {
 }
 // MS:46-63
 CPPMPAS_HD inline real esat_blend(real t, real t0c, real tic) {
-  const real xc = fmx(t - t0c, -80.);
+  const real xc = fmx(t - t0c, -real(80.));
   if (t >= t0c) return esat_l(xc);
   if (t <= tic) return esat_i(xc);
   const real esl = esat_l(xc);
   const real esi = esat_i(xc);
-  const real chi = (273.16 - t) / 20.16;
-  return (1. - chi) * esl + chi * esi;
+  const real chi = (real(273.16) - t) / real(20.16);
+  return (real(1.) - chi) * esl + chi * esi;
 }
 // MS:67-97 (waterice absent: wrt = 'b')
 CPPMPAS_HD inline real qsat_blend(real t, real t0c, real tic, real p) {
-  const real xc = fmx(t - t0c, -80.);
+  const real xc = fmx(t - t0c, -real(80.));
   if (t >= t0c) {
     const real esl = esat_l(xc);
-    return 0.622 * esl / (p - esl);
+    return real(0.622) * esl / (p - esl);
   }
   if (t <= tic) {
     const real esi = esat_i(xc);
-    return 0.622 * esi / (p - esi);
+    return real(0.622) * esi / (p - esi);
   }
   const real esl = esat_l(xc);
   const real esi = esat_i(xc);
-  const real rslf = 0.622 * esl / (p - esl);
-  const real rsif = 0.622 * esi / (p - esi);
+  const real rslf = real(0.622) * esl / (p - esl);
+  const real rsif = real(0.622) * esi / (p - esi);
   const real chi = (t0c - t) / (t0c - tic);
-  return (1. - chi) * rslf + chi * rsif;
+  return (real(1.) - chi) * rslf + chi * rsif;
 }
 // MS:101-118
 CPPMPAS_HD inline real xl_blend(real t, real t0c, real tic, real cice, real cliq, real cpv, real xls, real xlv) {
@@ -117,7 +132,7 @@ CPPMPAS_HD inline real xl_blend(real t, real t0c, real tic, real cice, real cliq
   const real xlvt = xlv + (cpv - cliq) * (t - t0c);
   const real xlst = xls + (cpv - cice) * (t - t0c);
   const real chi = (t0c - t) / (t0c - tic);
-  return (1. - chi) * xlvt + chi * xlst;
+  return (real(1.) - chi) * xlvt + chi * xlst;
 }
 
 // ---- bl_mynn_subroutines.F90 ----
@@ -132,14 +147,14 @@ CPPMPAS_HD inline void mym_level2(const Const& C, int kte, const real* dz, const
   (void)ql;
   const int kts = 1;
   for (int k = kts + 1; k <= kte; ++k) {  // BS:725
-    const real dzk = 0.5 * (dz[k] + dz[k - 1]);
+    const real dzk = real(0.5) * (dz[k] + dz[k - 1]);
     const real afk = dz[k] / (dz[k] + dz[k - 1]);
-    const real abk = 1.0 - afk;
+    const real abk = real(1.0) - afk;
     real duz = (u[k] - u[k - 1]) * (u[k] - u[k - 1]) + (v[k] - v[k - 1]) * (v[k] - v[k - 1]);
     duz = duz / (dzk * dzk);
     const real dtz = (thl[k] - thl[k - 1]) / (dzk);
     const real dqz = (qw[k] - qw[k - 1]) / (dzk);
-    const real vtt = 1.0 + vt[k] * abk + vt[k - 1] * afk;  // BS:734
+    const real vtt = real(1.0) + vt[k] * abk + vt[k - 1] * afk;  // BS:734
     const real vqq = C.tv0 + vq[k] * abk + vq[k - 1] * afk;
     const real dtq = vtt * dtz + vqq * dqz;
     dtl[k] = dtz;  // BS:740
@@ -147,26 +162,26 @@ CPPMPAS_HD inline void mym_level2(const Const& C, int kte, const real* dz, const
     dtv[k] = dtq;
     gm[k] = duz;  // BS:747
     gh[k] = -dtq * C.gtr;
-    const real ri = -gh[k] / fmx(duz, 1.0e-10);  // BS:751
+    const real ri = -gh[k] / fmx(duz, real(1.0e-10));  // BS:751
     real a2fac;
     if (CKmod == 1) {  // BS:754
-      a2fac = 1. / (1. + fmx(ri, 0.0));
+      a2fac = real(1.) / (real(1.) + fmx(ri, real(0.0)));
     } else {
-      a2fac = 1.;
+      a2fac = real(1.);
     }
     const real rfc = g1 / (g1 + g2);  // BS:760
-    const real f1 = b1 * (g1 - c1) + 3.0 * a2 * a2fac * (1.0 - c2) * (1.0 - c5) + 2.0 * a1 * (3.0 - 2.0 * c2);
-    const real f2 = b1 * (g1 + g2) - 3.0 * a1 * (1.0 - c2);
+    const real f1 = b1 * (g1 - c1) + real(3.0) * a2 * a2fac * (real(1.0) - c2) * (real(1.0) - c5) + real(2.0) * a1 * (real(3.0) - real(2.0) * c2);
+    const real f2 = b1 * (g1 + g2) - real(3.0) * a1 * (real(1.0) - c2);
     const real rf1 = b1 * (g1 - c1) / f1;
     const real rf2 = b1 * g1 / f2;
     const real smc = a1 / (a2 * a2fac) * f1 / f2;
-    const real shc = 3.0 * (a2 * a2fac) * (g1 + g2);
-    const real ri1 = 0.5 / smc;  // BS:769
+    const real shc = real(3.0) * (a2 * a2fac) * (g1 + g2);
+    const real ri1 = real(0.5) / smc;  // BS:769
     const real ri2 = rf1 * smc;
-    const real ri3 = 4.0 * rf2 * smc - 2.0 * ri2;
+    const real ri3 = real(4.0) * rf2 * smc - real(2.0) * ri2;
     const real ri4 = ri2 * ri2;
-    const real rf = fmn(ri1 * (ri + ri2 - __builtin_sqrt(ri * ri - ri3 * ri + ri4)), rfc);  // BS:775
-    sh[k] = shc * (rfc - rf) / (1.0 - rf);
+    const real rf = fmn(ri1 * (ri + ri2 - msqrt(ri * ri - ri3 * ri + ri4)), rfc);  // BS:775
+    sh[k] = shc * (rfc - rf) / (real(1.0) - rf);
     sm[k] = smc * (rf1 - rf) / (rf2 - rf) * sh[k];
   }
 }
@@ -178,12 +193,12 @@ CPPMPAS_HD inline void boulac_length(int kte, const real* zw, const real* dz, co
   const int kts = 1;
   CPPMPAS_COLUMN_ARRAY(real, dlu, KM)
   CPPMPAS_COLUMN_ARRAY(real, dld, KM)
-  const real Lmax = 2000.;  // BS:1394
+  const real Lmax = real(2000.);  // BS:1394
   for (int iz = kts; iz <= kte; ++iz) {  // BS:1400
-    real zup = 0.;
-    dlu[iz] = zw[kte + 1] - zw[iz] - dz[iz] * 0.5;
-    real zzz = 0.;
-    real zup_inf = 0.;
+    real zup = real(0.);
+    dlu[iz] = zw[kte + 1] - zw[iz] - dz[iz] * real(0.5);
+    real zzz = real(0.);
+    real zup_inf = real(0.);
     const real beta = gtr;
     if (iz < kte) {  // BS:1411
       int found = 0;
@@ -192,19 +207,19 @@ CPPMPAS_HD inline void boulac_length(int kte, const real* zw, const real* dz, co
         if (izz < kte) {
           const real dzt = dz[izz];
           zup = zup - beta * theta[iz] * dzt;
-          zup = zup + beta * (theta[izz + 1] + theta[izz]) * dzt * 0.5;
+          zup = zup + beta * (theta[izz + 1] + theta[izz]) * dzt * real(0.5);
           zzz = zzz + dzt;
           if (qtke[iz] < zup && qtke[iz] >= zup_inf) {  // BS:1422
             const real bbb = (theta[izz + 1] - theta[izz]) / dzt;
             real tl;
-            if (bbb != 0.) {
+            if (bbb != real(0.)) {
               const real bt = beta * (theta[izz] - theta[iz]);
-              tl = (-bt + __builtin_sqrt(fmx(0., bt * bt + 2. * bbb * beta * (qtke[iz] - zup_inf)))) / bbb / beta;
+              tl = (-bt + msqrt(fmx(real(0.), bt * bt + real(2.) * bbb * beta * (qtke[iz] - zup_inf)))) / bbb / beta;
             } else {
               if (theta[izz] != theta[iz]) {
                 tl = (qtke[iz] - zup_inf) / (beta * (theta[izz] - theta[iz]));
               } else {
-                tl = 0.;
+                tl = real(0.);
               }
             }
             dlu[iz] = zzz - dzt + tl;
@@ -217,10 +232,10 @@ CPPMPAS_HD inline void boulac_length(int kte, const real* zw, const real* dz, co
         }
       }
     }
-    real zdo = 0.;  // BS:1450
-    real zdo_sup = 0.;
+    real zdo = real(0.);  // BS:1450
+    real zdo_sup = real(0.);
     dld[iz] = zw[iz];
-    zzz = 0.;
+    zzz = real(0.);
     if (iz > kts) {
       int found = 0;
       int izz = iz;
@@ -228,19 +243,19 @@ CPPMPAS_HD inline void boulac_length(int kte, const real* zw, const real* dz, co
         if (izz > kts) {
           const real dzt = dz[izz - 1];
           zdo = zdo + beta * theta[iz] * dzt;
-          zdo = zdo - beta * (theta[izz - 1] + theta[izz]) * dzt * 0.5;
+          zdo = zdo - beta * (theta[izz - 1] + theta[izz]) * dzt * real(0.5);
           zzz = zzz + dzt;
           if (qtke[iz] < zdo && qtke[iz] >= zdo_sup) {  // BS:1467
             const real bbb = (theta[izz] - theta[izz - 1]) / dzt;
             real tl;
-            if (bbb != 0.) {
+            if (bbb != real(0.)) {
               const real bt = beta * (theta[izz] - theta[iz]);
-              tl = (bt + __builtin_sqrt(fmx(0., bt * bt + 2. * bbb * beta * (qtke[iz] - zdo_sup)))) / bbb / beta;
+              tl = (bt + msqrt(fmx(real(0.), bt * bt + real(2.) * bbb * beta * (qtke[iz] - zdo_sup)))) / bbb / beta;
             } else {
               if (theta[izz] != theta[iz]) {
                 tl = (qtke[iz] - zdo_sup) / (beta * (theta[izz] - theta[iz]));
               } else {
-                tl = 0.;
+                tl = real(0.);
               }
             }
             dld[iz] = zzz - dzt + tl;
@@ -255,11 +270,11 @@ CPPMPAS_HD inline void boulac_length(int kte, const real* zw, const real* dz, co
     }
     dld[iz] = fmn(dld[iz], zw[iz + 1]);  // BS:1505
     lb1[iz] = fmn(dlu[iz], dld[iz]);
-    dlu[iz] = fmx(0.1, fmn(dlu[iz], 1000.));
-    dld[iz] = fmx(0.1, fmn(dld[iz], 1000.));
-    lb2[iz] = __builtin_sqrt(dlu[iz] * dld[iz]);
-    lb1[iz] = lb1[iz] / (1. + (lb1[iz] / Lmax));
-    lb2[iz] = lb2[iz] / (1. + (lb2[iz] / Lmax));
+    dlu[iz] = fmx(real(0.1), fmn(dlu[iz], real(1000.)));
+    dld[iz] = fmx(real(0.1), fmn(dld[iz], real(1000.)));
+    lb2[iz] = msqrt(dlu[iz] * dld[iz]);
+    lb1[iz] = lb1[iz] / (real(1.) + (lb1[iz] / Lmax));
+    lb2[iz] = lb2[iz] / (real(1.) + (lb2[iz] / Lmax));
     if (iz == kte) {
       lb1[kte] = lb1[kte - 1];
       lb2[kte] = lb2[kte - 1];
@@ -280,20 +295,20 @@ CPPMPAS_HD inline void mym_length(const Const& C, int kte, real xland, const rea
   (void)dx;
   const int kts = 1;
   if (bl_mynn_mixlength == 0) {  // BS:880 ORIGINAL MYNN MIXING LENGTH + BouLac
-    const real cns = 2.7, alp1 = 0.23, alp2 = 1.0, alp3 = 5.0, alp4 = 100.;
-    const real zi2 = fmn(10000., zw[kte - 2]);  // BS:890
-    real h1 = fmx(0.3 * zi2, 300.);              // mindz
-    h1 = fmn(h1, 750.);                          // maxdz
-    const real h2 = h1 / 2.0;
+    const real cns = real(2.7), alp1 = real(0.23), alp2 = real(1.0), alp3 = real(5.0), alp4 = real(100.);
+    const real zi2 = fmn(real(10000.), zw[kte - 2]);  // BS:890
+    real h1 = fmx(real(0.3) * zi2, real(300.));              // mindz
+    h1 = fmn(h1, real(750.));                          // maxdz
+    const real h2 = h1 / real(2.0);
     (void)h2;  // BS:950 wt is not used
-    qkw[kts] = __builtin_sqrt(fmx(qke[kts], 1.0e-10));  // BS:895
+    qkw[kts] = msqrt(fmx(qke[kts], real(1.0e-10)));  // BS:895
     for (int k = kts + 1; k <= kte; ++k) {
       const real afk = dz[k] / (dz[k] + dz[k - 1]);
-      const real abk = 1.0 - afk;
-      qkw[k] = __builtin_sqrt(fmx(qke[k] * abk + qke[k - 1] * afk, 1.0e-3));
+      const real abk = real(1.0) - afk;
+      qkw[k] = msqrt(fmx(qke[k] * abk + qke[k - 1] * afk, real(1.0e-3)));
     }
-    real elt = 1.0e-5;  // BS:902
-    real vsc = 1.0e-5;
+    real elt = real(1.0e-5);  // BS:902
+    real vsc = real(1.0e-5);
     int k = kts + 1;
     real zwk = zw[k];
     while (zwk <= zi2 + h1) {  // BS:908 (no bound on k in MPAS)
@@ -301,35 +316,35 @@ CPPMPAS_HD inline void mym_length(const Const& C, int kte, real xland, const rea
         kernel_fail("mym_length: zi2 + h1 is above the model top (MPAS reads dz and qkw past kte there)");
         return;
       }
-      const real dzk = 0.5 * (dz[k] + dz[k - 1]);
-      const real qdz = fmx(qkw[k] - qmin, 0.03) * dzk;
+      const real dzk = real(0.5) * (dz[k] + dz[k - 1]);
+      const real qdz = fmx(qkw[k] - qmin, real(0.03)) * dzk;
       elt = elt + qdz * zwk;
       vsc = vsc + qdz;
       k = k + 1;
       zwk = zw[k];
     }
     elt = alp1 * elt / vsc;  // BS:917
-    const real vflx = (vt[kts] + 1.0) * flt + (vq[kts] + C.tv0) * flq;
-    vsc = libm::pow(C.gtr * elt * fmx(vflx, 0.0), 1.0 / 3.0);  // BS:919
-    el[kts] = 0.0;  // BS:922
+    const real vflx = (vt[kts] + real(1.0)) * flt + (vq[kts] + C.tv0) * flq;
+    vsc = libm::pow(C.gtr * elt * fmx(vflx, real(0.0)), real(1.0) / real(3.0));  // BS:919
+    el[kts] = real(0.0);  // BS:922
     for (k = kts + 1; k <= kte; ++k) {  // BS:925
       zwk = zw[k];
       real elb, elf;
-      if (dtv[k] > 0.0) {  // BS:929
-        const real bv = __builtin_sqrt(C.gtr * dtv[k]);
-        elb = alp2 * qkw[k] / bv * (1.0 + alp3 / alp2 * __builtin_sqrt(vsc / (bv * elt)));
+      if (dtv[k] > real(0.0)) {  // BS:929
+        const real bv = msqrt(C.gtr * dtv[k]);
+        elb = alp2 * qkw[k] / bv * (real(1.0) + alp3 / alp2 * msqrt(vsc / (bv * elt)));
         elf = alp2 * qkw[k] / bv;
       } else {
-        elb = 1.0e10;
+        elb = real(1.0e10);
         elf = elb;
       }
       real els;
-      if (rmo > 0.0) {  // BS:942
-        els = C.karman * zwk / (1.0 + cns * fmn(zwk * rmo, zmax));
+      if (rmo > real(0.0)) {  // BS:942
+        els = C.karman * zwk / (real(1.0) + cns * fmn(zwk * rmo, zmax));
       } else {
-        els = C.karman * zwk * libm::pow(1.0 - alp4 * zwk * rmo, 0.2);
+        els = C.karman * zwk * libm::pow(real(1.0) - alp4 * zwk * rmo, real(0.2));
       }
-      el[k] = fmn(elb / (elb / elt + elb / els + 1.0), elf);  // BS:952
+      el[k] = fmn(elb / (elb / elt + elb / els + real(1.0)), elf);  // BS:952
     }
     return;
   }
@@ -338,26 +353,26 @@ CPPMPAS_HD inline void mym_length(const Const& C, int kte, real xland, const rea
     CPPMPAS_COLUMN_ARRAY(real, thetaw, KM)
     CPPMPAS_COLUMN_ARRAY(real, elBLmin, KM)
     CPPMPAS_COLUMN_ARRAY(real, elBLavg, KM)
-    const real ugrid = __builtin_sqrt(u1[kts] * u1[kts] + v1[kts] * v1[kts]);  // BS:962
-    const real uonset = 15.;
-    const real wt_u = (1.0 - fmn(fmx(ugrid - uonset, 0.0) / 30.0, 0.5));
-    const real cns = 2.7, alp1 = 0.23, alp2 = 0.3, alp3 = 2.5 * wt_u, alp4 = 5.0, alp5 = 0.3, alp6 = 50.;
-    const real zi2 = fmx(zi, 300.);  // BS:974
-    real h1 = fmx(0.3 * zi2, 300.);
-    h1 = fmn(h1, 600.);
-    const real h2 = h1 / 2.0;
-    qtke[kts] = fmx(0.5 * qke[kts], 0.01);  // BS:979
+    const real ugrid = msqrt(u1[kts] * u1[kts] + v1[kts] * v1[kts]);  // BS:962
+    const real uonset = real(15.);
+    const real wt_u = (real(1.0) - fmn(fmx(ugrid - uonset, real(0.0)) / real(30.0), real(0.5)));
+    const real cns = real(2.7), alp1 = real(0.23), alp2 = real(0.3), alp3 = real(2.5) * wt_u, alp4 = real(5.0), alp5 = real(0.3), alp6 = real(50.);
+    const real zi2 = fmx(zi, real(300.));  // BS:974
+    real h1 = fmx(real(0.3) * zi2, real(300.));
+    h1 = fmn(h1, real(600.));
+    const real h2 = h1 / real(2.0);
+    qtke[kts] = fmx(real(0.5) * qke[kts], real(0.01));  // BS:979
     thetaw[kts] = theta[kts];
-    qkw[kts] = __builtin_sqrt(fmx(qke[kts], 1.0e-10));
+    qkw[kts] = msqrt(fmx(qke[kts], real(1.0e-10)));
     for (int k = kts + 1; k <= kte; ++k) {  // BS:983
       const real afk = dz[k] / (dz[k] + dz[k - 1]);
-      const real abk = 1.0 - afk;
-      qkw[k] = __builtin_sqrt(fmx(qke[k] * abk + qke[k - 1] * afk, 1.0e-3));
-      qtke[k] = 0.5 * (qkw[k] * qkw[k]);
+      const real abk = real(1.0) - afk;
+      qkw[k] = msqrt(fmx(qke[k] * abk + qke[k - 1] * afk, real(1.0e-3)));
+      qtke[k] = real(0.5) * (qkw[k] * qkw[k]);
       thetaw[k] = theta[k] * abk + theta[k - 1] * afk;
     }
-    real elt = 1.0e-5;  // BS:991
-    real vsc = 1.0e-5;
+    real elt = real(1.0e-5);  // BS:991
+    real vsc = real(1.0e-5);
     int k = kts + 1;
     real zwk = zw[k];
     while (zwk <= zi2 + h1) {  // BS:997 (no bound on k in MPAS)
@@ -365,43 +380,43 @@ CPPMPAS_HD inline void mym_length(const Const& C, int kte, real xland, const rea
         kernel_fail("mym_length: zi2 + h1 is above the model top (MPAS reads dz and qkw past kte there)");
         return;
       }
-      const real dzk = 0.5 * (dz[k] + dz[k - 1]);
-      const real qdz = fmn(fmx(qkw[k] - qmin, 0.03), 30.0) * dzk;
+      const real dzk = real(0.5) * (dz[k] + dz[k - 1]);
+      const real qdz = fmn(fmx(qkw[k] - qmin, real(0.03)), real(30.0)) * dzk;
       elt = elt + qdz * zwk;
       vsc = vsc + qdz;
       k = k + 1;
       zwk = zw[k];
     }
-    elt = fmn(fmx(alp1 * elt / vsc, 10.), 400.);  // BS:1006
+    elt = fmn(fmx(alp1 * elt / vsc, real(10.)), real(400.));  // BS:1006
     const real vflx = fltv;
-    vsc = libm::pow(C.gtr * elt * fmx(vflx, 0.0), onethird);  // BS:1008
-    el[kts] = 0.0;  // BS:1011
+    vsc = libm::pow(C.gtr * elt * fmx(vflx, real(0.0)), onethird);  // BS:1008
+    el[kts] = real(0.0);  // BS:1011
     boulac_length(kte, zw, dz, qtke, thetaw, elBLmin, elBLavg, C.gtr, cppmpas_cw_);  // BS:1015
     for (k = kts + 1; k <= kte; ++k) {  // BS:1017
       zwk = zw[k];
       real elb, elf;
-      if (dtv[k] > 0.0) {  // BS:1021
-        const real bv = fmx(__builtin_sqrt(C.gtr * dtv[k]), 0.0001);
+      if (dtv[k] > real(0.0)) {  // BS:1021
+        const real bv = fmx(msqrt(C.gtr * dtv[k]), real(0.0001));
         elb = fmx(alp2 * qkw[k], alp6 * edmf_a1[k - 1] * edmf_w1[k - 1]) / bv *
-              (1.0 + alp3 * __builtin_sqrt(vsc / (bv * elt)));
+              (real(1.0) + alp3 * msqrt(vsc / (bv * elt)));
         elb = fmn(elb, zwk);
-        elf = 1.0 * qkw[k] / bv;
+        elf = real(1.0) * qkw[k] / bv;
         elBLavg[k] = fmx(elBLavg[k], alp6 * edmf_a1[k - 1] * edmf_w1[k - 1] / bv);
       } else {
-        elb = 1.0e10;
+        elb = real(1.0e10);
         elf = elb;
       }
       real els;
-      if (rmo > 0.0) {  // BS:1035
-        els = C.karman * zwk / (1.0 + cns * fmn(zwk * rmo, zmax));
+      if (rmo > real(0.0)) {  // BS:1035
+        els = C.karman * zwk / (real(1.0) + cns * fmn(zwk * rmo, zmax));
       } else {
-        els = C.karman * zwk * libm::pow(1.0 - alp4 * zwk * rmo, 0.2);
+        els = C.karman * zwk * libm::pow(real(1.0) - alp4 * zwk * rmo, real(0.2));
       }
-      const real wt = .5 * libm::tanh((zwk - (zi2 + h1)) / h2) + .5;  // BS:1042
-      el[k] = __builtin_sqrt(els * els / (1. + (els * els / (elt * elt))));  // BS:1050
+      const real wt = real(.5) * libm::tanh((zwk - (zi2 + h1)) / h2) + real(.5);  // BS:1042
+      el[k] = msqrt(els * els / (real(1.) + (els * els / (elt * elt))));  // BS:1050
       el[k] = fmn(el[k], elb);
       el[k] = fmn(el[k], elf);
-      el[k] = el[k] * (1. - wt) + alp5 * elBLavg[k] * wt;
+      el[k] = el[k] * (real(1.) - wt) + alp5 * elBLavg[k] * wt;
       el[k] = el[k] * Psig_bl;  // BS:1055
     }
     return;
@@ -411,27 +426,27 @@ CPPMPAS_HD inline void mym_length(const Const& C, int kte, real xland, const rea
   (void)vt;
   (void)vq;
   (void)theta;
-  const real ctau = 1000.;  // BS:873
+  const real ctau = real(1000.);  // BS:873
   CPPMPAS_COLUMN_ARRAY(real, qtke, KM)
   // BS:1061-1069 (Uonset and Ugrid are not used)
   (void)u1;
   (void)v1;
-  const real cns = 3.5, alp1 = 0.22, alp2 = 0.30, alp3 = 2.0, alp4 = 5.0, alp5 = alp2, alp6 = 50.0;
-  const real zi2 = fmx(zi, 300.);  // BS:1073
-  real h1 = fmx(0.3 * zi2, 300.);  // BS:1076
-  h1 = fmn(h1, 600.);
-  const real h2 = h1 * 0.5;
-  qtke[kts] = fmx(0.5 * qke[kts], 0.01);  // BS:1080
-  qkw[kts] = __builtin_sqrt(fmx(qke[kts], 1.0e-4));
+  const real cns = real(3.5), alp1 = real(0.22), alp2 = real(0.30), alp3 = real(2.0), alp4 = real(5.0), alp5 = alp2, alp6 = real(50.0);
+  const real zi2 = fmx(zi, real(300.));  // BS:1073
+  real h1 = fmx(real(0.3) * zi2, real(300.));  // BS:1076
+  h1 = fmn(h1, real(600.));
+  const real h2 = h1 * real(0.5);
+  qtke[kts] = fmx(real(0.5) * qke[kts], real(0.01));  // BS:1080
+  qkw[kts] = msqrt(fmx(qke[kts], real(1.0e-4)));
   for (int k = kts + 1; k <= kte; ++k) {  // BS:1083
     const real afk = dz[k] / (dz[k] + dz[k - 1]);
-    const real abk = 1.0 - afk;
-    qkw[k] = __builtin_sqrt(fmx(qke[k] * abk + qke[k - 1] * afk, 1.0e-3));
-    qtke[k] = 0.5 * (qkw[k] * qkw[k]);
+    const real abk = real(1.0) - afk;
+    qkw[k] = msqrt(fmx(qke[k] * abk + qke[k - 1] * afk, real(1.0e-3)));
+    qtke[k] = real(0.5) * (qkw[k] * qkw[k]);
   }
-  real elt = 1.0e-5;  // BS:1090
-  real vsc = 1.0e-5;
-  const real PBLH_PLUS_ENT = fmx(zi + h1, 100.);  // BS:1094
+  real elt = real(1.0e-5);  // BS:1090
+  real vsc = real(1.0e-5);
+  const real PBLH_PLUS_ENT = fmx(zi + h1, real(100.));  // BS:1094
   int k = kts + 1;
   real zwk = zw[k];
   while (zwk <= PBLH_PLUS_ENT) {
@@ -440,54 +455,54 @@ CPPMPAS_HD inline void mym_length(const Const& C, int kte, real xland, const rea
       kernel_fail("mym_length: zi + h1 is above the model top (MPAS reads dz and qkw past kte there)");
       return;
     }
-    const real dzk = 0.5 * (dz[k] + dz[k - 1]);
-    const real qdz = fmn(fmx(qkw[k] - qmin, 0.03), 30.0) * dzk;
+    const real dzk = real(0.5) * (dz[k] + dz[k - 1]);
+    const real qdz = fmn(fmx(qkw[k] - qmin, real(0.03)), real(30.0)) * dzk;
     elt = elt + qdz * zwk;
     vsc = vsc + qdz;
     k = k + 1;
     zwk = zw[k];
   }
-  elt = fmn(fmx(alp1 * elt / vsc, 10.), 400.);  // BS:1106
+  elt = fmn(fmx(alp1 * elt / vsc, real(10.)), real(400.));  // BS:1106
   const real vflx = fltv;  // BS:1109
-  vsc = libm::pow(C.gtr * elt * fmx(vflx, 0.0), onethird);
-  el[kts] = 0.0;  // BS:1113
+  vsc = libm::pow(C.gtr * elt * fmx(vflx, real(0.0)), onethird);
+  el[kts] = real(0.0);  // BS:1113
   // the wstar of BS:1132 = 1159 (loop invariant, one pow in the object)
-  const real wstar = 1.25 * libm::pow(C.gtr * zi * fmx(vflx, 1.0e-4), onethird);
+  const real wstar = real(1.25) * libm::pow(C.gtr * zi * fmx(vflx, real(1.0e-4)), onethird);
   for (k = kts + 1; k <= kte; ++k) {  // BS:1116
     zwk = zw[k];
-    const real dzk = 0.5 * (dz[k] + dz[k - 1]);
-    const real cldavg = 0.5 * (cldfra_bl1D[k - 1] + cldfra_bl1D[k]);
+    const real dzk = real(0.5) * (dz[k] + dz[k - 1]);
+    const real cldavg = real(0.5) * (cldfra_bl1D[k - 1] + cldfra_bl1D[k]);
     (void)cldavg;
     // tanh of BS:1135 = 1162 = 1182: one call per level
-    const real wt = .5 * libm::tanh((zwk - (zi2 + h1)) / h2) + .5;
+    const real wt = real(.5) * libm::tanh((zwk - (zi2 + h1)) / h2) + real(.5);
     real elb, elf, elb_mf;
-    if (dtv[k] > 0.0) {  // BS:1122
-      const real bv = fmx(__builtin_sqrt(C.gtr * dtv[k]), 0.001);
+    if (dtv[k] > real(0.0)) {  // BS:1122
+      const real bv = fmx(msqrt(C.gtr * dtv[k]), real(0.001));
       elb_mf = fmx(alp2 * qkw[k], alp6 * edmf_a1[k - 1] * edmf_w1[k - 1]) / bv *
-               (1.0 + alp3 * __builtin_sqrt(vsc / (bv * elt)));
+               (real(1.0) + alp3 * msqrt(vsc / (bv * elt)));
       elb = fmn(fmx(alp5 * qkw[k], alp6 * edmf_a1[k] * edmf_w1[k]) / bv, zwk);
-      real tau_cloud = fmn(fmx(ctau * wstar / C.grav, 30.), 150.);  // BS:1133
-      tau_cloud = tau_cloud * (1. - wt) + 50. * wt;                 // BS:1136
-      elf = fmn(fmx(tau_cloud * __builtin_sqrt(fmn(qtke[k], 40.)), alp6 * edmf_a1[k] * edmf_w1[k] / bv), zwk);
+      real tau_cloud = fmn(fmx(ctau * wstar / C.grav, real(30.)), real(150.));  // BS:1133
+      tau_cloud = tau_cloud * (real(1.) - wt) + real(50.) * wt;                 // BS:1136
+      elf = fmn(fmx(tau_cloud * msqrt(fmn(qtke[k], real(40.))), alp6 * edmf_a1[k] * edmf_w1[k] / bv), zwk);
     } else {
-      real tau_cloud = fmn(fmx(ctau * wstar / C.grav, 50.), 200.);  // BS:1160
-      tau_cloud = tau_cloud * (1. - wt) + fmx(100., dzk * 0.25) * wt;  // BS:1164
-      elb = fmn(tau_cloud * __builtin_sqrt(fmn(qtke[k], 40.)), zwk);
+      real tau_cloud = fmn(fmx(ctau * wstar / C.grav, real(50.)), real(200.));  // BS:1160
+      tau_cloud = tau_cloud * (real(1.) - wt) + fmx(real(100.), dzk * real(0.25)) * wt;  // BS:1164
+      elb = fmn(tau_cloud * msqrt(fmn(qtke[k], real(40.))), zwk);
       elf = elb;
       elb_mf = elb;
     }
-    elf = elf / (1. + (elf / 800.));  // BS:1171
-    elb_mf = fmx(elb_mf, 0.01);
+    elf = elf / (real(1.) + (elf / real(800.)));  // BS:1171
+    elb_mf = fmx(elb_mf, real(0.01));
     real els;
-    if (rmo > 0.0) {  // BS:1175
-      els = C.karman * zwk / (1.0 + cns * fmn(zwk * rmo, zmax));
+    if (rmo > real(0.0)) {  // BS:1175
+      els = C.karman * zwk / (real(1.0) + cns * fmn(zwk * rmo, zmax));
     } else {
-      els = C.karman * zwk * libm::pow(1.0 - alp4 * zwk * rmo, 0.2);
+      els = C.karman * zwk * libm::pow(real(1.0) - alp4 * zwk * rmo, real(0.2));
     }
-    el[k] = __builtin_sqrt(els * els / (1. + (els * els / (elt * elt)) + (els * els / (elb_mf * elb_mf))));
-    el[k] = el[k] * (1. - wt) + elf * wt;  // BS:1186
-    const real el_les = fmn(els / (1. + (els / 12.)), elb_mf);
-    el[k] = el[k] * Psig_bl + (1. - Psig_bl) * el_les;
+    el[k] = msqrt(els * els / (real(1.) + (els * els / (elt * elt)) + (els * els / (elb_mf * elb_mf))));
+    el[k] = el[k] * (real(1.) - wt) + elf * wt;  // BS:1186
+    const real el_les = fmn(els / (real(1.) + (els / real(12.))), elb_mf);
+    el[k] = el[k] * Psig_bl + (real(1.) - Psig_bl) * el_les;
   }
 }
 
@@ -514,21 +529,27 @@ CPPMPAS_HD inline void mym_initialize(const Const& C, int kte, real xland, const
   CPPMPAS_COLUMN_ARRAY(real, vt, KM)
   CPPMPAS_COLUMN_ARRAY(real, vq, KM)
   // pmz = phh = 1. and flt = fltv = flq = 0. (BS:504-505, saved locals never changed)
-  const real flt = 0., fltv = 0., flq = 0.;
+  const real flt = real(0.), fltv = real(0.), flq = real(0.);
   for (int k = kts; k <= kte; ++k) {  // BS:511
-    ql[k] = 0.0;
-    vt[k] = 0.0;
-    vq[k] = 0.0;
+    ql[k] = real(0.0);
+    vt[k] = real(0.0);
+    vq[k] = real(0.0);
   }
   mym_level2(C, kte, dz, u, v, thl, thetav, qw, ql, vt, vq, dtl, dqw, dtv, gm, gh, sm, sh);  // BS:518
-  el[kts] = 0.0;  // BS:526
+  el[kts] = real(0.0);  // BS:526
   // (b1*pmz)**(2.0/3.0) and phh*b2/(b1*pmz)**(1.0/3.0): folded by gfortran (no pow in the object), the .rodata values
-  constexpr real b1pmz_2_3 = __builtin_bit_cast(real, 0x4020a402fcc79298ull);  // 8.320335292207616
-  constexpr real phm0 = __builtin_bit_cast(real, 0x4014cd03bbf9773eull);       // 5.20020955762976
+#if defined(CPPMPAS_SINGLE_PRECISION)
+  // MPAS single folds them in binary32 (__bl_mynn_subroutines_MOD_mym_initialize's .rodata 0x6ce6fc, 0x6ce700)
+  constexpr real b1pmz_2_3 = __builtin_bit_cast(float, 0x41052018u);  // 8.320335
+  constexpr real phm0 = __builtin_bit_cast(float, 0x40a6681du);       // 5.200209
+#else
+  constexpr real b1pmz_2_3 = static_cast<real>(__builtin_bit_cast(double, 0x4020a402fcc79298ull));  // 8.320335292207616
+  constexpr real phm0 = static_cast<real>(__builtin_bit_cast(double, 0x4014cd03bbf9773eull));       // 5.20020955762976
+#endif
   if (INITIALIZE_QKE) {
-    qke[kts] = 1.5 * (ust * ust) * b1pmz_2_3;  // BS:529
+    qke[kts] = real(1.5) * (ust * ust) * b1pmz_2_3;  // BS:529
     for (int k = kts + 1; k <= kte; ++k)       // BS:530
-      qke[k] = qke[kts] * fmx((ust * 700. - zw[k]) / (fmx(ust, 0.01) * 700.), 0.01);
+      qke[k] = qke[kts] * fmx((ust * real(700.) - zw[k]) / (fmx(ust, real(0.01)) * real(700.)), real(0.01));
   }
   real phm = phm0;  // BS:537
   tsq[kts] = phm * ((flt / ust) * (flt / ust));
@@ -536,10 +557,10 @@ CPPMPAS_HD inline void mym_initialize(const Const& C, int kte, real xland, const
   cov[kts] = phm * (flt / ust) * (flq / ust);
   for (int k = kts + 1; k <= kte; ++k) {  // BS:542
     const real vkz = C.karman * zw[k];
-    el[k] = vkz / (1.0 + vkz / 100.0);
-    tsq[k] = 0.0;
-    qsq[k] = 0.0;
-    cov[k] = 0.0;
+    el[k] = vkz / (real(1.0) + vkz / real(100.0));
+    tsq[k] = real(0.0);
+    qsq[k] = real(0.0);
+    cov[k] = real(0.0);
   }
   const int lmax = 5;  // BS:554
   for (int l = 1; l <= lmax; ++l) {
@@ -552,25 +573,25 @@ CPPMPAS_HD inline void mym_initialize(const Const& C, int kte, real xland, const
       pdq[k] = elq * sh[k] * (dqw[k] * dqw[k]);
       pdc[k] = elq * sh[k] * dtl[k] * dqw[k];
     }
-    const real vkz = C.karman * 0.5 * dz[kts];  // BS:582
-    const real elv = 0.5 * (el[kts + 1] + el[kts]) / vkz;
+    const real vkz = C.karman * real(0.5) * dz[kts];  // BS:582
+    const real elv = real(0.5) * (el[kts + 1] + el[kts]) / vkz;
     if (INITIALIZE_QKE) {  // BS:586 (b1*pmz = 24.)
-      const real m = fmx(ust, 0.02);
-      qke[kts] = 1.0 * (m * m) * libm::pow(b1 * 1. * elv, 2.0 / 3.0);
+      const real m = fmx(ust, real(0.02));
+      qke[kts] = real(1.0) * (m * m) * libm::pow(b1 * real(1.) * elv, real(2.0) / real(3.0));
     }
-    phm = 1. * b2 / libm::pow(b1 * 1. / (elv * elv), 1.0 / 3.0);  // BS:589
+    phm = real(1.) * b2 / libm::pow(b1 * real(1.) / (elv * elv), real(1.0) / real(3.0));  // BS:589
     tsq[kts] = phm * ((flt / ust) * (flt / ust));
     qsq[kts] = phm * ((flq / ust) * (flq / ust));
     cov[kts] = phm * (flt / ust) * (flq / ust);
     for (int k = kts + 1; k <= kte - 1; ++k) {  // BS:594
-      const real b1l = b1 * 0.25 * (el[k + 1] + el[k]);
-      const real tmpq = fmn(fmx(b1l * (pdk[k + 1] + pdk[k]), qkemin), 125.);
+      const real b1l = b1 * real(0.25) * (el[k + 1] + el[k]);
+      const real tmpq = fmn(fmx(b1l * (pdk[k + 1] + pdk[k]), qkemin), real(125.));
       if (INITIALIZE_QKE) qke[k] = libm::pow(tmpq, twothirds);
       real b2l;
-      if (qke[k] <= 0.0) {
-        b2l = 0.0;
+      if (qke[k] <= real(0.0)) {
+        b2l = real(0.0);
       } else {
-        b2l = b2 * (b1l / b1) / __builtin_sqrt(qke[k]);
+        b2l = b2 * (b1l / b1) / msqrt(qke[k]);
       }
       tsq[k] = b2l * (pdt[k + 1] + pdt[k]);
       qsq[k] = b2l * (pdq[k + 1] + pdq[k]);
@@ -578,7 +599,7 @@ CPPMPAS_HD inline void mym_initialize(const Const& C, int kte, real xland, const
     }
   }
   if (INITIALIZE_QKE) {  // BS:622
-    qke[kts] = 0.5 * (qke[kts] + qke[kts + 1]);
+    qke[kts] = real(0.5) * (qke[kts] + qke[kts + 1]);
     qke[kte] = qke[kte - 1];
   }
   tsq[kte] = tsq[kte - 1];
@@ -606,43 +627,44 @@ CPPMPAS_HD inline void mym_turbulence(const Const& C, int kte, real xland, real 
   CPPMPAS_COLUMN_ARRAY(real, dtv, KM)
   CPPMPAS_COLUMN_ARRAY(real, gm, KM)
   CPPMPAS_COLUMN_ARRAY(real, gh, KM)
-  const real Prlimit = 5.0;  // BS:1649
+  const real Prlimit = real(5.0);  // BS:1649
   mym_level2(C, kte, dz, u, v, thl, thetav, qw, ql, vt, vq, dtl, dqw, dtv, gm, gh, sm, sh);  // BS:1664
   mym_length(C, kte, xland, dz, dx, zw, rmo, flt, fltv, flq, vt, vq, u, v, qke, dtv, el, zi, theta, qkw, Psig_bl,
              cldfra_bl1D, bl_mynn_mixlength, edmf_w1, edmf_a1, cppmpas_cw_);  // BS:1670
   for (int k = kts + 1; k <= kte; ++k) {  // BS:1684
-    const real dzk = 0.5 * (dz[k] + dz[k - 1]);
+    const real dzk = real(0.5) * (dz[k] + dz[k - 1]);
     const real afk = dz[k] / (dz[k] + dz[k - 1]);
-    const real abk = 1.0 - afk;
-    const real elsq = el[k] * el[k];
-    real q3sq = qkw[k] * qkw[k];
-    const real q2sq = b1 * elsq * (sm[k] * gm[k] + sh[k] * gh[k]);
-    sh[k] = fmx(sh[k], 1e-5);  // BS:1694 (sh20, sm20 are not used)
+    const real abk = real(1.0) - afk;
+    // q2sq .. wden, e1 .. eden are real(kind=kind_phys8) (BS:1641-1643): double in either build
+    const double elsq = el[k] * el[k];
+    double q3sq = qkw[k] * qkw[k];
+    const double q2sq = b1 * elsq * (sm[k] * gm[k] + sh[k] * gh[k]);
+    sh[k] = fmx(sh[k], real(1e-5));  // BS:1694 (sh20, sm20 are not used)
     real duz = (u[k] - u[k - 1]) * (u[k] - u[k - 1]) + (v[k] - v[k - 1]) * (v[k] - v[k - 1]);  // BS:1697
     duz = duz / (dzk * dzk);
-    const real ri = -gh[k] / fmx(duz, 1.0e-10);
+    const real ri = -gh[k] / fmx(duz, real(1.0e-10));
     real a2fac;
     if (CKmod == 1) {
-      a2fac = 1. / (1. + fmx(ri, 0.0));
+      a2fac = real(1.) / (real(1.) + fmx(ri, real(0.0)));
     } else {
-      a2fac = 1.;
+      a2fac = real(1.);
     }
-    const real gmel = gm[k] * elsq;  // BS:1717
-    const real ghel = gh[k] * elsq;
-    real dlsq = elsq;  // BS:1736
+    const double gmel = gm[k] * elsq;  // BS:1717
+    const double ghel = gh[k] * elsq;
+    double dlsq = elsq;  // BS:1736
     if (q3sq / dlsq < -gh[k]) q3sq = -dlsq * gh[k];
-    real qdiv, e1, e2, e3, e4, eden;
+    double qdiv, e1, e2, e3, e4, eden;
     if (q3sq < q2sq) {  // BS:1739
-      qdiv = __builtin_sqrt(q3sq / q2sq);
+      qdiv = msqrt(q3sq / q2sq);
       sh[k] = sh[k] * qdiv;
       sm[k] = sm[k] * qdiv;
-      const real qd2 = qdiv * qdiv;
+      const double qd2 = qdiv * qdiv;
       e1 = q3sq - e1c * ghel * a2fac * qd2;  // BS:1776
       e2 = q3sq - e2c * ghel * a2fac * qd2;
       e3 = e1 + e3c * ghel * (a2fac * a2fac) * qd2;
       e4 = e1 - e4c * ghel * a2fac * qd2;
       eden = e2 * e4 + e3 * e5c * gmel * qd2;
-      eden = fmx(eden, 1.0e-20);
+      eden = fmx(eden, 1.0e-20);  // 1.0d-20
     } else {
       e1 = q3sq - e1c * ghel * a2fac;  // BS:1792
       e2 = q3sq - e2c * ghel * a2fac;
@@ -650,34 +672,34 @@ CPPMPAS_HD inline void mym_turbulence(const Const& C, int kte, real xland, real 
       e4 = e1 - e4c * ghel * a2fac;
       eden = e2 * e4 + e3 * e5c * gmel;
       eden = fmx(eden, 1.0e-20);
-      qdiv = 1.0;
-      sm[k] = q3sq * a1 * (e3 - 3.0 * c1 * e4) / eden;  // BS:1801
-      sh[k] = q3sq * (a2 * a2fac) * (e2 + 3.0 * c1 * e5c * gmel) / eden;
+      qdiv = real(1.0);
+      sm[k] = q3sq * a1 * (e3 - real(3.0) * c1 * e4) / eden;  // BS:1801
+      sh[k] = q3sq * (a2 * a2fac) * (e2 + real(3.0) * c1 * e5c * gmel) / eden;
     }
-    const real sh25max = 4., sh25min = 0.0;  // BS:1817
+    const real sh25max = real(4.), sh25min = real(0.0);  // BS:1817
     if (sh[k] > sh25max) sh[k] = sh25max;  // BS:1840
     if (sh[k] < sh25min) sh[k] = sh25min;
-    const real shb = fmx(sh[k], 0.002);  // BS:1853
+    const real shb = fmx(sh[k], real(0.002));  // BS:1853
     sm[k] = fmn(sm[k], Prlimit * shb);
     real gamt, gamq, gamv;
-    if (closure >= 3.0) {  // BS:1857 level 3 (q2sq .. wden, e1 .. eden are DOUBLE PRECISION: real here)
-      real t2sq = qdiv * b2 * elsq * sh[k] * (dtl[k] * dtl[k]);
-      real r2sq = qdiv * b2 * elsq * sh[k] * (dqw[k] * dqw[k]);
-      real c2sq = qdiv * b2 * elsq * sh[k] * dtl[k] * dqw[k];
-      real t3sq = fmx(tsq[k] * abk + tsq[k - 1] * afk, 0.0);  // BS:1862
-      real r3sq = fmx(qsq[k] * abk + qsq[k - 1] * afk, 0.0);
-      real c3sq = cov[k] * abk + cov[k - 1] * afk;
-      c3sq = __builtin_copysign(fmn(fabs_(c3sq), __builtin_sqrt(t3sq * r3sq)), c3sq);  // BS:1867 SIGN
-      const real vtt = 1.0 + vt[k] * abk + vt[k - 1] * afk;  // BS:1869
+    if (closure >= real(3.0)) {  // BS:1857 level 3
+      double t2sq = qdiv * b2 * elsq * sh[k] * (dtl[k] * dtl[k]);
+      double r2sq = qdiv * b2 * elsq * sh[k] * (dqw[k] * dqw[k]);
+      double c2sq = qdiv * b2 * elsq * sh[k] * dtl[k] * dqw[k];
+      double t3sq = fmx(tsq[k] * abk + tsq[k - 1] * afk, real(0.0));  // BS:1862
+      double r3sq = fmx(qsq[k] * abk + qsq[k - 1] * afk, real(0.0));
+      double c3sq = cov[k] * abk + cov[k - 1] * afk;
+      c3sq = __builtin_copysign(fmn(__builtin_fabs(c3sq), msqrt(t3sq * r3sq)), c3sq);  // BS:1867 SIGN
+      const real vtt = real(1.0) + vt[k] * abk + vt[k - 1] * afk;  // BS:1869
       const real vqq = C.tv0 + vq[k] * abk + vq[k - 1] * afk;
       t2sq = vtt * t2sq + vqq * c2sq;  // BS:1872
       r2sq = vtt * c2sq + vqq * r2sq;
-      c2sq = fmx(vtt * t2sq + vqq * r2sq, 0.0);
+      c2sq = fmx(vtt * t2sq + vqq * r2sq, 0.0);  // 0.0d0
       t3sq = vtt * t3sq + vqq * c3sq;
       r3sq = vtt * c3sq + vqq * r3sq;
       c3sq = fmx(vtt * t3sq + vqq * r3sq, 0.0);
-      const real qd2 = qdiv * qdiv;
-      const real cw25 = e1 * (e2 + 3.0 * c1 * e5c * gmel * qd2) / (3.0 * eden);  // BS:1880
+      const double qd2 = qdiv * qdiv;
+      const real cw25 = e1 * (e2 + real(3.0) * c1 * e5c * gmel * qd2) / (real(3.0) * eden);  // BS:1880
       dlsq = elsq;  // BS:1883
       if (q3sq / dlsq < -gh[k]) q3sq = -dlsq * gh[k];
       // BS:1887-1902: auh .. aem, Req, Rsl, Rsl2 are not used (Rsl = .12 is a constant below)
@@ -685,12 +707,12 @@ CPPMPAS_HD inline void mym_turbulence(const Const& C, int kte, real xland, real 
       e3 = q3sq + e3c * ghel * (a2fac * a2fac) * qd2;
       e4 = q3sq - e4c * ghel * a2fac * qd2;
       eden = e2 * e4 + e3 * e5c * gmel * qd2;
-      const real wden = cc3 * (C.gtr * C.gtr) * (dlsq * dlsq) / elsq * qd2 *  // BS:1912
+      const double wden = cc3 * (C.gtr * C.gtr) * (dlsq * dlsq) / elsq * qd2 *  // BS:1912
                         (e2 * e4c * a2fac - e3c * e5c * gmel * (a2fac * a2fac) * qd2);
-      if (wden != 0.0) {  // BS:1916
-        const real clow = q3sq * (0.12 - cw25) * eden / wden;
-        const real cupp = q3sq * (0.76 - cw25) * eden / wden;
-        if (wden > 0.0) {
+      if (wden != real(0.0)) {  // BS:1916
+        const real clow = q3sq * (real(0.12) - cw25) * eden / wden;
+        const real cupp = q3sq * (real(0.76) - cw25) * eden / wden;
+        if (wden > real(0.0)) {
           c3sq = fmn(fmx(c3sq, c2sq + clow), c2sq + cupp);
         } else {
           c3sq = fmx(fmn(c3sq, c2sq + clow), c2sq + cupp);
@@ -698,15 +720,15 @@ CPPMPAS_HD inline void mym_turbulence(const Const& C, int kte, real xland, real 
       }
       e1 = e2 + e5c * gmel * qd2;  // BS:1926
       eden = fmx(eden, 1.0e-20);
-      const real e6c = 3.0 * (a2 * a2fac) * cc3 * C.gtr * dlsq / elsq;  // BS:1932
-      real enumr;
-      if (t2sq >= 0.0) {  // BS:1936
-        enumr = fmx(qdiv * e6c * (t3sq - t2sq), 0.0);
+      const real e6c = real(3.0) * (a2 * a2fac) * cc3 * C.gtr * dlsq / elsq;  // BS:1932
+      double enumr;
+      if (t2sq >= real(0.0)) {  // BS:1936
+        enumr = fmx(qdiv * e6c * (t3sq - t2sq), 0.0);  // 0.0d0
       } else {
         enumr = fmn(qdiv * e6c * (t3sq - t2sq), 0.0);
       }
       gamt = -e1 * enumr / eden;
-      if (r2sq >= 0.0) {  // BS:1945
+      if (r2sq >= real(0.0)) {  // BS:1945
         enumr = fmx(qdiv * e6c * (r3sq - r2sq), 0.0);
       } else {
         enumr = fmn(qdiv * e6c * (r3sq - r2sq), 0.0);
@@ -716,25 +738,25 @@ CPPMPAS_HD inline void mym_turbulence(const Const& C, int kte, real xland, real 
       const real smd = dlsq * enumr * C.gtr / eden * qd2 * (e3c * (a2fac * a2fac) + e4c * a2fac) * a1 / (a2 * a2fac);
       gamv = e1 * enumr * C.gtr / eden;  // BS:1962
       sm[k] = sm[k] + smd;
-      qdiv = 1.0;  // BS:1967
+      qdiv = real(1.0);  // BS:1967
     } else {
-      gamt = 0.0;  // BS:2000
-      gamq = 0.0;
-      gamv = 0.0;
+      gamt = real(0.0);  // BS:2000
+      gamq = real(0.0);
+      gamv = real(0.0);
     }
-    const real cldavg = 0.5 * (cldfra_bl1D[k - 1] + cldfra_bl1D[k]);  // BS:2007
-    if (edmf_a1[k] > 0.001 || cldavg > 0.02) {
-      sm[k] = fmx(sm[k], 0.03 * fmn(10. * edmf_a1[k] * edmf_w1[k], 1.0));
-      sh[k] = fmx(sh[k], 0.03 * fmn(10. * edmf_a1[k] * edmf_w1[k], 1.0));
-      sm[k] = fmx(sm[k], 0.05 * fmn(cldavg, 1.0));
-      sh[k] = fmx(sh[k], 0.05 * fmn(cldavg, 1.0));
+    const real cldavg = real(0.5) * (cldfra_bl1D[k - 1] + cldfra_bl1D[k]);  // BS:2007
+    if (edmf_a1[k] > real(0.001) || cldavg > real(0.02)) {
+      sm[k] = fmx(sm[k], real(0.03) * fmn(real(10.) * edmf_a1[k] * edmf_w1[k], real(1.0)));
+      sh[k] = fmx(sh[k], real(0.03) * fmn(real(10.) * edmf_a1[k] * edmf_w1[k], real(1.0)));
+      sm[k] = fmx(sm[k], real(0.05) * fmn(cldavg, real(1.0)));
+      sh[k] = fmx(sh[k], real(0.05) * fmn(cldavg, real(1.0)));
     }
     const real elq = el[k] * qkw[k];  // BS:2017
     const real elh = elq * qdiv;
-    pdk[k] = elq * (sm[k] * gm[k] + sh[k] * gh[k] + gamv) + 0.5 * TKEprodTD[k];  // BS:2022
+    pdk[k] = elq * (sm[k] * gm[k] + sh[k] * gh[k] + gamv) + real(0.5) * TKEprodTD[k];  // BS:2022
     pdt[k] = elh * (sh[k] * dtl[k] + gamt) * dtl[k];
     pdq[k] = elh * (sh[k] * dqw[k] + gamq) * dqw[k];
-    pdc[k] = elh * (sh[k] * dtl[k] + gamt) * dqw[k] * 0.5 + elh * (sh[k] * dqw[k] + gamq) * dtl[k] * 0.5;
+    pdc[k] = elh * (sh[k] * dtl[k] + gamt) * dqw[k] * real(0.5) + elh * (sh[k] * dqw[k] + gamq) * dtl[k] * real(0.5);
     tcd[k] = elq * gamt;  // BS:2032
     qcd[k] = elq * gamq;
     dfm[k] = elq * sm[k] / dzk;  // BS:2036
@@ -742,16 +764,16 @@ CPPMPAS_HD inline void mym_turbulence(const Const& C, int kte, real xland, real 
     dfq[k] = dfm[k];
     if (bl_mynn_tkebudget) {  // BS:2044
       qSHEAR1D[k] = elq * sm[k] * gm[k];  // staggered
-      qBUOY1D[k] = elq * (sh[k] * gh[k] + gamv) + 0.5 * TKEprodTD[k];
+      qBUOY1D[k] = elq * (sh[k] * gh[k] + gamv) + real(0.5) * TKEprodTD[k];
     }
   }
-  dfm[kts] = 0.0;  // BS:2079
-  dfh[kts] = 0.0;
-  dfq[kts] = 0.0;
-  tcd[kts] = 0.0;
-  qcd[kts] = 0.0;
-  tcd[kte] = 0.0;
-  qcd[kte] = 0.0;
+  dfm[kts] = real(0.0);  // BS:2079
+  dfh[kts] = real(0.0);
+  dfq[kts] = real(0.0);
+  tcd[kts] = real(0.0);
+  qcd[kts] = real(0.0);
+  tcd[kte] = real(0.0);
+  qcd[kte] = real(0.0);
   for (int k = kts; k <= kte - 1; ++k) {  // BS:2089
     const real dzk = dz[k];
     tcd[k] = (tcd[k + 1] - tcd[k]) / (dzk);
@@ -799,24 +821,24 @@ CPPMPAS_HD inline void mym_predict(const Const& C, int kte, real closure, real d
   CPPMPAS_COLUMN_ARRAY(real, kmdz, KM)
   real onoff;
   if (!bl_mynn_edmf_tke) {  // BS:2200
-    onoff = 0.0;
+    onoff = real(0.0);
   } else {
-    onoff = 1.0;
+    onoff = real(1.0);
   }
-  const real vkz = C.karman * 0.5 * dz[kts];  // BS:2207
+  const real vkz = C.karman * real(0.5) * dz[kts];  // BS:2207
   for (int k = kts; k <= kte; ++k) {  // BS:2211
-    qkw[k] = __builtin_sqrt(fmx(qke[k], 0.0));
+    qkw[k] = msqrt(fmx(qke[k], real(0.0)));
     df3q[k] = Sqfac * dfq[k];
     dtz[k] = delt / dz[k];
   }
   rhoz[kts] = rho[kts];  // BS:2221
-  rhoinv[kts] = 1. / rho[kts];
+  rhoinv[kts] = real(1.) / rho[kts];
   kqdz[kts] = rhoz[kts] * df3q[kts];
   kmdz[kts] = rhoz[kts] * dfq[kts];
   for (int k = kts + 1; k <= kte; ++k) {
     rhoz[k] = (rho[k] * dz[k - 1] + rho[k - 1] * dz[k]) / (dz[k - 1] + dz[k]);
-    rhoz[k] = fmx(rhoz[k], 1E-4);
-    rhoinv[k] = 1. / fmx(rho[k], 1E-4);
+    rhoz[k] = fmx(rhoz[k], real(1E-4));
+    rhoinv[k] = real(1.) / fmx(rho[k], real(1E-4));
     kqdz[k] = rhoz[k] * df3q[k];
     kmdz[k] = rhoz[k] * dfq[k];
   }
@@ -824,13 +846,13 @@ CPPMPAS_HD inline void mym_predict(const Const& C, int kte, real closure, real d
   kqdz[kte + 1] = rhoz[kte + 1] * df3q[kte];
   kmdz[kte + 1] = rhoz[kte + 1] * dfq[kte];
   for (int k = kts + 1; k <= kte - 1; ++k) {  // BS:2237
-    kqdz[k] = fmx(kqdz[k], 0.5 * s_aw[k]);
-    kqdz[k] = fmx(kqdz[k], -0.5 * (s_aw[k] - s_aw[k + 1]));
-    kmdz[k] = fmx(kmdz[k], 0.5 * s_aw[k]);
-    kmdz[k] = fmx(kmdz[k], -0.5 * (s_aw[k] - s_aw[k + 1]));
+    kqdz[k] = fmx(kqdz[k], real(0.5) * s_aw[k]);
+    kqdz[k] = fmx(kqdz[k], -real(0.5) * (s_aw[k] - s_aw[k + 1]));
+    kmdz[k] = fmx(kmdz[k], real(0.5) * s_aw[k]);
+    kmdz[k] = fmx(kmdz[k], -real(0.5) * (s_aw[k] - s_aw[k + 1]));
   }
-  const real pdk1 = 2.0 * (ust * ust * ust) * pmz / (vkz);  // BS:2245
-  const real phm = 2.0 / ust * phh / (vkz);
+  const real pdk1 = real(2.0) * (ust * ust * ust) * pmz / (vkz);  // BS:2245
+  const real phm = real(2.0) / ust * phh / (vkz);
   const real pdt1 = phm * (flt * flt);
   const real pdq1 = phm * (flq * flq);
   const real pdc1 = phm * flt * flq;
@@ -842,125 +864,125 @@ CPPMPAS_HD inline void mym_predict(const Const& C, int kte, real closure, real d
   pdq[kts] = pdq[kts + 1];
   pdc[kts] = pdc[kts + 1];
   for (int k = kts; k <= kte - 1; ++k) {  // BS:2263
-    const real b1l = b1 * 0.5 * (el[k + 1] + el[k]);
-    bp[k] = 2. * qkw[k] / b1l;
+    const real b1l = b1 * real(0.5) * (el[k + 1] + el[k]);
+    bp[k] = real(2.) * qkw[k] / b1l;
     rp[k] = pdk[k + 1] + pdk[k];
   }
   for (int k = kts; k <= kte - 1; ++k) {  // BS:2275
-    a[k] = -dtz[k] * kqdz[k] * rhoinv[k] + 0.5 * dtz[k] * rhoinv[k] * s_aw[k] * onoff;
-    b[k] = 1. + dtz[k] * (kqdz[k] + kqdz[k + 1]) * rhoinv[k] +
-           0.5 * dtz[k] * rhoinv[k] * (s_aw[k] - s_aw[k + 1]) * onoff + bp[k] * delt;
-    c[k] = -dtz[k] * kqdz[k + 1] * rhoinv[k] - 0.5 * dtz[k] * rhoinv[k] * s_aw[k + 1] * onoff;
+    a[k] = -dtz[k] * kqdz[k] * rhoinv[k] + real(0.5) * dtz[k] * rhoinv[k] * s_aw[k] * onoff;
+    b[k] = real(1.) + dtz[k] * (kqdz[k] + kqdz[k + 1]) * rhoinv[k] +
+           real(0.5) * dtz[k] * rhoinv[k] * (s_aw[k] - s_aw[k + 1]) * onoff + bp[k] * delt;
+    c[k] = -dtz[k] * kqdz[k + 1] * rhoinv[k] - real(0.5) * dtz[k] * rhoinv[k] * s_aw[k + 1] * onoff;
     d[k] = rp[k] * delt + qke[k] + dtz[k] * rhoinv[k] * (s_awqke[k] - s_awqke[k + 1]) * onoff;
   }
-  a[kte] = 0.;  // BS:2311
-  b[kte] = 1.;
-  c[kte] = 0.;
+  a[kte] = real(0.);  // BS:2311
+  b[kte] = real(1.);
+  c[kte] = real(0.);
   d[kte] = qke[kte];
   tridiag2(kte, a, b, c, d, x, cppmpas_cw_);
   for (int k = kts; k <= kte; ++k) {  // BS:2319
-    qke[k] = fmx(x[k], 1.e-4);
-    qke[k] = fmn(qke[k], 150.);
+    qke[k] = fmx(x[k], real(1.e-4));
+    qke[k] = fmn(qke[k], real(150.));
   }
   if (bl_mynn_tkebudget) {  // BS:2327 (TKE budget, Puhales 2020)
     CPPMPAS_COLUMN_ARRAY(real, tke_up, KM)
     CPPMPAS_COLUMN_ARRAY(real, dzinv, KM)
     for (int k = kts; k <= kte; ++k) {
-      tke_up[k] = 0.5 * qke[k];
-      dzinv[k] = 1. / dz[k];
+      tke_up[k] = real(0.5) * qke[k];
+      dzinv[k] = real(1.) / dz[k];
     }
     int k = kts;  // BS:2331
     qWT1D[k] = dzinv[k] * ((kqdz[k + 1] * (tke_up[k + 1] - tke_up[k]) - kqdz[k] * tke_up[k]) +
-                           0.5 * rhoinv[k] *
+                           real(0.5) * rhoinv[k] *
                                (s_aw[k + 1] * tke_up[k + 1] + (s_aw[k + 1] - s_aw[k]) * tke_up[k] +
                                 (s_awqke[k] - s_awqke[k + 1])) *
                                onoff);
     for (k = kts + 1; k <= kte - 1; ++k)  // BS:2337
       qWT1D[k] = dzinv[k] * ((kqdz[k + 1] * (tke_up[k + 1] - tke_up[k]) - kqdz[k] * (tke_up[k] - tke_up[k - 1])) +
-                             0.5 * rhoinv[k] *
+                             real(0.5) * rhoinv[k] *
                                  (s_aw[k + 1] * tke_up[k + 1] + (s_aw[k + 1] - s_aw[k]) * tke_up[k] -
                                   s_aw[k] * tke_up[k - 1] + (s_awqke[k] - s_awqke[k + 1])) *
                                  onoff);
     k = kte;  // BS:2344
     qWT1D[k] = dzinv[k] * (-kqdz[k] * (tke_up[k] - tke_up[k - 1]) +
-                           0.5 * rhoinv[k] * (-s_aw[k] * tke_up[k] - s_aw[k] * tke_up[k - 1] + s_awqke[k]) * onoff);
+                           real(0.5) * rhoinv[k] * (-s_aw[k] * tke_up[k] - s_aw[k] * tke_up[k - 1] + s_awqke[k]) * onoff);
     // BS:2347 qDISS1D = bp*tke_up over kts:kte: bp(kte) is never set (BS:2263 fills kts:kte-1) and qdiss(kte) is
     // written 0 by bl_mynn_run (BM:1178), so qDISS1D(kte) is not used
     for (k = kts; k <= kte - 1; ++k) qDISS1D[k] = bp[k] * tke_up[k];
   }
-  if (closure > 2.5) {  // BS:2353 prognostic qsq
+  if (closure > real(2.5)) {  // BS:2353 prognostic qsq
     for (int k = kts; k <= kte - 1; ++k) {
-      const real b2l = b2 * 0.5 * (el[k + 1] + el[k]);
-      bp[k] = 2. * qkw[k] / b2l;
+      const real b2l = b2 * real(0.5) * (el[k + 1] + el[k]);
+      bp[k] = real(2.) * qkw[k] / b2l;
       rp[k] = pdq[k + 1] + pdq[k];
     }
     for (int k = kts; k <= kte - 1; ++k) {  // BS:2368
       a[k] = -dtz[k] * kmdz[k] * rhoinv[k];
-      b[k] = 1. + dtz[k] * (kmdz[k] + kmdz[k + 1]) * rhoinv[k] + bp[k] * delt;
+      b[k] = real(1.) + dtz[k] * (kmdz[k] + kmdz[k + 1]) * rhoinv[k] + bp[k] * delt;
       c[k] = -dtz[k] * kmdz[k + 1] * rhoinv[k];
       d[k] = rp[k] * delt + qsq[k];
     }
-    a[kte] = -1.;  // BS:2378
-    b[kte] = 1.;
-    c[kte] = 0.;
-    d[kte] = 0.;
+    a[kte] = -real(1.);  // BS:2378
+    b[kte] = real(1.);
+    c[kte] = real(0.);
+    d[kte] = real(0.);
     tridiag2(kte, a, b, c, d, x, cppmpas_cw_);
-    for (int k = kts; k <= kte; ++k) qsq[k] = fmx(x[k], 1e-17);  // BS:2386
+    for (int k = kts; k <= kte; ++k) qsq[k] = fmx(x[k], real(1e-17));  // BS:2386
   } else {
     for (int k = kts; k <= kte - 1; ++k) {  // BS:2390 level 2 diagnostic
       real b2l;
-      if (qkw[k] <= 0.0) {
-        b2l = 0.0;
+      if (qkw[k] <= real(0.0)) {
+        b2l = real(0.0);
       } else {
-        b2l = b2 * 0.25 * (el[k + 1] + el[k]) / qkw[k];
+        b2l = b2 * real(0.25) * (el[k + 1] + el[k]) / qkw[k];
       }
       qsq[k] = b2l * (pdq[k + 1] + pdq[k]);
     }
     qsq[kte] = qsq[kte - 1];
   }
-  if (closure >= 3.0) {  // BS:2402 prognostic tsq and cov
+  if (closure >= real(3.0)) {  // BS:2402 prognostic tsq and cov
     for (int k = kts; k <= kte - 1; ++k) {
-      const real b2l = b2 * 0.5 * (el[k + 1] + el[k]);
-      bp[k] = 2. * qkw[k] / b2l;
+      const real b2l = b2 * real(0.5) * (el[k + 1] + el[k]);
+      bp[k] = real(2.) * qkw[k] / b2l;
       rp[k] = pdt[k + 1] + pdt[k];
     }
     for (int k = kts; k <= kte - 1; ++k) {  // BS:2418
       a[k] = -dtz[k] * kmdz[k] * rhoinv[k];
-      b[k] = 1. + dtz[k] * (kmdz[k] + kmdz[k + 1]) * rhoinv[k] + bp[k] * delt;
+      b[k] = real(1.) + dtz[k] * (kmdz[k] + kmdz[k + 1]) * rhoinv[k] + bp[k] * delt;
       c[k] = -dtz[k] * kmdz[k + 1] * rhoinv[k];
       d[k] = rp[k] * delt + tsq[k];
     }
-    a[kte] = -1.;  // BS:2428
-    b[kte] = 1.;
-    c[kte] = 0.;
-    d[kte] = 0.;
+    a[kte] = -real(1.);  // BS:2428
+    b[kte] = real(1.);
+    c[kte] = real(0.);
+    d[kte] = real(0.);
     tridiag2(kte, a, b, c, d, x, cppmpas_cw_);
     for (int k = kts; k <= kte; ++k) tsq[k] = x[k];  // BS:2436
     for (int k = kts; k <= kte - 1; ++k) {  // BS:2443
-      const real b2l = b2 * 0.5 * (el[k + 1] + el[k]);
-      bp[k] = 2. * qkw[k] / b2l;
+      const real b2l = b2 * real(0.5) * (el[k + 1] + el[k]);
+      bp[k] = real(2.) * qkw[k] / b2l;
       rp[k] = pdc[k + 1] + pdc[k];
     }
     for (int k = kts; k <= kte - 1; ++k) {  // BS:2458
       a[k] = -dtz[k] * kmdz[k] * rhoinv[k];
-      b[k] = 1. + dtz[k] * (kmdz[k] + kmdz[k + 1]) * rhoinv[k] + bp[k] * delt;
+      b[k] = real(1.) + dtz[k] * (kmdz[k] + kmdz[k + 1]) * rhoinv[k] + bp[k] * delt;
       c[k] = -dtz[k] * kmdz[k + 1] * rhoinv[k];
       d[k] = rp[k] * delt + cov[k];
     }
-    a[kte] = -1.;  // BS:2468
-    b[kte] = 1.;
-    c[kte] = 0.;
-    d[kte] = 0.;
+    a[kte] = -real(1.);  // BS:2468
+    b[kte] = real(1.);
+    c[kte] = real(0.);
+    d[kte] = real(0.);
     tridiag2(kte, a, b, c, d, x, cppmpas_cw_);
     for (int k = kts; k <= kte; ++k) cov[k] = x[k];  // BS:2476
     return;
   }
   for (int k = kts; k <= kte - 1; ++k) {  // BS:2505 (closure < 3: level 2.5 diagnostic)
     real b2l;
-    if (qkw[k] <= 0.0) {
-      b2l = 0.0;
+    if (qkw[k] <= real(0.0)) {
+      b2l = real(0.0);
     } else {
-      b2l = b2 * 0.25 * (el[k + 1] + el[k]) / qkw[k];
+      b2l = b2 * real(0.25) * (el[k + 1] + el[k]) / qkw[k];
     }
     tsq[k] = b2l * (pdt[k + 1] + pdt[k]);
     cov[k] = b2l * (pdc[k + 1] + pdc[k]);
@@ -986,7 +1008,7 @@ CPPMPAS_HD inline void mym_condensation(const Const& C, int kte, real dx, const 
   (void)HFX1;
   (void)rmo;
   const int kts = 1;
-  const real qpct_sfc = 0.025, qpct_pbl = 0.030, qpct_trp = 0.040, rhcrit = 0.83, rhmax = 1.02;  // BS:2601-2605
+  const real qpct_sfc = real(0.025), qpct_pbl = real(0.030), qpct_trp = real(0.040), rhcrit = real(0.83), rhmax = real(1.02);  // BS:2601-2605
   CPPMPAS_COLUMN_ARRAY(real, alp, KM)
   CPPMPAS_COLUMN_ARRAY(real, bet, KM)
   CPPMPAS_COLUMN_ARRAY(real, a, KM)
@@ -998,62 +1020,62 @@ CPPMPAS_HD inline void mym_condensation(const Const& C, int kte, real dx, const 
   for (k = kte - 3; k >= kts; --k) {
     const real theta1 = th[k];
     const real theta2 = th[k + 2];
-    const real ht1 = 44307.692 * (1.0 - libm::pow(p[k] / 101325., 0.190));
-    const real ht2 = 44307.692 * (1.0 - libm::pow(p[k + 2] / 101325., 0.190));
-    if ((((theta2 - theta1) / (ht2 - ht1)) < 10. / 1500.) && (ht1 < 19000.) && (ht1 > 4000.)) break;  // goto 86
+    const real ht1 = real(44307.692) * (real(1.0) - libm::pow(p[k] / real(101325.), real(0.190)));
+    const real ht2 = real(44307.692) * (real(1.0) - libm::pow(p[k + 2] / real(101325.), real(0.190)));
+    if ((((theta2 - theta1) / (ht2 - ht1)) < real(10.) / real(1500.)) && (ht1 < real(19000.)) && (ht1 > real(4000.))) break;  // goto 86
   }
   const int k_tropo = k + 2 > kts + 2 ? k + 2 : kts + 2;  // MAX(kts+2, k+2)
   if (bl_mynn_cloudpdf == 0 || bl_mynn_cloudpdf == 1) {
     for (k = kts; k <= kte - 1; ++k) {  // BS:2651 (CASE (0)), 2707 (CASE (1))
       const real t = th[k] * exner[k];
       const real esat = esat_blend(t, C.t0c, tice);
-      const real qsl = C.ep_2 * esat / fmx(1.e-4, (p[k] - C.ep_3 * esat));
+      const real qsl = C.ep_2 * esat / fmx(real(1.e-4), (p[k] - C.ep_3 * esat));
       const real dqsl = qsl * C.ep_2 * C.xlv / (C.r_d * (t * t));
-      alp[k] = 1.0 / (1.0 + dqsl * C.xlvcp);
+      alp[k] = real(1.0) / (real(1.0) + dqsl * C.xlvcp);
       bet[k] = dqsl * exner[k];
       if (bl_mynn_cloudpdf == 0) {  // BS:2662 (t3sq, r3sq, c3sq DOUBLE PRECISION)
-        const real t3sq = fmx(tsq[k], 0.0);
-        real r3sq = fmx(qsq[k], 0.0);
-        real c3sq = cov[k];
-        c3sq = __builtin_copysign(fmn(fabs_(c3sq), __builtin_sqrt(t3sq * r3sq)), c3sq);
-        r3sq = r3sq + (bet[k] * bet[k]) * t3sq - 2.0 * bet[k] * c3sq;
-        sgm[k] = __builtin_sqrt(fmx(r3sq, 1.0e-10));  // BS:2683 (qmq below)
+        const double t3sq = fmx(tsq[k], real(0.0));
+        double r3sq = fmx(qsq[k], real(0.0));
+        double c3sq = cov[k];
+        c3sq = __builtin_copysign(fmn(__builtin_fabs(c3sq), msqrt(t3sq * r3sq)), c3sq);
+        r3sq = r3sq + (bet[k] * bet[k]) * t3sq - real(2.0) * bet[k] * c3sq;
+        sgm[k] = msqrt(fmx(r3sq, 1.0e-10));  // BS:2683 (1.0d-10; qmq below)
       } else {  // BS:2718
         real dzk;
         if (k == kts) {
-          dzk = 0.5 * dz[k];
+          dzk = real(0.5) * dz[k];
         } else {
           dzk = dz[k];
         }
         const int km1 = k - 1 > kts ? k - 1 : kts;
-        const real dth = 0.5 * (thl[k + 1] + thl[k]) - 0.5 * (thl[k] + thl[km1]);
-        const real dqw = 0.5 * (qw[k + 1] + qw[k]) - 0.5 * (qw[k] + qw[km1]);
+        const real dth = real(0.5) * (thl[k + 1] + thl[k]) - real(0.5) * (thl[k] + thl[km1]);
+        const real dqw = real(0.5) * (qw[k + 1] + qw[k]) - real(0.5) * (qw[k] + qw[km1]);
         const real g = dqw / dzk - bet[k] * (dth / dzk);
-        sgm[k] = __builtin_sqrt(fmx((alp[k] * alp[k] * fmx(el[k] * el[k], 0.1) * b2 * fmx(Sh[k], 0.03)) / 4. * (g * g),
-                                    1.0e-10));  // BS:2738
+        sgm[k] = msqrt(fmx((alp[k] * alp[k] * fmx(el[k] * el[k], real(0.1)) * b2 * fmx(Sh[k], real(0.03))) / real(4.) * (g * g),
+                                    real(1.0e-10)));  // BS:2738
       }
       const real qmq = qw[k] - qsl;
       q1[k] = qmq / sgm[k];
-      cldfra_bl1D[k] = 0.5 * (1.0 + libm::erf(q1[k] * rr2));  // BS:2689 / 2744
+      cldfra_bl1D[k] = real(0.5) * (real(1.0) + libm::erf(q1[k] * rr2));  // BS:2689 / 2744
       const real q1k = q1[k];
-      const real eq1 = rrp * libm::exp(-0.5 * q1k * q1k);
-      const real qll = fmx(cldfra_bl1D[k] * q1k + eq1, 0.0);
+      const real eq1 = rrp * libm::exp(-real(0.5) * q1k * q1k);
+      const real qll = fmx(cldfra_bl1D[k] * q1k + eq1, real(0.0));
       const real qlk = alp[k] * sgm[k] * qll;  // ql(k)
-      const real liq_frac = fmn(1.0, fmx(0.0, (t - 240.0) / 29.0));
+      const real liq_frac = fmn(real(1.0), fmx(real(0.0), (t - real(240.0)) / real(29.0)));
       qc_bl1D[k] = liq_frac * qlk;
-      qi_bl1D[k] = (1.0 - liq_frac) * qlk;
+      qi_bl1D[k] = (real(1.0) - liq_frac) * qlk;
       const real q2p = C.xlvcp / exner[k];  // BS:2697
       const real pt = thl[k] + q2p * qlk;
-      const real qt = 1.0 + C.p608 * qw[k] - (1. + C.p608) * (qc_bl1D[k] + qi_bl1D[k]) * cldfra_bl1D[k];
-      const real rac = alp[k] * (cldfra_bl1D[k] - qll * eq1) * (q2p * qt - (1. + C.p608) * pt);
-      vt[k] = qt - 1.0 - rac * bet[k];
+      const real qt = real(1.0) + C.p608 * qw[k] - (real(1.) + C.p608) * (qc_bl1D[k] + qi_bl1D[k]) * cldfra_bl1D[k];
+      const real rac = alp[k] * (cldfra_bl1D[k] - qll * eq1) * (q2p * qt - (real(1.) + C.p608) * pt);
+      vt[k] = qt - real(1.0) - rac * bet[k];
       vq[k] = C.p608 * pt - C.tv0 + rac;
     }
     vt[kte] = vt[kte - 1];  // BS:2968
     vq[kte] = vq[kte - 1];
-    qc_bl1D[kte] = 0.;
-    qi_bl1D[kte] = 0.;
-    cldfra_bl1D[kte] = 0.;
+    qc_bl1D[kte] = real(0.);
+    qi_bl1D[kte] = real(0.);
+    cldfra_bl1D[kte] = real(0.);
     return;
   }
   (void)thl;
@@ -1061,128 +1083,132 @@ CPPMPAS_HD inline void mym_condensation(const Const& C, int kte, real dx, const 
   (void)cov;
   (void)Sh;
   (void)el;
-  const real pblh2 = fmx(10., PBLH1);  // BS:2778 MAX(10._kind_phys,pblh1)
-  real zagl = 0.;
-  real dzm1 = 0.;
+  const real pblh2 = fmx(real(10.), PBLH1);  // BS:2778 MAX(10._kind_phys,pblh1)
+  real zagl = real(0.);
+  real dzm1 = real(0.);
   // exp(-1.): folded by gfortran (BS:2869-2870, no call), the .rodata value
-  constexpr real em1 = __builtin_bit_cast(real, 0x3fd78b56362cef38ull);
+#if defined(CPPMPAS_SINGLE_PRECISION)
+  constexpr real em1 = __builtin_bit_cast(float, 0x3ebc5ab2u);  // exp(-1.) folded in binary32 (mym_condensation 0x6ce6cc)
+#else
+  constexpr real em1 = static_cast<real>(__builtin_bit_cast(double, 0x3fd78b56362cef38ull));
+#endif
   for (k = kts; k <= kte - 1; ++k) {  // BS:2781
-    zagl = zagl + 0.5 * (dz[k] + dzm1);
+    zagl = zagl + real(0.5) * (dz[k] + dzm1);
     dzm1 = dz[k];
     const real t = th[k] * exner[k];  // BS:2785
     const real xl = xl_blend(t, C.t0c, tice, C.cice, C.cliq, C.cpv, C.xls, C.xlv);
     const real qsat_tk = qsat_blend(t, C.t0c, tice, p[k]);
-    RH[k] = fmx(fmn(rhmax, qw[k] / fmx(1.E-10, qsat_tk)), 0.001);
+    RH[k] = fmx(fmn(rhmax, qw[k] / fmx(real(1.E-10), qsat_tk)), real(0.001));
     const real dqsl = qsat_tk * C.ep_2 * C.xlv / (C.r_d * (t * t));  // BS:2791
-    alp[k] = 1.0 / (1.0 + dqsl * C.xlvcp);
+    alp[k] = real(1.0) / (real(1.0) + dqsl * C.xlvcp);
     bet[k] = dqsl * exner[k];
     const real rsl = xl * qsat_tk / (C.r_v * (t * t));  // BS:2795
     const real cpm = C.cp + qw[k] * C.cpv;
-    a[k] = 1. / (1. + xl * rsl / cpm);
+    a[k] = real(1.) / (real(1.) + xl * rsl / cpm);
     b[k] = a[k] * rsl;
-    const real qw_pert = qw[k] + qw[k] * 0.5 * rstoch_col[k] * real(spp_pbl);  // BS:2802
+    const real qw_pert = qw[k] + qw[k] * real(0.5) * rstoch_col[k] * real(spp_pbl);  // BS:2802
     const real qmq = qw_pert - qsat_tk;
-    const real r3sq = fmx(qsq[k], 0.0);  // BS:2809
-    sgm[k] = __builtin_sqrt(r3sq);
-    sgm[k] = fmn(sgm[k], qsat_tk * 0.666);
-    real wt = fmx(500. - fmx(dz[k] - 100., 0.0), 0.0) / 500.;  // BS:2817
-    sgm[k] = sgm[k] + sgm[k] * 0.2 * (1.0 - wt);
-    real qpct = qpct_pbl * wt + qpct_trp * (1.0 - wt);  // BS:2821
-    qpct = fmn(qpct, fmx(qpct_sfc, qpct_pbl * zagl / 500.));
+    const real r3sq = fmx(qsq[k], real(0.0));  // BS:2809
+    sgm[k] = msqrt(r3sq);
+    sgm[k] = fmn(sgm[k], qsat_tk * real(0.666));
+    real wt = fmx(real(500.) - fmx(dz[k] - real(100.), real(0.0)), real(0.0)) / real(500.);  // BS:2817
+    sgm[k] = sgm[k] + sgm[k] * real(0.2) * (real(1.0) - wt);
+    real qpct = qpct_pbl * wt + qpct_trp * (real(1.0) - wt);  // BS:2821
+    qpct = fmn(qpct, fmx(qpct_sfc, qpct_pbl * zagl / real(500.)));
     sgm[k] = fmx(sgm[k], qsat_tk * qpct);
     q1[k] = qmq / sgm[k];  // BS:2825
     real rh_hack = RH[k];
     (void)rh_hack;
-    const real wt2 = fmn(fmx(zagl - pblh2, 0.0) / 300., 1.0);
-    if ((qi[k] + qs[k]) > 1.e-9 && (zagl > pblh2)) {  // BS:2832
-      rh_hack = fmn(rhmax, rhcrit + wt2 * 0.045 * (9.0 + libm::log10(qi[k] + qs[k])));
+    const real wt2 = fmn(fmx(zagl - pblh2, real(0.0)) / real(300.), real(1.0));
+    if ((qi[k] + qs[k]) > real(1.e-9) && (zagl > pblh2)) {  // BS:2832
+      rh_hack = fmn(rhmax, rhcrit + wt2 * real(0.045) * (real(9.0) + libm::log10(qi[k] + qs[k])));
       RH[k] = fmx(RH[k], rh_hack);
-      const real q1_rh = -3. + 3. * (RH[k] - rhcrit) / (1. - rhcrit);
+      const real q1_rh = -real(3.) + real(3.) * (RH[k] - rhcrit) / (real(1.) - rhcrit);
       q1[k] = fmx(q1_rh, q1[k]);
     }
-    if (qc[k] > 1.e-6 && (zagl > pblh2)) {  // BS:2840
-      rh_hack = fmn(rhmax, rhcrit + wt2 * 0.08 * (6.0 + libm::log10(qc[k])));
+    if (qc[k] > real(1.e-6) && (zagl > pblh2)) {  // BS:2840
+      rh_hack = fmn(rhmax, rhcrit + wt2 * real(0.08) * (real(6.0) + libm::log10(qc[k])));
       RH[k] = fmx(RH[k], rh_hack);
-      const real q1_rh = -3. + 3. * (RH[k] - rhcrit) / (1. - rhcrit);
+      const real q1_rh = -real(3.) + real(3.) * (RH[k] - rhcrit) / (real(1.) - rhcrit);
       q1[k] = fmx(q1_rh, q1[k]);
     }
     real q1k = q1[k];  // BS:2848
-    cldfra_bl1D[k] = fmx(0., fmn(1., 0.5 + 0.36 * libm::atan(1.8 * (q1[k] + 0.2))));  // BS:2856
-    const real maxqc = fmx(qw[k] - qsat_tk, 0.0);  // BS:2861
+    cldfra_bl1D[k] = fmx(real(0.), fmn(real(1.), real(0.5) + real(0.36) * libm::atan(real(1.8) * (q1[k] + real(0.2)))));  // BS:2856
+    const real maxqc = fmx(qw[k] - qsat_tk, real(0.0));  // BS:2861
     real ql_water, ql_ice;
-    if (q1k < 0.) {
-      ql_water = sgm[k] * libm::exp(1.2 * q1k - 1.);
-      ql_ice = sgm[k] * libm::exp(1.2 * q1k - 1.);
-    } else if (q1k > 2.) {
+    if (q1k < real(0.)) {
+      ql_water = sgm[k] * libm::exp(real(1.2) * q1k - real(1.));
+      ql_ice = sgm[k] * libm::exp(real(1.2) * q1k - real(1.));
+    } else if (q1k > real(2.)) {
       ql_water = fmn(sgm[k] * q1k, maxqc);
       ql_ice = sgm[k] * q1k;
     } else {
-      ql_water = fmn(sgm[k] * (em1 + 0.66 * q1k + 0.086 * (q1k * q1k)), maxqc);
-      ql_ice = sgm[k] * (em1 + 0.66 * q1k + 0.086 * (q1k * q1k));
+      ql_water = fmn(sgm[k] * (em1 + real(0.66) * q1k + real(0.086) * (q1k * q1k)), maxqc);
+      ql_ice = sgm[k] * (em1 + real(0.66) * q1k + real(0.086) * (q1k * q1k));
     }
-    if (cldfra_bl1D[k] < 0.001) {  // BS:2878
-      ql_ice = 0.0;
-      ql_water = 0.0;
-      cldfra_bl1D[k] = 0.0;
+    if (cldfra_bl1D[k] < real(0.001)) {  // BS:2878
+      ql_ice = real(0.0);
+      ql_water = real(0.0);
+      cldfra_bl1D[k] = real(0.0);
     }
-    const real liq_frac = fmn(1.0, fmx(0.0, (t - tice) / (tliq - tice)));  // BS:2884
+    const real liq_frac = fmn(real(1.0), fmx(real(0.0), (t - tice) / (tliq - tice)));  // BS:2884
     qc_bl1D[k] = liq_frac * ql_water;
-    qi_bl1D[k] = (1.0 - liq_frac) * ql_ice;
+    qi_bl1D[k] = (real(1.0) - liq_frac) * ql_ice;
     if (k >= k_tropo) {  // BS:2890
-      cldfra_bl1D[k] = 0.;
-      qc_bl1D[k] = 0.;
-      qi_bl1D[k] = 0.;
+      cldfra_bl1D[k] = real(0.);
+      qc_bl1D[k] = real(0.);
+      qi_bl1D[k] = real(0.);
     }
-    if ((xland - 1.5) >= 0) {  // BS:2899
-      q1k = fmx(q1[k], -2.5);
+    if ((xland - real(1.5)) >= 0) {  // BS:2899
+      q1k = fmx(q1[k], -real(2.5));
     } else {
-      q1k = fmx(q1[k], -2.0);
+      q1k = fmx(q1[k], -real(2.0));
     }
     real Fng;
-    if (q1k >= 1.0) {  // BS:2916
-      Fng = 1.0;
-    } else if (q1k >= -1.7 && q1k < 1.0) {
-      Fng = libm::exp(-0.4 * (q1k - 1.0));
-    } else if (q1k >= -2.5 && q1k < -1.7) {
-      Fng = 3.0 + libm::exp(-3.8 * (q1k + 1.7));
+    if (q1k >= real(1.0)) {  // BS:2916
+      Fng = real(1.0);
+    } else if (q1k >= -real(1.7) && q1k < real(1.0)) {
+      Fng = libm::exp(-real(0.4) * (q1k - real(1.0)));
+    } else if (q1k >= -real(2.5) && q1k < -real(1.7)) {
+      Fng = real(3.0) + libm::exp(-real(3.8) * (q1k + real(1.7)));
     } else {
-      Fng = fmn(23.9 + libm::exp(-1.6 * (q1k + 2.5)), 60.);
+      Fng = fmn(real(23.9) + libm::exp(-real(1.6) * (q1k + real(2.5))), real(60.));
     }
-    real cfmax = fmn(cldfra_bl1D[k], 0.6);  // BS:2926
-    const real zsl = fmn(fmx(25., 0.1 * pblh2), 100.);
-    wt = fmn(zagl / zsl, 1.0);
+    real cfmax = fmn(cldfra_bl1D[k], real(0.6));  // BS:2926
+    const real zsl = fmn(fmx(real(25.), real(0.1) * pblh2), real(100.));
+    wt = fmn(zagl / zsl, real(1.0));
     cfmax = cfmax * wt;
     const real bb = b[k] * t / th[k];  // BS:2932
-    const real qww = 1. + 0.61 * qw[k];  // BS:2938
-    const real alpha = 0.61 * th[k];
-    const real beta = (th[k] / t) * (xl / C.cp) - 1.61 * th[k];
-    vt[k] = qww - cfmax * beta * bb * Fng - 1.;
+    const real qww = real(1.) + real(0.61) * qw[k];  // BS:2938
+    const real alpha = real(0.61) * th[k];
+    const real beta = (th[k] / t) * (xl / C.cp) - real(1.61) * th[k];
+    vt[k] = qww - cfmax * beta * bb * Fng - real(1.);
     vq[k] = alpha + cfmax * beta * a[k] * Fng - C.tv0;
-    const real fac_damp = fmn(zagl * 0.0025, 1.0);  // BS:2950
-    const real rd = fmx(0.0, (RH[k] - 0.92)) / 0.145;
-    const real cld_factor = 1.0 + fac_damp * fmn(rd * rd, 0.37);
-    cldfra_bl1D[k] = fmn(1., cld_factor * cldfra_bl1D[k]);
+    const real fac_damp = fmn(zagl * real(0.0025), real(1.0));  // BS:2950
+    const real rd = fmx(real(0.0), (RH[k] - real(0.92))) / real(0.145);
+    const real cld_factor = real(1.0) + fac_damp * fmn(rd * rd, real(0.37));
+    cldfra_bl1D[k] = fmn(real(1.), cld_factor * cldfra_bl1D[k]);
   }
   (void)alp;  // alp and bet feed only cloudpdf 0 / 1 (BS:2792-2793 sets them)
   (void)bet;
   // BS:2968-2973 (ql is not used: the cloudpdf 2 branch does not set it)
   vt[kte] = vt[kte - 1];
   vq[kte] = vq[kte - 1];
-  qc_bl1D[kte] = 0.;
-  qi_bl1D[kte] = 0.;
-  cldfra_bl1D[kte] = 0.;
+  qc_bl1D[kte] = real(0.);
+  qi_bl1D[kte] = real(0.);
+  cldfra_bl1D[kte] = real(0.);
 }
 
 // BS:4095-4182
 CPPMPAS_HD inline void moisture_check(const Const& C, int kte, real delt, const real* dp, const real* exner,
                                       real* qv, real* qc, real* qi, real* qs, real* th, real* dqv, real* dqc,
                                       real* dqi, real* dqs, real* dth) {
-  const real qvmin = 1e-20, qcmin = 0.0, qimin = 0.0;
-  real dqv2 = 0.;
+  const real qvmin = real(1e-20), qcmin = real(0.0), qimin = real(0.0);
+  real dqv2 = real(0.);
   for (int k = kte; k >= 1; --k) {  // BS:4124
-    const real dqc2 = fmx(0.0, qcmin - qc[k]);
-    const real dqi2 = fmx(0.0, qimin - qi[k]);
-    const real dqs2 = fmx(0.0, qimin - qs[k]);
+    const real dqc2 = fmx(real(0.0), qcmin - qc[k]);
+    const real dqi2 = fmx(real(0.0), qimin - qi[k]);
+    const real dqs2 = fmx(real(0.0), qimin - qs[k]);
     dqc[k] = dqc[k] + dqc2 / delt;  // BS:4130
     dqi[k] = dqi[k] + dqi2 / delt;
     dqs[k] = dqs[k] + dqs2 / delt;
@@ -1193,7 +1219,7 @@ CPPMPAS_HD inline void moisture_check(const Const& C, int kte, real delt, const 
     qs[k] = qs[k] + dqs2;
     qv[k] = qv[k] - dqc2 - dqi2 - dqs2;
     th[k] = th[k] + C.xlvcp / exner[k] * dqc2 + C.xlscp / exner[k] * (dqi2 + dqs2);
-    dqv2 = fmx(0.0, qvmin - qv[k]);  // BS:4145
+    dqv2 = fmx(real(0.0), qvmin - qv[k]);  // BS:4145
     dqv[k] = dqv[k] + dqv2 / delt;
     qv[k] = qv[k] + dqv2;
     if (k != 1) {
@@ -1205,14 +1231,14 @@ CPPMPAS_HD inline void moisture_check(const Const& C, int kte, real delt, const 
     qi[k] = fmx(qi[k], qimin);
     qs[k] = fmx(qs[k], qimin);
   }
-  if (dqv2 > 1.e-20) {  // BS:4160
-    real sum = 0.0;
+  if (dqv2 > real(1.e-20)) {  // BS:4160
+    real sum = real(0.0);
     for (int k = 1; k <= kte; ++k)
-      if (qv[k] > 2.0 * qvmin) sum = sum + qv[k] * dp[k];
-    const real aa = dqv2 * dp[1] / fmx(1.e-20, sum);
-    if (aa < 0.5) {
+      if (qv[k] > real(2.0) * qvmin) sum = sum + qv[k] * dp[k];
+    const real aa = dqv2 * dp[1] / fmx(real(1.e-20), sum);
+    if (aa < real(0.5)) {
       for (int k = 1; k <= kte; ++k) {
-        if (qv[k] > 2.0 * qvmin) {
+        if (qv[k] > real(2.0) * qvmin) {
           const real dum = aa * qv[k];
           qv[k] = qv[k] - dum;
           dqv[k] = dqv[k] - dum / delt;
@@ -1271,27 +1297,27 @@ CPPMPAS_HD inline void mynn_tendencies(const Const& C, int kte, const TendIn& I,
   CPPMPAS_COLUMN_ARRAY(real, rhoz, KM)
   CPPMPAS_COLUMN_ARRAY(real, khdz, KM)
   CPPMPAS_COLUMN_ARRAY(real, kmdz, KM)
-  const real nonloc = 1.0;  // BS:3081
-  const real dztop = .5 * (dz[kte] + dz[kte - 1]);  // BS:3083
+  const real nonloc = real(1.0);  // BS:3081
+  const real dztop = real(.5) * (dz[kte] + dz[kte - 1]);  // BS:3083
   (void)dztop;
   real onoff;
   if (!I.bl_mynn_edmf_mom) {  // BS:3088
-    onoff = 0.0;
+    onoff = real(0.0);
   } else {
-    onoff = 1.0;
+    onoff = real(1.0);
   }
   const real rhosfc = I.psfc / (C.r_d * (I.tk[kts] + C.p608 * I.qv[kts]));  // BS:3096
   dtz[kts] = delt / dz[kts];
   rhoz[kts] = rho[kts];
-  rhoinv[kts] = 1. / rho[kts];
+  rhoinv[kts] = real(1.) / rho[kts];
   khdz[kts] = rhoz[kts] * I.dfh[kts];
   kmdz[kts] = rhoz[kts] * I.dfm[kts];
   delp[kts] = I.psfc - (p[kts + 1] * dz[kts] + p[kts] * dz[kts + 1]) / (dz[kts] + dz[kts + 1]);
   for (int k = kts + 1; k <= kte; ++k) {  // BS:3103
     dtz[k] = delt / dz[k];
     rhoz[k] = (rho[k] * dz[k - 1] + rho[k - 1] * dz[k]) / (dz[k - 1] + dz[k]);
-    rhoz[k] = fmx(rhoz[k], 1E-4);
-    rhoinv[k] = 1. / fmx(rho[k], 1E-4);
+    rhoz[k] = fmx(rhoz[k], real(1E-4));
+    rhoinv[k] = real(1.) / fmx(rho[k], real(1E-4));
     khdz[k] = rhoz[k] * I.dfh[k];
     kmdz[k] = rhoz[k] * I.dfm[k];
   }
@@ -1303,39 +1329,39 @@ CPPMPAS_HD inline void mynn_tendencies(const Const& C, int kte, const TendIn& I,
   khdz[kte + 1] = rhoz[kte + 1] * I.dfh[kte];
   kmdz[kte + 1] = rhoz[kte + 1] * I.dfm[kte];
   for (int k = kts + 1; k <= kte - 1; ++k) {  // BS:3122
-    khdz[k] = fmx(khdz[k], 0.5 * s_aw[k]);
-    khdz[k] = fmx(khdz[k], -0.5 * (s_aw[k] - s_aw[k + 1]));
-    kmdz[k] = fmx(kmdz[k], 0.5 * s_aw[k]);
-    kmdz[k] = fmx(kmdz[k], -0.5 * (s_aw[k] - s_aw[k + 1]));
+    khdz[k] = fmx(khdz[k], real(0.5) * s_aw[k]);
+    khdz[k] = fmx(khdz[k], -real(0.5) * (s_aw[k] - s_aw[k + 1]));
+    kmdz[k] = fmx(kmdz[k], real(0.5) * s_aw[k]);
+    kmdz[k] = fmx(kmdz[k], -real(0.5) * (s_aw[k] - s_aw[k + 1]));
   }
   const real ust = I.ust, wspd = I.wspd;
-  for (int k = kts; k <= kte; ++k) O.dth[k] = 0.0;  // BS:3131
+  for (int k = kts; k <= kte; ++k) O.dth[k] = real(0.0);  // BS:3131
 
   // u (BS:3137-3192)
   {
     const int k = kts;
     a[k] = -dtz[k] * kmdz[k] * rhoinv[k];
-    b[k] = 1. + dtz[k] * (kmdz[k + 1] + rhosfc * (ust * ust) / wspd) * rhoinv[k] -
-           0.5 * dtz[k] * rhoinv[k] * s_aw[k + 1] * onoff - 0.5 * dtz[k] * rhoinv[k] * sd_aw[k + 1] * onoff;
-    c[k] = -dtz[k] * kmdz[k + 1] * rhoinv[k] - 0.5 * dtz[k] * rhoinv[k] * s_aw[k + 1] * onoff -
-           0.5 * dtz[k] * rhoinv[k] * sd_aw[k + 1] * onoff;
+    b[k] = real(1.) + dtz[k] * (kmdz[k + 1] + rhosfc * (ust * ust) / wspd) * rhoinv[k] -
+           real(0.5) * dtz[k] * rhoinv[k] * s_aw[k + 1] * onoff - real(0.5) * dtz[k] * rhoinv[k] * sd_aw[k + 1] * onoff;
+    c[k] = -dtz[k] * kmdz[k + 1] * rhoinv[k] - real(0.5) * dtz[k] * rhoinv[k] * s_aw[k + 1] * onoff -
+           real(0.5) * dtz[k] * rhoinv[k] * sd_aw[k + 1] * onoff;
     d[k] = I.u[k] + dtz[k] * I.uoce * (ust * ust) / wspd - dtz[k] * rhoinv[k] * I.s_awu[k + 1] * onoff +
            dtz[k] * rhoinv[k] * I.sd_awu[k + 1] * onoff + I.sub_u[k] * delt + I.det_u[k] * delt;
   }
   for (int k = kts + 1; k <= kte - 1; ++k) {
-    a[k] = -dtz[k] * kmdz[k] * rhoinv[k] + 0.5 * dtz[k] * rhoinv[k] * s_aw[k] * onoff +
-           0.5 * dtz[k] * rhoinv[k] * sd_aw[k] * onoff;
-    b[k] = 1. + dtz[k] * (kmdz[k] + kmdz[k + 1]) * rhoinv[k] +
-           0.5 * dtz[k] * rhoinv[k] * (s_aw[k] - s_aw[k + 1]) * onoff +
-           0.5 * dtz[k] * rhoinv[k] * (sd_aw[k] - sd_aw[k + 1]) * onoff;
-    c[k] = -dtz[k] * kmdz[k + 1] * rhoinv[k] - 0.5 * dtz[k] * rhoinv[k] * s_aw[k + 1] * onoff -
-           0.5 * dtz[k] * rhoinv[k] * sd_aw[k + 1] * onoff;
+    a[k] = -dtz[k] * kmdz[k] * rhoinv[k] + real(0.5) * dtz[k] * rhoinv[k] * s_aw[k] * onoff +
+           real(0.5) * dtz[k] * rhoinv[k] * sd_aw[k] * onoff;
+    b[k] = real(1.) + dtz[k] * (kmdz[k] + kmdz[k + 1]) * rhoinv[k] +
+           real(0.5) * dtz[k] * rhoinv[k] * (s_aw[k] - s_aw[k + 1]) * onoff +
+           real(0.5) * dtz[k] * rhoinv[k] * (sd_aw[k] - sd_aw[k + 1]) * onoff;
+    c[k] = -dtz[k] * kmdz[k + 1] * rhoinv[k] - real(0.5) * dtz[k] * rhoinv[k] * s_aw[k + 1] * onoff -
+           real(0.5) * dtz[k] * rhoinv[k] * sd_aw[k + 1] * onoff;
     d[k] = I.u[k] + dtz[k] * rhoinv[k] * (I.s_awu[k] - I.s_awu[k + 1]) * onoff -
            dtz[k] * rhoinv[k] * (I.sd_awu[k] - I.sd_awu[k + 1]) * onoff + I.sub_u[k] * delt + I.det_u[k] * delt;
   }
   a[kte] = 0;
-  b[kte] = 1.;
-  c[kte] = 0.;
+  b[kte] = real(1.);
+  c[kte] = real(0.);
   d[kte] = I.u[kte];
   tridiag2(kte, a, b, c, d, x, cppmpas_cw_);
   for (int k = kts; k <= kte; ++k) O.du[k] = (x[k] - I.u[k]) / delt;
@@ -1344,27 +1370,27 @@ CPPMPAS_HD inline void mynn_tendencies(const Const& C, int kte, const TendIn& I,
   {
     const int k = kts;
     a[k] = -dtz[k] * kmdz[k] * rhoinv[k];
-    b[k] = 1. + dtz[k] * (kmdz[k + 1] + rhosfc * (ust * ust) / wspd) * rhoinv[k] -
-           0.5 * dtz[k] * rhoinv[k] * s_aw[k + 1] * onoff - 0.5 * dtz[k] * rhoinv[k] * sd_aw[k + 1] * onoff;
-    c[k] = -dtz[k] * kmdz[k + 1] * rhoinv[k] - 0.5 * dtz[k] * rhoinv[k] * s_aw[k + 1] * onoff -
-           0.5 * dtz[k] * rhoinv[k] * sd_aw[k + 1] * onoff;
+    b[k] = real(1.) + dtz[k] * (kmdz[k + 1] + rhosfc * (ust * ust) / wspd) * rhoinv[k] -
+           real(0.5) * dtz[k] * rhoinv[k] * s_aw[k + 1] * onoff - real(0.5) * dtz[k] * rhoinv[k] * sd_aw[k + 1] * onoff;
+    c[k] = -dtz[k] * kmdz[k + 1] * rhoinv[k] - real(0.5) * dtz[k] * rhoinv[k] * s_aw[k + 1] * onoff -
+           real(0.5) * dtz[k] * rhoinv[k] * sd_aw[k + 1] * onoff;
     d[k] = I.v[k] + dtz[k] * I.voce * (ust * ust) / wspd - dtz[k] * rhoinv[k] * I.s_awv[k + 1] * onoff +
            dtz[k] * rhoinv[k] * I.sd_awv[k + 1] * onoff + I.sub_v[k] * delt + I.det_v[k] * delt;
   }
   for (int k = kts + 1; k <= kte - 1; ++k) {
-    a[k] = -dtz[k] * kmdz[k] * rhoinv[k] + 0.5 * dtz[k] * rhoinv[k] * s_aw[k] * onoff +
-           0.5 * dtz[k] * rhoinv[k] * sd_aw[k] * onoff;
-    b[k] = 1. + dtz[k] * (kmdz[k] + kmdz[k + 1]) * rhoinv[k] +
-           0.5 * dtz[k] * rhoinv[k] * (s_aw[k] - s_aw[k + 1]) * onoff +
-           0.5 * dtz[k] * rhoinv[k] * (sd_aw[k] - sd_aw[k + 1]) * onoff;
-    c[k] = -dtz[k] * kmdz[k + 1] * rhoinv[k] - 0.5 * dtz[k] * rhoinv[k] * s_aw[k + 1] * onoff -
-           0.5 * dtz[k] * rhoinv[k] * sd_aw[k + 1] * onoff;
+    a[k] = -dtz[k] * kmdz[k] * rhoinv[k] + real(0.5) * dtz[k] * rhoinv[k] * s_aw[k] * onoff +
+           real(0.5) * dtz[k] * rhoinv[k] * sd_aw[k] * onoff;
+    b[k] = real(1.) + dtz[k] * (kmdz[k] + kmdz[k + 1]) * rhoinv[k] +
+           real(0.5) * dtz[k] * rhoinv[k] * (s_aw[k] - s_aw[k + 1]) * onoff +
+           real(0.5) * dtz[k] * rhoinv[k] * (sd_aw[k] - sd_aw[k + 1]) * onoff;
+    c[k] = -dtz[k] * kmdz[k + 1] * rhoinv[k] - real(0.5) * dtz[k] * rhoinv[k] * s_aw[k + 1] * onoff -
+           real(0.5) * dtz[k] * rhoinv[k] * sd_aw[k + 1] * onoff;
     d[k] = I.v[k] + dtz[k] * rhoinv[k] * (I.s_awv[k] - I.s_awv[k + 1]) * onoff -
            dtz[k] * rhoinv[k] * (I.sd_awv[k] - I.sd_awv[k + 1]) * onoff + I.sub_v[k] * delt + I.det_v[k] * delt;
   }
   a[kte] = 0;
-  b[kte] = 1.;
-  c[kte] = 0.;
+  b[kte] = real(1.);
+  c[kte] = real(0.);
   d[kte] = I.v[kte];
   tridiag2(kte, a, b, c, d, x, cppmpas_cw_);
   for (int k = kts; k <= kte; ++k) O.dv[k] = (x[k] - I.v[k]) / delt;
@@ -1373,27 +1399,27 @@ CPPMPAS_HD inline void mynn_tendencies(const Const& C, int kte, const TendIn& I,
   {
     const int k = kts;
     a[k] = -dtz[k] * khdz[k] * rhoinv[k];
-    b[k] = 1. + dtz[k] * (khdz[k + 1] + khdz[k]) * rhoinv[k] - 0.5 * dtz[k] * rhoinv[k] * s_aw[k + 1] -
-           0.5 * dtz[k] * rhoinv[k] * sd_aw[k + 1];
-    c[k] = -dtz[k] * khdz[k + 1] * rhoinv[k] - 0.5 * dtz[k] * rhoinv[k] * s_aw[k + 1] -
-           0.5 * dtz[k] * rhoinv[k] * sd_aw[k + 1];
+    b[k] = real(1.) + dtz[k] * (khdz[k + 1] + khdz[k]) * rhoinv[k] - real(0.5) * dtz[k] * rhoinv[k] * s_aw[k + 1] -
+           real(0.5) * dtz[k] * rhoinv[k] * sd_aw[k + 1];
+    c[k] = -dtz[k] * khdz[k + 1] * rhoinv[k] - real(0.5) * dtz[k] * rhoinv[k] * s_aw[k + 1] -
+           real(0.5) * dtz[k] * rhoinv[k] * sd_aw[k + 1];
     d[k] = thl[k] + dtz[k] * rhosfc * I.flt * rhoinv[k] + I.tcd[k] * delt - dtz[k] * rhoinv[k] * I.s_awthl[k + 1] -
            dtz[k] * rhoinv[k] * I.sd_awthl[k + 1] + I.diss_heat[k] * delt + I.sub_thl[k] * delt +
            I.det_thl[k] * delt;
   }
   for (int k = kts + 1; k <= kte - 1; ++k) {
-    a[k] = -dtz[k] * khdz[k] * rhoinv[k] + 0.5 * dtz[k] * rhoinv[k] * s_aw[k] + 0.5 * dtz[k] * rhoinv[k] * sd_aw[k];
-    b[k] = 1. + dtz[k] * (khdz[k] + khdz[k + 1]) * rhoinv[k] + 0.5 * dtz[k] * rhoinv[k] * (s_aw[k] - s_aw[k + 1]) +
-           0.5 * dtz[k] * rhoinv[k] * (sd_aw[k] - sd_aw[k + 1]);
-    c[k] = -dtz[k] * khdz[k + 1] * rhoinv[k] - 0.5 * dtz[k] * rhoinv[k] * s_aw[k + 1] -
-           0.5 * dtz[k] * rhoinv[k] * sd_aw[k + 1];
+    a[k] = -dtz[k] * khdz[k] * rhoinv[k] + real(0.5) * dtz[k] * rhoinv[k] * s_aw[k] + real(0.5) * dtz[k] * rhoinv[k] * sd_aw[k];
+    b[k] = real(1.) + dtz[k] * (khdz[k] + khdz[k + 1]) * rhoinv[k] + real(0.5) * dtz[k] * rhoinv[k] * (s_aw[k] - s_aw[k + 1]) +
+           real(0.5) * dtz[k] * rhoinv[k] * (sd_aw[k] - sd_aw[k + 1]);
+    c[k] = -dtz[k] * khdz[k + 1] * rhoinv[k] - real(0.5) * dtz[k] * rhoinv[k] * s_aw[k + 1] -
+           real(0.5) * dtz[k] * rhoinv[k] * sd_aw[k + 1];
     d[k] = thl[k] + I.tcd[k] * delt + dtz[k] * rhoinv[k] * (I.s_awthl[k] - I.s_awthl[k + 1]) +
            dtz[k] * rhoinv[k] * (I.sd_awthl[k] - I.sd_awthl[k + 1]) + I.diss_heat[k] * delt +
            I.sub_thl[k] * delt + I.det_thl[k] * delt;
   }
-  a[kte] = 0.;
-  b[kte] = 1.;
-  c[kte] = 0.;
+  a[kte] = real(0.);
+  b[kte] = real(1.);
+  c[kte] = real(0.);
   d[kte] = thl[kte];
   tridiag2(kte, a, b, c, d, x, cppmpas_cw_);
   for (int k = kts; k <= kte; ++k) thl[k] = x[k];
@@ -1403,25 +1429,25 @@ CPPMPAS_HD inline void mynn_tendencies(const Const& C, int kte, const TendIn& I,
     {
       const int k = kts;
       a[k] = -dtz[k] * khdz[k] * rhoinv[k];
-      b[k] = 1. + dtz[k] * (khdz[k + 1] + khdz[k]) * rhoinv[k] - 0.5 * dtz[k] * rhoinv[k] * s_aw[k + 1] -
-             0.5 * dtz[k] * rhoinv[k] * sd_aw[k + 1];
-      c[k] = -dtz[k] * khdz[k + 1] * rhoinv[k] - 0.5 * dtz[k] * rhoinv[k] * s_aw[k + 1] -
-             0.5 * dtz[k] * rhoinv[k] * sd_aw[k + 1];
+      b[k] = real(1.) + dtz[k] * (khdz[k + 1] + khdz[k]) * rhoinv[k] - real(0.5) * dtz[k] * rhoinv[k] * s_aw[k + 1] -
+             real(0.5) * dtz[k] * rhoinv[k] * sd_aw[k + 1];
+      c[k] = -dtz[k] * khdz[k + 1] * rhoinv[k] - real(0.5) * dtz[k] * rhoinv[k] * s_aw[k + 1] -
+             real(0.5) * dtz[k] * rhoinv[k] * sd_aw[k + 1];
       d[k] = sqw[k] + dtz[k] * rhosfc * I.flq * rhoinv[k] + I.qcd[k] * delt - dtz[k] * rhoinv[k] * I.s_awqt[k + 1] -
              dtz[k] * rhoinv[k] * I.sd_awqt[k + 1];
     }
     for (int k = kts + 1; k <= kte - 1; ++k) {  // BS:3364
-      a[k] = -dtz[k] * khdz[k] * rhoinv[k] + 0.5 * dtz[k] * rhoinv[k] * s_aw[k] + 0.5 * dtz[k] * rhoinv[k] * sd_aw[k];
-      b[k] = 1. + dtz[k] * (khdz[k] + khdz[k + 1]) * rhoinv[k] + 0.5 * dtz[k] * rhoinv[k] * (s_aw[k] - s_aw[k + 1]) +
-             0.5 * dtz[k] * rhoinv[k] * (sd_aw[k] - sd_aw[k + 1]);
-      c[k] = -dtz[k] * khdz[k + 1] * rhoinv[k] - 0.5 * dtz[k] * rhoinv[k] * s_aw[k + 1] -
-             0.5 * dtz[k] * rhoinv[k] * sd_aw[k + 1];
+      a[k] = -dtz[k] * khdz[k] * rhoinv[k] + real(0.5) * dtz[k] * rhoinv[k] * s_aw[k] + real(0.5) * dtz[k] * rhoinv[k] * sd_aw[k];
+      b[k] = real(1.) + dtz[k] * (khdz[k] + khdz[k + 1]) * rhoinv[k] + real(0.5) * dtz[k] * rhoinv[k] * (s_aw[k] - s_aw[k + 1]) +
+             real(0.5) * dtz[k] * rhoinv[k] * (sd_aw[k] - sd_aw[k + 1]);
+      c[k] = -dtz[k] * khdz[k + 1] * rhoinv[k] - real(0.5) * dtz[k] * rhoinv[k] * s_aw[k + 1] -
+             real(0.5) * dtz[k] * rhoinv[k] * sd_aw[k + 1];
       d[k] = sqw[k] + I.qcd[k] * delt + dtz[k] * rhoinv[k] * (I.s_awqt[k] - I.s_awqt[k + 1]) +
              dtz[k] * rhoinv[k] * (I.sd_awqt[k] - I.sd_awqt[k + 1]);
     }
-    a[kte] = 0.;  // BS:3375
-    b[kte] = 1.;
-    c[kte] = 0.;
+    a[kte] = real(0.);  // BS:3375
+    b[kte] = real(1.);
+    c[kte] = real(0.);
     d[kte] = sqw[kte];
     tridiag2(kte, a, b, c, d, sqw2, cppmpas_cw_);
   }
@@ -1432,25 +1458,25 @@ CPPMPAS_HD inline void mynn_tendencies(const Const& C, int kte, const TendIn& I,
   } else if (I.bl_mynn_cloudmix && I.FLAG_QC) {
     const int k = kts;
     a[k] = -dtz[k] * khdz[k] * rhoinv[k];
-    b[k] = 1. + dtz[k] * (khdz[k + 1] + khdz[k]) * rhoinv[k] - 0.5 * dtz[k] * rhoinv[k] * s_aw[k + 1] -
-           0.5 * dtz[k] * rhoinv[k] * sd_aw[k + 1];
-    c[k] = -dtz[k] * khdz[k + 1] * rhoinv[k] - 0.5 * dtz[k] * rhoinv[k] * s_aw[k + 1] -
-           0.5 * dtz[k] * rhoinv[k] * sd_aw[k + 1];
+    b[k] = real(1.) + dtz[k] * (khdz[k + 1] + khdz[k]) * rhoinv[k] - real(0.5) * dtz[k] * rhoinv[k] * s_aw[k + 1] -
+           real(0.5) * dtz[k] * rhoinv[k] * sd_aw[k + 1];
+    c[k] = -dtz[k] * khdz[k + 1] * rhoinv[k] - real(0.5) * dtz[k] * rhoinv[k] * s_aw[k + 1] -
+           real(0.5) * dtz[k] * rhoinv[k] * sd_aw[k + 1];
     d[k] = I.sqc[k] + dtz[k] * rhosfc * I.flqc * rhoinv[k] + I.qcd[k] * delt - dtz[k] * rhoinv[k] * I.s_awqc[k + 1] -
            dtz[k] * rhoinv[k] * I.sd_awqc[k + 1] + I.det_sqc[k] * delt;
     for (int kk = kts + 1; kk <= kte - 1; ++kk) {
       const int q = kk;
-      a[q] = -dtz[q] * khdz[q] * rhoinv[q] + 0.5 * dtz[q] * rhoinv[q] * s_aw[q] + 0.5 * dtz[q] * rhoinv[q] * sd_aw[q];
-      b[q] = 1. + dtz[q] * (khdz[q] + khdz[q + 1]) * rhoinv[q] +
-             0.5 * dtz[q] * rhoinv[q] * (s_aw[q] - s_aw[q + 1]) + 0.5 * dtz[q] * rhoinv[q] * (sd_aw[q] - sd_aw[q + 1]);
-      c[q] = -dtz[q] * khdz[q + 1] * rhoinv[q] - 0.5 * dtz[q] * rhoinv[q] * s_aw[q + 1] -
-             0.5 * dtz[q] * rhoinv[q] * sd_aw[q + 1];
+      a[q] = -dtz[q] * khdz[q] * rhoinv[q] + real(0.5) * dtz[q] * rhoinv[q] * s_aw[q] + real(0.5) * dtz[q] * rhoinv[q] * sd_aw[q];
+      b[q] = real(1.) + dtz[q] * (khdz[q] + khdz[q + 1]) * rhoinv[q] +
+             real(0.5) * dtz[q] * rhoinv[q] * (s_aw[q] - s_aw[q + 1]) + real(0.5) * dtz[q] * rhoinv[q] * (sd_aw[q] - sd_aw[q + 1]);
+      c[q] = -dtz[q] * khdz[q + 1] * rhoinv[q] - real(0.5) * dtz[q] * rhoinv[q] * s_aw[q + 1] -
+             real(0.5) * dtz[q] * rhoinv[q] * sd_aw[q + 1];
       d[q] = I.sqc[q] + I.qcd[q] * delt + dtz[q] * rhoinv[q] * (I.s_awqc[q] - I.s_awqc[q + 1]) +
              dtz[q] * rhoinv[q] * (I.sd_awqc[q] - I.sd_awqc[q + 1]) + I.det_sqc[q] * delt;
     }
-    a[kte] = 0.;
-    b[kte] = 1.;
-    c[kte] = 0.;
+    a[kte] = real(0.);
+    b[kte] = real(1.);
+    c[kte] = real(0.);
     d[kte] = I.sqc[kte];
     tridiag2(kte, a, b, c, d, sqc2, cppmpas_cw_);
   } else {
@@ -1464,27 +1490,27 @@ CPPMPAS_HD inline void mynn_tendencies(const Const& C, int kte, const TendIn& I,
   {
     const int k = kts;
     real qvflux = I.flqv;  // BS:3470
-    if (qvflux < 0.0) qvflux = fmx(qvflux, (fmn(0.9 * I.sqv[kts] - 1e-8, 0.0) / dtz[kts]));
+    if (qvflux < real(0.0)) qvflux = fmx(qvflux, (fmn(real(0.9) * I.sqv[kts] - real(1e-8), real(0.0)) / dtz[kts]));
     a[k] = -dtz[k] * khdz[k] * rhoinv[k];
-    b[k] = 1. + dtz[k] * (khdz[k + 1] + khdz[k]) * rhoinv[k] - 0.5 * dtz[k] * rhoinv[k] * s_aw[k + 1] -
-           0.5 * dtz[k] * rhoinv[k] * sd_aw[k + 1];
-    c[k] = -dtz[k] * khdz[k + 1] * rhoinv[k] - 0.5 * dtz[k] * rhoinv[k] * s_aw[k + 1] -
-           0.5 * dtz[k] * rhoinv[k] * sd_aw[k + 1];
+    b[k] = real(1.) + dtz[k] * (khdz[k + 1] + khdz[k]) * rhoinv[k] - real(0.5) * dtz[k] * rhoinv[k] * s_aw[k + 1] -
+           real(0.5) * dtz[k] * rhoinv[k] * sd_aw[k + 1];
+    c[k] = -dtz[k] * khdz[k + 1] * rhoinv[k] - real(0.5) * dtz[k] * rhoinv[k] * s_aw[k + 1] -
+           real(0.5) * dtz[k] * rhoinv[k] * sd_aw[k + 1];
     d[k] = I.sqv[k] + dtz[k] * rhosfc * qvflux * rhoinv[k] + I.qcd[k] * delt - dtz[k] * rhoinv[k] * I.s_awqv[k + 1] -
            dtz[k] * rhoinv[k] * I.sd_awqv[k + 1] + I.sub_sqv[k] * delt + I.det_sqv[k] * delt;
   }
   for (int k = kts + 1; k <= kte - 1; ++k) {
-    a[k] = -dtz[k] * khdz[k] * rhoinv[k] + 0.5 * dtz[k] * rhoinv[k] * s_aw[k] + 0.5 * dtz[k] * rhoinv[k] * sd_aw[k];
-    b[k] = 1. + dtz[k] * (khdz[k] + khdz[k + 1]) * rhoinv[k] + 0.5 * dtz[k] * rhoinv[k] * (s_aw[k] - s_aw[k + 1]) +
-           0.5 * dtz[k] * rhoinv[k] * (sd_aw[k] - sd_aw[k + 1]);
-    c[k] = -dtz[k] * khdz[k + 1] * rhoinv[k] - 0.5 * dtz[k] * rhoinv[k] * s_aw[k + 1] -
-           0.5 * dtz[k] * rhoinv[k] * sd_aw[k + 1];
+    a[k] = -dtz[k] * khdz[k] * rhoinv[k] + real(0.5) * dtz[k] * rhoinv[k] * s_aw[k] + real(0.5) * dtz[k] * rhoinv[k] * sd_aw[k];
+    b[k] = real(1.) + dtz[k] * (khdz[k] + khdz[k + 1]) * rhoinv[k] + real(0.5) * dtz[k] * rhoinv[k] * (s_aw[k] - s_aw[k + 1]) +
+           real(0.5) * dtz[k] * rhoinv[k] * (sd_aw[k] - sd_aw[k + 1]);
+    c[k] = -dtz[k] * khdz[k + 1] * rhoinv[k] - real(0.5) * dtz[k] * rhoinv[k] * s_aw[k + 1] -
+           real(0.5) * dtz[k] * rhoinv[k] * sd_aw[k + 1];
     d[k] = I.sqv[k] + I.qcd[k] * delt + dtz[k] * rhoinv[k] * (I.s_awqv[k] - I.s_awqv[k + 1]) +
            dtz[k] * rhoinv[k] * (I.sd_awqv[k] - I.sd_awqv[k + 1]) + I.sub_sqv[k] * delt + I.det_sqv[k] * delt;
   }
-  a[kte] = 0.;
-  b[kte] = 1.;
-  c[kte] = 0.;
+  a[kte] = real(0.);
+  b[kte] = real(1.);
+  c[kte] = real(0.);
   d[kte] = I.sqv[kte];
   tridiag2(kte, a, b, c, d, sqv2, cppmpas_cw_);
   }
@@ -1494,19 +1520,19 @@ CPPMPAS_HD inline void mynn_tendencies(const Const& C, int kte, const TendIn& I,
     {
       const int k = kts;
       a[k] = -dtz[k] * khdz[k] * rhoinv[k];
-      b[k] = 1. + dtz[k] * (khdz[k + 1] + khdz[k]) * rhoinv[k];
+      b[k] = real(1.) + dtz[k] * (khdz[k + 1] + khdz[k]) * rhoinv[k];
       c[k] = -dtz[k] * khdz[k + 1] * rhoinv[k];
       d[k] = I.sqi[k];
     }
     for (int k = kts + 1; k <= kte - 1; ++k) {
       a[k] = -dtz[k] * khdz[k] * rhoinv[k];
-      b[k] = 1. + dtz[k] * (khdz[k] + khdz[k + 1]) * rhoinv[k];
+      b[k] = real(1.) + dtz[k] * (khdz[k] + khdz[k + 1]) * rhoinv[k];
       c[k] = -dtz[k] * khdz[k + 1] * rhoinv[k];
       d[k] = I.sqi[k];
     }
-    a[kte] = 0.;
-    b[kte] = 1.;
-    c[kte] = 0.;
+    a[kte] = real(0.);
+    b[kte] = real(1.);
+    c[kte] = real(0.);
     d[kte] = I.sqi[kte];
     tridiag2(kte, a, b, c, d, sqi2, cppmpas_cw_);
   } else {
@@ -1520,20 +1546,20 @@ CPPMPAS_HD inline void mynn_tendencies(const Const& C, int kte, const TendIn& I,
     {
       const int k = kts;
       a[k] = -dtz[k] * khdz[k] * rhoinv[k];
-      b[k] = 1. + dtz[k] * (khdz[k + 1] + khdz[k]) * rhoinv[k] - 0.5 * dtz[k] * rhoinv[k] * s_aw[k + 1] * nonloc;
-      c[k] = -dtz[k] * khdz[k + 1] * rhoinv[k] - 0.5 * dtz[k] * rhoinv[k] * s_aw[k + 1] * nonloc;
+      b[k] = real(1.) + dtz[k] * (khdz[k + 1] + khdz[k]) * rhoinv[k] - real(0.5) * dtz[k] * rhoinv[k] * s_aw[k + 1] * nonloc;
+      c[k] = -dtz[k] * khdz[k + 1] * rhoinv[k] - real(0.5) * dtz[k] * rhoinv[k] * s_aw[k + 1] * nonloc;
       d[k] = I.qni[k] - dtz[k] * rhoinv[k] * I.s_awqni[k + 1] * nonloc;
     }
     for (int k = kts + 1; k <= kte - 1; ++k) {
-      a[k] = -dtz[k] * khdz[k] * rhoinv[k] + 0.5 * dtz[k] * rhoinv[k] * s_aw[k] * nonloc;
-      b[k] = 1. + dtz[k] * (khdz[k] + khdz[k + 1]) * rhoinv[k] +
-             0.5 * dtz[k] * rhoinv[k] * (s_aw[k] - s_aw[k + 1]) * nonloc;
-      c[k] = -dtz[k] * khdz[k + 1] * rhoinv[k] - 0.5 * dtz[k] * rhoinv[k] * s_aw[k + 1] * nonloc;
+      a[k] = -dtz[k] * khdz[k] * rhoinv[k] + real(0.5) * dtz[k] * rhoinv[k] * s_aw[k] * nonloc;
+      b[k] = real(1.) + dtz[k] * (khdz[k] + khdz[k + 1]) * rhoinv[k] +
+             real(0.5) * dtz[k] * rhoinv[k] * (s_aw[k] - s_aw[k + 1]) * nonloc;
+      c[k] = -dtz[k] * khdz[k + 1] * rhoinv[k] - real(0.5) * dtz[k] * rhoinv[k] * s_aw[k + 1] * nonloc;
       d[k] = I.qni[k] + dtz[k] * rhoinv[k] * (I.s_awqni[k] - I.s_awqni[k + 1]) * nonloc;
     }
-    a[kte] = 0.;
-    b[kte] = 1.;
-    c[kte] = 0.;
+    a[kte] = real(0.);
+    b[kte] = real(1.);
+    c[kte] = real(0.);
     d[kte] = I.qni[kte];
     tridiag2(kte, a, b, c, d, x, cppmpas_cw_);
     for (int k = kts; k <= kte; ++k) qni2[k] = x[k];
@@ -1548,20 +1574,20 @@ CPPMPAS_HD inline void mynn_tendencies(const Const& C, int kte, const TendIn& I,
     {
       const int k = kts;
       a[k] = -dtz[k] * khdz[k] * rhoinv[k];
-      b[k] = 1. + dtz[k] * (khdz[k + 1] + khdz[k]) * rhoinv[k] - 0.5 * dtz[k] * rhoinv[k] * s_aw[k + 1] * nonloc;
-      c[k] = -dtz[k] * khdz[k + 1] * rhoinv[k] - 0.5 * dtz[k] * rhoinv[k] * s_aw[k + 1] * nonloc;
+      b[k] = real(1.) + dtz[k] * (khdz[k + 1] + khdz[k]) * rhoinv[k] - real(0.5) * dtz[k] * rhoinv[k] * s_aw[k + 1] * nonloc;
+      c[k] = -dtz[k] * khdz[k + 1] * rhoinv[k] - real(0.5) * dtz[k] * rhoinv[k] * s_aw[k + 1] * nonloc;
       d[k] = I.qnc[k] - dtz[k] * rhoinv[k] * I.s_awqnc[k + 1] * nonloc;
     }
     for (int k = kts + 1; k <= kte - 1; ++k) {
-      a[k] = -dtz[k] * khdz[k] * rhoinv[k] + 0.5 * dtz[k] * rhoinv[k] * s_aw[k] * nonloc;
-      b[k] = 1. + dtz[k] * (khdz[k] + khdz[k + 1]) * rhoinv[k] +
-             0.5 * dtz[k] * rhoinv[k] * (s_aw[k] - s_aw[k + 1]) * nonloc;
-      c[k] = -dtz[k] * khdz[k + 1] * rhoinv[k] - 0.5 * dtz[k] * rhoinv[k] * s_aw[k + 1] * nonloc;
+      a[k] = -dtz[k] * khdz[k] * rhoinv[k] + real(0.5) * dtz[k] * rhoinv[k] * s_aw[k] * nonloc;
+      b[k] = real(1.) + dtz[k] * (khdz[k] + khdz[k + 1]) * rhoinv[k] +
+             real(0.5) * dtz[k] * rhoinv[k] * (s_aw[k] - s_aw[k + 1]) * nonloc;
+      c[k] = -dtz[k] * khdz[k + 1] * rhoinv[k] - real(0.5) * dtz[k] * rhoinv[k] * s_aw[k + 1] * nonloc;
       d[k] = I.qnc[k] + dtz[k] * rhoinv[k] * (I.s_awqnc[k] - I.s_awqnc[k + 1]) * nonloc;
     }
-    a[kte] = 0.;
-    b[kte] = 1.;
-    c[kte] = 0.;
+    a[kte] = real(0.);
+    b[kte] = real(1.);
+    c[kte] = real(0.);
     d[kte] = I.qnc[kte];
     tridiag2(kte, a, b, c, d, x, cppmpas_cw_);
     for (int k = kts; k <= kte; ++k) qnc2[k] = x[k];
@@ -1573,20 +1599,20 @@ CPPMPAS_HD inline void mynn_tendencies(const Const& C, int kte, const TendIn& I,
     {
       const int k = kts;
       a[k] = -dtz[k] * khdz[k] * rhoinv[k];
-      b[k] = 1. + dtz[k] * (khdz[k + 1] + khdz[k]) * rhoinv[k] - 0.5 * dtz[k] * rhoinv[k] * s_aw[k + 1] * nonloc;
-      c[k] = -dtz[k] * khdz[k + 1] * rhoinv[k] - 0.5 * dtz[k] * rhoinv[k] * s_aw[k + 1] * nonloc;
+      b[k] = real(1.) + dtz[k] * (khdz[k + 1] + khdz[k]) * rhoinv[k] - real(0.5) * dtz[k] * rhoinv[k] * s_aw[k + 1] * nonloc;
+      c[k] = -dtz[k] * khdz[k + 1] * rhoinv[k] - real(0.5) * dtz[k] * rhoinv[k] * s_aw[k + 1] * nonloc;
       d[k] = I.qnwfa[k] - dtz[k] * rhoinv[k] * I.s_awqnwfa[k + 1] * nonloc;
     }
     for (int k = kts + 1; k <= kte - 1; ++k) {
-      a[k] = -dtz[k] * khdz[k] * rhoinv[k] + 0.5 * dtz[k] * rhoinv[k] * s_aw[k] * nonloc;
-      b[k] = 1. + dtz[k] * (khdz[k] + khdz[k + 1]) * rhoinv[k] +
-             0.5 * dtz[k] * rhoinv[k] * (s_aw[k] - s_aw[k + 1]) * nonloc;
-      c[k] = -dtz[k] * khdz[k + 1] * rhoinv[k] - 0.5 * dtz[k] * rhoinv[k] * s_aw[k + 1] * nonloc;
+      a[k] = -dtz[k] * khdz[k] * rhoinv[k] + real(0.5) * dtz[k] * rhoinv[k] * s_aw[k] * nonloc;
+      b[k] = real(1.) + dtz[k] * (khdz[k] + khdz[k + 1]) * rhoinv[k] +
+             real(0.5) * dtz[k] * rhoinv[k] * (s_aw[k] - s_aw[k + 1]) * nonloc;
+      c[k] = -dtz[k] * khdz[k + 1] * rhoinv[k] - real(0.5) * dtz[k] * rhoinv[k] * s_aw[k + 1] * nonloc;
       d[k] = I.qnwfa[k] + dtz[k] * rhoinv[k] * (I.s_awqnwfa[k] - I.s_awqnwfa[k + 1]) * nonloc;
     }
-    a[kte] = 0.;
-    b[kte] = 1.;
-    c[kte] = 0.;
+    a[kte] = real(0.);
+    b[kte] = real(1.);
+    c[kte] = real(0.);
     d[kte] = I.qnwfa[kte];
     tridiag2(kte, a, b, c, d, x, cppmpas_cw_);
     for (int k = kts; k <= kte; ++k) qnwfa2[k] = x[k];
@@ -1598,44 +1624,44 @@ CPPMPAS_HD inline void mynn_tendencies(const Const& C, int kte, const TendIn& I,
     {
       const int k = kts;
       a[k] = -dtz[k] * khdz[k] * rhoinv[k];
-      b[k] = 1. + dtz[k] * (khdz[k + 1] + khdz[k]) * rhoinv[k] - 0.5 * dtz[k] * rhoinv[k] * s_aw[k + 1] * nonloc;
-      c[k] = -dtz[k] * khdz[k + 1] * rhoinv[k] - 0.5 * dtz[k] * rhoinv[k] * s_aw[k + 1] * nonloc;
+      b[k] = real(1.) + dtz[k] * (khdz[k + 1] + khdz[k]) * rhoinv[k] - real(0.5) * dtz[k] * rhoinv[k] * s_aw[k + 1] * nonloc;
+      c[k] = -dtz[k] * khdz[k + 1] * rhoinv[k] - real(0.5) * dtz[k] * rhoinv[k] * s_aw[k + 1] * nonloc;
       d[k] = I.qnifa[k] - dtz[k] * rhoinv[k] * I.s_awqnifa[k + 1] * nonloc;
     }
     for (int k = kts + 1; k <= kte - 1; ++k) {
-      a[k] = -dtz[k] * khdz[k] * rhoinv[k] + 0.5 * dtz[k] * rhoinv[k] * s_aw[k] * nonloc;
-      b[k] = 1. + dtz[k] * (khdz[k] + khdz[k + 1]) * rhoinv[k] +
-             0.5 * dtz[k] * rhoinv[k] * (s_aw[k] - s_aw[k + 1]) * nonloc;
-      c[k] = -dtz[k] * khdz[k + 1] * rhoinv[k] - 0.5 * dtz[k] * rhoinv[k] * s_aw[k + 1] * nonloc;
+      a[k] = -dtz[k] * khdz[k] * rhoinv[k] + real(0.5) * dtz[k] * rhoinv[k] * s_aw[k] * nonloc;
+      b[k] = real(1.) + dtz[k] * (khdz[k] + khdz[k + 1]) * rhoinv[k] +
+             real(0.5) * dtz[k] * rhoinv[k] * (s_aw[k] - s_aw[k + 1]) * nonloc;
+      c[k] = -dtz[k] * khdz[k + 1] * rhoinv[k] - real(0.5) * dtz[k] * rhoinv[k] * s_aw[k + 1] * nonloc;
       d[k] = I.qnifa[k] + dtz[k] * rhoinv[k] * (I.s_awqnifa[k] - I.s_awqnifa[k + 1]) * nonloc;
     }
-    a[kte] = 0.;
-    b[kte] = 1.;
-    c[kte] = 0.;
+    a[kte] = real(0.);
+    b[kte] = real(1.);
+    c[kte] = real(0.);
     d[kte] = I.qnifa[kte];
     tridiag2(kte, a, b, c, d, x, cppmpas_cw_);
     for (int k = kts; k <= kte; ++k) qnifa2[k] = x[k];
   } else {
     for (int k = kts; k <= kte; ++k) qnifa2[k] = I.qnifa[k];
   }
-  for (int k = kts; k <= kte; ++k) O.dozone[k] = 0.0;
+  for (int k = kts; k <= kte; ++k) O.dozone[k] = real(0.0);
 
   if (I.bl_mynn_mixqt) {  // BS:3858 the total water split into vapour and condensate
     for (int k = kts; k <= kte; ++k) {
       const real th_new = thl[k] + C.xlvcp / I.exner[k] * I.sqc[k] + C.xlscp / I.exner[k] * I.sqi[k];
       const real t = th_new * I.exner[k];
       const real qsat = qsat_blend(t, C.t0c, tice, p[k]);
-      if (I.sqc[k] > 0.0 || I.sqi[k] > 0.0) {  // initially saturated
+      if (I.sqc[k] > real(0.0) || I.sqi[k] > real(0.0)) {  // initially saturated
         sqv2[k] = fmn(sqw2[k], qsat);
         const real portion_qc = I.sqc[k] / (I.sqc[k] + I.sqi[k]);
         const real portion_qi = I.sqi[k] / (I.sqc[k] + I.sqi[k]);
-        const real condensate = fmx(sqw2[k] - qsat, 0.0);
+        const real condensate = fmx(sqw2[k] - qsat, real(0.0));
         sqc2[k] = condensate * portion_qc;
         sqi2[k] = condensate * portion_qi;
       } else {  // initially unsaturated
         sqv2[k] = sqw2[k];
-        sqi2[k] = 0.0;
-        sqc2[k] = 0.0;
+        sqi2[k] = real(0.0);
+        sqc2[k] = real(0.0);
       }
     }
   }
@@ -1643,38 +1669,38 @@ CPPMPAS_HD inline void mynn_tendencies(const Const& C, int kte, const TendIn& I,
   for (int k = kts; k <= kte; ++k) O.dqv[k] = (sqv2[k] - I.sqv[k]) / delt;  // BS:3891
   if (!I.bl_mynn_cloudmix) {  // BS:3958 the cloud species not mixed
     for (int k = kts; k <= kte; ++k) {
-      O.dqc[k] = 0.;
-      O.dqnc[k] = 0.;
-      O.dqi[k] = 0.;
-      O.dqni[k] = 0.;
-      O.dqs[k] = 0.;
+      O.dqc[k] = real(0.);
+      O.dqnc[k] = real(0.);
+      O.dqi[k] = real(0.);
+      O.dqni[k] = real(0.);
+      O.dqs[k] = real(0.);
     }
   } else {
   if (I.FLAG_QC) {  // BS:3896
     for (int k = kts; k <= kte; ++k) O.dqc[k] = (sqc2[k] - I.sqc[k]) / delt;
   } else {
-    for (int k = kts; k <= kte; ++k) O.dqc[k] = 0.;
+    for (int k = kts; k <= kte; ++k) O.dqc[k] = real(0.);
   }
   if (I.FLAG_QNC && I.bl_mynn_mixscalars) {  // BS:3915-3924
     for (int k = kts; k <= kte; ++k) O.dqnc[k] = (qnc2[k] - I.qnc[k]) / delt;
   } else {
-    for (int k = kts; k <= kte; ++k) O.dqnc[k] = 0.;
+    for (int k = kts; k <= kte; ++k) O.dqnc[k] = real(0.);
   }
   if (I.FLAG_QI) {
     for (int k = kts; k <= kte; ++k) O.dqi[k] = (sqi2[k] - I.sqi[k]) / delt;
   } else {
-    for (int k = kts; k <= kte; ++k) O.dqi[k] = 0.;
+    for (int k = kts; k <= kte; ++k) O.dqi[k] = real(0.);
   }
-  for (int k = kts; k <= kte; ++k) O.dqs[k] = 0.;  // BS:3943 (disabled)
+  for (int k = kts; k <= kte; ++k) O.dqs[k] = real(0.);  // BS:3943 (disabled)
   if (I.FLAG_QNI && I.bl_mynn_mixscalars) {
     for (int k = kts; k <= kte; ++k) O.dqni[k] = (qni2[k] - I.qni[k]) / delt;
   } else {
-    for (int k = kts; k <= kte; ++k) O.dqni[k] = 0.;
+    for (int k = kts; k <= kte; ++k) O.dqni[k] = real(0.);
   }
   }
   moisture_check(C, kte, delt, delp, I.exner, sqv2, sqc2, sqi2, sqs2, thl, O.dqv, O.dqc, O.dqi, O.dqs, O.dth);
   for (int k = kts; k <= kte; ++k)  // BS:3985
-    if (O.dozone[k] * delt + I.ozone[k] < 0.) O.dozone[k] = -I.ozone[k] * 0.99 / delt;
+    if (O.dozone[k] * delt + I.ozone[k] < real(0.)) O.dozone[k] = -I.ozone[k] * real(0.99) / delt;
   if (I.FLAG_QI) {  // BS:3994
     for (int k = kts; k <= kte; ++k)
       O.dth[k] = (thl[k] + C.xlvcp / I.exner[k] * sqc2[k] + C.xlscp / I.exner[k] * (sqi2[k] + I.sqs[k]) - I.th[k]) /
@@ -1690,21 +1716,21 @@ CPPMPAS_HD inline void mynn_tendencies(const Const& C, int kte, const TendIn& I,
     }
   } else {
     for (int k = kts; k <= kte; ++k) {
-      O.dqnwfa[k] = 0.;
-      O.dqnifa[k] = 0.;
+      O.dqnwfa[k] = real(0.);
+      O.dqnifa[k] = real(0.);
     }
   }
-  for (int k = kts; k <= kte; ++k) O.dqnbca[k] = 0.;  // BS:4040-4048 (FLAG_QNBCA = .false.)
+  for (int k = kts; k <= kte; ++k) O.dqnbca[k] = real(0.);  // BS:4040-4048 (FLAG_QNBCA = .false.)
 }
 
 // BS:4316-4340
 CPPMPAS_HD inline void retrieve_exchange_coeffs(int kte, const real* dfm, const real* dfh, const real* dz, real* K_m,
                                                 real* K_h) {
   const int kts = 1;
-  K_m[kts] = 0.;
-  K_h[kts] = 0.;
+  K_m[kts] = real(0.);
+  K_h[kts] = real(0.);
   for (int k = kts + 1; k <= kte; ++k) {
-    const real dzk = 0.5 * (dz[k] + dz[k - 1]);
+    const real dzk = real(0.5) * (dz[k] + dz[k - 1]);
     K_m[k] = dfm[k] * dzk;
     K_h[k] = dfh[k] * dzk;
   }
@@ -1714,12 +1740,12 @@ CPPMPAS_HD inline void retrieve_exchange_coeffs(int kte, const real* dfm, const 
 CPPMPAS_HD inline void get_pblh(int kte, real& zi, const real* thetav1D, const real* qke1D, const real* zw1D,
                                 const real* dz1D, real landsea, int& kzi) {
   const int kts = 1;
-  const real sbl_lim = 200., sbl_damp = 400.;
+  const real sbl_lim = real(200.), sbl_damp = real(400.);
   kzi = 2;  // BS:4513
   int k = kts + 1;
   int kthv = 1;
-  real minthv = 9.E9;
-  while (zw1D[k] <= 200.) {  // BS:4519
+  real minthv = real(9.E9);
+  while (zw1D[k] <= real(200.)) {  // BS:4519
     // no bound on k in MPAS: a column top at or below 200 m reads thetav1D(k) past kte (undefined)
     if (k > kte) {
       kernel_fail("get_pblh: the model top is at or below 200 m (MPAS reads thetav1D past kte there)");
@@ -1732,42 +1758,42 @@ CPPMPAS_HD inline void get_pblh(int kte, real& zi, const real* thetav1D, const r
     k = k + 1;
   }
   (void)kthv;
-  zi = 0.;
+  zi = real(0.);
   real delt_thv;
-  if ((landsea - 1.5) >= 0) {  // BS:4532
-    delt_thv = 1.0;
+  if ((landsea - real(1.5)) >= 0) {  // BS:4532
+    delt_thv = real(1.0);
   } else {
-    delt_thv = 1.25;
+    delt_thv = real(1.25);
   }
-  zi = 0.;
+  zi = real(0.);
   for (k = kts + 1; k <= kte - 1; ++k) {  // BS:4543
     if (thetav1D[k] >= (minthv + delt_thv)) {
       zi = zw1D[k] - dz1D[k - 1] *
-                         fmn((thetav1D[k] - (minthv + delt_thv)) / fmx(thetav1D[k] - thetav1D[k - 1], 1E-6), 1.0);
+                         fmn((thetav1D[k] - (minthv + delt_thv)) / fmx(thetav1D[k] - thetav1D[k - 1], real(1E-6)), real(1.0));
     }
     if (k == kte - 1) zi = zw1D[kts + 1];  // EXIT SAFEGUARD
-    if (zi != 0.0) break;
+    if (zi != real(0.0)) break;
   }
-  const real maxqke = fmx(qke1D[kts], 0.);  // BS:4560
-  real TKEeps = maxqke / 40.;
-  TKEeps = fmx(TKEeps, 0.02);
-  real PBLH_TKE = 0.;
+  const real maxqke = fmx(qke1D[kts], real(0.));  // BS:4560
+  real TKEeps = maxqke / real(40.);
+  TKEeps = fmx(TKEeps, real(0.02));
+  real PBLH_TKE = real(0.);
   for (k = kts + 1; k <= kte - 1; ++k) {  // BS:4569
-    const real qtke = fmx(qke1D[k] / 2., 0.);
-    const real qtkem1 = fmx(qke1D[k - 1] / 2., 0.);
+    const real qtke = fmx(qke1D[k] / real(2.), real(0.));
+    const real qtkem1 = fmx(qke1D[k - 1] / real(2.), real(0.));
     if (qtke <= TKEeps) {
-      PBLH_TKE = zw1D[k] - dz1D[k - 1] * fmn((TKEeps - qtke) / fmx(qtkem1 - qtke, 1E-6), 1.0);
+      PBLH_TKE = zw1D[k] - dz1D[k - 1] * fmn((TKEeps - qtke) / fmx(qtkem1 - qtke, real(1E-6)), real(1.0));
       PBLH_TKE = fmx(PBLH_TKE, zw1D[kts + 1]);
     }
     if (k == kte - 1) PBLH_TKE = zw1D[kts + 1];  // EXIT SAFEGUARD
-    if (PBLH_TKE != 0.) break;
+    if (PBLH_TKE != real(0.)) break;
   }
-  PBLH_TKE = fmn(PBLH_TKE, zi + 350.);  // BS:4591
-  PBLH_TKE = fmx(PBLH_TKE, fmx(zi - 350., 10.));
-  const real wt = .5 * libm::tanh((zi - sbl_lim) / sbl_damp) + .5;  // BS:4594
-  if (maxqke <= 0.05) {
+  PBLH_TKE = fmn(PBLH_TKE, zi + real(350.));  // BS:4591
+  PBLH_TKE = fmx(PBLH_TKE, fmx(zi - real(350.), real(10.)));
+  const real wt = real(.5) * libm::tanh((zi - sbl_lim) / sbl_damp) + real(.5);  // BS:4594
+  if (maxqke <= real(0.05)) {
   } else {
-    zi = PBLH_TKE * (1. - wt) + zi * wt;
+    zi = PBLH_TKE * (real(1.) - wt) + zi * wt;
   }
   for (k = kts + 1; k <= kte - 1; ++k) {  // BS:4603
     if (zw1D[k] >= zi) {
@@ -1780,20 +1806,20 @@ CPPMPAS_HD inline void get_pblh(int kte, real& zi, const real* thetav1D, const r
 // BS:5789-5846 (an out-of-line function in the object, condensation_edmf.isra.0)
 CPPMPAS_HD inline void condensation_edmf(const Const& C, real QT, real THL, real P, real zagl, real& THV, real& QC) {
   const int niter = 50;  // BS:5808
-  const real diff = 1.e-6;
+  const real diff = real(1.e-6);
   const real EXN = libm::pow(P / C.p1000mb, C.rcp);  // BS:5812
   for (int i = 1; i <= niter; ++i) {
     const real T = EXN * THL + C.xlvcp * QC;
     const real QS = qsat_blend(T, C.t0c, tice, P);
     const real QCOLD = QC;
-    QC = 0.5 * QC + 0.5 * fmx((QT - QS), 0.);
+    QC = real(0.5) * QC + real(0.5) * fmx((QT - QS), real(0.));
     if (fabs_(QC - QCOLD) < diff) break;
   }
   const real T = EXN * THL + C.xlvcp * QC;  // BS:5822
   const real QS = qsat_blend(T, C.t0c, tice, P);
-  QC = fmx(QT - QS, 0.);
-  if (zagl < 100.) QC = 0.;  // BS:5827
-  THV = (THL + C.xlvcp * QC) * (1. + QT * (C.rvovrd - 1.) - C.rvovrd * QC);  // BS:5830
+  QC = fmx(QT - QS, real(0.));
+  if (zagl < real(100.)) QC = real(0.);  // BS:5827
+  THV = (THL + C.xlvcp * QC) * (real(1.) + QT * (C.rvovrd - real(1.)) - C.rvovrd * QC);  // BS:5830
 }
 
 // BS:4637-5785 DMP_mf with momentum_opt = bl_mynn_edmf_mom, tke_opt = bl_mynn_edmf_tke, scalar_opt =
@@ -1848,96 +1874,96 @@ CPPMPAS_HD inline void dmp_mf(const Const& C, int kte, const MfIn& I, const MfOu
   CPPMPAS_COLUMN_ARRAY(real, envm_sqc, KM)
   CPPMPAS_COLUMN_ARRAY(real, envm_u, KM)
   CPPMPAS_COLUMN_ARRAY(real, envm_v, KM)
-  const real Atot = 0.10, lmax = 1000., lmin = 300., dlmin = 0., dcut = 1.2;  // BS:4752-4758
-  const real cf_thresh = 0.5, fluxportion = 0.75, dzpmax = 300., pgfac = 0.00;
+  const real Atot = real(0.10), lmax = real(1000.), lmin = real(300.), dlmin = real(0.), dcut = real(1.2);  // BS:4752-4758
+  const real cf_thresh = real(0.5), fluxportion = real(0.75), dzpmax = real(300.), pgfac = real(0.00);
   for (int k = kts; k <= kte + 1; ++k)  // BS:4836-4855
     for (int i = 1; i <= NUP; ++i) {
-      UPW[k][i] = 0.;
-      UPTHL[k][i] = 0.;
-      UPTHV[k][i] = 0.;
-      UPQT[k][i] = 0.;
-      UPA[k][i] = 0.;
-      UPU[k][i] = 0.;
-      UPV[k][i] = 0.;
-      UPQC[k][i] = 0.;
-      UPQKE[k][i] = 0.;
-      UPQNC[k][i] = 0.;
-      UPQNI[k][i] = 0.;
-      UPQNWFA[k][i] = 0.;
-      UPQNIFA[k][i] = 0.;
-      UPQNBCA[k][i] = 0.;
-      if (k <= kte) ENT[k][i] = 0.001;
+      UPW[k][i] = real(0.);
+      UPTHL[k][i] = real(0.);
+      UPTHV[k][i] = real(0.);
+      UPQT[k][i] = real(0.);
+      UPA[k][i] = real(0.);
+      UPU[k][i] = real(0.);
+      UPV[k][i] = real(0.);
+      UPQC[k][i] = real(0.);
+      UPQKE[k][i] = real(0.);
+      UPQNC[k][i] = real(0.);
+      UPQNI[k][i] = real(0.);
+      UPQNWFA[k][i] = real(0.);
+      UPQNIFA[k][i] = real(0.);
+      UPQNBCA[k][i] = real(0.);
+      if (k <= kte) ENT[k][i] = real(0.001);
     }
   for (int k = kts; k <= kte; ++k) {  // BS:4857-4862
-    O.edmf_a[k] = 0.;
-    O.edmf_w[k] = 0.;
-    O.edmf_qt[k] = 0.;
-    O.edmf_thl[k] = 0.;
-    O.edmf_ent[k] = 0.;
-    O.edmf_qc[k] = 0.;
+    O.edmf_a[k] = real(0.);
+    O.edmf_w[k] = real(0.);
+    O.edmf_qt[k] = real(0.);
+    O.edmf_thl[k] = real(0.);
+    O.edmf_ent[k] = real(0.);
+    O.edmf_qc[k] = real(0.);
   }
   for (int k = kts; k <= kte + 1; ++k) {  // BS:4868-4880
-    O.s_aw[k] = 0.;
-    O.s_awthl[k] = 0.;
-    O.s_awqt[k] = 0.;
-    O.s_awqv[k] = 0.;
-    O.s_awqc[k] = 0.;
-    O.s_awu[k] = 0.;
-    O.s_awv[k] = 0.;
-    O.s_awqke[k] = 0.;
-    O.s_awqnc[k] = 0.;
-    O.s_awqni[k] = 0.;
-    O.s_awqnwfa[k] = 0.;
-    O.s_awqnifa[k] = 0.;
-    O.s_awqnbca[k] = 0.;
+    O.s_aw[k] = real(0.);
+    O.s_awthl[k] = real(0.);
+    O.s_awqt[k] = real(0.);
+    O.s_awqv[k] = real(0.);
+    O.s_awqc[k] = real(0.);
+    O.s_awu[k] = real(0.);
+    O.s_awv[k] = real(0.);
+    O.s_awqke[k] = real(0.);
+    O.s_awqnc[k] = real(0.);
+    O.s_awqni[k] = real(0.);
+    O.s_awqnwfa[k] = real(0.);
+    O.s_awqnifa[k] = real(0.);
+    O.s_awqnbca[k] = real(0.);
   }
   for (int k = kts; k <= kte; ++k) {  // BS:4886-4894
-    O.sub_thl[k] = 0.;
-    O.sub_sqv[k] = 0.;
-    O.sub_u[k] = 0.;
-    O.sub_v[k] = 0.;
-    O.det_thl[k] = 0.;
-    O.det_sqv[k] = 0.;
-    O.det_sqc[k] = 0.;
-    O.det_u[k] = 0.;
-    O.det_v[k] = 0.;
+    O.sub_thl[k] = real(0.);
+    O.sub_sqv[k] = real(0.);
+    O.sub_u[k] = real(0.);
+    O.sub_v[k] = real(0.);
+    O.det_thl[k] = real(0.);
+    O.det_sqv[k] = real(0.);
+    O.det_sqc[k] = real(0.);
+    O.det_u[k] = real(0.);
+    O.det_v[k] = real(0.);
   }
   real nup2 = NUP;  // BS:4895
-  real maxw = 0.0;  // BS:4899
-  real cloud_base = 9000.0;
+  real maxw = real(0.0);  // BS:4899
+  real cloud_base = real(9000.0);
   int k50 = 0;
   for (int k = 1; k <= kte - 1; ++k) {  // BS:4901
-    if (zw[k] > pblh + 500.) break;
+    if (zw[k] > pblh + real(500.)) break;
     real wpbl = I.w[k];
-    if (I.w[k] < 0.) wpbl = 2. * I.w[k];
+    if (I.w[k] < real(0.)) wpbl = real(2.) * I.w[k];
     maxw = fmx(maxw, fabs_(wpbl));
-    if (zw[k] <= 50.) k50 = k;
+    if (zw[k] <= real(50.)) k50 = k;
     const real qc_sgs = fmx(I.qc[k], O.qc_bl1d[k]);
-    if (qc_sgs > 1E-5 && (O.cldfra_bl1d[k] >= 0.5) && cloud_base == 9000.0) cloud_base = 0.5 * (zw[k] + zw[k + 1]);
+    if (qc_sgs > real(1E-5) && (O.cldfra_bl1d[k] >= real(0.5)) && cloud_base == real(9000.0)) cloud_base = real(0.5) * (zw[k] + zw[k + 1]);
   }
-  maxw = fmx(0., maxw - 1.0);  // BS:4919
-  real Psig_w = fmx(0.0, 1.0 - maxw);
+  maxw = fmx(real(0.), maxw - real(1.0));  // BS:4919
+  real Psig_w = fmx(real(0.0), real(1.0) - maxw);
   Psig_w = fmn(Psig_w, I.Psig_shcu);
   real fltv2 = fltv;  // BS:4924
-  if (Psig_w == 0.0 && fltv > 0.0) fltv2 = -1. * fltv;
+  if (Psig_w == real(0.0) && fltv > real(0.0)) fltv2 = -real(1.) * fltv;
   bool superadiabatic = false;  // BS:4929
   real hux;
-  if ((landsea - 1.5) >= 0) {
-    hux = -0.001;
+  if ((landsea - real(1.5)) >= 0) {
+    hux = -real(0.001);
   } else {
-    hux = -0.005;
+    hux = -real(0.005);
   }
-  const real tvs = I.ts * (1.0 + C.p608 * I.qv[kts]);  // BS:4935
+  const real tvs = I.ts * (real(1.0) + C.p608 * I.qv[kts]);  // BS:4935
   for (int k = 1; k <= (k50 - 1 > 1 ? k50 - 1 : 1); ++k) {
     if (k == 1) {
-      if ((I.thv[k] - tvs) / (0.5 * dz[k]) < hux) {
+      if ((I.thv[k] - tvs) / (real(0.5) * dz[k]) < hux) {
         superadiabatic = true;
       } else {
         superadiabatic = false;
         break;
       }
     } else {
-      if ((I.thv[k] - I.thv[k - 1]) / (0.5 * (dz[k] + dz[k - 1])) < hux) {
+      if ((I.thv[k] - I.thv[k - 1]) / (real(0.5) * (dz[k] + dz[k - 1])) < hux) {
         superadiabatic = true;
       } else {
         superadiabatic = false;
@@ -1946,52 +1972,55 @@ CPPMPAS_HD inline void dmp_mf(const Const& C, int kte, const MfIn& I, const MfOu
     }
   }
   real maxwidth = fmn(dx * dcut, lmax);  // BS:4963
-  maxwidth = fmn(maxwidth, 1.1 * pblh);
-  if ((landsea - 1.5) < 0) {  // BS:4967
-    maxwidth = fmn(maxwidth, 0.5 * cloud_base);
+  maxwidth = fmn(maxwidth, real(1.1) * pblh);
+  if ((landsea - real(1.5)) < 0) {  // BS:4967
+    maxwidth = fmn(maxwidth, real(0.5) * cloud_base);
   } else {
-    maxwidth = fmn(maxwidth, 0.9 * cloud_base);
+    maxwidth = fmn(maxwidth, real(0.9) * cloud_base);
   }
-  const real wspd_pbl = __builtin_sqrt(fmx(I.u[kts] * I.u[kts] + I.v[kts] * I.v[kts], 0.01));  // BS:4973
+  const real wspd_pbl = msqrt(fmx(I.u[kts] * I.u[kts] + I.v[kts] * I.v[kts], real(0.01)));  // BS:4973
   (void)wspd_pbl;
   real width_flx;
-  if ((landsea - 1.5) < 0) {  // BS:4976
-    width_flx = fmx(fmn(1000. * (0.6 * libm::tanh((fltv - 0.040) / 0.04) + .5), 1000.), 0.);
+  if ((landsea - real(1.5)) < 0) {  // BS:4976
+    width_flx = fmx(fmn(real(1000.) * (real(0.6) * libm::tanh((fltv - real(0.040)) / real(0.04)) + real(.5)), real(1000.)), real(0.));
   } else {
-    width_flx = fmx(fmn(1000. * (0.6 * libm::tanh((fltv - 0.007) / 0.02) + .5), 1000.), 0.);
+    width_flx = fmx(fmn(real(1000.) * (real(0.6) * libm::tanh((fltv - real(0.007)) / real(0.02)) + real(.5)), real(1000.)), real(0.));
   }
   maxwidth = fmn(maxwidth, width_flx);  // BS:4981
   real minwidth = lmin;
-  if (maxwidth >= (lmax - 1.0) && fltv > 0.2) minwidth = lmin + dlmin * fmn((fltv - 0.2) / 0.3, 1.);
+  if (maxwidth >= (lmax - real(1.0)) && fltv > real(0.2)) minwidth = lmin + dlmin * fmn((fltv - real(0.2)) / real(0.3), real(1.));
   if (maxwidth <= minwidth) {  // BS:4987
     nup2 = 0;
-    maxwidth = 0.0;
+    maxwidth = real(0.0);
   }
   int ktop = 0;  // BS:4993
-  real ztop = 0.0;
-  real maxmf = 0.0;
-  real dl = 0.;
+  real ztop = real(0.0);
+  real maxmf = real(0.0);
+  real dl = real(0.);
   const real* thl = I.thl;
-  if (fltv2 > 0.002 && (maxwidth > minwidth) && superadiabatic) {  // BS:4998
-    real cn = 0.;
-    const real d = -1.9;
+  if (fltv2 > real(0.002) && (maxwidth > minwidth) && superadiabatic) {  // BS:4998
+    real cn = real(0.);
+    const real d = -real(1.9);
     dl = (maxwidth - minwidth) / real(NUP - 1);
-    for (int i = 1; i <= NUP; ++i) {  // BS:5004 (scalar pow)
+    for (int i = 1; i <= NUP; ++i) {  // BS:5004: the scalar pow in the double build; MPAS single vectorises the
+      // l**d of this loop (two _ZGVbN4vv_powf for i = 1..4, 5..8, the sum cn in order: __bl_mynn_subroutines_MOD_dmp_mf
+      // 0x2e112f, 0x2e11b7) and reuses them in the loop of BS:5030
       const real l = minwidth + dl * real(i - 1);
-      cn = cn + libm::pow(l, d) * (l * l) / (dx * dx) * dl;
+      const real ld = libm::kLanes == 4 ? libm::mvec_pow(l, d) : libm::pow(l, d);
+      cn = cn + ld * (l * l) / (dx * dx) * dl;
     }
     const real Cc = Atot / cn;  // BS:5009
     real acfac;
-    if ((landsea - 1.5) < 0) {  // BS:5012
-      acfac = .5 * libm::tanh((fltv2 - 0.02) / 0.05) + .5;
+    if ((landsea - real(1.5)) < 0) {  // BS:5012
+      acfac = real(.5) * libm::tanh((fltv2 - real(0.02)) / real(0.05)) + real(.5);
     } else {
-      acfac = .5 * libm::tanh((fltv2 - 0.01) / 0.03) + .5;
+      acfac = real(.5) * libm::tanh((fltv2 - real(0.01)) / real(0.03)) + real(.5);
     }
     real ac_wsp;
-    if (wspd_pbl <= 10.) {  // BS:5021
-      ac_wsp = 1.0;
+    if (wspd_pbl <= real(10.)) {  // BS:5021
+      ac_wsp = real(1.0);
     } else {
-      ac_wsp = 1.0 - fmn((wspd_pbl - 10.0) / 15., 1.0);
+      ac_wsp = real(1.0) - fmn((wspd_pbl - real(10.0)) / real(15.), real(1.0));
     }
     acfac = acfac * ac_wsp;
     for (int i = 1; i <= NUP; ++i) {  // BS:5030: _ZGVbN2vv_pow, four pairs (i = 1,2 / 3,4 / 5,6 / 7,8)
@@ -2000,31 +2029,31 @@ CPPMPAS_HD inline void dmp_mf(const Const& C, int kte, const MfIn& I, const MfOu
       UPA[1][i] = N * l * l / (dx * dx) * dl;
       UPA[1][i] = UPA[1][i] * acfac;
     }
-    const real z0 = 50.;  // BS:5042
-    const real pwmin = 0.1;
-    const real pwmax = 0.4;
-    const real wstar = fmx(1.E-2, libm::pow(C.gtr * fltv2 * pblh, onethird));  // BS:5046
-    const real qstar = fmx(flq, 1.0E-5) / wstar;
+    const real z0 = real(50.);  // BS:5042
+    const real pwmin = real(0.1);
+    const real pwmax = real(0.4);
+    const real wstar = fmx(real(1.E-2), libm::pow(C.gtr * fltv2 * pblh, onethird));  // BS:5046
+    const real qstar = fmx(flq, real(1.0E-5)) / wstar;
     const real thstar = flt / wstar;
-    const real csigma = 1.34;  // BS:5050-5054 (water and land)
+    const real csigma = real(1.34);  // BS:5050-5054 (water and land)
     real exc_fac;
-    if ((landsea - 1.5) >= 0) {  // BS:5059 (env_subs = .false.)
-      exc_fac = 0.58 * 4.0;
+    if ((landsea - real(1.5)) >= 0) {  // BS:5059 (env_subs = .false.)
+      exc_fac = real(0.58) * real(4.0);
     } else {
-      exc_fac = 0.58;
+      exc_fac = real(0.58);
     }
     exc_fac = exc_fac * ac_wsp;
     const real zp = libm::pow(z0 / pblh, onethird);  // BS:5071-5073: one pow
-    const real sigmaW = csigma * wstar * zp * (1 - 0.8 * z0 / pblh);
+    const real sigmaW = csigma * wstar * zp * (1 - real(0.8) * z0 / pblh);
     const real sigmaQT = csigma * qstar * zp;
     const real sigmaTH = csigma * thstar * zp;
-    const real wmin = fmn(sigmaW * pwmin, 0.1);  // BS:5077
-    const real wmax = fmn(sigmaW * pwmax, 0.5);
+    const real wmin = fmn(sigmaW * pwmin, real(0.1));  // BS:5077
+    const real wmax = fmn(sigmaW * pwmax, real(0.5));
     for (int i = 1; i <= NUP; ++i) {  // BS:5081
       UPW[1][i] = wmin + real(i) / real(NUP) * (wmax - wmin);
       UPU[1][i] = (I.u[kts] * dz[kts + 1] + I.u[kts + 1] * dz[kts]) / (dz[kts] + dz[kts + 1]);
       UPV[1][i] = (I.v[kts] * dz[kts + 1] + I.v[kts + 1] * dz[kts]) / (dz[kts] + dz[kts + 1]);
-      UPQC[1][i] = 0.0;
+      UPQC[1][i] = real(0.0);
       const real exc_heat = exc_fac * UPW[1][i] * sigmaTH / sigmaW;
       UPTHV[1][i] = (I.thv[kts] * dz[kts + 1] + I.thv[kts + 1] * dz[kts]) / (dz[kts] + dz[kts + 1]) + exc_heat;
       UPTHL[1][i] = (thl[kts] * dz[kts + 1] + thl[kts + 1] * dz[kts]) / (dz[kts] + dz[kts + 1]) + exc_heat;
@@ -2047,35 +2076,35 @@ CPPMPAS_HD inline void dmp_mf(const Const& C, int kte, const MfIn& I, const MfOu
     for (int k = kts; k <= kte - 1; ++k)  // BS:5124
       rhoz[k] = (I.rho[k] * dz[k + 1] + I.rho[k + 1] * dz[k]) / (dz[k + 1] + dz[k]);
     rhoz[kte] = I.rho[kte];
-    const real dxsa = 1. - fmn(fmx((12000.0 - dx) / (12000.0 - 3000.0), 0.), 1.);  // BS:5130
-    real dzp = 0.;
+    const real dxsa = real(1.) - fmn(fmx((real(12000.0) - dx) / (real(12000.0) - real(3000.0)), real(0.)), real(1.));  // BS:5130
+    real dzp = real(0.);
     for (int i = 1; i <= NUP; ++i) {  // BS:5133
-      real QCn = 0.;
+      real QCn = real(0.);
       int overshoot = 0;
       const real l = minwidth + dl * real(i - 1);
       for (int k = kts + 1; k <= kte - 1; ++k) {  // BS:5137
-        const real wmin_k = 0.3 + l * 0.0005;  // BS:5140
-        ENT[k][i] = 0.33 / (fmn(fmx(UPW[k - 1][i], wmin_k), 0.9) * l);
-        ENT[k][i] = fmx(ENT[k][i], 0.0003);
-        if (zw[k] >= fmn(pblh + 1500., 4000.)) ENT[k][i] = ENT[k][i] + (zw[k] - fmn(pblh + 1500., 4000.)) * 5.0E-6;
-        ENT[k][i] = ENT[k][i] * (1.0 - I.rstoch_col[k]);  // BS:5158
-        ENT[k][i] = fmn(ENT[k][i], 0.9 / (zw[k + 1] - zw[k]));
+        const real wmin_k = real(0.3) + l * real(0.0005);  // BS:5140
+        ENT[k][i] = real(0.33) / (fmn(fmx(UPW[k - 1][i], wmin_k), real(0.9)) * l);
+        ENT[k][i] = fmx(ENT[k][i], real(0.0003));
+        if (zw[k] >= fmn(pblh + real(1500.), real(4000.))) ENT[k][i] = ENT[k][i] + (zw[k] - fmn(pblh + real(1500.), real(4000.))) * real(5.0E-6);
+        ENT[k][i] = ENT[k][i] * (real(1.0) - I.rstoch_col[k]);  // BS:5158
+        ENT[k][i] = fmn(ENT[k][i], real(0.9) / (zw[k + 1] - zw[k]));
         const real Uk = (I.u[k] * dz[k + 1] + I.u[k + 1] * dz[k]) / (dz[k + 1] + dz[k]);  // BS:5163
         const real Ukm1 = (I.u[k - 1] * dz[k] + I.u[k] * dz[k - 1]) / (dz[k - 1] + dz[k]);
         const real Vk = (I.v[k] * dz[k + 1] + I.v[k + 1] * dz[k]) / (dz[k + 1] + dz[k]);
         const real Vkm1 = (I.v[k - 1] * dz[k] + I.v[k] * dz[k - 1]) / (dz[k - 1] + dz[k]);
         const real EntExp = ENT[k][i] * (zw[k + 1] - zw[k]);  // BS:5169
-        const real EntExm = EntExp * 0.3333;
-        const real QTn = UPQT[k - 1][i] * (1. - EntExp) + I.qt[k] * EntExp;
-        const real THLn = UPTHL[k - 1][i] * (1. - EntExp) + thl[k] * EntExp;
-        const real Un = UPU[k - 1][i] * (1. - EntExm) + I.u[k] * EntExm + dxsa * pgfac * (Uk - Ukm1);
-        const real Vn = UPV[k - 1][i] * (1. - EntExm) + I.v[k] * EntExm + dxsa * pgfac * (Vk - Vkm1);
-        const real QKEn = UPQKE[k - 1][i] * (1. - EntExp) + I.qke[k] * EntExp;
-        const real QNCn = UPQNC[k - 1][i] * (1. - EntExp) + I.qnc[k] * EntExp;
-        const real QNIn = UPQNI[k - 1][i] * (1. - EntExp) + I.qni[k] * EntExp;
-        const real QNWFAn = UPQNWFA[k - 1][i] * (1. - EntExp) + I.qnwfa[k] * EntExp;
-        const real QNIFAn = UPQNIFA[k - 1][i] * (1. - EntExp) + I.qnifa[k] * EntExp;
-        const real QNBCAn = UPQNBCA[k - 1][i] * (1. - EntExp) + I.qnbca[k] * EntExp;
+        const real EntExm = EntExp * real(0.3333);
+        const real QTn = UPQT[k - 1][i] * (real(1.) - EntExp) + I.qt[k] * EntExp;
+        const real THLn = UPTHL[k - 1][i] * (real(1.) - EntExp) + thl[k] * EntExp;
+        const real Un = UPU[k - 1][i] * (real(1.) - EntExm) + I.u[k] * EntExm + dxsa * pgfac * (Uk - Ukm1);
+        const real Vn = UPV[k - 1][i] * (real(1.) - EntExm) + I.v[k] * EntExm + dxsa * pgfac * (Vk - Vkm1);
+        const real QKEn = UPQKE[k - 1][i] * (real(1.) - EntExp) + I.qke[k] * EntExp;
+        const real QNCn = UPQNC[k - 1][i] * (real(1.) - EntExp) + I.qnc[k] * EntExp;
+        const real QNIn = UPQNI[k - 1][i] * (real(1.) - EntExp) + I.qni[k] * EntExp;
+        const real QNWFAn = UPQNWFA[k - 1][i] * (real(1.) - EntExp) + I.qnwfa[k] * EntExp;
+        const real QNIFAn = UPQNIFA[k - 1][i] * (real(1.) - EntExp) + I.qnifa[k] * EntExp;
+        const real QNBCAn = UPQNBCA[k - 1][i] * (real(1.) - EntExp) + I.qnbca[k] * EntExp;
         const real qc_ent = QCn;  // BS:5184
         const real qt_ent = QTn;
         const real thl_ent = THLn;
@@ -2084,61 +2113,61 @@ CPPMPAS_HD inline void dmp_mf(const Const& C, int kte, const MfIn& I, const MfOu
         condensation_edmf(C, QTn, THLn, Pk, zw[k + 1], THVn, QCn);
         const real THVk = (I.thv[k] * dz[k + 1] + I.thv[k + 1] * dz[k]) / (dz[k + 1] + dz[k]);  // BS:5211
         const real THVkm1 = (I.thv[k - 1] * dz[k] + I.thv[k] * dz[k - 1]) / (dz[k - 1] + dz[k]);
-        const real B = C.grav * (THVn / THVk - 1.0);  // BS:5215
+        const real B = C.grav * (THVn / THVk - real(1.0));  // BS:5215
         real BCOEFF;
-        if (B > 0.) {
-          BCOEFF = 0.15;
+        if (B > real(0.)) {
+          BCOEFF = real(0.15);
         } else {
-          BCOEFF = 0.2;
+          BCOEFF = real(0.2);
         }
         real Wn;
-        if (UPW[k - 1][i] < 0.2) {  // BS:5230
-          Wn = UPW[k - 1][i] + (-2. * ENT[k][i] * UPW[k - 1][i] + BCOEFF * B / fmx(UPW[k - 1][i], 0.2)) *
-                                   fmn(zw[k] - zw[k - 1], 250.);
+        if (UPW[k - 1][i] < real(0.2)) {  // BS:5230
+          Wn = UPW[k - 1][i] + (-real(2.) * ENT[k][i] * UPW[k - 1][i] + BCOEFF * B / fmx(UPW[k - 1][i], real(0.2))) *
+                                   fmn(zw[k] - zw[k - 1], real(250.));
         } else {
-          Wn = UPW[k - 1][i] + (-2. * ENT[k][i] * UPW[k - 1][i] + BCOEFF * B / UPW[k - 1][i]) *
-                                   fmn(zw[k] - zw[k - 1], 250.);
+          Wn = UPW[k - 1][i] + (-real(2.) * ENT[k][i] * UPW[k - 1][i] + BCOEFF * B / UPW[k - 1][i]) *
+                                   fmn(zw[k] - zw[k - 1], real(250.));
         }
-        if (Wn > UPW[k - 1][i] + fmn(1.25 * (zw[k] - zw[k - 1]) / 200., 2.0))  // BS:5237
-          Wn = UPW[k - 1][i] + fmn(1.25 * (zw[k] - zw[k - 1]) / 200., 2.0);
-        if (Wn < UPW[k - 1][i] - fmn(1.25 * (zw[k] - zw[k - 1]) / 200., 2.0))
-          Wn = UPW[k - 1][i] - fmn(1.25 * (zw[k] - zw[k - 1]) / 200., 2.0);
-        Wn = fmn(fmx(Wn, 0.0), 3.0);
-        if (k == kts + 1 && Wn == 0.) {  // BS:5248
+        if (Wn > UPW[k - 1][i] + fmn(real(1.25) * (zw[k] - zw[k - 1]) / real(200.), real(2.0)))  // BS:5237
+          Wn = UPW[k - 1][i] + fmn(real(1.25) * (zw[k] - zw[k - 1]) / real(200.), real(2.0));
+        if (Wn < UPW[k - 1][i] - fmn(real(1.25) * (zw[k] - zw[k - 1]) / real(200.), real(2.0)))
+          Wn = UPW[k - 1][i] - fmn(real(1.25) * (zw[k] - zw[k - 1]) / real(200.), real(2.0));
+        Wn = fmn(fmx(Wn, real(0.0)), real(3.0));
+        if (k == kts + 1 && Wn == real(0.)) {  // BS:5248
           nup2 = 0;
           break;
         }
-        if (Wn <= 0.0 && overshoot == 0) {  // BS:5264
+        if (Wn <= real(0.0) && overshoot == 0) {  // BS:5264
           overshoot = 1;
-          if (THVk - THVkm1 > 0.0) {
-            const real bvf = __builtin_sqrt(C.gtr * (THVk - THVkm1) / dz[k]);
+          if (THVk - THVkm1 > real(0.0)) {
+            const real bvf = msqrt(C.gtr * (THVk - THVkm1) / dz[k]);
             const real Frz = UPW[k - 1][i] / (bvf * dz[k]);
-            dzp = dz[k] * fmx(fmn(Frz, 1.0), 0.0);
+            dzp = dz[k] * fmx(fmn(Frz, real(1.0)), real(0.0));
           }
         } else {
           dzp = dz[k];
         }
-        const real aratio = fmn(UPA[k - 1][i] / (1. - UPA[k - 1][i]), 0.5);  // BS:5285
-        const real detturb = 0.00008;
-        const real oow = -0.060 / fmx(1.0, (0.5 * (Wn + UPW[k - 1][i])));
-        const real detrate = fmn(fmx(oow * (Wn - UPW[k - 1][i]) / dz[k], detturb), .0002);
-        const real detrateUV = fmn(fmx(oow * (Wn - UPW[k - 1][i]) / dz[k], detturb), .0001);
-        envm_thl[k] = envm_thl[k] + (0.5 * (thl_ent + UPTHL[k - 1][i]) - thl[k]) * detrate * aratio * fmn(dzp, dzpmax);
-        const real qv_ent = 0.5 * (fmx(qt_ent - qc_ent, 0.) + fmx(UPQT[k - 1][i] - UPQC[k - 1][i], 0.));
+        const real aratio = fmn(UPA[k - 1][i] / (real(1.) - UPA[k - 1][i]), real(0.5));  // BS:5285
+        const real detturb = real(0.00008);
+        const real oow = -real(0.060) / fmx(real(1.0), (real(0.5) * (Wn + UPW[k - 1][i])));
+        const real detrate = fmn(fmx(oow * (Wn - UPW[k - 1][i]) / dz[k], detturb), real(.0002));
+        const real detrateUV = fmn(fmx(oow * (Wn - UPW[k - 1][i]) / dz[k], detturb), real(.0001));
+        envm_thl[k] = envm_thl[k] + (real(0.5) * (thl_ent + UPTHL[k - 1][i]) - thl[k]) * detrate * aratio * fmn(dzp, dzpmax);
+        const real qv_ent = real(0.5) * (fmx(qt_ent - qc_ent, real(0.)) + fmx(UPQT[k - 1][i] - UPQC[k - 1][i], real(0.)));
         envm_sqv[k] = envm_sqv[k] + (qv_ent - I.qv[k]) * detrate * aratio * fmn(dzp, dzpmax);
-        if (UPQC[k - 1][i] > 1E-8) {  // BS:5293
+        if (UPQC[k - 1][i] > real(1E-8)) {  // BS:5293
           real qc_grid;
-          if (I.qc[k] > 1E-6) {
+          if (I.qc[k] > real(1E-6)) {
             qc_grid = I.qc[k];
           } else {
             qc_grid = O.cldfra_bl1d[k] * O.qc_bl1d[k];
           }
-          envm_sqc[k] = envm_sqc[k] + fmx(UPA[k - 1][i] * 0.5 * (QCn + UPQC[k - 1][i]) - qc_grid, 0.0) * detrate *
+          envm_sqc[k] = envm_sqc[k] + fmx(UPA[k - 1][i] * real(0.5) * (QCn + UPQC[k - 1][i]) - qc_grid, real(0.0)) * detrate *
                                           aratio * fmn(dzp, dzpmax);
         }
-        envm_u[k] = envm_u[k] + (0.5 * (Un + UPU[k - 1][i]) - I.u[k]) * detrateUV * aratio * fmn(dzp, dzpmax);
-        envm_v[k] = envm_v[k] + (0.5 * (Vn + UPV[k - 1][i]) - I.v[k]) * detrateUV * aratio * fmn(dzp, dzpmax);
-        if (Wn > 0.) {  // BS:5304
+        envm_u[k] = envm_u[k] + (real(0.5) * (Un + UPU[k - 1][i]) - I.u[k]) * detrateUV * aratio * fmn(dzp, dzpmax);
+        envm_v[k] = envm_v[k] + (real(0.5) * (Vn + UPV[k - 1][i]) - I.v[k]) * detrateUV * aratio * fmn(dzp, dzpmax);
+        if (Wn > real(0.)) {  // BS:5304
           UPW[k][i] = Wn;
           UPTHV[k][i] = THVn;
           UPTHL[k][i] = THLn;
@@ -2160,11 +2189,11 @@ CPPMPAS_HD inline void dmp_mf(const Const& C, int kte, const MfIn& I, const MfOu
       }
     }
   } else {
-    nup2 = 0.;  // BS:5352
+    nup2 = real(0.);  // BS:5352
   }
   ktop = ktop < kte - 1 ? ktop : kte - 1;  // BS:5355
   if (ktop == 0) {
-    ztop = 0.0;
+    ztop = real(0.0);
   } else {
     ztop = zw[ktop];
   }
@@ -2199,14 +2228,14 @@ CPPMPAS_HD inline void dmp_mf(const Const& C, int kte, const MfIn& I, const MfOu
         }
     }
     real flx1;
-    if (O.s_aw[kts + 1] != 0.) {  // BS:5425
-      dzi[kts] = 0.5 * (dz[kts] + dz[kts + 1]);
-      flx1 = fmx(O.s_aw[kts + 1] * (I.th[kts] - I.th[kts + 1]) / dzi[kts], 1.0e-5);
+    if (O.s_aw[kts + 1] != real(0.)) {  // BS:5425
+      dzi[kts] = real(0.5) * (dz[kts] + dz[kts + 1]);
+      flx1 = fmx(O.s_aw[kts + 1] * (I.th[kts] - I.th[kts + 1]) / dzi[kts], real(1.0e-5));
     } else {
-      flx1 = 0.0;
+      flx1 = real(0.0);
     }
-    real adjustment = 1.0;  // BS:5433
-    if (flx1 > fluxportion * flt / dz[kts] && flx1 > 0.0) {
+    real adjustment = real(1.0);  // BS:5433
+    if (flx1 > fluxportion * flt / dz[kts] && flx1 > real(0.0)) {
       adjustment = fluxportion * flt / dz[kts] / flx1;
       for (int k = kts; k <= kte + 1; ++k) {
         O.s_aw[k] = O.s_aw[k] * adjustment;
@@ -2237,7 +2266,7 @@ CPPMPAS_HD inline void dmp_mf(const Const& C, int kte, const MfIn& I, const MfOu
         O.edmf_qc[k] = O.edmf_qc[k] + rhoz[k] * UPA[k][i] * UPQC[k][i];
       }
     for (int k = kts; k <= kte - 1; ++k) {  // BS:5474
-      if (O.edmf_a[k] > 0.) {
+      if (O.edmf_a[k] > real(0.)) {
         O.edmf_w[k] = O.edmf_w[k] / O.edmf_a[k];
         O.edmf_qt[k] = O.edmf_qt[k] / O.edmf_a[k];
         O.edmf_thl[k] = O.edmf_thl[k] / O.edmf_a[k];
@@ -2250,16 +2279,16 @@ CPPMPAS_HD inline void dmp_mf(const Const& C, int kte, const MfIn& I, const MfOu
     for (int k = kts; k <= kte - 1; ++k) {  // BS:5584
       exneri[k] = (I.exner[k] * dz[k + 1] + I.exner[k + 1] * dz[k]) / (dz[k + 1] + dz[k]);
       edmf_th[k] = O.edmf_thl[k] + C.xlvcp / exneri[k] * O.edmf_qc[k];
-      dzi[k] = 0.5 * (dz[k] + dz[k + 1]);
+      dzi[k] = real(0.5) * (dz[k] + dz[k + 1]);
     }
     for (int k = kts + 1; k <= kte - 2; ++k) {  // BS:5593
       if (k > ktop) break;
-      if (0.5 * (O.edmf_qc[k] + O.edmf_qc[k - 1]) > 0.0 && (O.cldfra_bl1d[k] < cf_thresh)) {
+      if (real(0.5) * (O.edmf_qc[k] + O.edmf_qc[k - 1]) > real(0.0) && (O.cldfra_bl1d[k] < cf_thresh)) {
         const real Aup = (O.edmf_a[k] * dzi[k - 1] + O.edmf_a[k - 1] * dzi[k]) / (dzi[k - 1] + dzi[k]);
         const real QTp = (O.edmf_qt[k] * dzi[k - 1] + O.edmf_qt[k - 1] * dzi[k]) / (dzi[k - 1] + dzi[k]);
         // BS:5598 THp and BS:5603-5605 esat_blend / qsl are not used
         real QCp;
-        if (O.edmf_qc[k] > 0.0 && O.edmf_qc[k - 1] > 0.0) {  // BS:5608
+        if (O.edmf_qc[k] > real(0.0) && O.edmf_qc[k - 1] > real(0.0)) {  // BS:5608
           QCp = (O.edmf_qc[k] * dzi[k - 1] + O.edmf_qc[k - 1] * dzi[k]) / (dzi[k - 1] + dzi[k]);
         } else {
           QCp = fmx(O.edmf_qc[k], O.edmf_qc[k - 1]);
@@ -2269,48 +2298,48 @@ CPPMPAS_HD inline void dmp_mf(const Const& C, int kte, const MfIn& I, const MfOu
         const real qsat_tk = qsat_blend(tk, C.t0c, tice, I.p[k]);
         const real rsl = xl * qsat_tk / (C.r_v * (tk * tk));
         const real cpm = C.cp + I.qt[k] * C.cpv;
-        const real a = 1. / (1. + xl * rsl / cpm);
+        const real a = real(1.) / (real(1.) + xl * rsl / cpm);
         const real b9 = a * rsl;
         const real q2p = C.xlvcp / I.exner[k];  // BS:5624
         const real pt = thl[k] + q2p * QCp * Aup;
         const real bb = b9 * tk / pt;
-        const real qww = 1. + 0.61 * I.qt[k];  // BS:5632
-        const real alpha = 0.61 * pt;
-        const real beta = pt * xl / (tk * C.cp) - 1.61 * pt;
-        real sigq = 10. * Aup * (QTp - I.qt[k]);  // BS:5649
-        sigq = fmx(sigq, qsat_tk * 0.02);
-        sigq = fmn(sigq, qsat_tk * 0.25);
+        const real qww = real(1.) + real(0.61) * I.qt[k];  // BS:5632
+        const real alpha = real(0.61) * pt;
+        const real beta = pt * xl / (tk * C.cp) - real(1.61) * pt;
+        real sigq = real(10.) * Aup * (QTp - I.qt[k]);  // BS:5649
+        sigq = fmx(sigq, qsat_tk * real(0.02));
+        sigq = fmn(sigq, qsat_tk * real(0.25));
         const real qmq = a * (I.qt[k] - qsat_tk);  // BS:5654
         real Q1 = qmq / sigq;
         real mf_cf;
-        if ((landsea - 1.5) >= 0) {  // BS:5657
-          mf_cf = fmn(fmx(0.5 + 0.36 * libm::atan(1.55 * Q1), 0.01), 0.6);
-          mf_cf = fmx(mf_cf, 1.2 * Aup);
-          mf_cf = fmn(mf_cf, 5.0 * Aup);
+        if ((landsea - real(1.5)) >= 0) {  // BS:5657
+          mf_cf = fmn(fmx(real(0.5) + real(0.36) * libm::atan(real(1.55) * Q1), real(0.01)), real(0.6));
+          mf_cf = fmx(mf_cf, real(1.2) * Aup);
+          mf_cf = fmn(mf_cf, real(5.0) * Aup);
         } else {
-          mf_cf = fmn(fmx(0.5 + 0.36 * libm::atan(1.55 * Q1), 0.01), 0.6);
-          mf_cf = fmx(mf_cf, 1.8 * Aup);
-          mf_cf = fmn(mf_cf, 5.0 * Aup);
+          mf_cf = fmn(fmx(real(0.5) + real(0.36) * libm::atan(real(1.55) * Q1), real(0.01)), real(0.6));
+          mf_cf = fmx(mf_cf, real(1.8) * Aup);
+          mf_cf = fmn(mf_cf, real(5.0) * Aup);
         }
-        if (QCp * Aup > 5e-5) {  // BS:5684-5700 (water and land alike)
-          O.qc_bl1d[k] = 1.86 * (QCp * Aup) - 2.2e-5;
+        if (QCp * Aup > real(5e-5)) {  // BS:5684-5700 (water and land alike)
+          O.qc_bl1d[k] = real(1.86) * (QCp * Aup) - real(2.2e-5);
         } else {
-          O.qc_bl1d[k] = 1.18 * (QCp * Aup);
+          O.qc_bl1d[k] = real(1.18) * (QCp * Aup);
         }
         O.cldfra_bl1d[k] = mf_cf;
-        Q1 = fmx(Q1, -2.25);  // BS:5708
+        Q1 = fmx(Q1, -real(2.25));  // BS:5708
         real Fng;
-        if (Q1 >= 1.0) {  // BS:5713
-          Fng = 1.0;
-        } else if (Q1 >= -1.7 && Q1 < 1.0) {
-          Fng = libm::exp(-0.4 * (Q1 - 1.0));
-        } else if (Q1 >= -2.5 && Q1 < -1.7) {
-          Fng = 3.0 + libm::exp(-3.8 * (Q1 + 1.7));
+        if (Q1 >= real(1.0)) {  // BS:5713
+          Fng = real(1.0);
+        } else if (Q1 >= -real(1.7) && Q1 < real(1.0)) {
+          Fng = libm::exp(-real(0.4) * (Q1 - real(1.0)));
+        } else if (Q1 >= -real(2.5) && Q1 < -real(1.7)) {
+          Fng = real(3.0) + libm::exp(-real(3.8) * (Q1 + real(1.7)));
         } else {
-          Fng = fmn(23.9 + libm::exp(-1.6 * (Q1 + 2.5)), 60.);
+          Fng = fmn(real(23.9) + libm::exp(-real(1.6) * (Q1 + real(2.5))), real(60.));
         }
-        O.vt[k] = qww - (1.5 * Aup) * beta * bb * Fng - 1.;  // BS:5724
-        O.vq[k] = alpha + (1.5 * Aup) * beta * a * Fng - C.tv0;
+        O.vt[k] = qww - (real(1.5) * Aup) * beta * bb * Fng - real(1.);  // BS:5724
+        O.vq[k] = alpha + (real(1.5) * Aup) * beta * a * Fng - C.tv0;
       }
     }
   }
@@ -2319,9 +2348,9 @@ CPPMPAS_HD inline void dmp_mf(const Const& C, int kte, const MfIn& I, const MfOu
   if (ktop > 0) {  // BS:5732
     real maxqc = O.edmf_qc[1];
     for (int k = 2; k <= ktop; ++k) maxqc = fmx(maxqc, O.edmf_qc[k]);
-    if (maxqc < 1.E-8) maxmf = -1.0 * maxmf;
+    if (maxqc < real(1.E-8)) maxmf = -real(1.0) * maxmf;
   }
-  if (O.edmf_w[1] > 4.0) {  // BS:5740 (debugging print; edmf_w(1) <= rhoz(1)*wmax <= 0.5*rho)
+  if (O.edmf_w[1] > real(4.0)) {  // BS:5740 (debugging print; edmf_w(1) <= rhoz(1)*wmax <= 0.5*rho)
     printf(" flq: %g fltv: %g\n pblh: %g\n", flq, fltv2, pblh);
   }
   *O.maxwidth = maxwidth;
@@ -2345,18 +2374,18 @@ CPPMPAS_HD inline void ddmf_jpl(int kte, const real* qc, const real* cldfra_bl1d
                                 real* sd_awv, real* sd_awqke) {
   const int kts = 1;
   for (int k = kts; k <= kte + 1; ++k) {  // BS:5978-5995
-    sd_aw[k] = 0.;
-    sd_awthl[k] = 0.;
-    sd_awqt[k] = 0.;
-    sd_awqv[k] = 0.;
-    sd_awqc[k] = 0.;
-    sd_awu[k] = 0.;
-    sd_awv[k] = 0.;
-    sd_awqke[k] = 0.;
+    sd_aw[k] = real(0.);
+    sd_awthl[k] = real(0.);
+    sd_awqt[k] = real(0.);
+    sd_awqv[k] = real(0.);
+    sd_awqc[k] = real(0.);
+    sd_awu[k] = real(0.);
+    sd_awv[k] = real(0.);
+    sd_awqke[k] = real(0.);
   }
   bool cloudflg = false;  // BS:5996
   for (int k = (3 > kpbl - 2 ? 3 : kpbl - 2); k <= kpbl + 3; ++k)  // BS:6005
-    if (qc[k] > 1.e-6 && cldfra_bl1d[k] > 0.5) cloudflg = true;
+    if (qc[k] > real(1.e-6) && cldfra_bl1d[k] > real(0.5)) cloudflg = true;
   if (cloudflg)  // BS:6034
     kernel_fail(
         "ddmf_jpl: a stratocumulus top with config_mynn_edmf_dd = 1 (MPAS's DDMF_JPL starts condensation_edmf from "
@@ -2372,18 +2401,18 @@ CPPMPAS_HD inline void topdown_cloudrad(const Const& C, int kte, const real* dz1
                                         const real* p1, const real* rho1, const real* thetav,
                                         const real* cldfra_bl1D, const real* rthraten, real* TKEprodTD) {
   const int kts = 1;
-  const real zfmin = 0.01;  // BS:6469 (phifac feeds only KHtopdown)
+  const real zfmin = real(0.01);  // BS:6469 (phifac feeds only KHtopdown)
   bool cloudflg = false;  // BS:6475
-  real minrad = 100.;
+  real minrad = real(100.);
   int kminrad = kpbl;
   real zminrad = PBLH;
-  for (int k = kts; k <= kte; ++k) TKEprodTD[k] = 0.0;  // BS:6480
+  for (int k = kts; k <= kte; ++k) TKEprodTD[k] = real(0.0);  // BS:6480
   for (int kk = (1 > kpbl - 2 ? 1 : kpbl - 2); kk <= kpbl + 3; ++kk) {  // BS:6484
-    if (sqc[kk] > 1.e-6 || sqi[kk] > 1.e-6 || cldfra_bl1D[kk] > 0.5) cloudflg = true;
+    if (sqc[kk] > real(1.e-6) || sqi[kk] > real(1.e-6) || cldfra_bl1D[kk] > real(0.5)) cloudflg = true;
     if (rthraten[kk] < minrad) {
       minrad = rthraten[kk];
       kminrad = kk;
-      zminrad = zw[kk] + 0.5 * dz1[kk];
+      zminrad = zw[kk] + real(0.5) * dz1[kk];
     }
   }
   if ((kminrad > kpbl ? kminrad : kpbl) < 2) cloudflg = false;  // BS:6496
@@ -2391,119 +2420,119 @@ CPPMPAS_HD inline void topdown_cloudrad(const Const& C, int kte, const real* dz1
     const real zl1 = dz1[kts];  // BS:6498
     const int k = (kpbl - 1 > kminrad - 1 ? kpbl - 1 : kminrad - 1);
     const real templ = thl[k] * ex1[k];
-    real rvls = 100. * 6.112 * libm::exp(17.67 * (templ - 273.16) / (templ - 29.65)) * (C.ep_2 / p1[k + 1]);
+    real rvls = real(100.) * real(6.112) * libm::exp(real(17.67) * (templ - real(273.16)) / (templ - real(29.65))) * (C.ep_2 / p1[k + 1]);
     const real temps = templ + (sqw[k] - rvls) / (C.cp / C.xlv + C.ep_2 * C.xlv * rvls / (C.r_d * (templ * templ)));
-    rvls = 100. * 6.112 * libm::exp(17.67 * (temps - 273.15) / (temps - 29.65)) * (C.ep_2 / p1[k + 1]);
-    const real rcldb = fmx(sqw[k] - rvls, 0.);
+    rvls = real(100.) * real(6.112) * libm::exp(real(17.67) * (temps - real(273.15)) / (temps - real(29.65))) * (C.ep_2 / p1[k + 1]);
+    const real rcldb = fmx(sqw[k] - rvls, real(0.));
     real dthvx = (thl[k + 2] + th1[k + 2] * C.p608 * sqw[k + 2]) - (thl[k] + th1[k] * C.p608 * sqw[k]);
-    dthvx = fmx(dthvx, 0.1);
+    dthvx = fmx(dthvx, real(0.1));
     const real tmp1 = C.xlvcp * rcldb / (ex1[k] * dthvx);
-    const real ent_eff = 0.2 + 0.2 * 8. * tmp1;
-    real radsum = 0.;  // BS:6516
+    const real ent_eff = real(0.2) + real(0.2) * real(8.) * tmp1;
+    real radsum = real(0.);  // BS:6516
     for (int kk = (1 > kpbl - 3 ? 1 : kpbl - 3); kk <= kpbl + 3; ++kk) {
       real radflux = rthraten[kk] * ex1[kk];
       radflux = radflux * C.cp / C.grav * (p1[kk] - p1[kk + 1]);
-      if (radflux < 0.0) radsum = fabs_(radflux) + radsum;
+      if (radflux < real(0.0)) radsum = fabs_(radflux) + radsum;
     }
     real bfx0;
-    if ((xland - 1.5) >= 0) {  // BS:6523 water
-      radsum = fmn(radsum, 90.0);
-      bfx0 = fmx(radsum / rho1[k] / C.cp, 0.);
+    if ((xland - real(1.5)) >= 0) {  // BS:6523 water
+      radsum = fmn(radsum, real(90.0));
+      bfx0 = fmx(radsum / rho1[k] / C.cp, real(0.));
     } else {  // land
-      radsum = fmn(0.25 * radsum, 30.0);
-      bfx0 = fmx(radsum / rho1[k] / C.cp - fmx(fltv, 0.0), 0.);
+      radsum = fmn(real(0.25) * radsum, real(30.0));
+      bfx0 = fmx(radsum / rho1[k] / C.cp - fmx(fltv, real(0.0)), real(0.));
     }
-    const real wm3 = C.grav / thetav[k] * bfx0 * fmn(PBLH, 1500.);  // BS:6531
+    const real wm3 = C.grav / thetav[k] * bfx0 * fmn(PBLH, real(1500.));  // BS:6531
     for (int kk = kts; kk <= kpbl + 3; ++kk) {  // BS:6539
-      const real zfac = fmn(fmx((1. - (zw[kk + 1] - zl1) / (zminrad - zl1)), zfmin), 1.);
-      const real omz = 1. - zfac;
-      const real zfacent = 10. * fmx((zminrad - zw[kk + 1]) / zminrad, 0.0) * (omz * omz * omz);
+      const real zfac = fmn(fmx((real(1.) - (zw[kk + 1] - zl1) / (zminrad - zl1)), zfmin), real(1.));
+      const real omz = real(1.) - zfac;
+      const real zfacent = real(10.) * fmx((zminrad - zw[kk + 1]) / zminrad, real(0.0)) * (omz * omz * omz);
       // BS:6546-6548 wscalek2 and KHtopdown (libmvec pow pairs) feed only KHtopdown, which bl_mynn_run discards
-      TKEprodTD[kk] = 2. * ent_eff * wm3 / fmx(PBLH, 100.) * zfacent;  // BS:6550
-      TKEprodTD[kk] = fmx(TKEprodTD[kk], 0.0);
+      TKEprodTD[kk] = real(2.) * ent_eff * wm3 / fmx(PBLH, real(100.)) * zfacent;  // BS:6550
+      TKEprodTD[kk] = fmx(TKEprodTD[kk], real(0.0));
     }
   }
 }
 
 // BS:6273-6344
 CPPMPAS_HD inline void scale_aware(real dx, real PBL1, real& Psig_bl, real& Psig_shcu) {
-  Psig_bl = 1.0;
-  Psig_shcu = 1.0;
-  real dxdh = fmx(2.5 * dx, 10.) / fmn(PBL1, 3000.);  // BS:6290
-  real pw = libm::pow(dxdh, 0.667);  // one pow for the two dxdh**0.667 of BS:6298
-  Psig_bl = ((dxdh * dxdh) + 0.106 * pw) / ((dxdh * dxdh) + 0.066 * pw + 0.071);
-  dxdh = fmx(2.5 * dx, 10.) / fmn(PBL1 + 500., 3500.);  // BS:6301
-  pw = libm::pow(dxdh, 0.667);
-  Psig_shcu = ((dxdh * dxdh) + 0.145 * pw) / ((dxdh * dxdh) + 0.172 * pw + 0.170);  // BS:6328
-  if (Psig_bl > 1.0) Psig_bl = 1.0;
-  if (Psig_bl < 0.0) Psig_bl = 0.0;
-  if (Psig_shcu > 1.0) Psig_shcu = 1.0;
-  if (Psig_shcu < 0.0) Psig_shcu = 0.0;
+  Psig_bl = real(1.0);
+  Psig_shcu = real(1.0);
+  real dxdh = fmx(real(2.5) * dx, real(10.)) / fmn(PBL1, real(3000.));  // BS:6290
+  real pw = libm::pow(dxdh, real(0.667));  // one pow for the two dxdh**0.667 of BS:6298
+  Psig_bl = ((dxdh * dxdh) + real(0.106) * pw) / ((dxdh * dxdh) + real(0.066) * pw + real(0.071));
+  dxdh = fmx(real(2.5) * dx, real(10.)) / fmn(PBL1 + real(500.), real(3500.));  // BS:6301
+  pw = libm::pow(dxdh, real(0.667));
+  Psig_shcu = ((dxdh * dxdh) + real(0.145) * pw) / ((dxdh * dxdh) + real(0.172) * pw + real(0.170));  // BS:6328
+  if (Psig_bl > real(1.0)) Psig_bl = real(1.0);
+  if (Psig_bl < real(0.0)) Psig_bl = real(0.0);
+  if (Psig_shcu > real(1.0)) Psig_shcu = real(1.0);
+  if (Psig_shcu < real(0.0)) Psig_shcu = real(0.0);
 }
 
 // BS:6346-6395
 CPPMPAS_HD inline real phim(real zet) {
-  const real am_st = 6.1, bm_st = 2.5, rbm_st = 1. / bm_st, am_unst = 10.;
+  const real am_st = real(6.1), bm_st = real(2.5), rbm_st = real(1.) / bm_st, am_unst = real(10.);
   real phi_m;
-  if (zet >= 0.0) {
+  if (zet >= real(0.0)) {
     const real dummy_0 = 1 + libm::pow(zet, bm_st);
     const real dummy_1 = zet + libm::pow(dummy_0, rbm_st);
     const real dummy_11 = 1 + libm::pow(dummy_0, rbm_st - 1) * libm::pow(zet, bm_st - 1);
     const real dummy_2 = (-am_st / dummy_1) * dummy_11;
     phi_m = 1 - zet * dummy_2;
   } else {
-    real dummy_0 = libm::pow(1.0 - cphm_unst * zet, 0.25);
-    phi_m = 1. / dummy_0;
-    const real dummy_psi = 2. * libm::log(0.5 * (1. + dummy_0)) + libm::log(0.5 * (1. + dummy_0 * dummy_0)) -
-                           2. * libm::atan(dummy_0) + 1.570796;
-    dummy_0 = (1. - am_unst * zet);  // BS:6373
-    real dummy_1 = libm::pow(dummy_0, 0.333333);
-    real dummy_11 = -0.33333 * am_unst * libm::pow(dummy_0, -0.6666667);
-    real dummy_2 = 0.33333 * (dummy_1 * dummy_1 + dummy_1 + 1.);
-    real dummy_22 = 0.3333 * dummy_11 * (2. * dummy_1 + 1.);
-    const real dummy_3 = 0.57735 * (2. * dummy_1 + 1.);
-    const real dummy_33 = 1.1547 * dummy_11;
-    const real dummy_4 = 1.5 * libm::log(dummy_2) - 1.73205 * libm::atan(dummy_3) + 1.813799364;
-    const real dummy_44 = (1.5 / dummy_2) * dummy_22 - 1.73205 * dummy_33 / (1. + dummy_3 * dummy_3);
+    real dummy_0 = libm::pow(real(1.0) - cphm_unst * zet, real(0.25));
+    phi_m = real(1.) / dummy_0;
+    const real dummy_psi = real(2.) * libm::log(real(0.5) * (real(1.) + dummy_0)) + libm::log(real(0.5) * (real(1.) + dummy_0 * dummy_0)) -
+                           real(2.) * libm::atan(dummy_0) + real(1.570796);
+    dummy_0 = (real(1.) - am_unst * zet);  // BS:6373
+    real dummy_1 = libm::pow(dummy_0, real(0.333333));
+    real dummy_11 = -real(0.33333) * am_unst * libm::pow(dummy_0, -real(0.6666667));
+    real dummy_2 = real(0.33333) * (dummy_1 * dummy_1 + dummy_1 + real(1.));
+    real dummy_22 = real(0.3333) * dummy_11 * (real(2.) * dummy_1 + real(1.));
+    const real dummy_3 = real(0.57735) * (real(2.) * dummy_1 + real(1.));
+    const real dummy_33 = real(1.1547) * dummy_11;
+    const real dummy_4 = real(1.5) * libm::log(dummy_2) - real(1.73205) * libm::atan(dummy_3) + real(1.813799364);
+    const real dummy_44 = (real(1.5) / dummy_2) * dummy_22 - real(1.73205) * dummy_33 / (real(1.) + dummy_3 * dummy_3);
     dummy_0 = zet * zet;  // BS:6383
-    dummy_1 = 1. / (1. + dummy_0);
-    dummy_11 = 2. * zet;
+    dummy_1 = real(1.) / (real(1.) + dummy_0);
+    dummy_11 = real(2.) * zet;
     dummy_2 = ((1 - phi_m) / zet + dummy_11 * dummy_4 + dummy_0 * dummy_44) * dummy_1;
     dummy_22 = -dummy_11 * (dummy_psi + dummy_0 * dummy_4) * (dummy_1 * dummy_1);
-    phi_m = 1. - zet * (dummy_2 + dummy_22);
+    phi_m = real(1.) - zet * (dummy_2 + dummy_22);
   }
   return phi_m;
 }
 
 // BS:6398-6444
 CPPMPAS_HD inline real phih(real zet) {
-  const real ah_st = 5.3, bh_st = 1.1, rbh_st = 1. / bh_st, ah_unst = 34.;
+  const real ah_st = real(5.3), bh_st = real(1.1), rbh_st = real(1.) / bh_st, ah_unst = real(34.);
   real ph;
-  if (zet >= 0.0) {
+  if (zet >= real(0.0)) {
     const real dummy_0 = 1 + libm::pow(zet, bh_st);
     const real dummy_1 = zet + libm::pow(dummy_0, rbh_st);
     const real dummy_11 = 1 + libm::pow(dummy_0, rbh_st - 1) * libm::pow(zet, bh_st - 1);
     const real dummy_2 = (-ah_st / dummy_1) * dummy_11;
     ph = 1 - zet * dummy_2;
   } else {
-    real dummy_0 = libm::pow(1.0 - cphh_unst * zet, 0.5);  // pow, not sqrt (object)
-    const real phh = 1. / dummy_0;
-    const real dummy_psi = 2. * libm::log(0.5 * (1. + dummy_0));
-    dummy_0 = (1. - ah_unst * zet);  // BS:6425
-    real dummy_1 = libm::pow(dummy_0, 0.333333);
-    real dummy_11 = -0.33333 * ah_unst * libm::pow(dummy_0, -0.6666667);
-    real dummy_2 = 0.33333 * (dummy_1 * dummy_1 + dummy_1 + 1.);
-    real dummy_22 = 0.3333 * dummy_11 * (2. * dummy_1 + 1.);
-    const real dummy_3 = 0.57735 * (2. * dummy_1 + 1.);
-    const real dummy_33 = 1.1547 * dummy_11;
-    const real dummy_4 = 1.5 * libm::log(dummy_2) - 1.73205 * libm::atan(dummy_3) + 1.813799364;
-    const real dummy_44 = (1.5 / dummy_2) * dummy_22 - 1.73205 * dummy_33 / (1. + dummy_3 * dummy_3);
+    real dummy_0 = libm::pow(real(1.0) - cphh_unst * zet, real(0.5));  // pow, not sqrt (object)
+    const real phh = real(1.) / dummy_0;
+    const real dummy_psi = real(2.) * libm::log(real(0.5) * (real(1.) + dummy_0));
+    dummy_0 = (real(1.) - ah_unst * zet);  // BS:6425
+    real dummy_1 = libm::pow(dummy_0, real(0.333333));
+    real dummy_11 = -real(0.33333) * ah_unst * libm::pow(dummy_0, -real(0.6666667));
+    real dummy_2 = real(0.33333) * (dummy_1 * dummy_1 + dummy_1 + real(1.));
+    real dummy_22 = real(0.3333) * dummy_11 * (real(2.) * dummy_1 + real(1.));
+    const real dummy_3 = real(0.57735) * (real(2.) * dummy_1 + real(1.));
+    const real dummy_33 = real(1.1547) * dummy_11;
+    const real dummy_4 = real(1.5) * libm::log(dummy_2) - real(1.73205) * libm::atan(dummy_3) + real(1.813799364);
+    const real dummy_44 = (real(1.5) / dummy_2) * dummy_22 - real(1.73205) * dummy_33 / (real(1.) + dummy_3 * dummy_3);
     dummy_0 = zet * zet;  // BS:6435
-    dummy_1 = 1. / (1. + dummy_0);
-    dummy_11 = 2. * zet;
+    dummy_1 = real(1.) / (real(1.) + dummy_0);
+    dummy_11 = real(2.) * zet;
     dummy_2 = ((1 - phh) / zet + dummy_11 * dummy_4 + dummy_0 * dummy_44) * dummy_1;
     dummy_22 = -dummy_11 * (dummy_psi + dummy_0 * dummy_4) * (dummy_1 * dummy_1);
-    ph = 1. - zet * (dummy_2 + dummy_22);
+    ph = real(1.) - zet * (dummy_2 + dummy_22);
   }
   return ph;
 }
@@ -2563,15 +2592,15 @@ struct BlMynnKernel {
     CPPMPAS_COLUMN_ARRAY(real, qoz_hv, KM)
     for (int k = kts; k <= kte; ++k) {
       qv_hv[k] = qv(i, k);
-      qc_hv[k] = 0.;
-      qi_hv[k] = 0.;
-      qs_hv[k] = 0.;
-      qoz_hv[k] = 0.;
-      nc_hv[k] = 0.;
-      ni_hv[k] = 0.;
-      nifa_hv[k] = 0.;
-      nwfa_hv[k] = 0.;
-      nbca_hv[k] = 0.;
+      qc_hv[k] = real(0.);
+      qi_hv[k] = real(0.);
+      qs_hv[k] = real(0.);
+      qoz_hv[k] = real(0.);
+      nc_hv[k] = real(0.);
+      ni_hv[k] = real(0.);
+      nifa_hv[k] = real(0.);
+      nwfa_hv[k] = real(0.);
+      nbca_hv[k] = real(0.);
     }
     for (int k = kts; k <= kte; ++k) {  // MB:397-453
       if (f_qc) qc_hv[k] = qc(i, k);
@@ -2588,17 +2617,17 @@ struct BlMynnKernel {
     CPPMPAS_COLUMN_ARRAY(real, sqi1, KM)
     CPPMPAS_COLUMN_ARRAY(real, sqs1, KM)
     for (int k = kts; k <= kte; ++k) {
-      sqc1[k] = 0.;
-      sqi1[k] = 0.;
-      sqs1[k] = 0.;  // intent(out), not set without f_qs (f_qs is required)
+      sqc1[k] = real(0.);
+      sqi1[k] = real(0.);
+      sqs1[k] = real(0.);  // intent(out), not set without f_qs (f_qs is required)
     }
-    for (int k = kts; k <= kte; ++k) sqv1[k] = qv_hv[k] / (1. + qv_hv[k]);
+    for (int k = kts; k <= kte; ++k) sqv1[k] = qv_hv[k] / (real(1.) + qv_hv[k]);
     if (f_qc)
-      for (int k = kts; k <= kte; ++k) sqc1[k] = qc_hv[k] / (1. + qv_hv[k]);
+      for (int k = kts; k <= kte; ++k) sqc1[k] = qc_hv[k] / (real(1.) + qv_hv[k]);
     if (f_qi)
-      for (int k = kts; k <= kte; ++k) sqi1[k] = qi_hv[k] / (1. + qv_hv[k]);
+      for (int k = kts; k <= kte; ++k) sqi1[k] = qi_hv[k] / (real(1.) + qv_hv[k]);
     if (f_qs)  // BP:135: qs/(1.+qs), as MPAS (not qs/(1.+qv))
-      for (int k = kts; k <= kte; ++k) sqs1[k] = qs_hv[k] / (1. + qs_hv[k]);
+      for (int k = kts; k <= kte; ++k) sqs1[k] = qs_hv[k] / (real(1.) + qs_hv[k]);
 
     // ---- BM:446-1236 bl_mynn_run for column i ----
     CPPMPAS_COLUMN_ARRAY(real, dqke_c, KM)
@@ -2634,10 +2663,10 @@ struct BlMynnKernel {
       ex1[k] = exner(i, k);
       rho1[k] = rho(i, k);
       rthraten1[k] = rthraten(i, k);
-      kzero[k] = 0.;
+      kzero[k] = real(0.);
     }
     w1[kte + 1] = w(i, kte + 1);  // BM:514-516
-    for (int k = kts; k <= kte; ++k) rstoch_col[k] = 0.;  // BM:519-523 (spp_pbl /= 1)
+    for (int k = kts; k <= kte; ++k) rstoch_col[k] = real(0.);  // BM:519-523 (spp_pbl /= 1)
     int kpbl1 = kpbl(i);  // BM:526
     real pblh1 = pblh(i);
     CPPMPAS_COLUMN_ARRAY(real, cldfra_bl1, KM)
@@ -2663,7 +2692,7 @@ struct BlMynnKernel {
       sm1[k] = sm3d(i, k);
     }
     int ktop_plume1 = 0;  // BM:547-551
-    real maxwidth1 = 0., maxmf1 = 0., ztop_plume1 = 0.;
+    real maxwidth1 = real(0.), maxmf1 = real(0.), ztop_plume1 = real(0.);
     CPPMPAS_COLUMN_ARRAY(real, du1, KM)
     CPPMPAS_COLUMN_ARRAY(real, dv1, KM)
     CPPMPAS_COLUMN_ARRAY(real, dth1, KM)
@@ -2720,76 +2749,76 @@ struct BlMynnKernel {
     CPPMPAS_COLUMN_ARRAY(real, qbuoy1, KM)
     CPPMPAS_COLUMN_ARRAY(real, qdiss1, KM)
     for (int k = kts; k <= kte; ++k) {  // BM:553-609
-      qwt1[k] = 0.;
-      qshear1[k] = 0.;
-      qbuoy1[k] = 0.;
-      qdiss1[k] = 0.;
-      du1[k] = 0.;
-      dv1[k] = 0.;
-      dth1[k] = 0.;
-      dqv1[k] = 0.;
-      dqc1[k] = 0.;
-      dqi1[k] = 0.;
-      dqs1[k] = 0.;
-      dqnc1[k] = 0.;
-      dqni1[k] = 0.;
-      dqnifa1[k] = 0.;
-      dqnwfa1[k] = 0.;
-      dqnbca1[k] = 0.;
-      dqozone1[k] = 0.;
-      edmf_a1[k] = 0.;
-      edmf_w1[k] = 0.;
-      edmf_qc1[k] = 0.;
-      edmf_ent1[k] = 0.;
-      edmf_qt1[k] = 0.;
-      edmf_thl1[k] = 0.;
-      sub_thl1[k] = 0.;
-      sub_sqv1[k] = 0.;
-      det_thl1[k] = 0.;
-      det_sqv1[k] = 0.;
-      exch_h1[k] = 0.;
-      exch_m1[k] = 0.;
-      sub_u[k] = 0.;
-      sub_v[k] = 0.;
-      det_sqc[k] = 0.;
-      det_u[k] = 0.;
-      det_v[k] = 0.;
+      qwt1[k] = real(0.);
+      qshear1[k] = real(0.);
+      qbuoy1[k] = real(0.);
+      qdiss1[k] = real(0.);
+      du1[k] = real(0.);
+      dv1[k] = real(0.);
+      dth1[k] = real(0.);
+      dqv1[k] = real(0.);
+      dqc1[k] = real(0.);
+      dqi1[k] = real(0.);
+      dqs1[k] = real(0.);
+      dqnc1[k] = real(0.);
+      dqni1[k] = real(0.);
+      dqnifa1[k] = real(0.);
+      dqnwfa1[k] = real(0.);
+      dqnbca1[k] = real(0.);
+      dqozone1[k] = real(0.);
+      edmf_a1[k] = real(0.);
+      edmf_w1[k] = real(0.);
+      edmf_qc1[k] = real(0.);
+      edmf_ent1[k] = real(0.);
+      edmf_qt1[k] = real(0.);
+      edmf_thl1[k] = real(0.);
+      sub_thl1[k] = real(0.);
+      sub_sqv1[k] = real(0.);
+      det_thl1[k] = real(0.);
+      det_sqv1[k] = real(0.);
+      exch_h1[k] = real(0.);
+      exch_m1[k] = real(0.);
+      sub_u[k] = real(0.);
+      sub_v[k] = real(0.);
+      det_sqc[k] = real(0.);
+      det_u[k] = real(0.);
+      det_v[k] = real(0.);
     }
     for (int k = kts; k <= kte + 1; ++k) {  // BM:610-633
-      s_aw1[k] = 0.;
-      s_awthl1[k] = 0.;
-      s_awqt1[k] = 0.;
-      s_awqv1[k] = 0.;
-      s_awqc1[k] = 0.;
-      s_awu1[k] = 0.;
-      s_awv1[k] = 0.;
-      s_awqke1[k] = 0.;
-      s_awqnc1[k] = 0.;
-      s_awqni1[k] = 0.;
-      s_awqnwfa1[k] = 0.;
-      s_awqnifa1[k] = 0.;
-      s_awqnbca1[k] = 0.;
-      sd_aw1[k] = 0.;
-      sd_awthl1[k] = 0.;
-      sd_awqt1[k] = 0.;
-      sd_awqv1[k] = 0.;
-      sd_awqc1[k] = 0.;
-      sd_awu1[k] = 0.;
-      sd_awv1[k] = 0.;
+      s_aw1[k] = real(0.);
+      s_awthl1[k] = real(0.);
+      s_awqt1[k] = real(0.);
+      s_awqv1[k] = real(0.);
+      s_awqc1[k] = real(0.);
+      s_awu1[k] = real(0.);
+      s_awv1[k] = real(0.);
+      s_awqke1[k] = real(0.);
+      s_awqnc1[k] = real(0.);
+      s_awqni1[k] = real(0.);
+      s_awqnwfa1[k] = real(0.);
+      s_awqnifa1[k] = real(0.);
+      s_awqnbca1[k] = real(0.);
+      sd_aw1[k] = real(0.);
+      sd_awthl1[k] = real(0.);
+      sd_awqt1[k] = real(0.);
+      sd_awqv1[k] = real(0.);
+      sd_awqc1[k] = real(0.);
+      sd_awu1[k] = real(0.);
+      sd_awv1[k] = real(0.);
     }
     CPPMPAS_COLUMN_ARRAY(real, qv1, KM)
     CPPMPAS_COLUMN_ARRAY(real, qc1, KM)
     CPPMPAS_COLUMN_ARRAY(real, qi1, KM)
     CPPMPAS_COLUMN_ARRAY(real, qs1, KM)
     for (int k = kts; k <= kte; ++k) {  // BM:640
-      qv1[k] = sqv1[k] / (1. - sqv1[k]);
-      qc1[k] = sqc1[k] / (1. - sqv1[k]);
-      qi1[k] = sqi1[k] / (1. - sqv1[k]);
-      qs1[k] = sqs1[k] / (1. - sqv1[k]);
+      qv1[k] = sqv1[k] / (real(1.) - sqv1[k]);
+      qc1[k] = sqc1[k] / (real(1.) - sqv1[k]);
+      qi1[k] = sqi1[k] / (real(1.) - sqv1[k]);
+      qs1[k] = sqs1[k] / (real(1.) - sqv1[k]);
     }
     (void)qs1;
     CPPMPAS_COLUMN_ARRAY(real, zw, KM)
-    zw[kts] = 0.;  // BM:647
+    zw[kts] = real(0.);  // BM:647
     for (int k = kts + 1; k <= kte + 1; ++k) zw[k] = zw[k - 1] + dz1[k - 1];
     CPPMPAS_COLUMN_ARRAY(real, sqw, KM)
     CPPMPAS_COLUMN_ARRAY(real, thl, KM)
@@ -2797,7 +2826,7 @@ struct BlMynnKernel {
     for (int k = kts; k <= kte; ++k) {  // BM:688
       sqw[k] = sqv1[k] + sqc1[k] + sqi1[k];
       thl[k] = th1[k] - c.xlvcp / ex1[k] * sqc1[k] - c.xlscp / ex1[k] * (sqi1[k]);
-      thetav[k] = th1[k] * (1. + 0.608 * sqv1[k]);
+      thetav[k] = th1[k] * (real(1.) + real(0.608) * sqv1[k]);
     }
     real psig_bl, psig_shcu;
     const bool scaleaware = o.scaleaware == 1;
@@ -2805,33 +2834,33 @@ struct BlMynnKernel {
       const bool cycling = o.do_DAcycling;
       bool initialize_qke;
       if ((do_restart || cycling)) {
-        initialize_qke = qke1[kts] < 0.0002;
+        initialize_qke = qke1[kts] < real(0.0002);
       } else {
         initialize_qke = true;
       }
       if (!do_restart || !cycling) {  // BM:716
         for (int k = kts; k <= kte; ++k) {
-          sh1[k] = 0.;
-          sm1[k] = 0.;
-          el_pbl1[k] = 0.;
-          tsq1[k] = 0.;
-          qsq1[k] = 0.;
-          cov1[k] = 0.;
-          cldfra_bl1[k] = 0.;
-          qc_bl1[k] = 0.;
-          qi_bl1[k] = 0.;
-          qke1[k] = 0.;
+          sh1[k] = real(0.);
+          sm1[k] = real(0.);
+          el_pbl1[k] = real(0.);
+          tsq1[k] = real(0.);
+          qsq1[k] = real(0.);
+          cov1[k] = real(0.);
+          cldfra_bl1[k] = real(0.);
+          qc_bl1[k] = real(0.);
+          qi_bl1[k] = real(0.);
+          qke1[k] = real(0.);
         }
       }
       if (initialize_qke)  // BM:736
         for (int k = kts; k <= kte; ++k)
-          qke1[k] = 5. * ust1 * fmx((ust1 * 700. - zw[k]) / (fmx(ust1, 0.01) * 700.), 0.01);
+          qke1[k] = real(5.) * ust1 * fmx((ust1 * real(700.) - zw[k]) / (fmx(ust1, real(0.01)) * real(700.)), real(0.01));
       get_pblh(kte, pblh1, thetav, qke1, zw, dz1, xland1, kpbl1);  // BM:743
       if (scaleaware) {
         scale_aware(dx1, pblh1, psig_bl, psig_shcu);
       } else {
-        psig_bl = 1.;
-        psig_shcu = 1.;
+        psig_bl = real(1.);
+        psig_shcu = real(1.);
       }
       mym_initialize(c, kte, xland1, dz1, dx1, zw, u1, v1, thl, sqv1, pblh1, th1, thetav, sh1, sm1, ust1, rmol1,
                      el_pbl1, qke1, tsq1, qsq1, cov1, psig_bl, cldfra_bl1, o.mixlength, edmf_w1, edmf_a1,
@@ -2844,28 +2873,28 @@ struct BlMynnKernel {
     if (scaleaware) {
       scale_aware(dx1, pblh1, psig_bl, psig_shcu);
     } else {
-      psig_bl = 1.;
-      psig_shcu = 1.;
+      psig_bl = real(1.);
+      psig_shcu = real(1.);
     }
-    const real cpm = c.cp * (1. + 0.84 * qv1[kts]);  // BM:803 (exnerg is not used)
+    const real cpm = c.cp * (real(1.) + real(0.84) * qv1[kts]);  // BM:803 (exnerg is not used)
     const real flqv = qfx1 / rho1[kts];  // BM:813
-    const real flqc = 0.0;
+    const real flqc = real(0.0);
     const real th_sfc = ts1 / ex1[kts];
     const real flq = flqv + flqc;  // BM:818
     const real flt = hfx1 / (rho1[kts] * cpm) - c.xlvcp * flqc / ex1[kts];
     const real fltv = flt + flqv * c.p608 * th_sfc;
-    rmol1 = -c.karman * c.gtr * fltv / fmx(ust1 * ust1 * ust1, 1.0e-6);  // BM:823
-    real zet = 0.5 * dz1[kts] * rmol1;
-    zet = fmx(zet, -20.);
-    zet = fmn(zet, 20.);
+    rmol1 = -c.karman * c.gtr * fltv / fmx(ust1 * ust1 * ust1, real(1.0e-6));  // BM:823
+    real zet = real(0.5) * dz1[kts] * rmol1;
+    zet = fmx(zet, -real(20.));
+    zet = fmn(zet, real(20.));
     real phi_m, pmz, phh;
     if (o.stfunc == 0) {  // BM:823 Kansas-type stability functions
-      if (zet >= 0.0) {
-        pmz = 1.0 + (cphm_st - 1.0) * zet;
-        phh = 1.0 + cphh_st * zet;
+      if (zet >= real(0.0)) {
+        pmz = real(1.0) + (cphm_st - real(1.0)) * zet;
+        phh = real(1.0) + cphh_st * zet;
       } else {
-        pmz = 1.0 / libm::pow(1.0 - cphm_unst * zet, 0.25) - zet;  // BM:829 pow
-        phh = 1.0 / __builtin_sqrt(1.0 - cphh_unst * zet);
+        pmz = real(1.0) / libm::pow(real(1.0) - cphm_unst * zet, real(0.25)) - zet;  // BM:829 pow
+        phh = real(1.0) / msqrt(real(1.0) - cphh_unst * zet);
       }
       phi_m = pmz + zet;
     } else {  // BM:835 Puhales (2020)
@@ -2877,9 +2906,9 @@ struct BlMynnKernel {
     CPPMPAS_COLUMN_ARRAY(real, vq, KM)
     CPPMPAS_COLUMN_ARRAY(real, sgm, KM)
     for (int k = kts; k <= kte; ++k) {  // BM:849
-      vt[k] = 0.;
-      vq[k] = 0.;
-      sgm[k] = 0.;
+      vt[k] = real(0.);
+      vq[k] = real(0.);
+      sgm[k] = real(0.);
     }
     mym_condensation(c, kte, dx1, dz1, zw, xland1, thl, sqw, sqv1, sqc1, sqi1, sqs1, p1, ex1, tsq1, qsq1, cov1, sh1,
                      el_pbl1, qc_bl1, qi_bl1, cldfra_bl1, pblh1, hfx1, vt, vq, th1, sgm, rmol1, o.spp_pbl,
@@ -2889,7 +2918,7 @@ struct BlMynnKernel {
       topdown_cloudrad(c, kte, dz1, zw, fltv, xland1, kpbl1, pblh1, sqc1, sqi1, sqw, thl, th1, ex1, p1, rho1, thetav,
                        cldfra_bl1, rthraten1, tkeprodtd);
     } else {
-      for (int k = kts; k <= kte; ++k) tkeprodtd[k] = 0.;  // BM:868-874
+      for (int k = kts; k <= kte; ++k) tkeprodtd[k] = real(0.);  // BM:868-874
     }
     if (o.edmf == 1) {  // BM:878 dmp_mf
       MfIn mi{zw, dz1, p1, rho1, u1, v1, w1, th1, thl, thetav, tk1, sqw, sqv1, sqc1, qke1, nc_hv, ni_hv, nwfa_hv,
@@ -2922,18 +2951,20 @@ struct BlMynnKernel {
                 qke1, tsq1, qsq1, cov1, s_aw1, s_awqke1, o.edmf_tke == 1, qwt1, qdiss1, o.tkebudget == 1,
                 cppmpas_cw_);  // BM:963
     CPPMPAS_COLUMN_ARRAY(real, diss_heat, KM)
-    if (o.dheat_opt == 1) {  // BM:972: the loop k = kts..kte-1 runs in libmvec pairs (lane)
+    if (o.dheat_opt == 1) {  // BM:972: the loop k = kts..kte-1 runs in libmvec lanes (libm::mvec_lane: pairs in the
+      // double build; MPAS single: _ZGVbN4vv_powf / _ZGVbN4v_expf for k - kts < 4*(n/4), vectorised for n >= 4 only,
+      // the rest scalar: __bl_mynn_MOD_bl_mynn_run 0x2d3d4c-0x2d4144)
       const int n = kte - 1;
       for (int k = kts; k <= kte - 1; ++k) {
-        const bool ln = lane(k - kts, n);
-        const real q15 = ln ? libm::mvec_pow(qke1[k], 1.5) : libm::pow(qke1[k], 1.5);
-        diss_heat[k] = fmn(fmx(1.0 * (q15) / (b1 * fmx(0.5 * (el_pbl1[k] + el_pbl1[k + 1]), 1.)) / c.cp, 0.0), 0.002);
-        const real ea = -10000. / fmx(p1[k], 1.);
+        const bool ln = libm::mvec_lane(k - kts, n);
+        const real q15 = ln ? libm::mvec_pow(qke1[k], real(1.5)) : libm::pow(qke1[k], real(1.5));
+        diss_heat[k] = fmn(fmx(real(1.0) * (q15) / (b1 * fmx(real(0.5) * (el_pbl1[k] + el_pbl1[k + 1]), real(1.))) / c.cp, real(0.0)), real(0.002));
+        const real ea = -real(10000.) / fmx(p1[k], real(1.));
         diss_heat[k] = diss_heat[k] * (ln ? libm::mvec_exp(ea) : libm::exp(ea));
       }
-      diss_heat[kte] = 0.;
+      diss_heat[kte] = real(0.);
     } else {
-      for (int k = kts; k <= kte; ++k) diss_heat[k] = 0.;
+      for (int k = kts; k <= kte; ++k) diss_heat[k] = real(0.);
     }
     {  // BM:986 mynn_tendencies (kzero replaces qs and sqs)
       TendIn ti{dz1, rho1, u1, v1, th1, tk1, qv1, qc1, qi1, kzero, nc_hv, ni_hv, p1, ex1, sqv1, sqc1, sqi1, kzero,
@@ -2954,10 +2985,10 @@ struct BlMynnKernel {
     CPPMPAS_COLUMN_ARRAY(real, rqs_hv, KM)
     CPPMPAS_COLUMN_ARRAY(real, rni_hv, KM)
     for (int k = kts; k <= kte; ++k) {
-      rqc_hv[k] = 0.;
-      rqi_hv[k] = 0.;
-      rqs_hv[k] = 0.;
-      rni_hv[k] = 0.;
+      rqc_hv[k] = real(0.);
+      rqi_hv[k] = real(0.);
+      rqs_hv[k] = real(0.);
+      rni_hv[k] = real(0.);
       rublten(i, k) = du1[k];
       rvblten(i, k) = dv1[k];
       rthblten(i, k) = dth1[k];
@@ -2988,27 +3019,27 @@ struct BlMynnKernel {
     }
     if (o.tkebudget == 1) {  // BM:1153 the TKE budget
       const real u3 = ust1 * ust1 * ust1;
-      qshear1[kts] = 4. * (u3 * phi_m / (c.karman * dz1[kts])) - qshear1[kts + 1];  // BM:1156
-      qbuoy1[kts] = 4. * (-(u3 * zet / (c.karman * dz1[kts]))) - qbuoy1[kts + 1];
+      qshear1[kts] = real(4.) * (u3 * phi_m / (c.karman * dz1[kts])) - qshear1[kts + 1];  // BM:1156
+      qbuoy1[kts] = real(4.) * (-(u3 * zet / (c.karman * dz1[kts]))) - qbuoy1[kts + 1];
       for (int k = kts; k <= kte - 1; ++k) {  // BM:1160
-        qshear(i, k) = 0.5 * (qshear1[k] + qshear1[k + 1]);
-        qbuoy(i, k) = 0.5 * (qbuoy1[k] + qbuoy1[k + 1]);
+        qshear(i, k) = real(0.5) * (qshear1[k] + qshear1[k + 1]);
+        qbuoy(i, k) = real(0.5) * (qbuoy1[k] + qbuoy1[k + 1]);
         qwt(i, k) = qwt1[k];
         qdiss(i, k) = qdiss1[k];
-        dqke(i, k) = (qke1[k] - dqke_c[k]) * 0.5 / delt;
+        dqke(i, k) = (qke1[k] - dqke_c[k]) * real(0.5) / delt;
       }
-      qshear(i, kte) = 0.;  // BM:1168
-      qbuoy(i, kte) = 0.;
-      qwt(i, kte) = 0.;
-      qdiss(i, kte) = 0.;
-      dqke(i, kte) = 0.;
+      qshear(i, kte) = real(0.);  // BM:1168
+      qbuoy(i, kte) = real(0.);
+      qwt(i, kte) = real(0.);
+      qdiss(i, kte) = real(0.);
+      dqke(i, kte) = real(0.);
     } else {
       for (int k = kts; k <= kte; ++k) {  // BM:1175
-        qshear(i, k) = 0.;
-        qbuoy(i, k) = 0.;
-        qwt(i, k) = 0.;
-        qdiss(i, k) = 0.;
-        dqke(i, k) = 0.;
+        qshear(i, k) = real(0.);
+        qbuoy(i, k) = real(0.);
+        qwt(i, k) = real(0.);
+        qdiss(i, k) = real(0.);
+        dqke(i, k) = real(0.);
       }
     }
     if (o.edmf == 1 && o.output == 1) {  // BM:1187
@@ -3026,16 +3057,16 @@ struct BlMynnKernel {
       }
     } else {
       for (int k = kts; k <= kte; ++k) {  // BM:1200
-        edmf_a(i, k) = 0.;
-        edmf_w(i, k) = 0.;
-        edmf_qt(i, k) = 0.;
-        edmf_thl(i, k) = 0.;
-        edmf_ent(i, k) = 0.;
-        edmf_qc(i, k) = 0.;
-        sub_thl(i, k) = 0.;
-        sub_sqv(i, k) = 0.;
-        det_thl(i, k) = 0.;
-        det_sqv(i, k) = 0.;
+        edmf_a(i, k) = real(0.);
+        edmf_w(i, k) = real(0.);
+        edmf_qt(i, k) = real(0.);
+        edmf_thl(i, k) = real(0.);
+        edmf_ent(i, k) = real(0.);
+        edmf_qc(i, k) = real(0.);
+        sub_thl(i, k) = real(0.);
+        sub_sqv(i, k) = real(0.);
+        det_thl(i, k) = real(0.);
+        det_sqv(i, k) = real(0.);
       }
     }
     maxwidth(i) = maxwidth1;  // BM:1228
@@ -3049,30 +3080,30 @@ struct BlMynnKernel {
     // ---- BO:96-151 bl_mynn_post_run ----
     CPPMPAS_COLUMN_ARRAY(real, sqv_n, KM)
     for (int k = kts; k <= kte; ++k) {
-      const real sq = qv_hv[k] / (1. + qv_hv[k]);
+      const real sq = qv_hv[k] / (real(1.) + qv_hv[k]);
       sqv_n[k] = sq + rqv_hv[k] * delt;
-      const real rq = sqv_n[k] / (1. - sqv_n[k]);
+      const real rq = sqv_n[k] / (real(1.) - sqv_n[k]);
       rqv_hv[k] = (rq - qv_hv[k]) / delt;
     }
     if (f_qc)
       for (int k = kts; k <= kte; ++k) {
-        const real sq = qc_hv[k] / (1. + qv_hv[k]);
+        const real sq = qc_hv[k] / (real(1.) + qv_hv[k]);
         const real sqx = sq + rqc_hv[k] * delt;
-        const real rq = sqx * (1. + sqv_n[k]);
+        const real rq = sqx * (real(1.) + sqv_n[k]);
         rqc_hv[k] = (rq - qc_hv[k]) / delt;
       }
     if (f_qi)
       for (int k = kts; k <= kte; ++k) {
-        const real sq = qi_hv[k] / (1. + qv_hv[k]);
+        const real sq = qi_hv[k] / (real(1.) + qv_hv[k]);
         const real sqx = sq + rqi_hv[k] * delt;
-        const real rq = sqx * (1. + sqv_n[k]);
+        const real rq = sqx * (real(1.) + sqv_n[k]);
         rqi_hv[k] = (rq - qi_hv[k]) / delt;
       }
     if (f_qs)  // BO:139-147: MPAS converts rqsblten too
       for (int k = kts; k <= kte; ++k) {
-        const real sq = qs_hv[k] / (1. + qv_hv[k]);
+        const real sq = qs_hv[k] / (real(1.) + qv_hv[k]);
         const real sqx = sq + rqs_hv[k] * delt;
-        const real rq = sqx * (1. + sqv_n[k]);
+        const real rq = sqx * (real(1.) + sqv_n[k]);
         rqs_hv[k] = (rq - qs_hv[k]) / delt;
       }
     // ---- MB:599-690: the tendencies back. nc, nifa and nwfa (mp_thompson_aerosols): rncblten_hv, rnifablten_hv and
@@ -3084,10 +3115,10 @@ struct BlMynnKernel {
       if (f_qc) rqcblten(i, k) = rqc_hv[k];
       if (f_qi) rqiblten(i, k) = rqi_hv[k];
       if (f_qs) rqsblten(i, k) = rqs_hv[k];
-      if (f_nc) rncblten(i, k) = mixn ? dqnc1[k] : 0.;
+      if (f_nc) rncblten(i, k) = mixn ? dqnc1[k] : real(0.);
       if (f_ni) rniblten(i, k) = rni_hv[k];
-      if (f_nifa) rnifablten(i, k) = mixn ? dqnifa1[k] : 0.;
-      if (f_nwfa) rnwfablten(i, k) = mixn ? dqnwfa1[k] : 0.;
+      if (f_nifa) rnifablten(i, k) = mixn ? dqnifa1[k] : real(0.);
+      if (f_nwfa) rnwfablten(i, k) = mixn ? dqnwfa1[k] : real(0.);
     }
   }
 };

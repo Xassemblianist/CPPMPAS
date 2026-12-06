@@ -207,6 +207,17 @@ std::vector<double> NcFile::get_double(const std::string& name, long record) con
   if (!out.empty()) check(nc_get_vara_double(ncid_, varid(name), s.data(), c.data(), out.data()), "read " + name);
   return out;
 }
+std::vector<real> NcFile::get_real(const std::string& name, long record) const {
+#if defined(CPPMPAS_SINGLE_PRECISION)
+  std::vector<std::size_t> s, c;
+  record_range(name, record, s, c);
+  std::vector<real> out(product(c, path_ + ": read " + name));
+  if (!out.empty()) check(nc_get_vara_float(ncid_, varid(name), s.data(), c.data(), out.data()), "read " + name);
+  return out;
+#else
+  return get_double(name, record);
+#endif
+}
 std::vector<int> NcFile::get_int(const std::string& name, long record) const {
   std::vector<std::size_t> s, c;
   record_range(name, record, s, c);
@@ -251,6 +262,10 @@ void NcFile::put_att_double(const std::string& varname, const std::string& name,
   check(nc_put_att_double(ncid_, varid(varname), name.c_str(), NC_DOUBLE, 1, &value),
         "put_att " + varname + ":" + name);
 }
+void NcFile::put_att_float(const std::string& varname, const std::string& name, float value) {
+  check(nc_put_att_float(ncid_, varid(varname), name.c_str(), NC_FLOAT, 1, &value),
+        "put_att " + varname + ":" + name);
+}
 void NcFile::put_att_int(const std::string& varname, const std::string& name, int value) {
   check(nc_put_att_int(ncid_, varid(varname), name.c_str(), NC_INT, 1, &value), "put_att " + varname + ":" + name);
 }
@@ -262,6 +277,13 @@ void NcFile::put_double(const std::string& name, const std::vector<double>& v, l
   if (product(c, path_ + ": write " + name) != v.size())
     throw Error(path_ + ": write " + name + ": size mismatch");
   check(nc_put_vara_double(ncid_, varid(name), s.data(), c.data(), v.data()), "write " + name);
+}
+void NcFile::put_float(const std::string& name, const std::vector<float>& v, long record) {
+  std::vector<std::size_t> s, c;
+  record_range(name, record, s, c);
+  if (product(c, path_ + ": write " + name) != v.size())
+    throw Error(path_ + ": write " + name + ": size mismatch");
+  check(nc_put_vara_float(ncid_, varid(name), s.data(), c.data(), v.data()), "write " + name);
 }
 void NcFile::put_int(const std::string& name, const std::vector<int>& v, long record) {
   std::vector<std::size_t> s, c;

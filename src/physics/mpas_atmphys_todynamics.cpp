@@ -21,16 +21,16 @@ void tend_toEdges(const GetTendArrays& m, FView<const real> Ux_tend, FView<const
     const int cell1 = m.cellsOnEdge(1, iEdge);
     const int cell2 = m.cellsOnEdge(2, iEdge);
     for (int k = 1; k <= m.nVertLevels; ++k)  // TD:538-549
-      U_tend(k, iEdge) = Ux_tend(k, cell1) * 0.5 * (n(1, iEdge) * m.east(1, cell1)
+      U_tend(k, iEdge) = Ux_tend(k, cell1) * real(0.5) * (n(1, iEdge) * m.east(1, cell1)
                                                   + n(2, iEdge) * m.east(2, cell1)
                                                   + n(3, iEdge) * m.east(3, cell1))
-                       + Uy_tend(k, cell1) * 0.5 * (n(1, iEdge) * m.north(1, cell1)
+                       + Uy_tend(k, cell1) * real(0.5) * (n(1, iEdge) * m.north(1, cell1)
                                                   + n(2, iEdge) * m.north(2, cell1)
                                                   + n(3, iEdge) * m.north(3, cell1))
-                       + Ux_tend(k, cell2) * 0.5 * (n(1, iEdge) * m.east(1, cell2)
+                       + Ux_tend(k, cell2) * real(0.5) * (n(1, iEdge) * m.east(1, cell2)
                                                   + n(2, iEdge) * m.east(2, cell2)
                                                   + n(3, iEdge) * m.east(3, cell2))
-                       + Uy_tend(k, cell2) * 0.5 * (n(1, iEdge) * m.north(1, cell2)
+                       + Uy_tend(k, cell2) * real(0.5) * (n(1, iEdge) * m.north(1, cell2)
                                                   + n(2, iEdge) * m.north(2, cell2)
                                                   + n(3, iEdge) * m.north(3, cell2));
   });
@@ -65,20 +65,20 @@ void physics_get_tend(GetTendPools& mp, int rk_step, int dynamics_substep, FView
   const auto mass_edge = m.mass_edge;
 
   // TD:210-216
-  WorkArray tend_th_a(static_cast<std::size_t>(nV) * nCellsSolve, 0.);
+  WorkArray tend_th_a(static_cast<std::size_t>(nV) * nCellsSolve, real(0.));
   real* tend_th_v = tend_th_a.data();
 #define tend_th(k, i) tend_th_v[static_cast<std::size_t>((i) - 1) * nV + ((k) - 1)]
   parallel_for(1, nCells + 1, [=] CPPMPAS_LAMBDA(int i) {
     for (int k = 1; k <= nV; ++k)
-      for (int s = 1; s <= num_scalars; ++s) tend_scalars(s, k, i) = 0.;
+      for (int s = 1; s <= num_scalars; ++s) tend_scalars(s, k, i) = real(0.);
   });
   parallel_for(1, nEdges + 1, [=] CPPMPAS_LAMBDA(int i) {
-    for (int k = 1; k <= nV; ++k) tend_ru_physics(k, i) = 0.;
+    for (int k = 1; k <= nV; ++k) tend_ru_physics(k, i) = real(0.);
   });
   parallel_for(1, nCells + 1, [=] CPPMPAS_LAMBDA(int i) {
     for (int k = 1; k <= nV; ++k) {
-      tend_rtheta_physics(k, i) = 0.;
-      tend_rho_physics(k, i) = 0.;
+      tend_rtheta_physics(k, i) = real(0.);
+      tend_rho_physics(k, i) = real(0.);
     }
   });
   // physics_get_tend_work (TD:304-498); tend_u = tend_ru_physics, tend_theta = tend_rtheta_physics
@@ -162,7 +162,7 @@ void physics_get_tend(GetTendPools& mp, int rk_step, int dynamics_substep, FView
 
   parallel_for(1, nCellsSolve, [=] CPPMPAS_LAMBDA(int i) {  // TD:489-495
     for (int k = 1; k <= nV; ++k) {
-      const real coeff = (1. + R_v / R_d * m.scalars(m.index_qv, k, i));
+      const real coeff = (real(1.) + R_v / R_d * m.scalars(m.index_qv, k, i));
       tend_th(k, i) = coeff * tend_th(k, i) + R_v / R_d * m.theta_m(k, i) * tend_scalars(m.index_qv, k, i) / coeff;
       tend_theta(k, i) = tend_theta(k, i) + tend_th(k, i);
     }

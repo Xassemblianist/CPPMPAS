@@ -14,22 +14,22 @@ struct Const {
   real ep_3, gtr, p608, rcp, t0c, tv0, xlscp, xlvcp;
 };
 // parameters of bl_mynn_common (BS:53-70)
-inline constexpr real tice = 240.0, tkmin = 253.0, tref = 300.0, onethird = 1. / 3., twothirds = 2. / 3.;
-inline constexpr real b1 = 24.0, b2 = 15.0, cphh_st = 5.0, cphm_st = 5.0, cphh_unst = 16.0, cphm_unst = 16.0;
+inline constexpr real tice = real(240.0), tkmin = real(253.0), tref = real(300.0), onethird = real(1.) / real(3.), twothirds = real(2.) / real(3.);
+inline constexpr real b1 = real(24.0), b2 = real(15.0), cphh_st = real(5.0), cphm_st = real(5.0), cphh_unst = real(16.0), cphm_unst = real(16.0);
 // parameters of bl_mynn_subroutines (BS:360-404); gfortran folds them one correctly rounded operation per node
-inline constexpr real pr = 0.74, g1 = 0.235, c2 = 0.729, c3 = 0.340, c4 = 0.0, c5 = 0.2;
-inline constexpr real a1 = b1 * (1.0 - 3.0 * g1) / 6.0;
-inline constexpr real c1 = g1 - 1.0 / (3.0 * a1 * 2.88449914061481660);
+inline constexpr real pr = real(0.74), g1 = real(0.235), c2 = real(0.729), c3 = real(0.340), c4 = real(0.0), c5 = real(0.2);
+inline constexpr real a1 = b1 * (real(1.0) - real(3.0) * g1) / real(6.0);
+inline constexpr real c1 = g1 - real(1.0) / (real(3.0) * a1 * real(2.88449914061481660));
 inline constexpr real a2 = a1 * (g1 - c1) / (g1 * pr);
-inline constexpr real g2 = b2 / b1 * (1.0 - c3) + 2.0 * a1 / b1 * (3.0 - 2.0 * c2);
-inline constexpr real cc2 = 1.0 - c2, cc3 = 1.0 - c3;
-inline constexpr real e1c = 3.0 * a2 * b2 * cc3, e2c = 9.0 * a1 * a2 * cc2, e3c = 9.0 * a2 * a2 * cc2 * (1.0 - c5);
-inline constexpr real e4c = 12.0 * a1 * a2 * cc2, e5c = 6.0 * a1 * a1;
-inline constexpr real qmin = 0.0, zmax = 1.0, Sqfac = 3.0;
-inline constexpr real gpw = 5. / 3., qcgmin = 1.e-8, qkemin = 1.e-12;
-inline constexpr real tliq = 269.;
-inline constexpr real rr2 = 0.7071068, rrp = 0.3989423;
-inline constexpr real CKmod = 1.;
+inline constexpr real g2 = b2 / b1 * (real(1.0) - c3) + real(2.0) * a1 / b1 * (real(3.0) - real(2.0) * c2);
+inline constexpr real cc2 = real(1.0) - c2, cc3 = real(1.0) - c3;
+inline constexpr real e1c = real(3.0) * a2 * b2 * cc3, e2c = real(9.0) * a1 * a2 * cc2, e3c = real(9.0) * a2 * a2 * cc2 * (real(1.0) - c5);
+inline constexpr real e4c = real(12.0) * a1 * a2 * cc2, e5c = real(6.0) * a1 * a1;
+inline constexpr real qmin = real(0.0), zmax = real(1.0), Sqfac = real(3.0);
+inline constexpr real gpw = real(5.) / real(3.), qcgmin = real(1.e-8), qkemin = real(1.e-12);
+inline constexpr real tliq = real(269.);
+inline constexpr real rr2 = real(0.7071068), rrp = real(0.3989423);
+inline constexpr real CKmod = real(1.);
 
 // BM:24-122 bl_mynn_init (MPAS passes mpas_atmphys_constants: mpas_atmphys_driver_pbl.F:746-747)
 inline Const bl_mynn_init(real con_cp, real con_cpv, real con_cice, real con_cliq, real con_ep1, real con_ep2,
@@ -55,7 +55,7 @@ inline Const bl_mynn_init(real con_cp, real con_cpv, real con_cice, real con_cli
   c.xlf = con_xlf;
   c.xls = con_xls;
   c.xlv = con_xlv;
-  c.ep_3 = 1. - c.ep_2;  // BM:114-121
+  c.ep_3 = real(1.) - c.ep_2;  // BM:114-121
   c.gtr = c.grav / tref;
   c.p608 = c.ep_1;
   c.rcp = c.r_d / c.cp;
@@ -72,7 +72,7 @@ struct Options {
   bool tkeadvect = false;
   int tkebudget = 0, cloudpdf = 2, mixlength = 2, stfunc = 1, topdown = 0, scaleaware = 1, dheat_opt = 1, edmf = 1,
       edmf_dd = 0, edmf_mom = 0, edmf_tke = 0, output = 0, mixscalars = 1, cloudmix = 1, mixqt = 0;
-  real closure = 2.5;
+  real closure = real(2.5);
   int icloud_bl = 0, spp_pbl = 0;
   bool do_DAcycling = false;
   // the option values without a verified port, or nullptr (which combinations: check_physics_supported)
@@ -92,7 +92,7 @@ struct Options {
     if (mixscalars != 0 && mixscalars != 1) return "config_mynn_mixscalars not 0 or 1";
     if (cloudmix != 0 && cloudmix != 1) return "config_mynn_mixclouds not 0 or 1";
     if (mixqt != 0 && mixqt != 1) return "config_mynn_mixqt not 0 or 1";
-    if (closure != 2.0 && closure != 2.5 && closure != 3.0) return "config_mynn_closure not 2.0, 2.5 or 3.0";
+    if (closure != real(2.0) && closure != real(2.5) && closure != real(3.0)) return "config_mynn_closure not 2.0, 2.5 or 3.0";
     if (icloud_bl != 0) return "icloud_bl /= 0";
     if (spp_pbl != 0) return "spp_pbl /= 0";
     return nullptr;

@@ -53,24 +53,24 @@ struct DycoreConfig {
   std::string config_horiz_mixing;          // :144
   std::string config_les_model;             // :149
   real config_len_disp = 0;                 // :174 (after atm_core_init, mpas_atm_core.F:155-201)
-  real config_visc4_2dsmag = 0.05;          // :179
+  real config_visc4_2dsmag = real(0.05);          // :179
   bool config_mix_scalars = false;          // :184
   real config_del4u_div_factor = 10;        // :189
   bool config_scalar_advection = true;      // :229
   bool config_positive_definite = false;    // :234
   bool config_monotonic = true;             // :239
-  real config_coef_3rd_order = 0.25;        // :244
-  real config_smagorinsky_coef = 0.125;     // :249
+  real config_coef_3rd_order = real(0.25);        // :244
+  real config_smagorinsky_coef = real(0.125);     // :249
   bool config_mix_full = true;              // :254
   bool config_h_ScaleWithMesh = true;       // :274 (from the InitConfig)
-  real config_smdiv = 0.1;                  // :264
-  real config_apvm_upwinding = 0.5;         // :269
+  real config_smdiv = real(0.1);                  // :264
+  real config_apvm_upwinding = real(0.5);         // :269
   real config_mpas_cam_coef = 0;            // :301
   bool config_rayleigh_damp_u = false;      // :311
-  real config_relax_zone_divdamp_coef = 6.0;  // :284
+  real config_relax_zone_divdamp_coef = real(6.0);  // :284
   bool config_apply_lbcs = false;           // :349
   std::string config_IAU_option;            // :424
-  real config_IAU_window_length_s = 21600.; // :428
+  real config_IAU_window_length_s = real(21600.); // :428
   std::string config_physics_suite, config_microp_scheme, config_convection_scheme, config_pbl_scheme;
   std::string config_radt_lw_scheme, config_radt_sw_scheme, config_radt_cld_scheme;
   std::string config_lsm_scheme, config_sfclayer_scheme, config_gwdo_scheme;
@@ -99,7 +99,7 @@ struct DycoreFields {
   // atm_advance_acoustic_step's rs / ts column arrays (TI:3978-4105) for every cell, allocated at the first call
   FArray<real> acoustic_rs, acoustic_ts;
   std::string xtime2;
-  real Time2 = 0.0;  // state Time (CF time, s) of time level 2; time level 1 is State::Time(1)
+  real Time2 = real(0.0);  // state Time (CF time, s) of time level 2; time level 1 is State::Time(1)
   // diag
   FArray<real> ru_save, rw_save, rtheta_p_save, rho_p_save, rho_zz_old_split, cqw, cqu;
   FArray<real> cofrz, cofwr, cofwz, coftz, cofwt, a_tri, alpha_tri, gamma_tri;

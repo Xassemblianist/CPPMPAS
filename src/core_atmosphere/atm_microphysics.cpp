@@ -30,21 +30,21 @@ namespace {
 
 // src/framework/mpas_constants.F:43-56 and physics/mpas_atmphys_constants.F (R_d => rgas, folded as gfortran folds
 // the parameter expressions, one correctly rounded operation per node)
-constexpr real rgas = 287.0;
-constexpr real rv = 461.6;
-constexpr real cp = 7.0 * rgas / 2.0;
+constexpr real rgas = real(287.0);
+constexpr real rv = real(461.6);
+constexpr real cp = real(7.0) * rgas / real(2.0);
 constexpr real rvord = rv / rgas;
-constexpr real gravity = 9.80616;
+constexpr real gravity = real(9.80616);
 constexpr real R_d = rgas;
-constexpr real R_v = 461.6;          // mpas_atmphys_constants.F:42
-constexpr real P0 = 100000.;         // :40
+constexpr real R_v = real(461.6);          // mpas_atmphys_constants.F:42
+constexpr real P0 = real(100000.);         // :40
 constexpr real ep_2 = R_d / R_v;     // :44
 constexpr real rcv = R_d / (cp - R_d);  // :49
-constexpr real rho_w = 1000.0;       // :54
-constexpr real svp1 = 0.6112, svp2 = 17.67, svp3 = 29.65, svpt0 = 273.15;  // :55-58
-constexpr real xlv = 2.50e6;         // :59
+constexpr real rho_w = real(1000.0);       // :54
+constexpr real svp1 = real(0.6112), svp2 = real(17.67), svp3 = real(29.65), svpt0 = real(273.15);  // :55-58
+constexpr real xlv = real(2.50e6);         // :59
 
-CPPMPAS_HD inline real fmax0(real x) { return sel_gt(x, 0.0); }  // max(0._RKIND, x): maxsd, x the destination
+CPPMPAS_HD inline real fmax0(real x) { return sel_gt(x, real(0.0)); }  // max(0._RKIND, x): maxsd, x the destination
 
 std::string option(const std::string& namelist_path, const char* key) {
   const auto kv = effective_namelist(namelist_path);
@@ -75,19 +75,19 @@ void microphysics_init(const std::string& namelist_path, const Mesh& m, real dt,
   if (!mp.active) return;
   const int nC = m.nCells + 1, nVertLevels = m.nVertLevels;
   mp.i_rainnc.allocate({nC}, 0);
-  mp.rainnc.allocate({nC}, 0.0);
-  mp.rainncv.allocate({nC}, 0.0);
-  mp.precipw.allocate({nC}, 0.0);
-  mp.dtheta_dt_mp.allocate({nVertLevels, nC}, 0.0);
-  mp.tend_sfc_pressure.allocate({nC}, 0.0);
+  mp.rainnc.allocate({nC}, real(0.0));
+  mp.rainncv.allocate({nC}, real(0.0));
+  mp.precipw.allocate({nC}, real(0.0));
+  mp.dtheta_dt_mp.allocate({nVertLevels, nC}, real(0.0));
+  mp.tend_sfc_pressure.allocate({nC}, real(0.0));
   mp.dt_dyn = dt;               // MGR:707
   mp.dt_microp = mp.dt_dyn;     // MGR:708 (n_microp = 1: not Thompson, MGR:710-716)
   const auto i_rainnc = mp.i_rainnc.view();
   if (option(namelist_path, "config_do_restart") == "false")  // INIT:268-273
     parallel_for(1, m.nCellsSolve(), [=] CPPMPAS_LAMBDA(int iCell) { i_rainnc(iCell) = 0; });
-  const real config_microphysics_top = std::strtod(option(namelist_path, "config_microphysics_top").c_str(), nullptr);
+  const real config_microphysics_top = c_strtoreal(option(namelist_path, "config_microphysics_top"));
   mp.mp_top_level = 0;  // INIT:276-282
-  real layer_height = 0.5 / m.rdzw(1);
+  real layer_height = real(0.5) / m.rdzw(1);
   if (layer_height <= config_microphysics_top) mp.mp_top_level = 1;
   for (int k = 2; k <= nVertLevels; ++k) {
     layer_height = layer_height + m.dzu(k);
@@ -134,10 +134,10 @@ void driver_microphysics(const Mesh& m, State& s, FArray<real>& theta_m_a, FArra
 #define P(a, i, k) a(i, k)
 
   parallel_for(1, ite, [=] CPPMPAS_LAMBDA(int i) {  // precip_from_MPAS (DRV:530-541)
-    rainncv_p[i - 1] = 0.0;
-    rainnc_p[i - 1] = 0.0;
+    rainncv_p[i - 1] = real(0.0);
+    rainnc_p[i - 1] = real(0.0);
   });
-  parallel_for(1, ite, [=] CPPMPAS_LAMBDA(int i) { mp_rainncv(i) = 0.0; });
+  parallel_for(1, ite, [=] CPPMPAS_LAMBDA(int i) { mp_rainncv(i) = real(0.0); });
 
   // microphysics_from_MPAS (PI:711-731); w_p (PI:731) is read only by Thompson and WSM6
   parallel_for(1, ite, [=] CPPMPAS_LAMBDA(int i) {
@@ -146,7 +146,7 @@ void driver_microphysics(const Mesh& m, State& s, FArray<real>& theta_m_a, FArra
       P(qc_p, i, k) = scalars(index_qc, k, i);
       P(qr_p, i, k) = scalars(index_qr, k, i);
       P(rho_p, i, k) = zz(k, i) * rho_zz(k, i);
-      P(th_p, i, k) = theta_m(k, i) / (1.0 + R_v / R_d * fmax0(P(qv_p, i, k)));
+      P(th_p, i, k) = theta_m(k, i) / (real(1.0) + R_v / R_d * fmax0(P(qv_p, i, k)));
       P(pi_p, i, k) = exner(k, i);
       P(pres_p, i, k) = pressure_b(k, i) + pressure_p(k, i);
       P(z_p, i, k) = zgrid(k, i);
@@ -187,11 +187,11 @@ void driver_microphysics(const Mesh& m, State& s, FArray<real>& theta_m_a, FArra
 
   // l_diags (compute_relhum, DRV:467-482) only at output times: relhum is not ported (no compared stream has it)
   parallel_for(1, ite, [=] CPPMPAS_LAMBDA(int i) {  // precip_to_MPAS (DRV:605-633), l_acrain = .false.
-    mp_precipw(i) = 0.0;
+    mp_precipw(i) = real(0.0);
   });
   parallel_for(1, ite, [=] CPPMPAS_LAMBDA(int i) {
     for (int k = 1; k <= kte; ++k) {
-      const real rho_a = P(rho_p, i, k) / (1.0 + P(qv_p, i, k));
+      const real rho_a = P(rho_p, i, k) / (real(1.0) + P(qv_p, i, k));
       mp_precipw(i) = mp_precipw(i) + P(qv_p, i, k) * rho_a * P(dz_p, i, k);
     }
     mp_rainncv(i) = rainnc_p[i - 1];
@@ -203,13 +203,13 @@ void driver_microphysics(const Mesh& m, State& s, FArray<real>& theta_m_a, FArra
   parallel_for(1, ite, [=] CPPMPAS_LAMBDA(int i) {
     for (int k = 1; k <= mp_top_level; ++k) {
       rt_diabatic_tend(k, i) = theta_m(k, i);
-      mp_dtheta_dt_mp(k, i) = theta_m(k, i) / (1.0 + rvord * scalars(index_qv, k, i));
+      mp_dtheta_dt_mp(k, i) = theta_m(k, i) / (real(1.0) + rvord * scalars(index_qv, k, i));
       scalars(index_qv, k, i) = P(qv_p, i, k);
       scalars(index_qc, k, i) = P(qc_p, i, k);
       scalars(index_qr, k, i) = P(qr_p, i, k);
-      theta_m(k, i) = P(th_p, i, k) * (1.0 + rvord * P(qv_p, i, k));
+      theta_m(k, i) = P(th_p, i, k) * (real(1.0) + rvord * P(qv_p, i, k));
       rt_diabatic_tend(k, i) = (theta_m(k, i) - rt_diabatic_tend(k, i)) / dt_dyn;
-      mp_dtheta_dt_mp(k, i) = (theta_m(k, i) / (1.0 + rvord * scalars(index_qv, k, i)) - mp_dtheta_dt_mp(k, i)) / (dt_dyn);
+      mp_dtheta_dt_mp(k, i) = (theta_m(k, i) / (real(1.0) + rvord * scalars(index_qv, k, i)) - mp_dtheta_dt_mp(k, i)) / (dt_dyn);
       rtheta_p(k, i) = rho_zz(k, i) * theta_m(k, i) - rtheta_b(k, i);
       exner(k, i) = libm::pow(zz(k, i) * (R_d / P0) * (rtheta_p(k, i) + rtheta_b(k, i)), rcv);
       pressure_p(k, i) = zz(k, i) * R_d * (exner(k, i) * rtheta_p(k, i) + (exner(k, i) - exner_b(k, i)) * rtheta_b(k, i));
@@ -220,10 +220,10 @@ void driver_microphysics(const Mesh& m, State& s, FArray<real>& theta_m_a, FArra
   parallel_for(1, ite, [=] CPPMPAS_LAMBDA(int i) {  // PI:950-964
     const real tem1 = zgrid(2, i) - zgrid(1, i);
     const real tem2 = zgrid(3, i) - zgrid(2, i);
-    const real rho1 = rho_zz(1, i) * zz(1, i) * (1. + P(qv_p, i, 1));
-    const real rho2 = rho_zz(2, i) * zz(2, i) * (1. + P(qv_p, i, 2));
+    const real rho1 = rho_zz(1, i) * zz(1, i) * (real(1.) + P(qv_p, i, 1));
+    const real rho2 = rho_zz(2, i) * zz(2, i) * (real(1.) + P(qv_p, i, 2));
     mp_tend_sfc_pressure(i) = surface_pressure(i);
-    surface_pressure(i) = 0.5 * gravity * (zgrid(2, i) - zgrid(1, i)) * (rho1 - 0.5 * (rho2 - rho1) * tem1 / (tem1 + tem2));
+    surface_pressure(i) = real(0.5) * gravity * (zgrid(2, i) - zgrid(1, i)) * (rho1 - real(0.5) * (rho2 - rho1) * tem1 / (tem1 + tem2));
     surface_pressure(i) = surface_pressure(i) + pressure_p(1, i) + pressure_b(1, i);
     mp_tend_sfc_pressure(i) = (surface_pressure(i) - mp_tend_sfc_pressure(i)) / dt_dyn;
   });

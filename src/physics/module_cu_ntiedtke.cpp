@@ -16,7 +16,10 @@ namespace cppmpas::phys {
 namespace {
 // CPPWRF's lane rule (CPPWRF 7fac5bf src/core/backend.hpp:197): column i - its of n in a libmvec pair (the pairs from
 // its; the odd last column and a 1-column loop are scalar)
-CPPMPAS_HD inline bool lane(int i, int n) { return n > 1 && !((n & 1) && i == n - 1); }
+// In the FP32 build (MPAS PRECISION=single) the same loops call libmvec's 4-lane float functions for
+// i = 0 .. 4*(n/4)-1 and the scalar function for the rest (vectorised for n >= 4 only: cmp $0x2 on n - 1);
+// libm::mvec_lane is that rule, and CPPWRF's pairs (n > 1, an odd last i scalar) in the FP64 build.
+CPPMPAS_HD inline bool lane(int i, int n) { return ::cppmpas::libm::mvec_lane(i, n); }
 }  // namespace
 
 void cu_ntiedtke_driver(const NtiedtkeArgs& a, int its, int ite) {
@@ -41,7 +44,7 @@ void cu_ntiedtke_driver(const NtiedtkeArgs& a, int its, int ite) {
     CPPMPAS_COLUMN_SLOTS(work, i)
     nt::NtConst<real> c = c0;  // the column's copy: cuinin_mvec below is the column's lane
     // the _hv copies (NT:175-204) are the (i, k) values; cu_ntiedtke_pre_run (PR:63-183) for column i
-    const int slimsk = int(std::fabs(a.xland(i) - 2.));  // PR:107-109 (integer = real: truncation)
+    const int slimsk = int(std::fabs(a.xland(i) - real(2.)));  // PR:107-109 (integer = real: truncation)
     CPPMPAS_COLUMN_ARRAY(real, zi, KM)
     CPPMPAS_COLUMN_ARRAY(real, zl, KM)
     CPPMPAS_COLUMN_ARRAY(real, dot, KM)
@@ -58,11 +61,11 @@ void cu_ntiedtke_driver(const NtiedtkeArgs& a, int its, int ite) {
     CPPMPAS_COLUMN_ARRAY(real, vf, KM)
     CPPMPAS_COLUMN_ARRAY(real, qvftenz, KM)
     CPPMPAS_COLUMN_ARRAY(real, thftenz, KM)
-    zi[kts] = 0.;  // PR:111-114
+    zi[kts] = real(0.);  // PR:111-114
     for (int k = kts; k <= kte; ++k) zi[k + 1] = zi[k] + a.dz8w(i, k);  // PR:115-119
     for (int k = kts; k <= kte; ++k) {                                       // PR:120-125
-      zl[k] = 0.5 * (zi[k] + zi[k + 1]);
-      dot[k] = -0.5 * a.grav * a.rho3d(i, k) * (a.w(i, k) + a.w(i, k + 1));
+      zl[k] = real(0.5) * (zi[k] + zi[k + 1]);
+      dot[k] = -real(0.5) * a.grav * a.rho3d(i, k) * (a.w(i, k) + a.w(i, k + 1));
     }
     {
       int pp = 0;  // PR:127-135
@@ -93,8 +96,8 @@ void cu_ntiedtke_driver(const NtiedtkeArgs& a, int its, int ite) {
       }
       if (a.itimestep == 1) {  // PR:161-178
         for (int k = kts; k <= kte; ++k) {
-          qvftenz[k] = 0.;
-          thftenz[k] = 0.;
+          qvftenz[k] = real(0.);
+          thftenz[k] = real(0.);
         }
       } else {
         pp = 0;
@@ -110,12 +113,12 @@ void cu_ntiedtke_driver(const NtiedtkeArgs& a, int its, int ite) {
     // NT:220-227: cu_ntiedtke_run (lq = im columns; column i here). The -O3 lanes of cuinin's cuadjtqn: column
     // i - its of im (cu_ntiedtke.hpp)
     c.cuinin_mvec = lane(i - its, im);
-    real rn = 0.;
+    real rn = real(0.);
     nt::cu_ntiedtke_run<real>(c, kx, uf, vf, tf, qvf, qcf, qif, qvftenz, thftenz, ghtl, ghti, omg, prsl, prsi,
                               a.qfx(i), a.hfx(i), rn, slimsk, delt, a.dx(i), cppmpas_cw_);
 
     // NT:229-238: cu_ntiedtke_post_run (PO:63-116) into the _hv arrays, then NT:240-272
-    const real rdelt = 1. / delt;           // PO:91-92
+    const real rdelt = real(1.) / delt;           // PO:91-92
     a.raincv(i) = rn / real(a.stepcu);   // PO:94-97, NT:240-243
     a.pratec(i) = rn / (real(a.stepcu) * a.dt);
     int pp = 0;

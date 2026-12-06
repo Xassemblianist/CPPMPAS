@@ -55,8 +55,11 @@ using ysu::View2;
 // CPPWRF's lane rule (CPPWRF 7fac5bf src/core/backend.hpp:197-201): libmvec's 2-lane pow for the pairs of iterations
 // from the start of the loop, the scalar pow for an odd last iteration and a 1-trip loop
 namespace vm {
-CPPMPAS_HD inline bool lane(int i, int n) { return n > 1 && !((n & 1) && i == n - 1); }
-CPPMPAS_HD inline double pow(double a, double b, int i, int n) {
+// In the FP32 build (MPAS PRECISION=single) the same loops call libmvec's 4-lane float functions for
+// i = 0 .. 4*(n/4)-1 and the scalar function for the rest (vectorised for n >= 4 only: cmp $0x2 on n - 1);
+// libm::mvec_lane is that rule, and CPPWRF's pairs (n > 1, an odd last i scalar) in the FP64 build.
+CPPMPAS_HD inline bool lane(int i, int n) { return ::cppmpas::libm::mvec_lane(i, n); }
+CPPMPAS_HD inline real pow(real a, real b, int i, int n) {
   return lane(i, n) ? ::cppmpas::libm::mvec_pow(a, b) : ::cppmpas::libm::pow(a, b);
 }
 }  // namespace vm
@@ -74,7 +77,7 @@ template <typename T>
 CPPMPAS_HD inline T psim_stable_full(T zolf) {
   using std::log;
   using std::pow;
-  return static_cast<T>(-6.1) * libm::log(zolf + libm::pow(static_cast<T>(1.0) + libm::pow(zolf, static_cast<T>(2.5)), static_cast<T>(1.0 / 2.5)));
+  return static_cast<T>(-6.1) * libm::log(zolf + libm::pow(static_cast<T>(1.0) + libm::pow(zolf, static_cast<T>(2.5)), static_cast<T>(1.0) / static_cast<T>(2.5)));
 }
 
 template <typename T>
@@ -244,7 +247,7 @@ CPPMPAS_HD inline T depth_dependent_z0(T water_depth, T z0, T ust) {
   } else {
     effective_depth = water_depth;
   }
-  T depth_b = static_cast<T>(1.0 / 30.0) * libm::log(static_cast<T>(1260.0) / effective_depth);
+  T depth_b = static_cast<T>(1.0) / static_cast<T>(30.0) * libm::log(static_cast<T>(1260.0) / effective_depth);
   T res = libm::exp((static_cast<T>(2.7) * ust - static_cast<T>(1.8) / depth_b) /
               (ust + static_cast<T>(0.17) / depth_b));
   return c_min(res, static_cast<T>(0.1));
@@ -834,7 +837,7 @@ struct SFClayRevKernel {
 // gfortran (correctly rounded); the scalar functions above take them from atan(1.0) and sqrt(3.0), the same values.
 namespace o3 {
 inline real psim_stable_full(real zolf) {  // :989
-  return real(-6.1) * libm::mvec_log(zolf + libm::mvec_pow(real(1.0) + libm::mvec_pow(zolf, real(2.5)), real(1.0 / 2.5)));
+  return real(-6.1) * libm::mvec_log(zolf + libm::mvec_pow(real(1.0) + libm::mvec_pow(zolf, real(2.5)), real(1.0) / real(2.5)));
 }
 inline real psih_stable_full(real zolf) {  // :997
   return real(-5.3) * libm::mvec_log(zolf + libm::mvec_pow(real(1.0) + libm::mvec_pow(zolf, real(1.1)), real(1.0) / real(1.1)));

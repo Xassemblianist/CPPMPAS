@@ -50,7 +50,7 @@ template <bool C> struct MeshViewT {
   int nCells, nEdges, nVertices, maxEdges, maxEdges2, vertexDegree, nVertLevels;
   int nCellsS, nEdgesS, nVerticesS;  // Mesh::nCellsSolve() etc.: the owned elements (all of them on one rank)
   bool on_a_sphere, is_periodic;
-  double sphere_radius, x_period, y_period;
+  real sphere_radius, x_period, y_period;
   CPPMPAS_HD int nCellsSolve() const { return nCellsS; }
   CPPMPAS_HD int nEdgesSolve() const { return nEdgesS; }
   CPPMPAS_HD int nVerticesSolve() const { return nVerticesS; }

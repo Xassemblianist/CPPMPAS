@@ -12,12 +12,15 @@
 namespace cppmpas::phys {
 
 namespace {
-CPPMPAS_HD inline real fmax0(real x) { return sel_gt(x, 0.0); }  // max(0., x): maxsd with x as the destination
+CPPMPAS_HD inline real fmax0(real x) { return sel_gt(x, real(0.0)); }  // max(real(0.), x): maxsd with x as the destination
 // max(0., x) as maxsd with +0.0 as the destination and x as the (memory) source: -0.0 and NaN are kept
-CPPMPAS_HD inline real fmax0_src(real x) { return 0.0 > x ? 0.0 : x; }
+CPPMPAS_HD inline real fmax0_src(real x) { return real(0.0) > x ? real(0.0) : x; }
 // CPPWRF's lane rule (CPPWRF 7fac5bf src/core/backend.hpp:197): libmvec for the pairs of i from its, the scalar
 // libm for an odd last i and a 1-trip loop
-CPPMPAS_HD inline bool lane(int i, int n) { return n > 1 && !((n & 1) && i == n - 1); }
+// In the FP32 build (MPAS PRECISION=single) the same loops call libmvec's 4-lane float functions for
+// i = 0 .. 4*(n/4)-1 and the scalar function for the rest (vectorised for n >= 4 only: cmp $0x2 on n - 1);
+// libm::mvec_lane is that rule, and CPPWRF's pairs (n > 1, an odd last i scalar) in the FP64 build.
+CPPMPAS_HD inline bool lane(int i, int n) { return ::cppmpas::libm::mvec_lane(i, n); }
 }  // namespace
 
 void PhysicsVars::allocate_forall_physics(const std::string& microp_scheme, const std::string& pbl_scheme, int ime_,
@@ -88,14 +91,14 @@ void MPAS_to_physics(const ToPhysicsPools& mp, PhysicsVars& vp, int its, int ite
 
       v.zz_p(i, k) = m.zz(k, i);
       v.rho_p(i, k) = m.zz(k, i) * m.rho_zz(k, i);
-      v.rho_p(i, k) = v.rho_p(i, k) * (1. + v.qv_p(i, k));
-      v.th_p(i, k) = m.theta_m(k, i) / (1. + R_v / R_d * v.qv_p(i, k));
+      v.rho_p(i, k) = v.rho_p(i, k) * (real(1.) + v.qv_p(i, k));
+      v.th_p(i, k) = m.theta_m(k, i) / (real(1.) + R_v / R_d * v.qv_p(i, k));
       v.t_p(i, k) = v.th_p(i, k) * m.exner(k, i);
 
       v.pi_p(i, k) = m.exner(k, i);
       v.pres_p(i, k) = m.pressure_p(k, i) + m.pressure_base(k, i);
 
-      v.zmid_p(i, k) = 0.5 * (m.zgrid(k + 1, i) + m.zgrid(k, i));
+      v.zmid_p(i, k) = real(0.5) * (m.zgrid(k + 1, i) + m.zgrid(k, i));
       v.dz_p(i, k) = m.zgrid(k + 1, i) - m.zgrid(k, i);
     }
   });
@@ -121,10 +124,10 @@ void MPAS_to_physics(const ToPhysicsPools& mp, PhysicsVars& vp, int its, int ite
     const bool tail_src = n >= 18 && (n & 1);
     parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {
       for (int k = kts; k <= kte; ++k) {  // PI:379-386
-        v.nc_p(i, k) = 0.;
-        v.ni_p(i, k) = 0.;
-        v.nifa_p(i, k) = 0.;
-        v.nwfa_p(i, k) = 0.;
+        v.nc_p(i, k) = real(0.);
+        v.ni_p(i, k) = real(0.);
+        v.nifa_p(i, k) = real(0.);
+        v.nwfa_p(i, k) = real(0.);
       }
       if (f_ni)  // PI:388-398
         for (int k = kts; k <= kte; ++k)
@@ -144,9 +147,9 @@ void MPAS_to_physics(const ToPhysicsPools& mp, PhysicsVars& vp, int its, int ite
   parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {  // PI:428-439
     const real tem1 = m.zgrid(2, i) - m.zgrid(1, i);
     const real tem2 = m.zgrid(3, i) - m.zgrid(2, i);
-    const real rho1 = m.rho_zz(1, i) * m.zz(1, i) * (1. + v.qv_p(i, 1));
-    const real rho2 = m.rho_zz(2, i) * m.zz(2, i) * (1. + v.qv_p(i, 2));
-    m.surface_pressure(i) = 0.5 * gravity * (m.zgrid(2, i) - m.zgrid(1, i)) * (rho1 - 0.5 * (rho2 - rho1) * tem1 / (tem1 + tem2));
+    const real rho1 = m.rho_zz(1, i) * m.zz(1, i) * (real(1.) + v.qv_p(i, 1));
+    const real rho2 = m.rho_zz(2, i) * m.zz(2, i) * (real(1.) + v.qv_p(i, 2));
+    m.surface_pressure(i) = real(0.5) * gravity * (m.zgrid(2, i) - m.zgrid(1, i)) * (rho1 - real(0.5) * (rho2 - rho1) * tem1 / (tem1 + tem2));
     m.surface_pressure(i) = m.surface_pressure(i) + m.pressure_p(1, i) + m.pressure_base(1, i);
   });
   parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {  // PI:441-445
@@ -177,7 +180,7 @@ void MPAS_to_physics(const ToPhysicsPools& mp, PhysicsVars& vp, int its, int ite
 
   parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {  // PI:479-489
     for (int k = kts + 1; k <= kte; ++k) {
-      const real tem1 = 1. / (m.zgrid(k + 1, i) - m.zgrid(k - 1, i));
+      const real tem1 = real(1.) / (m.zgrid(k + 1, i) - m.zgrid(k - 1, i));
       v.fzm_p(i, k) = (m.zgrid(k, i) - m.zgrid(k - 1, i)) * tem1;
       v.fzp_p(i, k) = (m.zgrid(k + 1, i) - m.zgrid(k, i)) * tem1;
       v.t2_p(i, k) = v.fzm_p(i, k) * v.t_p(i, k) + v.fzp_p(i, k) * v.t_p(i, k - 1);
@@ -190,10 +193,10 @@ void MPAS_to_physics(const ToPhysicsPools& mp, PhysicsVars& vp, int its, int ite
     parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {
       const int k = kte + 1;
       const real z0 = m.zgrid(k, i);
-      const real z1 = 0.5 * (m.zgrid(k, i) + m.zgrid(k - 1, i));
-      const real z2 = 0.5 * (m.zgrid(k - 1, i) + m.zgrid(k - 2, i));
+      const real z1 = real(0.5) * (m.zgrid(k, i) + m.zgrid(k - 1, i));
+      const real z2 = real(0.5) * (m.zgrid(k - 1, i) + m.zgrid(k - 2, i));
       const real w1 = (z0 - z2) / (z1 - z2);
-      const real w2 = 1. - w1;
+      const real w2 = real(1.) - w1;
       v.t2_p(i, k) = w1 * v.t_p(i, k - 1) + w2 * v.t_p(i, k - 2);
       if (lane(i - its, n))
         v.pres2_p(i, k) = libm::mvec_exp(w1 * libm::mvec_log(v.pres_p(i, k - 1)) + w2 * libm::mvec_log(v.pres_p(i, k - 2)));
@@ -205,10 +208,10 @@ void MPAS_to_physics(const ToPhysicsPools& mp, PhysicsVars& vp, int its, int ite
   parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {  // PI:510-523, k = kts
     const int k = kts;
     const real z0 = m.zgrid(k, i);
-    const real z1 = 0.5 * (m.zgrid(k, i) + m.zgrid(k + 1, i));
-    const real z2 = 0.5 * (m.zgrid(k + 1, i) + m.zgrid(k + 2, i));
+    const real z1 = real(0.5) * (m.zgrid(k, i) + m.zgrid(k + 1, i));
+    const real z2 = real(0.5) * (m.zgrid(k + 1, i) + m.zgrid(k + 2, i));
     const real w1 = (z0 - z2) / (z1 - z2);
-    const real w2 = 1. - w1;
+    const real w2 = real(1.) - w1;
     v.t2_p(i, k) = w1 * v.t_p(i, k) + w2 * v.t_p(i, k + 1);
     v.pres2_p(i, k) = w1 * v.pres_p(i, k) + w2 * v.pres_p(i, k + 1);
     v.psfc_p(i) = m.surface_pressure(i);
@@ -219,13 +222,13 @@ void MPAS_to_physics(const ToPhysicsPools& mp, PhysicsVars& vp, int its, int ite
     v.pres2_hyd_p(i, k) = v.pres2_p(i, k);
     v.pres2_hydd_p(i, k) = v.pres2_p(i, k);
     for (k = kte; k >= 1; --k) {
-      const real rho_a = v.rho_p(i, k) / (1. + v.qv_p(i, k));
+      const real rho_a = v.rho_p(i, k) / (real(1.) + v.qv_p(i, k));
       v.pres2_hyd_p(i, k) = v.pres2_hyd_p(i, k + 1) + gravity * v.rho_p(i, k) * v.dz_p(i, k);
       v.pres2_hydd_p(i, k) = v.pres2_hydd_p(i, k + 1) + gravity * rho_a * v.dz_p(i, k);
     }
     for (k = kte; k >= 1; --k) {
-      v.pres_hyd_p(i, k) = 0.5 * (v.pres2_hyd_p(i, k + 1) + v.pres2_hyd_p(i, k));
-      v.pres_hydd_p(i, k) = 0.5 * (v.pres2_hydd_p(i, k + 1) + v.pres2_hydd_p(i, k));
+      v.pres_hyd_p(i, k) = real(0.5) * (v.pres2_hyd_p(i, k + 1) + v.pres2_hyd_p(i, k));
+      v.pres_hydd_p(i, k) = real(0.5) * (v.pres2_hydd_p(i, k + 1) + v.pres2_hydd_p(i, k));
     }
     v.psfc_hyd_p(i) = v.pres2_hyd_p(i, 1);
     v.psfc_hydd_p(i) = v.pres2_hydd_p(i, 1);

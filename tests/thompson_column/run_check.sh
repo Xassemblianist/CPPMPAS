@@ -10,6 +10,8 @@
 # (the reflectivity and relhum of the step before a diagnostics alarm). The default list covers 1, 2, 3, 7, 14 and 64
 # cells, 55 levels as RG and odd / even level counts (the rain-slope and dBZ loops' libmvec pairs from kte), RG's
 # dt = 600 s (n_microp = 7 sub-steps of 600/7 s), 90 s (one), 300 s (three) and 45 s, and mp_top_level < nVertLevels.
+# CPPMPAS_COLUMN_FP32=1: the FP32 check (MPAS PRECISION=single: build_ref.sh single, binary32 in.bin / out.bin,
+# test_thompson_column of cppmpas_fp32), with the single-precision reference's tables (tables_sgl.sha256).
 set -euo pipefail
 mpas=$1; mmm=$2; tables=$3; work=$4; cpp=$5; shift 5
 here=$(dirname "$(realpath "$0")")
@@ -17,10 +19,13 @@ cases=${*:-"1:55:2:55:600:1 2:55:2:55:600:2 3:56:3:56:600:3 7:55:3:55:600:4 14:5
 for t in QRacrQG QRacrQS freezeH2O QIautQS; do
   [ -f "$tables/MP_THOMPSON_${t}_DATA.DBL" ] || { echo "FAIL: no $tables/MP_THOMPSON_${t}_DATA.DBL"; exit 1; }
 done
-# the tables must be the reference run's (release mpas842-dbl-rgcp-001, mpas842-dbl-rgcp-001.tables.sha256)
-(cd "$tables" && sha256sum --quiet -c "$here/tables.sha256") || { echo "FAIL: $tables are not mpas842-dbl-rgcp-001's tables"; exit 1; }
+# the tables must be the reference run's (release mpas842-dbl-rgcp-001, mpas842-dbl-rgcp-001.tables.sha256; FP32:
+# mpas842-sgl-rgcp-002's)
+sums=tables.sha256; prec=""
+if [ "${CPPMPAS_COLUMN_FP32:-}" = 1 ]; then sums=tables_sgl.sha256; prec=single; fi
+(cd "$tables" && sha256sum --quiet -c "$here/$sums") || { echo "FAIL: $tables are not the reference's tables ($sums)"; exit 1; }
 mkdir -p "$work"
-"$here/build_ref.sh" "$mpas" "$mmm" "$work/ref" > "$work/build_ref.log" 2>&1 || { cat "$work/build_ref.log"; echo "FAIL: reference build"; exit 1; }
+"$here/build_ref.sh" "$mpas" "$mmm" "$work/ref" $prec > "$work/build_ref.log" 2>&1 || { cat "$work/build_ref.log"; echo "FAIL: reference build"; exit 1; }
 head -1 "$work/build_ref.log"
 mkdir -p "$work/run"
 for t in QRacrQG QRacrQS freezeH2O QIautQS; do ln -sf "$(realpath "$tables/MP_THOMPSON_${t}_DATA.DBL")" "$work/run/"; done

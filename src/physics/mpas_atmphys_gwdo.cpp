@@ -64,9 +64,9 @@ void driver_gwdo_ysu(int itimestep, GwdoPools& mp, const PhysicsVars& vp, int it
     ol4_p(i) = m.ol4(i);
   });
   parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {  // GD:529-538 (scalar pow@plt, GD:533)
-    sina_p(i) = 0.;
-    cosa_p(i) = 1.;
-    dx_p(i) = m.config_len_disp / libm::pow(m.meshDensity(i), 0.25);
+    sina_p(i) = real(0.);
+    cosa_p(i) = real(1.);
+    dx_p(i) = m.config_len_disp / libm::pow(m.meshDensity(i), real(0.25));
     kpbl_p[i - 1] = m.kpbl(i);
     dusfcg_p(i) = m.dusfcg(i);
     dvsfcg_p(i) = m.dvsfcg(i);

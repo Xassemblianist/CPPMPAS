@@ -17,7 +17,10 @@ namespace cppmpas::phys {
 
 namespace {
 // CPPWRF's lane rule (CPPWRF 7fac5bf src/core/backend.hpp:197)
-CPPMPAS_HD inline bool lane(int i, int n) { return n > 1 && !((n & 1) && i == n - 1); }
+// In the FP32 build (MPAS PRECISION=single) the same loops call libmvec's 4-lane float functions for
+// i = 0 .. 4*(n/4)-1 and the scalar function for the rest (vectorised for n >= 4 only: cmp $0x2 on n - 1);
+// libm::mvec_lane is that rule, and CPPWRF's pairs (n > 1, an odd last i scalar) in the FP64 build.
+CPPMPAS_HD inline bool lane(int i, int n) { return ::cppmpas::libm::mvec_lane(i, n); }
 
 void check_scheme(const std::string& s, const char* where) {
   if (s != "cu_ntiedtke" && s != "cu_grell_freitas" && s != "cu_kain_fritsch" && s != "cu_tiedtke")
@@ -30,7 +33,7 @@ void init_convection(const ConvectionPools& m, int nCells, cu_kf::KFTables<real>
   if (m.convection_scheme != "cu_kain_fritsch") return;  // CV:387-400: Kain-Fritsch only
   if (!m.nca.p) throw Error("init_convection: the cu_kain_fritsch_in package array nca is not set");
   if (!m.config_do_restart) {  // CV:391-395
-    for (int iCell = 1; iCell <= nCells; ++iCell) m.nca(iCell) = -100.;
+    for (int iCell = 1; iCell <= nCells; ++iCell) m.nca(iCell) = -real(100.);
   }
   cu_kf::init_kf_tables(tables, physics_constants::svp1, physics_constants::svp2, physics_constants::svp3,
                         physics_constants::svpt0);  // CV:396
@@ -46,19 +49,19 @@ void update_convection_step1(const ConvectionPools& mp, int its, int ite) {
   parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {  // CV:1031-1053
     // decreases the characteristic time period that convection remains active; when nca becomes less than the
     // convective time step, the convective tendencies and precipitation are reset to zero
-    if (m.nca(i) > 0.) {
+    if (m.nca(i) > real(0.)) {
       m.nca(i) = m.nca(i) - m.dt_dyn;
-      if (m.nca(i) < 0.5 * m.dt_dyn) {
+      if (m.nca(i) < real(0.5) * m.dt_dyn) {
         for (int k = kts; k <= kte; ++k) {
-          m.rthcuten(k, i) = 0.;
-          m.rqvcuten(k, i) = 0.;
-          m.rqccuten(k, i) = 0.;
-          m.rqrcuten(k, i) = 0.;
-          m.rqicuten(k, i) = 0.;
-          m.rqscuten(k, i) = 0.;
+          m.rthcuten(k, i) = real(0.);
+          m.rqvcuten(k, i) = real(0.);
+          m.rqccuten(k, i) = real(0.);
+          m.rqrcuten(k, i) = real(0.);
+          m.rqicuten(k, i) = real(0.);
+          m.rqscuten(k, i) = real(0.);
         }
-        m.raincv(i) = 0.;
-        m.cuprec(i) = 0.;
+        m.raincv(i) = real(0.);
+        m.cuprec(i) = real(0.);
         m.cubot(i) = real(kte + 1);
         m.cutop(i) = real(kts);
       }
@@ -111,7 +114,7 @@ void driver_convection_gf(int itimestep, ConvectionPools& mp, const PhysicsVars&
     }
   });
   parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {  // CV:716-750
-    dx_p(i) = m.config_len_disp / libm::pow(m.meshDensity(i), 0.25);  // scalar pow@plt (header)
+    dx_p(i) = m.config_len_disp / libm::pow(m.meshDensity(i), real(0.25));  // scalar pow@plt (header)
     area_p(i) = m.areaCell(i);
     ht_p(i) = m.zgrid(1, i);
     xland_p(i) = m.xland(i);
@@ -258,7 +261,7 @@ void driver_convection_kf(int itimestep, ConvectionPools& mp, const PhysicsVars&
     }
   });
   parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {  // CV:763-783
-    dx_p(i) = m.config_len_disp / libm::pow(m.meshDensity(i), 0.25);  // scalar pow@plt (header)
+    dx_p(i) = m.config_len_disp / libm::pow(m.meshDensity(i), real(0.25));  // scalar pow@plt (header)
     area_p(i) = m.areaCell(i);
     cubot_p(i) = m.cubot(i);
     cutop_p(i) = m.cutop(i);
@@ -271,7 +274,7 @@ void driver_convection_kf(int itimestep, ConvectionPools& mp, const PhysicsVars&
   });
 
   // CV:464: the convection time step in minutes
-  const real cudt = m.dt_cu / 60.;
+  const real cudt = m.dt_cu / real(60.);
   // CV:517-521
   const int ktau = itimestep == 1 ? itimestep : itimestep + 1;
 
@@ -556,8 +559,8 @@ void driver_convection(int itimestep, ConvectionPools& mp, const PhysicsVars& vp
   });
   // CV:838-841: vectorised over i (_ZGVbN2vv_pow lanes, mpas_atmphys_convection.hpp)
   parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {
-    dx_p(i) = m.config_len_disp / (lane(i - its, ite - its + 1) ? libm::mvec_pow(m.meshDensity(i), 0.25)
-                                                                 : libm::pow(m.meshDensity(i), 0.25));
+    dx_p(i) = m.config_len_disp / (lane(i - its, ite - its + 1) ? libm::mvec_pow(m.meshDensity(i), real(0.25))
+                                                                 : libm::pow(m.meshDensity(i), real(0.25)));
   });
   parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {  // CV:843-849
     for (int k = kts; k <= kte; ++k) {
@@ -638,7 +641,7 @@ void update_convection_step2(ConvectionPools& mp, int its, int ite) {
   const ConvectionArrays m = mp;
   parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {  // CV:1089-1097
     m.rainc(i) = m.rainc(i) + m.cuprec(i) * m.dt_dyn;
-    if (m.l_acrain && m.config_bucket_rainc > 0. && m.rainc(i) > m.config_bucket_rainc) {
+    if (m.l_acrain && m.config_bucket_rainc > real(0.) && m.rainc(i) > m.config_bucket_rainc) {
       m.i_rainc(i) = m.i_rainc(i) + 1;
       m.rainc(i) = m.rainc(i) - m.config_bucket_rainc;
     }

@@ -52,28 +52,28 @@ namespace {
 CPPMPAS_HD inline void effect_rad_cell(const phys::wsm6::Wsm6Params<real>& p, real t, real qc, real qi, real qs,
                                        real rho, real& re_qc, real& re_qi, real& re_qs) {
   namespace c = physics_constants;
-  const real R1 = 1.e-12, R2 = 1.e-6, obmr = 1.0 / 3.0, nc0 = 3.e8;  // :106-111 (bm_r = 3.0)
+  const real R1 = real(1.e-12), R2 = real(1.e-6), obmr = real(1.0) / real(3.0), nc0 = real(3.e8);  // :106-111 (bm_r = 3.0)
   real rc = c::re_qc_bg, ri = c::re_qi_bg, rs = c::re_qs_bg;           // :117-124
   const real rqc = sel_max(R1, qc * rho);                              // :134
   const real rqi = sel_max(R1, qi * rho);                              // :137
   real temp = rho * sel_max(qi, p.qmin);                               // :138-141
   temp = std::sqrt(std::sqrt(temp * temp * temp));
-  const real ni = sel_min(sel_max(5.38e7 * temp, 1.e3), 1.e6);
+  const real ni = sel_min(sel_max(real(5.38e7) * temp, real(1.e3)), real(1.e6));
   const real rni = sel_max(R2, ni * rho);
   const real rqs = sel_max(R1, qs * rho);  // :144
   if (rqc > R1) {                          // :149-157
     const real lamdac = libm::pow(p.pidnc * nc0 / rqc, obmr);
-    rc = sel_max(2.51E-6, sel_min(1.5 * (1.0 / lamdac), c::re_qc_max));
+    rc = sel_max(real(2.51E-6), sel_min(real(1.5) * (real(1.0) / lamdac), c::re_qc_max));
   }
   if (rqi > R1 && rni > R2) {  // :159-167
-    const real diai = 11.9 * std::sqrt(rqi / ni);
-    ri = sel_max(10.01E-6, sel_min(0.75 * 0.163 * diai, c::re_qi_max));
+    const real diai = real(11.9) * std::sqrt(rqi / ni);
+    ri = sel_max(real(10.01E-6), sel_min(real(0.75) * real(0.163) * diai, c::re_qi_max));
   }
   if (rqs > R1) {  // :169-179
     const real supcol = p.t0c - t;
-    const real n0sfac = sel_max(sel_min(libm::exp(p.alpha * supcol), p.n0smax / p.n0s), 1.);
+    const real n0sfac = sel_max(sel_min(libm::exp(p.alpha * supcol), p.n0smax / p.n0s), real(1.));
     const real lamdas = std::sqrt(std::sqrt(p.pidn0s * n0sfac / rqs));
-    rs = sel_max(25.E-6, sel_min(0.5 * (1. / lamdas), c::re_qs_max));
+    rs = sel_max(real(25.E-6), sel_min(real(0.5) * (real(1.) / lamdas), c::re_qs_max));
   }
   re_qc = sel_max(c::re_qc_bg, sel_min(rc, c::re_qc_max));  // :181-188
   re_qi = sel_max(c::re_qi_bg, sel_min(ri, c::re_qi_max));

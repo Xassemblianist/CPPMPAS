@@ -60,6 +60,8 @@ std::map<std::string, NmlValue> read_namelist_file(const std::string& path);
 std::map<std::string, std::string> effective_namelist(const std::string& path);
 // InitConfig from a namelist.atmosphere file (empty path: the Registry defaults), after effective_namelist's checks.
 InitConfig read_init_config(const std::string& path);
+// a real of a namelist or table as MPAS's RKIND variable holds it: strtod (FP64) or strtof (FP32) in the "C" locale
+real c_strtoreal(const std::string& s);
 // Every Registry namelist option in Registry order (the order of MPAS's configs pool, which add_stream_attributes
 // iterates, mpas_subdriver.F:532-557) with its type (real, integer, logical, character) and effective value as
 // the namelist gives it (the physics selectors as written, not respelled).

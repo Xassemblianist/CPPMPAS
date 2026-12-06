@@ -113,9 +113,9 @@ void driver_gwdo_ugwp(int itimestep, GwdoPools& mp, const PhysicsVars& vp, int i
   // gwdo_from_MPAS (GD:529-550; the UGWP inputs GD:389-415 and the NGW inputs GD:474-511 are read in the kernels
   // below directly from the pools: the _p copies are exact)
   parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {  // GD:529-538 (scalar pow@plt, GD:533)
-    sina_p(i) = 0.;
-    cosa_p(i) = 1.;
-    dx_p(i) = m.config_len_disp / libm::pow(m.meshDensity(i), 0.25);
+    sina_p(i) = real(0.);
+    cosa_p(i) = real(1.);
+    dx_p(i) = m.config_len_disp / libm::pow(m.meshDensity(i), real(0.25));
     kpbl_p[i - 1] = m.kpbl(i);
     dusfcg_p(i) = m.dusfcg(i);
     dvsfcg_p(i) = m.dvsfcg(i);
@@ -134,7 +134,7 @@ void driver_gwdo_ugwp(int itimestep, GwdoPools& mp, const PhysicsVars& vp, int i
   // g_ = gravity, cp_ = cp, rd_ = R_d, fv_ = ep_1, pi_ = pii; rv_ is not read)
   parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {
     // the tapered branch (dx_p < 13 km, UG:286-297) has no reference
-    if (dx_p(i) < 13000.) kernel_fail("bl_ugwp_run: dx_p < 13000 m (the tapered UGWP drag has no verified port)");
+    if (dx_p(i) < real(13000.)) kernel_fail("bl_ugwp_run: dx_p < 13000 m (the tapered UGWP drag has no verified port)");
     bl_ugwp::UgwpColumn<real> c;
     for (int k = kts; k <= kte + 1; ++k) c.prsi[k] = v.pres2_hydd_p(i, k);  // p3di
     for (int k = kts; k <= kte; ++k) {
@@ -202,7 +202,7 @@ void driver_gwdo_ugwp(int itimestep, GwdoPools& mp, const PhysicsVars& vp, int i
     const ugwp_ngw::TauTime tt = ugwp_ngw::tau_amf_time(m.curr_julday, mp.ntau_d2t, mp.days_limb);  // CT:81-101
     const real* tau_limb = mp.tau_limb;
     const int ntau_d1y = mp.ntau_d1y;
-    const real rad2deg = 180. / 3.1415926;  // GD:303
+    const real rad2deg = real(180.) / real(3.1415926);  // GD:303
     const int im = ite - its + 1;
     const real dtp = m.dt_pbl;
     if (s.levs != kte) throw Error("driver_gwdo: ugwpv1_ngw_init ran on another number of levels");
@@ -213,7 +213,7 @@ void driver_gwdo_ugwp(int itimestep, GwdoPools& mp, const PhysicsVars& vp, int i
       const real raincv = m.convection_off ? real(0.) : m.raincv(i);
       const real rainncv = m.microp_off ? real(0.) : m.rainncv(i);
       // NG:202-215
-      const real rain = (raincv + rainncv) * 0.001;
+      const real rain = (raincv + rainncv) * real(0.001);
       const real tau_amf = ugwp_ngw::tau_amf_column(tt, m.jindx1_tau(i), m.jindx2_tau(i), m.ddy_j1tau(i),
                                                     m.ddy_j2tau(i), tau_limb, ntau_d1y);
       real tau_ngw = ugwp_ngw::slat_geos5_2020(s.tamp_mpa, xlatd);

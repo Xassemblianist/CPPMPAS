@@ -28,12 +28,15 @@ namespace {
 
 // CPPWRF's lane rule (CPPWRF 7fac5bf src/core/backend.hpp:197): a loop gfortran vectorises in pairs from its first
 // iteration, the last iteration of an odd count scalar
-CPPMPAS_HD inline bool cldfra_lane(int i, int n) { return n > 1 && !((n & 1) && i == n - 1); }
+// In the FP32 build (MPAS PRECISION=single) the same loops call libmvec's 4-lane float functions for
+// i = 0 .. 4*(n/4)-1 and the scalar function for the rest (vectorised for n >= 4 only: cmp $0x2 on n - 1);
+// libm::mvec_lane is that rule, and CPPWRF's pairs (n > 1, an odd last i scalar) in the FP64 build.
+CPPMPAS_HD inline bool cldfra_lane(int i, int n) { return ::cppmpas::libm::mvec_lane(i, n); }
 
 // mpas_atmphys_constants.F:88-90
-constexpr real solcon_0 = 1370.;
-constexpr real degrad = 3.1415926 / 180.;
-constexpr real dpd = 360. / 365.;
+constexpr real solcon_0 = real(1370.);
+constexpr real degrad = real(3.1415926) / real(180.);
+constexpr real dpd = real(360.) / real(365.);
 
 
 // the cloud overlap and decorrelation length options of RL:850-861 / RS:904-915 (cldovrlp is undefined for any other
@@ -64,14 +67,19 @@ void check_microp(const RadiationPools& m) {
     throw Error("config_microp_re = true: the radiation has no re_cloud / re_ice / re_snow");
 }
 
-// list-directed READ of one real per record (gfortran's list-directed real input is correctly rounded, as strtod)
+// list-directed READ of one real per record (gfortran's list-directed real input is correctly rounded: strtod for a
+// real(8), strtof for a real(4) in MPAS single, one rounding)
 real read_real(std::ifstream& f, const std::string& name) {
   std::string line;
   while (std::getline(f, line)) {
     const char* s = line.c_str();
     char* end = nullptr;
     errno = 0;
+#if defined(CPPMPAS_SINGLE_PRECISION)
+    const real x = std::strtof(s, &end);
+#else
     const double x = std::strtod(s, &end);
+#endif
     if (end == s) continue;  // a blank record: list-directed input reads on
     return x;
   }
@@ -97,7 +105,7 @@ void init_radiation_rrtmg(const std::string& lw_tables_bin, const std::string& s
 // MG:457-463
 void physics_radiation_time_init(RadiationVars& r, int yr, int doy, int h, int m, int s, long s_n, long s_d) {
   if (s_d == 0) throw Error("physics_run_init: S_d = 0");
-  const real utc_h = real(h) + real(m) / 60.0 + real(s + int(s_n / s_d)) / 3600.0;
+  const real utc_h = real(h) + real(m) / real(60.0) + real(s + int(s_n / s_d)) / real(3600.0);
   r.year = yr;
   r.gmt = utc_h;
   r.julday = doy;
@@ -107,31 +115,31 @@ void physics_radiation_time_init(RadiationVars& r, int yr, int doy, int h, int m
 // MG:205-212
 void physics_radiation_time_update(RadiationVars& r, int yr, int doy, int h, int m, int s, long s_n, long s_d) {
   if (s_d == 0) throw Error("physics_timetracker: S_d = 0");
-  const real utc_h = real(h) + real(m) / 60.0 + real(s + int(s_n / s_d)) / 3600.0;
+  const real utc_h = real(h) + real(m) / real(60.0) + real(s + int(s_n / s_d)) / real(3600.0);
   r.year = yr;
   r.julday = doy;
-  r.curr_julday = real(r.julday - 1) + utc_h / 24.0;
+  r.curr_julday = real(r.julday - 1) + utc_h / real(24.0);
 }
 
 // RS:1009-1050
 void radconst(real& declin, real& solcon, real julian, real degrad_, real dpd_) {
-  declin = 0.;
-  solcon = 0.;
-  const real obecl = 23.5 * degrad_;
+  declin = real(0.);
+  solcon = real(0.);
+  const real obecl = real(23.5) * degrad_;
   const real sinob = libm::sin(obecl);
-  real sxlong = 0.;
-  if (julian >= 80.) sxlong = dpd_ * (julian - 80.);
-  if (julian < 80.) sxlong = dpd_ * (julian + 285.);
+  real sxlong = real(0.);
+  if (julian >= real(80.)) sxlong = dpd_ * (julian - real(80.));
+  if (julian < real(80.)) sxlong = dpd_ * (julian + real(285.));
   sxlong = sxlong * degrad_;
   const real arg = sinob * libm::sin(sxlong);
   declin = libm::asin(arg);
-  const real djul = julian * 360. / 365.;
+  const real djul = julian * real(360.) / real(365.);
   const real rjul = djul * degrad_;
   // the reference takes sincos(rjul) and sincos(2*rjul) (2*rjul: the integer 2 converted, an exact doubling)
   real s1, c1, s2, c2;
   libm::sincos(rjul, &s1, &c1);
   libm::sincos(2 * rjul, &s2, &c2);
-  const real eccfac = 1.000110 + 0.034221 * c1 + 0.001280 * s1 + 0.000719 * c2 + 0.000077 * s2;
+  const real eccfac = real(1.000110) + real(0.034221) * c1 + real(0.001280) * s1 + real(0.000719) * c2 + real(0.000077) * s2;
   solcon = solcon_0 * eccfac;
 }
 
@@ -192,7 +200,7 @@ void init_o3climatology(const std::string& dir, RadiationPools& m, int nCells) {
         for (int j = 1; j <= lonsiz; ++j) {
           const real dlat = lat_ozone[i2 - 1] - lat_ozone[i1 - 1];
           const real dlatCell = lat - lat_ozone[i1 - 1];
-          if (dlat == 0.) {
+          if (dlat == real(0.)) {
             ozmixm(mm, k, iCell) = OZI(j, k, i1, mm);
           } else {
             ozmixm(mm, k, iCell) = OZI(j, k, i1, mm) + (OZI(j, k, i2, mm) - OZI(j, k, i1, mm)) * dlatCell / dlat;
@@ -205,7 +213,7 @@ void init_o3climatology(const std::string& dir, RadiationPools& m, int nCells) {
 void o3climatology_months(real julian, int nMonths, int& nm, int& np, real& fact1, real& fact2) {
   static constexpr int date_oz[12] = {16, 45, 75, 105, 136, 166, 197, 228, 258, 289, 319, 350};
   if (nMonths != 12) throw Error("o3climatology_from_MPAS: nMonths /= 12");
-  double intjulian_r8 = double(julian + 1.0);  // OZ:279
+  double intjulian_r8 = double(julian + real(1.0));  // OZ:279
   int ijul = int(intjulian_r8);
   intjulian_r8 = intjulian_r8 - double(ijul);
   ijul = ijul % 365;
@@ -231,7 +239,7 @@ void o3climatology_months(real julian, int nMonths, int& nm, int& np, real& fact
     nm = nMonths;
   }
   // getfactors (CS:2576-2603): the sanity prints (CS:2575-2587, 2605-2608) write to unit 6 only
-  constexpr double daysperyear = 365.;
+  constexpr double daysperyear = real(365.);
   const double cday = intjulian_r8;
   double fact1_r8, fact2_r8;
   if (np1 == 1) {
@@ -290,20 +298,20 @@ void driver_cloudiness(RadiationPools& m, const PhysicsVars& v, RadiationVars& r
       qcrad_p(i, k) = qc_p(i, k);
       qirad_p(i, k) = qi_p(i, k);
       qsrad_p(i, k) = qs_p(i, k);
-      cldfrac_p(i, k) = 0.;
+      cldfrac_p(i, k) = real(0.);
     }
   });
   if (incidence) {  // calc_cldincidence (CL:237-281): cldfrac_p, qcrad_p, qirad_p, f_qc, f_qi
     const bool f_qc = m.f_qc, f_qi = m.f_qi;
     parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {
-      const real thresh = 1.e-06;  // a real(RKIND) parameter: the double 1e-6 (-fdefault-real-8)
-      for (int k = kts; k <= kte; ++k) cldfrac_p(i, k) = 0.;
+      const real thresh = real(1.e-06);  // a real(RKIND) parameter: the double 1e-6 (-fdefault-real-8)
+      for (int k = kts; k <= kte; ++k) cldfrac_p(i, k) = real(0.);
       if (f_qc && f_qi) {
         for (int k = kts; k <= kte; ++k)
-          if (qcrad_p(i, k) + qirad_p(i, k) > thresh) cldfrac_p(i, k) = 1.0;
+          if (qcrad_p(i, k) + qirad_p(i, k) > thresh) cldfrac_p(i, k) = real(1.0);
       } else if (f_qc) {
         for (int k = kts; k <= kte; ++k)
-          if (qcrad_p(i, k) > thresh) cldfrac_p(i, k) = 1.0;
+          if (qcrad_p(i, k) > thresh) cldfrac_p(i, k) = real(1.0);
       }
     });
   }
@@ -332,9 +340,9 @@ void driver_cloudiness(RadiationPools& m, const PhysicsVars& v, RadiationVars& r
       CPPMPAS_COLUMN_ARRAY(real, qv1d, cldfra3::kColumnLevels)
       CPPMPAS_COLUMN_ARRAY(real, theta, cldfra3::kColumnLevels)
       CPPMPAS_COLUMN_ARRAY(real, dz, cldfra3::kColumnLevels)
-      real dx = len_disp / (cldfra_lane(i - its, ite - its + 1) ? libm::mvec_pow(meshDensity(i), 0.25)
-                                                                 : libm::pow(meshDensity(i), 0.25));
-      dx = dx * 0.001;
+      real dx = len_disp / (cldfra_lane(i - its, ite - its + 1) ? libm::mvec_pow(meshDensity(i), real(0.25))
+                                                                 : libm::pow(meshDensity(i), real(0.25)));
+      dx = dx * real(0.001);
       for (int k = k1; k <= kte; ++k) {  // CF3:157-166 (the copies; qvs1d and cfr1d from CF3:95-139)
         qv1d[k] = qvrad_p(i, k);
         T1d[k] = t_p(i, k);
@@ -345,7 +353,7 @@ void driver_cloudiness(RadiationPools& m, const PhysicsVars& v, RadiationVars& r
         qs1d[k] = qsrad_p(i, k);
       }
       cldfra3::cldfra3_levels(k1, kte, qv1d, qc1d, qi1d, qs1d, P1d, T1d, xland_p(i), dx, cfr1d, qvs1d);
-      const real entrmnt = 0.5;  // CF3:154
+      const real entrmnt = real(0.5);  // CF3:154
       cldfra3::find_cloudLayers(qvs1d, cfr1d, T1d, P1d, R1d, entrmnt, qc1d, qi1d, qs1d, k1, kte, theta, dz);
       for (int k = k1; k <= kte; ++k) {  // CF3:176-180
         cldfrac_p(i, k) = cfr1d[k];
@@ -357,33 +365,33 @@ void driver_cloudiness(RadiationPools& m, const PhysicsVars& v, RadiationVars& r
   // calc_cldfraction (CL:284-370): cldfrac_p, t_p, pres_p, qvrad_p, qcrad_p, qirad_p, qs_p
   const real ep_2 = physics_constants::ep_2;
   if (!incidence && !thompson) parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {
-    const real alpha0 = 100., gamma = 0.49, qcldmin = 1.e-12, pexp = 0.25, rhgrid = 1.0;
-    const real svp1 = 0.61078, svp2 = 17.2693882, svpi2 = 21.8745584, svp3 = 35.86, svpi3 = 7.66, svpt0 = 273.15;
-    for (int k = kts; k <= kte; ++k) cldfrac_p(i, k) = 0.;
+    const real alpha0 = real(100.), gamma = real(0.49), qcldmin = real(1.e-12), pexp = real(0.25), rhgrid = real(1.0);
+    const real svp1 = real(0.61078), svp2 = real(17.2693882), svpi2 = real(21.8745584), svp3 = real(35.86), svpi3 = real(7.66), svpt0 = real(273.15);
+    for (int k = kts; k <= kte; ++k) cldfrac_p(i, k) = real(0.);
     for (int k = kts; k <= kte; ++k) {
       const real t = t_p(i, k), p = pres_p(i, k);
       const real qv = qvrad_p(i, k), qc = qcrad_p(i, k), qi = qirad_p(i, k), qs = qs_p(i, k);
-      const real esw = 1000. * svp1 * libm::exp(svp2 * (t - svpt0) / (t - svp3));   // CL:329
-      const real esi = 1000. * svp1 * libm::exp(svpi2 * (t - svpt0) / (t - svpi3));  // CL:330
+      const real esw = real(1000.) * svp1 * libm::exp(svp2 * (t - svpt0) / (t - svp3));   // CL:329
+      const real esi = real(1000.) * svp1 * libm::exp(svpi2 * (t - svpt0) / (t - svpi3));  // CL:330
       const real qvsw = ep_2 * esw / (p - esw);
       const real qvsi = ep_2 * esi / (p - esi);
       const real qcld = qc + qi + qs;
       real weight;
-      if (qcld < qcldmin) weight = 0.;
+      if (qcld < qcldmin) weight = real(0.);
       else weight = (qi + qs) / qcld;
       const real qvs = (1 - weight) * qvsw + weight * qvsi;
       real rhum = qv / qvs;
       if (qcld < qcldmin) {
-        cldfrac_p(i, k) = 0.;
+        cldfrac_p(i, k) = real(0.);
       } else if (rhum >= rhgrid) {
-        cldfrac_p(i, k) = 1.;
+        cldfrac_p(i, k) = real(1.);
       } else {
-        const real subsat = sel_max(1.e-10, rhgrid * qvs - qv);
+        const real subsat = sel_max(real(1.e-10), rhgrid * qvs - qv);
         const real denom = libm::pow(subsat, gamma);
-        const real arg = sel_max(-6.9, -alpha0 * qcld / denom);
-        rhum = sel_max(1.e-10, rhum);
-        cldfrac_p(i, k) = libm::pow(rhum / rhgrid, pexp) * (1. - libm::exp(arg));  // CL:361
-        if (cldfrac_p(i, k) < 0.01) cldfrac_p(i, k) = 0.;
+        const real arg = sel_max(real(-6.9), -alpha0 * qcld / denom);
+        rhum = sel_max(real(1.e-10), rhum);
+        cldfrac_p(i, k) = libm::pow(rhum / rhgrid, pexp) * (real(1.) - libm::exp(arg));  // CL:361
+        if (cldfrac_p(i, k) < real(0.01)) cldfrac_p(i, k) = real(0.);
       }
     }
   });
@@ -435,7 +443,7 @@ void driver_radiation_sw(int itimestep, RadiationPools& m, const PhysicsVars& v,
   r.pin_p.allocate(nozn, 1);
   r.o3clim_p.allocate(n, nozn);
 
-  const real xtime_m = xtime_s / 60.;  // RS:874
+  const real xtime_m = xtime_s / real(60.);  // RS:874
   // radiation_sw_from_MPAS (RS:355-711)
   {
     const FView<const real> latCell = m.latCell, lonCell = m.lonCell, sfc_albedo = m.sfc_albedo, snow = m.snow,
@@ -466,13 +474,13 @@ void driver_radiation_sw(int itimestep, RadiationPools& m, const PhysicsVars& v,
       xland_p(i) = xland(i);
       for (int k = kts; k <= kte; ++k) cldfrac_p(i, k) = cldfrac(k, i);  // RS:430-436
       for (int k = kts; k <= kte; ++k) {                                  // RS:439-445
-        f_ice(i, k) = 0.;
-        f_rain(i, k) = 0.;
+        f_ice(i, k) = real(0.);
+        f_rain(i, k) = real(0.);
       }
-      coszr_p(i) = gsw_p(i) = swcf_p(i) = 0.;  // RS:448-462 (assigned 0 above)
-      swdnb_p(i) = swdnbc_p(i) = swdnt_p(i) = swdntc_p(i) = 0.;
-      swupb_p(i) = swupbc_p(i) = swupt_p(i) = swuptc_p(i) = 0.;
-      for (int k = kts; k <= kte; ++k) rthratensw_p(i, k) = 0.;
+      coszr_p(i) = gsw_p(i) = swcf_p(i) = real(0.);  // RS:448-462 (assigned 0 above)
+      swdnb_p(i) = swdnbc_p(i) = swdnt_p(i) = swdntc_p(i) = real(0.);
+      swupb_p(i) = swupbc_p(i) = swupt_p(i) = swuptc_p(i) = real(0.);
+      for (int k = kts; k <= kte; ++k) rthratensw_p(i, k) = real(0.);
       // aer_opt = 0 (RS:471); swddir_p, swddni_p, swddif_p = 0 (RS:476-482, assigned above); tauaer_p = 0,
       // ssaaer_p = 1, asyaer_p = 0 (RS:484-492): the aerosol values of CPPWRF's spcvmc_sw (module_ra_rrtmg.hpp)
       if (re_scheme) {  // RS:496-529
@@ -484,9 +492,9 @@ void driver_radiation_sw(int itimestep, RadiationPools& m, const PhysicsVars& v,
           }
         } else {
           for (int k = kts; k <= kte; ++k) {
-            recloud_p(i, k) = 0.;
-            reice_p(i, k) = 0.;
-            resnow_p(i, k) = 0.;
+            recloud_p(i, k) = real(0.);
+            reice_p(i, k) = real(0.);
+            resnow_p(i, k) = real(0.);
           }
         }
       }
@@ -494,12 +502,12 @@ void driver_radiation_sw(int itimestep, RadiationPools& m, const PhysicsVars& v,
       if (o3c) {  // RS:600-623
         for (int k = 1; k <= nozn; ++k) o3clim_p(i, k) = o3clim(k, i);
       } else {
-        for (int k = 1; k <= nozn; ++k) o3clim_p(i, k) = 0.0;
+        for (int k = 1; k <= nozn; ++k) o3clim_p(i, k) = real(0.0);
       }
     });
     const FView<real> pin = m.pin;
     const PView pin_p = r.pin_p.view();
-    parallel_for(1, nozn, [=] CPPMPAS_LAMBDA(int k) { pin_p(k) = o3c ? pin(k) : 0.0; });  // RS:600-623
+    parallel_for(1, nozn, [=] CPPMPAS_LAMBDA(int k) { pin_p(k) = o3c ? pin(k) : real(0.0); });  // RS:600-623
   }
   const bool aero = m.microp_scheme == "mp_thompson_aerosols";
   if (aero) {  // RS:532-586: aer_opt = 3
@@ -514,15 +522,15 @@ void driver_radiation_sw(int itimestep, RadiationPools& m, const PhysicsVars& v,
     parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {
       // RS:540-546: taer_type_p (ht_p feeds only aod_profiler, which aod5503d makes unused)
       int taer_type = 0;
-      if (xland_p(i) == 1.) {
+      if (xland_p(i) == real(1.)) {
         taer_type = 1;
-      } else if (xland_p(i) == 2.) {
+      } else if (xland_p(i) == real(2.)) {
         taer_type = 3;
       } else {
         kernel_fail("radiation_sw_from_MPAS: xland neither 1 nor 2 (taer_type_p is undefined, RS:541-545)");
       }
       // gt_aod (RS:549-554) and RS:557-566: taod5502d sums the layers from kts
-      real taod5502d_p = 0.;
+      real taod5502d_p = real(0.);
       for (int k = kts; k <= kte; ++k) {
         const real taod5503d_p =
             aerosols::gt_aod_layer(pres_hyd_p(i, k), dz_p(i, k), t_p(i, k), qv_p(i, k), nwfa_p(i, k), nifa_p(i, k));
@@ -534,7 +542,7 @@ void driver_radiation_sw(int itimestep, RadiationPools& m, const PhysicsVars& v,
       if (taod5502d_p < 0) kernel_fail("calc_aerosol_rrtmg_sw: AOD@550 must be positive");
       for (int k = kts; k <= kte; ++k) {
         const int lk = k - kts, nk = kte - kts + 1;  // calc_relative_humidity's k loop: _ZGVbN2v_exp pairs from kts
-        const bool lane = nk > 1 && !((nk & 1) && lk == nk - 1);
+        const bool lane = libm::mvec_lane(lk, nk);  // 4-lane in FP32 (_ZGVbN4v_expf)
         const real rh = aerosols::relative_humidity(pres_hyd_p(i, k), t_p(i, k), qv_p(i, k), lane);
         aerosols::spectral_layer(rh, taer_type, taod5503d(k, i), [&](int nb, real tau, real ssa, real asy) {
           tauaer_p(i, (nb - 1) * kte + k) = tau;
@@ -547,7 +555,7 @@ void driver_radiation_sw(int itimestep, RadiationPools& m, const PhysicsVars& v,
   r.sw_ran = true;
 
   radconst(r.declin, r.solcon, r.curr_julday, degrad, dpd);  // RS:884
-  const real radt = r.dt_radtsw / 60.;                         // RS:896
+  const real radt = r.dt_radtsw / real(60.);                         // RS:896
   RrtmgRadIn in = rrtmg_arguments(m, v, r);
   if (aero) {  // RS:937-941: tauaer3d, ssaaer3d, asyaer3d
     in.aer = true;
@@ -644,13 +652,13 @@ void driver_radiation_lw(real xtime_s, RadiationPools& m, const PhysicsVars& v, 
       xland_p(i) = xland(i);
       for (int k = kts; k <= kte; ++k) cldfrac_p(i, k) = cldfrac(k, i);  // RL:373-379
       for (int k = kts; k <= kte; ++k) {                                  // RL:382-389
-        f_ice(i, k) = 0.;
-        f_rain(i, k) = 0.;
+        f_ice(i, k) = real(0.);
+        f_rain(i, k) = real(0.);
       }
-      glw_p(i) = lwcf_p(i) = lwdnb_p(i) = lwdnbc_p(i) = lwdnt_p(i) = 0.;  // RL:391-404
-      lwdntc_p(i) = lwupb_p(i) = lwupbc_p(i) = lwupt_p(i) = lwuptc_p(i) = 0.;
-      olrtoa_p(i) = 0.;
-      for (int k = kts; k <= kte; ++k) rthratenlw_p(i, k) = 0.;  // RL:405-409
+      glw_p(i) = lwcf_p(i) = lwdnb_p(i) = lwdnbc_p(i) = lwdnt_p(i) = real(0.);  // RL:391-404
+      lwdntc_p(i) = lwupb_p(i) = lwupbc_p(i) = lwupt_p(i) = lwuptc_p(i) = real(0.);
+      olrtoa_p(i) = real(0.);
+      for (int k = kts; k <= kte; ++k) rthratenlw_p(i, k) = real(0.);  // RL:405-409
       if (microp_re_scheme) {  // RL:414-454
         if (microp_re) {
           for (int k = kts; k <= kte; ++k) {
@@ -660,27 +668,27 @@ void driver_radiation_lw(real xtime_s, RadiationPools& m, const PhysicsVars& v, 
           }
         } else {
           for (int k = kts; k <= kte; ++k) {
-            recloud_p(i, k) = 0.;
-            reice_p(i, k) = 0.;
-            resnow_p(i, k) = 0.;
+            recloud_p(i, k) = real(0.);
+            reice_p(i, k) = real(0.);
+            resnow_p(i, k) = real(0.);
           }
         }
         for (int k = kts; k <= kte; ++k) {
-          rrecloud_p(i, k) = 0.;
-          rreice_p(i, k) = 0.;
-          rresnow_p(i, k) = 0.;
+          rrecloud_p(i, k) = real(0.);
+          rreice_p(i, k) = real(0.);
+          rresnow_p(i, k) = real(0.);
         }
       }
       // lwdnflx_p ... = 0 (RL:459-467): not passed to rrtmg_lwrad, never copied to MPAS
       if (o3c) {  // RL:470-516
         for (int k = 1; k <= nozn; ++k) o3clim_p(i, k) = o3clim(k, i);
       } else {
-        for (int k = 1; k <= nozn; ++k) o3clim_p(i, k) = 0.0;
+        for (int k = 1; k <= nozn; ++k) o3clim_p(i, k) = real(0.0);
       }
     });
     const FView<real> pin = m.pin;
     const PView pin_p = r.pin_p.view();
-    parallel_for(1, nozn, [=] CPPMPAS_LAMBDA(int k) { pin_p(k) = o3c ? pin(k) : 0.0; });
+    parallel_for(1, nozn, [=] CPPMPAS_LAMBDA(int k) { pin_p(k) = o3c ? pin(k) : real(0.0); });
   }
   if (o3c) {  // the o3vmr diagnostic (RL:476-500)
     const int nlevs = kte - kts + 1, ncols = ite - its + 1;
@@ -705,8 +713,8 @@ void driver_radiation_lw(real xtime_s, RadiationPools& m, const PhysicsVars& v, 
     const FView<real> o3vmr = m.o3vmr;
     parallel_for(its, ite, [=] CPPMPAS_LAMBDA(int i) {
       for (int k = kts; k <= kte; ++k) {
-        o32dv(i, k) = 0.;
-        p2dv(i, k) = pres_hyd_p(i, k) / 100.;
+        o32dv(i, k) = real(0.);
+        p2dv(i, k) = pres_hyd_p(i, k) / real(100.);
       }
       for (int k = kts; k < kte; ++k)
         if (p2dv(i, k + 1) > p2dv(i, k))
@@ -768,9 +776,9 @@ void driver_radiation_lw(real xtime_s, RadiationPools& m, const PhysicsVars& v, 
           }
         } else {
           for (int k = kts; k <= kte; ++k) {
-            rre_cloud(k, i) = 0.;
-            rre_ice(k, i) = 0.;
-            rre_snow(k, i) = 0.;
+            rre_cloud(k, i) = real(0.);
+            rre_ice(k, i) = real(0.);
+            rre_snow(k, i) = real(0.);
           }
         }
       }
