@@ -106,7 +106,7 @@ program cam_column_ref
   call marker(11, '#T', 0)
   call put(11, 't_estbl', estbl); call put(11, 't_estblh2o', estblh2o); call put(11, 't_pcf', pcf)
   call put(11, 't_scalars', [tmin, tmax, epsqs, tmelt, gravit, rga, gravmks, cpair, epsilo, sslp, stebol, rgsslp, &
-    dpfo3, dpfco2, cplos, cplol, mwdry, mwco2, amd, amco2, p0, c16, c17, c26, c27, real(mxaerl, RKIND)])
+    dpfo3, dpfco2, cplos, cplol, mwdry, mwco2, amd, amco2, p0, c16, c17, c26, c27, real(mxaerl, 8)])
   call put(11, 't_ksul', reshape(ksul, [size(ksul)])); call put(11, 't_wsul', reshape(wsul, [size(wsul)]))
   call put(11, 't_gsul', reshape(gsul, [size(gsul)])); call put(11, 't_ksslt', reshape(ksslt, [size(ksslt)]))
   call put(11, 't_wsslt', reshape(wsslt, [size(wsslt)])); call put(11, 't_gsslt', reshape(gsslt, [size(gsslt)]))
@@ -138,13 +138,14 @@ program cam_column_ref
   end do
   close(11)
 contains
-  subroutine put(u, name, a)  ! a record of columns.py's format: float64, one dimension
+  subroutine put(u, name, a)  ! a record of columns.py's format: float64 (CAM's r8 tables), one dimension; kind 0 in
+    ! the double build, 2 (float64 whatever the build's reals) in the single one
     integer, intent(in) :: u
     character(len=*), intent(in) :: name
-    real(kind=RKIND), intent(in) :: a(:)
+    real(kind=8), intent(in) :: a(:)
     character(len=32) :: nm
     nm = name
-    write(u) nm, 0_4, 1_4, int(size(a), 4), 1_4, 1_4, 1_4, a
+    write(u) nm, merge(0_4, 2_4, RKIND == 8), 1_4, int(size(a), 4), 1_4, 1_4, 1_4, a
   end subroutine
   subroutine setv(name, a, nk)
     character(len=*), intent(in) :: name

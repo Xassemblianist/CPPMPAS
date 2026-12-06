@@ -47,51 +47,51 @@ const int yrdata[cyr] = {
 };
 // CS:310-344 co2(cyr) (ppmv), with -fdefault-real-8 double literals
 const double co2_ppmv[cyr] = {
-    289.263, 289.263, 289.416, 289.577, 289.745, 289.919, 290.102, 290.293,
-    290.491, 290.696, 290.909, 291.129, 291.355, 291.587, 291.824, 292.066,
-    292.313, 292.563, 292.815, 293.071, 293.328, 293.586, 293.843, 294.098,
-    294.35, 294.598, 294.842, 295.082, 295.32, 295.558, 295.797, 296.038,
-    296.284, 296.535, 296.794, 297.062, 297.338, 297.62, 297.91, 298.204,
-    298.504, 298.806, 299.111, 299.419, 299.729, 300.04, 300.352, 300.666,
-    300.98, 301.294, 301.608, 301.923, 302.237, 302.551, 302.863, 303.172,
-    303.478, 303.779, 304.075, 304.366, 304.651, 304.93, 305.206, 305.478,
-    305.746, 306.013, 306.28, 306.546, 306.815, 307.087, 307.365, 307.65,
-    307.943, 308.246, 308.56, 308.887, 309.228, 309.584, 309.956, 310.344,
-    310.749, 311.172, 311.614, 312.077, 312.561, 313.068, 313.599, 314.154,
-    314.737, 315.347, 315.984, 316.646, 317.328, 318.026, 318.742, 319.489,
-    320.282, 321.133, 322.045, 323.021, 324.06, 325.155, 326.299, 327.484,
-    328.698, 329.933, 331.194, 332.499, 333.854, 335.254, 336.69, 338.15,
-    339.628, 341.125, 342.65, 344.206, 345.797, 347.397, 348.98, 350.551,
-    352.1, 354.3637, 355.7772, 357.1601, 358.5306, 359.9046, 361.4157, 363.0445,
-    364.7761, 366.6064, 368.5322, 370.534, 372.5798, 374.6564, 376.7656, 378.9087,
-    381.0864, 383.2994, 385.548, 387.8326, 390.1536, 392.523, 394.9625, 397.4806,
-    400.075, 402.7444, 405.4875, 408.3035, 411.1918, 414.1518, 417.1831, 420.2806,
-    423.4355, 426.6442, 429.9076, 433.2261, 436.6002, 440.0303, 443.5168, 447.06,
-    450.6603, 454.3059, 457.9756, 461.6612, 465.3649, 469.0886, 472.8335, 476.6008,
-    480.3916, 484.2069, 488.0473, 491.9184, 495.8295, 499.7849, 503.7843, 507.8278,
-    511.9155, 516.0476, 520.2243, 524.4459, 528.7127, 533.0213, 537.3655, 541.7429,
-    546.1544, 550.6005, 555.0819, 559.5991, 564.1525, 568.7429, 573.3701, 578.0399,
-    582.7611, 587.5379, 592.3701, 597.2572, 602.1997, 607.1975, 612.2507, 617.3596,
-    622.524, 627.7528, 633.0616, 638.457, 643.9384, 649.505, 655.1568, 660.8936,
-    666.7153, 672.6219, 678.6133, 684.6945, 690.8745, 697.1569, 703.5416, 710.0284,
-    716.6172, 723.308, 730.1008, 736.9958, 743.993, 751.0975, 758.3183, 765.6594,
-    773.1207, 780.702, 788.4033, 796.2249, 804.1667, 812.2289, 820.4118, 828.6444,
-    828.6444,
+    real(289.263), real(289.263), real(289.416), real(289.577), real(289.745), real(289.919), real(290.102), real(290.293),
+    real(290.491), real(290.696), real(290.909), real(291.129), real(291.355), real(291.587), real(291.824), real(292.066),
+    real(292.313), real(292.563), real(292.815), real(293.071), real(293.328), real(293.586), real(293.843), real(294.098),
+    real(294.35), real(294.598), real(294.842), real(295.082), real(295.32), real(295.558), real(295.797), real(296.038),
+    real(296.284), real(296.535), real(296.794), real(297.062), real(297.338), real(297.62), real(297.91), real(298.204),
+    real(298.504), real(298.806), real(299.111), real(299.419), real(299.729), real(300.04), real(300.352), real(300.666),
+    real(300.98), real(301.294), real(301.608), real(301.923), real(302.237), real(302.551), real(302.863), real(303.172),
+    real(303.478), real(303.779), real(304.075), real(304.366), real(304.651), real(304.93), real(305.206), real(305.478),
+    real(305.746), real(306.013), real(306.28), real(306.546), real(306.815), real(307.087), real(307.365), real(307.65),
+    real(307.943), real(308.246), real(308.56), real(308.887), real(309.228), real(309.584), real(309.956), real(310.344),
+    real(310.749), real(311.172), real(311.614), real(312.077), real(312.561), real(313.068), real(313.599), real(314.154),
+    real(314.737), real(315.347), real(315.984), real(316.646), real(317.328), real(318.026), real(318.742), real(319.489),
+    real(320.282), real(321.133), real(322.045), real(323.021), real(324.06), real(325.155), real(326.299), real(327.484),
+    real(328.698), real(329.933), real(331.194), real(332.499), real(333.854), real(335.254), real(336.69), real(338.15),
+    real(339.628), real(341.125), real(342.65), real(344.206), real(345.797), real(347.397), real(348.98), real(350.551),
+    real(352.1), real(354.3637), real(355.7772), real(357.1601), real(358.5306), real(359.9046), real(361.4157), real(363.0445),
+    real(364.7761), real(366.6064), real(368.5322), real(370.534), real(372.5798), real(374.6564), real(376.7656), real(378.9087),
+    real(381.0864), real(383.2994), real(385.548), real(387.8326), real(390.1536), real(392.523), real(394.9625), real(397.4806),
+    real(400.075), real(402.7444), real(405.4875), real(408.3035), real(411.1918), real(414.1518), real(417.1831), real(420.2806),
+    real(423.4355), real(426.6442), real(429.9076), real(433.2261), real(436.6002), real(440.0303), real(443.5168), real(447.06),
+    real(450.6603), real(454.3059), real(457.9756), real(461.6612), real(465.3649), real(469.0886), real(472.8335), real(476.6008),
+    real(480.3916), real(484.2069), real(488.0473), real(491.9184), real(495.8295), real(499.7849), real(503.7843), real(507.8278),
+    real(511.9155), real(516.0476), real(520.2243), real(524.4459), real(528.7127), real(533.0213), real(537.3655), real(541.7429),
+    real(546.1544), real(550.6005), real(555.0819), real(559.5991), real(564.1525), real(568.7429), real(573.3701), real(578.0399),
+    real(582.7611), real(587.5379), real(592.3701), real(597.2572), real(602.1997), real(607.1975), real(612.2507), real(617.3596),
+    real(622.524), real(627.7528), real(633.0616), real(638.457), real(643.9384), real(649.505), real(655.1568), real(660.8936),
+    real(666.7153), real(672.6219), real(678.6133), real(684.6945), real(690.8745), real(697.1569), real(703.5416), real(710.0284),
+    real(716.6172), real(723.308), real(730.1008), real(736.9958), real(743.993), real(751.0975), real(758.3183), real(765.6594),
+    real(773.1207), real(780.702), real(788.4033), real(796.2249), real(804.1667), real(812.2289), real(820.4118), real(828.6444),
+    real(828.6444),
 };
 // CS:364-383 retab(95)
 const double retab[95] = {
-    5.92779, 6.26422, 6.61973, 6.99539, 7.39234, 7.81177, 8.25496, 8.72323,
-    9.21800, 9.74075, 10.2930, 10.8765, 11.4929, 12.1440, 12.8317, 13.5581,
-    14.2319, 15.0351, 15.8799, 16.7674, 17.6986, 18.6744, 19.6955, 20.7623,
-    21.8757, 23.0364, 24.2452, 25.5034, 26.8125, 27.7895, 28.6450, 29.4167,
-    30.1088, 30.7306, 31.2943, 31.8151, 32.3077, 32.7870, 33.2657, 33.7540,
-    34.2601, 34.7892, 35.3442, 35.9255, 36.5316, 37.1602, 37.8078, 38.4720,
-    39.1508, 39.8442, 40.5552, 41.2912, 42.0635, 42.8876, 43.7863, 44.7853,
-    45.9170, 47.2165, 48.7221, 50.4710, 52.4980, 54.8315, 57.4898, 60.4785,
-    63.7898, 65.5604, 71.2885, 75.4113, 79.7368, 84.2351, 88.8833, 93.6658,
-    98.5739, 103.603, 108.752, 114.025, 119.424, 124.954, 130.630, 136.457,
-    142.446, 148.608, 154.956, 161.503, 168.262, 175.248, 182.473, 189.952,
-    197.699, 205.728, 214.055, 222.694, 231.661, 240.971, 250.639,
+    real(5.92779), real(6.26422), real(6.61973), real(6.99539), real(7.39234), real(7.81177), real(8.25496), real(8.72323),
+    real(9.21800), real(9.74075), real(10.2930), real(10.8765), real(11.4929), real(12.1440), real(12.8317), real(13.5581),
+    real(14.2319), real(15.0351), real(15.8799), real(16.7674), real(17.6986), real(18.6744), real(19.6955), real(20.7623),
+    real(21.8757), real(23.0364), real(24.2452), real(25.5034), real(26.8125), real(27.7895), real(28.6450), real(29.4167),
+    real(30.1088), real(30.7306), real(31.2943), real(31.8151), real(32.3077), real(32.7870), real(33.2657), real(33.7540),
+    real(34.2601), real(34.7892), real(35.3442), real(35.9255), real(36.5316), real(37.1602), real(37.8078), real(38.4720),
+    real(39.1508), real(39.8442), real(40.5552), real(41.2912), real(42.0635), real(42.8876), real(43.7863), real(44.7853),
+    real(45.9170), real(47.2165), real(48.7221), real(50.4710), real(52.4980), real(54.8315), real(57.4898), real(60.4785),
+    real(63.7898), real(65.5604), real(71.2885), real(75.4113), real(79.7368), real(84.2351), real(88.8833), real(93.6658),
+    real(98.5739), real(103.603), real(108.752), real(114.025), real(119.424), real(124.954), real(130.630), real(136.457),
+    real(142.446), real(148.608), real(154.956), real(161.503), real(168.262), real(175.248), real(182.473), real(189.952),
+    real(197.699), real(205.728), real(214.055), real(222.694), real(231.661), real(240.971), real(250.639),
 };
 
 // CS:2964-3089. The table builds call it with t a whole number of kelvin (radaeini) or tmin - 1 + n (gestbl).
@@ -103,29 +103,34 @@ void gffgch(double t, double& es, int& itype, double tmelt) {
     itypo = itype;
     itype = 1;
   } else {
-    tr = 0.0;
+    tr = real(0.0);
     itypo = itype;
   }
-  if (tr > 40.0) throw Error("gffgch: transition range for water to ice saturation vapor pressure exceeds 40 C");
-  double eswtr = 0.0;
+  if (tr > real(40.0)) throw Error("gffgch: transition range for water to ice saturation vapor pressure exceeds 40 C");
+  double eswtr = real(0.0);
   if (!(t < (tmelt - tr) && itype == 1)) {  // CS:3031 (go to 10)
-    const double ps = 1013.246, ts = 373.16;
-    const double e1 = 11.344 * (1.0 - t / ts);
-    const double e2 = -3.49149 * (ts / t - 1.0);
-    const double f1 = -7.90298 * (ts / t - 1.0);
-    const double f2 = 5.02808 * libm::log10(ts / t);
-    const double f3 = -1.3816 * (libm::pow(10.0, e1) - 1.0) / 10000000.0;
-    const double f4 = 8.1328 * (libm::pow(10.0, e2) - 1.0) / 1000.0;
+    const double ps = real(1013.246), ts = real(373.16);
+    const double e1 = real(11.344) * (real(1.0) - t / ts);
+    const double e2 = -real(3.49149) * (ts / t - real(1.0));
+    const double f1 = -real(7.90298) * (ts / t - real(1.0));
+    const double f2 = real(5.02808) * libm::log10(ts / t);
+    const double f3 = -real(1.3816) * (libm::pow(double(real(10.0)), e1) - real(1.0)) / real(10000000.0);
+    const double f4 = real(8.1328) * (libm::pow(double(real(10.0)), e2) - real(1.0)) / real(1000.0);
     // log10(ps) of a constant: gfortran folds it at compile time (no log10 call for it in gffgch's object code),
     // correctly rounded. The literal is GCC's fold of __builtin_log10(1013.246) (checked by the static_assert in the
-    // g++ build; nvcc's front end cannot evaluate the builtin in a constant expression)
+    // g++ build; nvcc's front end cannot evaluate the builtin in a constant expression). MPAS single: ps = 1013.246 is
+    // a default REAL constant, so the fold is log10 of its binary32 value (the single executable's .rodata)
+#if defined(CPPMPAS_SINGLE_PRECISION)
+    constexpr double f5 = 0x1.80bb43efd4022p+1;
+#else
     constexpr double f5 = 0x1.80bb4409e541bp+1;
+#endif
 #if !defined(__CUDACC__)
-    static_assert(__builtin_log10(1013.246) == f5, "log10(1013.246) as gfortran / GCC fold it");
+    static_assert(__builtin_log10(double(real(1013.246))) == f5, "log10(1013.246) as gfortran / GCC fold it");
 #endif
     (void)ps;
     const double f = f1 + f2 + f3 + f4 + f5;
-    es = (libm::pow(10.0, f)) * 100.0;
+    es = (libm::pow(double(real(10.0)), f)) * real(100.0);
     eswtr = es;
     if (t >= tmelt || itype == 0) {  // CS:3063 (go to 20)
       itype = itypo;
@@ -134,13 +139,13 @@ void gffgch(double t, double& es, int& itype, double tmelt) {
   }
   // 10 continue (CS:3065-3083)
   const double t0 = tmelt;
-  const double term1 = 2.01889049 / (t0 / t);
-  const double term2 = 3.56654 * libm::log(t0 / t);
-  const double term3 = 20.947031 * (t0 / t);
-  es = 575.185606e10 * libm::exp(-(term1 + term2 + term3));
+  const double term1 = real(2.01889049) / (t0 / t);
+  const double term2 = real(3.56654) * libm::log(t0 / t);
+  const double term3 = real(20.947031) * (t0 / t);
+  es = real(575.185606e10) * libm::exp(-(term1 + term2 + term3));
   if (!(t < (tmelt - tr))) {
     const double weight = sel_lt((tmelt - t) / tr, 1.0);  // min((tmelt - t)/tr, 1.0_r8)
-    es = weight * es + (1.0 - weight) * eswtr;
+    es = weight * es + (real(1.0) - weight) * eswtr;
   }
   itype = itypo;  // 20 continue
 }
@@ -150,7 +155,7 @@ CPPMPAS_HD double CamTables::estblf(double td) const {
   const double e = sel_gt(sel_lt(td, tmax), tmin);  // max(min(td,tmax),tmin)
   const int i = int(e - tmin) + 1;
   const double ai = std::trunc(e - tmin);  // aint
-  return (tmin + ai - e + 1.) * estbl[i - 1] - (tmin + ai - e) * estbl[i];
+  return (tmin + ai - e + real(1.)) * estbl[i - 1] - (tmin + ai - e) * estbl[i];
 }
 
 // CS:2391-2435
@@ -216,21 +221,21 @@ struct BeRecords {
 void camradinit_tables(const std::string& dir, CamTables& t, CamTableStore& store) {
   for (int i = 0; i < 95; ++i) t.retab[i] = retab[i];
   // camradinit (CI:70-136)
-  const double pstd = 101325.0;
-  t.mwdry = 28.966;
-  t.mwco2 = 44.;
-  t.mwh2o = 18.016;
-  t.mwch4 = 16.;
-  t.mwn2o = 44.;
-  t.mwf11 = 136.;
-  t.mwf12 = 120.;
+  const double pstd = real(101325.0);
+  t.mwdry = real(28.966);
+  t.mwco2 = real(44.);
+  t.mwh2o = real(18.016);
+  t.mwch4 = real(16.);
+  t.mwn2o = real(44.);
+  t.mwf11 = real(136.);
+  t.mwf12 = real(120.);
   t.cappa = R_d / cp;
   t.rair = R_d;
-  t.tmelt = 273.16;
-  t.r_universal = 6.02214e26 * stbolt;
-  t.latvap = 2.501e6;
-  t.latice = 3.336e5;
-  t.zvir = R_v / R_d - 1.;
+  t.tmelt = real(273.16);
+  t.r_universal = real(6.02214e26) * stbolt;
+  t.latvap = real(2.501e6);
+  t.latice = real(3.336e5);
+  t.zvir = R_v / R_d - real(1.);
   const double rh2o = R_v;
   const double cpair_si = cp;  // camradinit's local cpair (CI:128), passed to esinti
   t.epsqs = ep_2;
@@ -239,22 +244,25 @@ void camradinit_tables(const std::string& dir, CamTables& t, CamTableStore& stor
 
   // radini(dminfo, gravity, cp, ep_2, stbolt, pstd*10.0) (CI:156-249)
   {
-    const double gravx = gravity, cpairx = cp, epsilox = ep_2, stebolx = stbolt, pstdx = pstd * 10.0;
-    t.gravit = 100. * gravx;
-    t.rga = 1. / t.gravit;
+    // gravx, cpairx, epsilox, stebolx: default REAL dummies (CI:178-181), so gravit = 100.*gravx, cpair and stebol are
+    // REAL products (binary32 in MPAS single) stored in r8; pstdx is r8
+    const real gravx = gravity, cpairx = cp, epsilox = ep_2, stebolx = stbolt;
+    const double pstdx = pstd * real(10.0);
+    t.gravit = real(100.) * gravx;
+    t.rga = real(1.) / t.gravit;
     t.gravmks = gravx;
-    t.cpair = 1.e4 * cpairx;
+    t.cpair = real(1.e4) * cpairx;
     t.epsilo = epsilox;
-    t.sslp = 1.013250e6;
-    t.stebol = 1.e3 * stebolx;
-    t.rgsslp = 0.5 / (t.gravit * t.sslp);
-    t.dpfo3 = 2.5e-3;
-    t.dpfco2 = 5.0e-3;
-    t.dayspy = 365.;
-    t.pie = 4. * libm::atan(1.);
-    const double v0 = 22.4136, p0 = 0.1 * t.sslp, amd = 28.9644, goz = gravx;
-    t.cplos = v0 / (amd * goz) * 100.0;
-    t.cplol = v0 / (amd * goz * p0) * 0.5 * 100.0;
+    t.sslp = real(1.013250e6);
+    t.stebol = real(1.e3) * stebolx;
+    t.rgsslp = real(0.5) / (t.gravit * t.sslp);
+    t.dpfo3 = real(2.5e-3);
+    t.dpfco2 = real(5.0e-3);
+    t.dayspy = real(365.);
+    t.pie = real(4.) * libm::atan(real(1.));
+    const double v0 = real(22.4136), p0 = real(0.1) * t.sslp, amd = real(28.9644), goz = gravx;
+    t.cplos = v0 / (amd * goz) * real(100.0);
+    t.cplol = v0 / (amd * goz * p0) * real(0.5) * real(100.0);
     t.ntoplw = 1;
 
     // radaeini(dminfo, pstdx, mwdry, mwco2) (CI:252-390)
@@ -265,17 +273,17 @@ void camradinit_tables(const std::string& dir, CamTables& t, CamTableStore& stor
     t.c17 = coefk[0][2] / coefk[0][1];
     t.c26 = coefj[1][2] / coefj[1][1];
     t.c27 = coefk[1][2] / coefk[1][1];
-    t.c28 = .5;
-    t.c29 = .002053;
-    t.c30 = .1;
-    t.c31 = 3.0e-5;
-    t.fwcoef = .1;
-    t.fwc1 = .30;
-    t.fwc2 = 4.5;
-    t.fc1 = 2.6;
+    t.c28 = real(.5);
+    t.c29 = real(.002053);
+    t.c30 = real(.1);
+    t.c31 = real(3.0e-5);
+    t.fwcoef = real(.1);
+    t.fwc1 = real(.30);
+    t.fwc2 = real(4.5);
+    t.fc1 = real(2.6);
     const std::size_t n5 = n_h2o;
     BeRecords abs(dir + "/CAM_ABS_DATA.DBL", "module_ra_cam: error reading CAM_ABS_DATA (CAM_ABS_DATA.DBL)");
-    store.h2o.assign(7 * n5, 0.0);
+    store.h2o.assign(7 * n5, real(0.0));
     const double** h2o[7] = {&t.ah2onw, &t.eh2onw, &t.ah2ow, &t.cn_ah2ow, &t.cn_eh2ow, &t.ln_ah2ow, &t.ln_eh2ow};
     for (int a = 0; a < 7; ++a) {
       double* d = store.h2o.data() + std::size_t(a) * n5;
@@ -293,18 +301,18 @@ void camradinit_tables(const std::string& dir, CamTables& t, CamTableStore& stor
 
   // esinti(epsqs, latvap, latice, rh2o, cpair, tmelt) -> gestbl (CS:2780-2962)
   {
-    const double tmn = 173.16, tmx = 375.16, trice = 20.00;
+    const double tmn = real(173.16), tmx = real(375.16), trice = real(20.00);
     const bool ip = true;
     t.tmin = tmn;
     t.tmax = tmx;
     const double ttrice = trice;
     (void)rh2o;
     (void)cpair_si;
-    const int lentbl = int(t.tmax - t.tmin + 2.000001);
+    const int lentbl = int(t.tmax - t.tmin + real(2.000001));
     if (lentbl > plenest) throw Error("GESTBL: TMAX AND TMIN REQUIRE A LARGER DIMENSION OF ESTBL");
     int itype;
     if (ip) {
-      if (ttrice != 0.0) {
+      if (ttrice != real(0.0)) {
         itype = int(-ttrice);
       } else {
         itype = 1;
@@ -312,23 +320,23 @@ void camradinit_tables(const std::string& dir, CamTables& t, CamTableStore& stor
     } else {
       itype = 0;
     }
-    double tt = t.tmin - 1.0;
+    double tt = t.tmin - real(1.0);
     for (int n = 1; n <= lentbl; ++n) {
-      tt = tt + 1.0;
+      tt = tt + real(1.0);
       gffgch(tt, t.estbl[n - 1], itype, t.tmelt);
     }
-    for (int n = lentbl + 1; n <= plenest; ++n) t.estbl[n - 1] = -99999.0;
-    t.pcf[0] = 5.04469588506e-01;
-    t.pcf[1] = -5.47288442819e+00;
-    t.pcf[2] = -3.67471858735e-01;
-    t.pcf[3] = -8.95963532403e-03;
-    t.pcf[4] = -7.78053686625e-05;
+    for (int n = lentbl + 1; n <= plenest; ++n) t.estbl[n - 1] = -real(99999.0);
+    t.pcf[0] = real(5.04469588506e-01);
+    t.pcf[1] = -real(5.47288442819e+00);
+    t.pcf[2] = -real(3.67471858735e-01);
+    t.pcf[3] = -real(8.95963532403e-03);
+    t.pcf[4] = -real(7.78053686625e-05);
   }
 
   // aer_optics_initialize (CI:557-736)
   {
     constexpr int irh = 8;
-    const double wgt_sscm = 6.0 / 7.0;
+    const double wgt_sscm = real(6.0) / real(7.0);
     double rh_opac[irh], dummy[nspint];
     std::vector<double> ksul_opac(irh * nspint), wsul_opac(irh * nspint), gsul_opac(irh * nspint),
         kssam_opac(irh * nspint), wssam_opac(irh * nspint), gssam_opac(irh * nspint), ksscm_opac(irh * nspint),
@@ -354,12 +362,12 @@ void camradinit_tables(const std::string& dir, CamTables& t, CamTableStore& stor
     aer.read(t.gvolc, nspint);
     // CI:684-692 (element by element, (irh, nspint) in Fortran order)
     for (int e = 0; e < irh * nspint; ++e)
-      ksslt_opac[e] = (1.0 - wgt_sscm) * kssam_opac[e] + wgt_sscm * ksscm_opac[e];
+      ksslt_opac[e] = (real(1.0) - wgt_sscm) * kssam_opac[e] + wgt_sscm * ksscm_opac[e];
     for (int e = 0; e < irh * nspint; ++e)
-      wsslt_opac[e] = ((1.0 - wgt_sscm) * kssam_opac[e] * wssam_opac[e] + wgt_sscm * ksscm_opac[e] * wsscm_opac[e]) /
+      wsslt_opac[e] = ((real(1.0) - wgt_sscm) * kssam_opac[e] * wssam_opac[e] + wgt_sscm * ksscm_opac[e] * wsscm_opac[e]) /
                       ksslt_opac[e];
     for (int e = 0; e < irh * nspint; ++e)
-      gsslt_opac[e] = ((1.0 - wgt_sscm) * kssam_opac[e] * wssam_opac[e] * gssam_opac[e] +
+      gsslt_opac[e] = ((real(1.0) - wgt_sscm) * kssam_opac[e] * wssam_opac[e] * gssam_opac[e] +
                        wgt_sscm * ksscm_opac[e] * wsscm_opac[e] * gsscm_opac[e]) /
                       (ksslt_opac[e] * wsslt_opac[e]);
     for (int i = 1; i <= nspint; ++i) {  // CI:694-698
@@ -367,7 +375,7 @@ void camradinit_tables(const std::string& dir, CamTables& t, CamTableStore& stor
       t.wcphob[i - 1] = wcphil_opac[0 + irh * (i - 1)];
       t.gcphob[i - 1] = gcphil_opac[0 + irh * (i - 1)];
     }
-    store.opt.assign(9 * n_opt, 0.0);
+    store.opt.assign(9 * n_opt, real(0.0));
     double* const ksul = store.opt.data();
     double* const wsul = ksul + n_opt;
     double* const gsul = wsul + n_opt;
@@ -395,7 +403,7 @@ void camradinit_tables(const std::string& dir, CamTables& t, CamTableStore& stor
     };
     auto first = [&](const std::vector<double>& o, int kbnd) { return o[0 + irh * (kbnd - 1)]; };
     for (int krh = 1; krh <= nrh; ++krh) {  // CI:701-732
-      const double rh = 1.0 / nrh * (krh - 1);
+      const double rh = 1.0 / nrh * (krh - 1);  // 1.0_r8 / nrh * (krh - 1)
       for (int kbnd = 1; kbnd <= nbnd; ++kbnd) {
         const std::size_t e = std::size_t(krh - 1) + std::size_t(nrh) * (kbnd - 1);
         ksul[e] = exp_interpol(rh_opac, ratio(ksul_opac, kbnd), rh, irh) * first(ksul_opac, kbnd);

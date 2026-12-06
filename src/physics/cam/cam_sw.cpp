@@ -147,89 +147,89 @@ CPPMPAS_HD void Column::sw_alloc() {
 // frc_day (RC:6139-6147, 6319-6548) are outputs nothing reads (radctl's locals): not computed.
 CPPMPAS_HD void Column::radcswmx(const CamCall& c) {
   // RC:7-185: the DATA of module_ra_cam (with -fdefault-real-8 every literal a double)
-  constexpr double abarl[4] = {2.817e-02, 2.682e-02, 2.264e-02, 1.281e-02};
-  constexpr double bbarl[4] = {1.305, 1.346, 1.454, 1.641};
-  constexpr double cbarl[4] = {-5.62e-08, -6.94e-06, 4.64e-04, 0.201};
-  constexpr double dbarl[4] = {1.63e-07, 2.35e-05, 1.24e-03, 7.56e-03};
-  constexpr double ebarl[4] = {0.829, 0.794, 0.754, 0.826};
-  constexpr double fbarl[4] = {2.482e-03, 4.226e-03, 6.560e-03, 4.353e-03};
-  constexpr double abari[4] = {3.448e-03, 3.448e-03, 3.448e-03, 3.448e-03};
-  constexpr double bbari[4] = {2.431, 2.431, 2.431, 2.431};
-  constexpr double cbari[4] = {1.00e-05, 1.10e-04, 1.861e-02, .46658};
-  constexpr double dbari[4] = {0.0, 1.405e-05, 8.328e-04, 2.05e-05};
-  constexpr double ebari[4] = {0.7661, 0.7730, 0.794, 0.9595};
-  constexpr double fbari[4] = {5.851e-04, 5.665e-04, 7.267e-04, 1.076e-04};
-  constexpr double delta = 0.0014257179260883;
-  constexpr double o2mmr = .23143;
-  constexpr double frcsol[nspint] = {.001488, .001389, .001290, .001686, .002877, .003869, .026336,
-                                     .360739, .065392, .526861, .526861, .526861, .526861, .526861,
-                                     .526861, .526861, .006239, .001834, .001834};
-  constexpr double nirwgt[nspint] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.320518, 1.0,
-                                     1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0};
-  constexpr double wavmin[nspint] = {.200, .245, .265, .275, .285, .295, .305, .350, .640, .700,
-                                     .701, .701, .701, .701, .702, .702, 2.630, 4.160, 4.160};
-  constexpr double wavmax[nspint] = {.245, .265, .275, .285, .295, .305, .350, .640, .700, 5.000,
-                                     5.000, 5.000, 5.000, 5.000, 5.000, 5.000, 2.860, 4.550, 4.550};
-  constexpr double v_raytau_35 = 0.155208, v_raytau_64 = 0.0392, v_abo3_35 = 2.4058030e+01, v_abo3_64 = 2.210e+01;
-  constexpr double raytau[nspint] = {4.020, 2.180, 1.700, 1.450, 1.250, 1.085, 0.730, v_raytau_35, v_raytau_64,
-                                     0.02899756, 0.01356763, 0.00537341, 0.00228515, 0.00105028, 0.00046631, 0.00025734,
-                                     .0001, .0001, .0001};
-  constexpr double abh2o[nspint] = {.000, .000, .000, .000, .000, .000, .000, .000, .000, 0.00256608,
-                                    0.06310504, 0.42287445, 2.45397941, 11.20070807, 47.66091389, 240.19010243,
-                                    .000, .000, .000};
-  constexpr double abo3[nspint] = {5.370e+04, 13.080e+04, 9.292e+04, 4.530e+04, 1.616e+04, 4.441e+03, 1.775e+02,
-                                   v_abo3_35, v_abo3_64, .000, .000, .000, .000, .000, .000, .000, .000, .000, .000};
-  constexpr double abco2[nspint] = {.000, .000, .000, .000, .000, .000, .000, .000, .000, .000,
-                                    .000, .000, .000, .000, .000, .000, .094, .196, 1.963};
-  constexpr double abo2[nspint] = {.000, .000, .000, .000, .000, .000, .000, .000, 1.11e-05, 6.69e-05,
-                                   .000, .000, .000, .000, .000, .000, .000, .000, .000};
-  constexpr double ph2o[nspint] = {.000, .000, .000, .000, .000, .000, .000, .000, .000, .505,
-                                   .210, .120, .070, .048, .029, .018, .000, .000, .000};
-  constexpr double pco2[nspint] = {.000, .000, .000, .000, .000, .000, .000, .000, .000, .000,
-                                   .000, .000, .000, .000, .000, .000, 1.000, .640, .360};
-  constexpr double po2[nspint] = {.000, .000, .000, .000, .000, .000, .000, .000, 1.000, 1.000,
-                                  .000, .000, .000, .000, .000, .000, .000, .000, .000};
+  constexpr double abarl[4] = {real(2.817e-02), real(2.682e-02), real(2.264e-02), real(1.281e-02)};
+  constexpr double bbarl[4] = {real(1.305), real(1.346), real(1.454), real(1.641)};
+  constexpr double cbarl[4] = {-real(5.62e-08), -real(6.94e-06), real(4.64e-04), real(0.201)};
+  constexpr double dbarl[4] = {real(1.63e-07), real(2.35e-05), real(1.24e-03), real(7.56e-03)};
+  constexpr double ebarl[4] = {real(0.829), real(0.794), real(0.754), real(0.826)};
+  constexpr double fbarl[4] = {real(2.482e-03), real(4.226e-03), real(6.560e-03), real(4.353e-03)};
+  constexpr double abari[4] = {real(3.448e-03), real(3.448e-03), real(3.448e-03), real(3.448e-03)};
+  constexpr double bbari[4] = {real(2.431), real(2.431), real(2.431), real(2.431)};
+  constexpr double cbari[4] = {real(1.00e-05), real(1.10e-04), real(1.861e-02), real(.46658)};
+  constexpr double dbari[4] = {real(0.0), real(1.405e-05), real(8.328e-04), real(2.05e-05)};
+  constexpr double ebari[4] = {real(0.7661), real(0.7730), real(0.794), real(0.9595)};
+  constexpr double fbari[4] = {real(5.851e-04), real(5.665e-04), real(7.267e-04), real(1.076e-04)};
+  constexpr double delta = real(0.0014257179260883);
+  constexpr double o2mmr = real(.23143);
+  constexpr double frcsol[nspint] = {real(.001488), real(.001389), real(.001290), real(.001686), real(.002877), real(.003869), real(.026336),
+                                     real(.360739), real(.065392), real(.526861), real(.526861), real(.526861), real(.526861), real(.526861),
+                                     real(.526861), real(.526861), real(.006239), real(.001834), real(.001834)};
+  constexpr double nirwgt[nspint] = {real(0.0), real(0.0), real(0.0), real(0.0), real(0.0), real(0.0), real(0.0), real(0.0), real(0.320518), real(1.0),
+                                     real(1.0), real(1.0), real(1.0), real(1.0), real(1.0), real(1.0), real(1.0), real(1.0), real(1.0)};
+  constexpr double wavmin[nspint] = {real(.200), real(.245), real(.265), real(.275), real(.285), real(.295), real(.305), real(.350), real(.640), real(.700),
+                                     real(.701), real(.701), real(.701), real(.701), real(.702), real(.702), real(2.630), real(4.160), real(4.160)};
+  constexpr double wavmax[nspint] = {real(.245), real(.265), real(.275), real(.285), real(.295), real(.305), real(.350), real(.640), real(.700), real(5.000),
+                                     real(5.000), real(5.000), real(5.000), real(5.000), real(5.000), real(5.000), real(2.860), real(4.550), real(4.550)};
+  constexpr double v_raytau_35 = real(0.155208), v_raytau_64 = real(0.0392), v_abo3_35 = real(2.4058030e+01), v_abo3_64 = real(2.210e+01);
+  constexpr double raytau[nspint] = {real(4.020), real(2.180), real(1.700), real(1.450), real(1.250), real(1.085), real(0.730), v_raytau_35, v_raytau_64,
+                                     real(0.02899756), real(0.01356763), real(0.00537341), real(0.00228515), real(0.00105028), real(0.00046631), real(0.00025734),
+                                     real(.0001), real(.0001), real(.0001)};
+  constexpr double abh2o[nspint] = {real(.000), real(.000), real(.000), real(.000), real(.000), real(.000), real(.000), real(.000), real(.000), real(0.00256608),
+                                    real(0.06310504), real(0.42287445), real(2.45397941), real(11.20070807), real(47.66091389), real(240.19010243),
+                                    real(.000), real(.000), real(.000)};
+  constexpr double abo3[nspint] = {real(5.370e+04), real(13.080e+04), real(9.292e+04), real(4.530e+04), real(1.616e+04), real(4.441e+03), real(1.775e+02),
+                                   v_abo3_35, v_abo3_64, real(.000), real(.000), real(.000), real(.000), real(.000), real(.000), real(.000), real(.000), real(.000), real(.000)};
+  constexpr double abco2[nspint] = {real(.000), real(.000), real(.000), real(.000), real(.000), real(.000), real(.000), real(.000), real(.000), real(.000),
+                                    real(.000), real(.000), real(.000), real(.000), real(.000), real(.000), real(.094), real(.196), real(1.963)};
+  constexpr double abo2[nspint] = {real(.000), real(.000), real(.000), real(.000), real(.000), real(.000), real(.000), real(.000), real(1.11e-05), real(6.69e-05),
+                                   real(.000), real(.000), real(.000), real(.000), real(.000), real(.000), real(.000), real(.000), real(.000)};
+  constexpr double ph2o[nspint] = {real(.000), real(.000), real(.000), real(.000), real(.000), real(.000), real(.000), real(.000), real(.000), real(.505),
+                                   real(.210), real(.120), real(.070), real(.048), real(.029), real(.018), real(.000), real(.000), real(.000)};
+  constexpr double pco2[nspint] = {real(.000), real(.000), real(.000), real(.000), real(.000), real(.000), real(.000), real(.000), real(.000), real(.000),
+                                   real(.000), real(.000), real(.000), real(.000), real(.000), real(.000), real(1.000), real(.640), real(.360)};
+  constexpr double po2[nspint] = {real(.000), real(.000), real(.000), real(.000), real(.000), real(.000), real(.000), real(.000), real(1.000), real(1.000),
+                                  real(.000), real(.000), real(.000), real(.000), real(.000), real(.000), real(.000), real(.000), real(.000)};
   Sw& S = sw_;
   const double gravit = T.gravit, sslp = T.sslp, rga = T.rga;
   // RC:6096-6149
-  fsds = 0.0;
-  double fsnirtoa = 0.0, fsnrtoac = 0.0, fsnrtoaq = 0.0;
-  fsns = 0.0;
-  double fsnsc = 0.0, fsdsc = 0.0;
-  fsnt = 0.0;
-  double fsntc = 0.0;
-  fsntoa_ = 0.0;
-  fsntoac_ = 0.0;
-  solin_ = 0.0;
-  sols = 0.0;
-  soll = 0.0;
-  solsd = 0.0;
-  solld = 0.0;
+  fsds = real(0.0);
+  double fsnirtoa = real(0.0), fsnrtoac = real(0.0), fsnrtoaq = real(0.0);
+  fsns = real(0.0);
+  double fsnsc = real(0.0), fsdsc = real(0.0);
+  fsnt = real(0.0);
+  double fsntc = real(0.0);
+  fsntoa_ = real(0.0);
+  fsntoac_ = real(0.0);
+  solin_ = real(0.0);
+  sols = real(0.0);
+  soll = real(0.0);
+  solsd = real(0.0);
+  solld = real(0.0);
   for (int k = 1; k <= pverp; ++k) {
-    fsup(k) = 0.0;
-    fsupc(k) = 0.0;
-    fsdn(k) = 0.0;
-    fsdnc(k) = 0.0;
-    tauxcl(k - 1) = 0.0;
-    tauxci(k - 1) = 0.0;
+    fsup(k) = real(0.0);
+    fsupc(k) = real(0.0);
+    fsdn(k) = real(0.0);
+    fsdnc(k) = real(0.0);
+    tauxcl(k - 1) = real(0.0);
+    tauxci(k - 1) = real(0.0);
   }
-  for (int k = 1; k <= pver; ++k) qrs(k) = 0.0;
-  if (!(coszrs > 0.0)) return;  // RC:6155-6165: not a day column
+  for (int k = 1; k <= pver; ++k) qrs(k) = real(0.0);
+  if (!(coszrs > real(0.0))) return;  // RC:6155-6165: not a day column
   const A1 pint = this->pnm, pmid = this->pbr;
   auto h2ommr = [&](int k) { return q(k, 1); };
   // RC:6169-6264
   {
-    const double tmp1 = 0.5 / (gravit * sslp);
+    const double tmp1 = real(0.5) / (gravit * sslp);
     const double tmp2 = delta / gravit;
     const double sqrco2 = std::sqrt(c.co2mmr);
-    solin_ = c.solcon * coszrs * 1000.;
-    S.pflx(0) = 0.;
+    solin_ = c.solcon * coszrs * real(1000.);
+    S.pflx(0) = real(0.);
     for (int k = 1; k <= pverp; ++k) S.pflx(k) = pint(k);
     const double ptop = S.pflx(1);
     double ptho2 = o2mmr * ptop / gravit;
     double ptho3 = o3mmr(1) * ptop / gravit;
     double pthco2 = sqrco2 * (ptop / gravit);
-    double h2ostr = std::sqrt(1. / h2ommr(1));
+    double h2ostr = std::sqrt(real(1.) / h2ommr(1));
     const double zenfac = std::sqrt(coszrs);
     double pthh2o = ptop * ptop * tmp1 + (ptop * rga) * (h2ostr * zenfac * delta);
     S.uh2o(0) = h2ommr(1) * pthh2o;
@@ -242,7 +242,7 @@ CPPMPAS_HD void Column::radcswmx(const CamCall& c) {
       ptho2 = o2mmr * path;
       ptho3 = o3mmr(k) * path;
       pthco2 = sqrco2 * path;
-      h2ostr = std::sqrt(1.0 / h2ommr(k));
+      h2ostr = std::sqrt(real(1.0) / h2ommr(k));
       pthh2o = (S.pflx(k + 1) * S.pflx(k + 1) - S.pflx(k) * S.pflx(k)) * tmp1 + pdel * h2ostr * zenfac * tmp2;
       S.uh2o(k) = h2ommr(k) * pthh2o;
       S.uco2(k) = zenfac * pthco2;
@@ -251,7 +251,7 @@ CPPMPAS_HD void Column::radcswmx(const CamCall& c) {
       S.usul(k) = aerosol(k, T.idxSUL) * path;
       S.ubg(k) = aerosol(k, T.idxBG) * path;
       S.usslt(k) = aerosol(k, T.idxSSLT) * path;
-      if (S.usslt(k) < 0.0) S.usslt(k) = 0.0;
+      if (S.usslt(k) < real(0.0)) S.usslt(k) = real(0.0);
       S.ucphil(k) = aerosol(k, T.idxOCPHI) * path;
       S.ucphob(k) = aerosol(k, T.idxOCPHO) * path;
       S.ucb(k) = (aerosol(k, T.idxBCPHO) + aerosol(k, T.idxBCPHI)) * path;
@@ -275,8 +275,11 @@ CPPMPAS_HD void Column::radcswmx(const CamCall& c) {
   // RC:6268-6597: the spectral intervals
   constexpr double cldmin = 1.0e-80, cldeps = 0.0, areamin = 0.01;
   double psf[nspint + 1], wavmid[nspint + 1], albdir[nspint + 1], albdif[nspint + 1];
+  // indxsl keeps its value from the previous interval when no branch below sets it (RC:6281-6289). In MPAS single the
+  // DATA wavmin / wavmax are default REAL constants (RC:110-119), so wavmin(ns) == 0.700_r8, 0.701_r8 or 0.702_r8
+  // never holds: intervals 10-16 keep interval 9's indxsl = 1, intervals 17-19 (wavmin > 2.38) take 4
+  int indxsl = 0;
   for (int ns = 1; ns <= nspint; ++ns) {
-    int indxsl = 0;
     if (wavmax[ns - 1] <= 0.7) {
       indxsl = 1;
     } else if (wavmin[ns - 1] == 0.700) {
@@ -290,23 +293,23 @@ CPPMPAS_HD void Column::radcswmx(const CamCall& c) {
                  dbarli = dbarl[indxsl - 1], ebarli = ebarl[indxsl - 1], fbarli = fbarl[indxsl - 1];
     const double abarii = abari[indxsl - 1], bbarii = bbari[indxsl - 1], cbarii = cbari[indxsl - 1],
                  dbarii = dbari[indxsl - 1], ebarii = ebari[indxsl - 1], fbarii = fbari[indxsl - 1];
-    psf[ns] = 1.0;
-    if (ph2o[ns - 1] != 0.) psf[ns] = psf[ns] * ph2o[ns - 1];
-    if (pco2[ns - 1] != 0.) psf[ns] = psf[ns] * pco2[ns - 1];
-    if (po2[ns - 1] != 0.) psf[ns] = psf[ns] * po2[ns - 1];
+    psf[ns] = real(1.0);
+    if (ph2o[ns - 1] != real(0.)) psf[ns] = psf[ns] * ph2o[ns - 1];
+    if (pco2[ns - 1] != real(0.)) psf[ns] = psf[ns] * pco2[ns - 1];
+    if (po2[ns - 1] != real(0.)) psf[ns] = psf[ns] * po2[ns - 1];
     for (int k = 1; k <= pver; ++k) {  // RC:6327-6529
       const double tmp1l = abarli + bbarli / rel(k);
-      const double tmp2l = 1. - cbarli - dbarli * rel(k);
+      const double tmp2l = real(1.) - cbarli - dbarli * rel(k);
       const double tmp3l = fbarli * rel(k);
       const double tmp1i = abarii + bbarii / rei(k);
-      const double tmp2i = 1. - cbarii - dbarii * rei(k);
+      const double tmp2i = real(1.) - cbarii - dbarii * rei(k);
       const double tmp3i = fbarii * rei(k);
       if (cld(k) >= cldmin && cld(k) >= cldeps) {
         tauxcl(k) = cliqwp(k) * tmp1l;
         tauxci(k) = cicewp(k) * tmp1i;
       } else {
-        tauxcl(k) = 0.0;
-        tauxci(k) = 0.0;
+        tauxcl(k) = real(0.0);
+        tauxci(k) = real(0.0);
       }
       S.wcl(k) = c_min(tmp2l, .999999);
       S.gcl(k) = ebarli + tmp3l;
@@ -315,7 +318,7 @@ CPPMPAS_HD void Column::radcswmx(const CamCall& c) {
       S.gci(k) = ebarii + tmp3i;
       S.fci(k) = S.gci(k) * S.gci(k);
       double rhtrunc = rh(k);
-      rhtrunc = c_min(rh(k), 1.);
+      rhtrunc = c_min(rh(k), real(1.));
       const int krh = detail::i_min(int(std::floor(rhtrunc * nrh)) + 1, nrh - 1);
       const double wrh = rhtrunc * nrh - krh;
       auto tb = [&](const double* a, int r) { return a[std::size_t(r - 1) + std::size_t(nrh) * (ns - 1)]; };
@@ -329,15 +332,15 @@ CPPMPAS_HD void Column::radcswmx(const CamCall& c) {
       const double gsslti = tb(T.gsslt, krh + 1) * (wrh + 1) - tb(T.gsslt, krh) * wrh;
       const double gcphili = tb(T.gcphil, krh + 1) * (wrh + 1) - tb(T.gcphil, krh) * wrh;
       const int b = ns - 1;
-      const double tau_sul = 1.e4 * ksuli * S.usul(k);
-      const double tau_sslt = 1.e4 * ksslti * S.usslt(k);
-      const double tau_cphil = 1.e4 * kcphili * S.ucphil(k);
-      const double tau_cphob = 1.e4 * T.kcphob[b] * S.ucphob(k);
-      const double tau_cb = 1.e4 * T.kcb[b] * S.ucb(k);
-      const double tau_volc = 1.e3 * T.kvolc[b] * S.uvolc(k);
+      const double tau_sul = real(1.e4) * ksuli * S.usul(k);
+      const double tau_sslt = real(1.e4) * ksslti * S.usslt(k);
+      const double tau_cphil = real(1.e4) * kcphili * S.ucphil(k);
+      const double tau_cphob = real(1.e4) * T.kcphob[b] * S.ucphob(k);
+      const double tau_cb = real(1.e4) * T.kcb[b] * S.ucb(k);
+      const double tau_volc = real(1.e3) * T.kvolc[b] * S.uvolc(k);
       double tau_dst[ndstsz], tau_w_dst[ndstsz], tau_w_g_dst[ndstsz], f_dst[ndstsz], tau_w_f_dst[ndstsz];
-      for (int s = 0; s < ndstsz; ++s) tau_dst[s] = 1.e4 * T.kdst[b][s] * S.udst(s + 1, k);
-      const double tau_bg = 1.e4 * T.kbg[b] * S.ubg(k);
+      for (int s = 0; s < ndstsz; ++s) tau_dst[s] = real(1.e4) * T.kdst[b][s] * S.udst(s + 1, k);
+      const double tau_bg = real(1.e4) * T.kbg[b] * S.ubg(k);
       const double tau_w_sul = tau_sul * wsuli;
       const double tau_w_sslt = tau_sslt * wsslti;
       const double tau_w_cphil = tau_cphil * wcphili;
@@ -371,7 +374,7 @@ CPPMPAS_HD void Column::radcswmx(const CamCall& c) {
       const double tau_w_f_volc = tau_w_volc * f_volc;
       for (int s = 0; s < ndstsz; ++s) tau_w_f_dst[s] = tau_w_dst[s] * f_dst[s];
       // SUM (RC:6430-6433): gfortran's inline sum from +0.0
-      double tau_dst_tot = 0.0, tau_w_dst_tot = 0.0, tau_w_g_dst_tot = 0.0, tau_w_f_dst_tot = 0.0;
+      double tau_dst_tot = real(0.0), tau_w_dst_tot = real(0.0), tau_w_g_dst_tot = real(0.0), tau_w_f_dst_tot = real(0.0);
       for (int s = 0; s < ndstsz; ++s) tau_dst_tot = tau_dst_tot + tau_dst[s];
       for (int s = 0; s < ndstsz; ++s) tau_w_dst_tot = tau_w_dst_tot + tau_w_dst[s];
       for (int s = 0; s < ndstsz; ++s) tau_w_g_dst_tot = tau_w_g_dst_tot + tau_w_g_dst[s];
@@ -386,24 +389,24 @@ CPPMPAS_HD void Column::radcswmx(const CamCall& c) {
       double tau_w_f_tot = tau_w_f_sul + tau_w_f_sslt + tau_w_f_cphil + tau_w_f_cphob + tau_w_f_cb + tau_w_f_dst_tot;
       tau_w_f_tot = tau_w_f_tot + tau_w_f_bg + tau_w_f_volc;
       double w_tot, g_tot, f_tot;
-      if (tau_tot > 0.0) {
+      if (tau_tot > real(0.0)) {
         w_tot = tau_w_tot / tau_tot;
       } else {
-        w_tot = 0.0;
+        w_tot = real(0.0);
       }
-      if (tau_w_tot > 0.0) {
+      if (tau_w_tot > real(0.0)) {
         g_tot = tau_w_g_tot / tau_w_tot;
         f_tot = tau_w_f_tot / tau_w_tot;
       } else {
-        g_tot = 0.0;
-        f_tot = 0.0;
+        g_tot = real(0.0);
+        f_tot = real(0.0);
       }
       S.tauxar(k) = tau_tot;
       S.wa(k) = c_min(w_tot, 0.999999);
       S.ga(k) = g_tot;  // (RC:6483-6489: messages to unit 6 only)
       S.fa(k) = f_tot;
     }
-    wavmid[ns] = 0.5 * (wavmin[ns - 1] + wavmax[ns - 1]);
+    wavmid[ns] = real(0.5) * (wavmin[ns - 1] + wavmax[ns - 1]);
     if (wavmid[ns] < 0.7) {
       albdir[ns] = asdir;
       albdif[ns] = asdif;
@@ -414,19 +417,19 @@ CPPMPAS_HD void Column::radcswmx(const CamCall& c) {
     const double trayoslp = raytau[ns - 1] / sslp;
     // raddedmx (RC:7333-7607) for this column and interval
     {
-      constexpr double wray = 0.999999, gray = 0.0, fray = 0.1;
+      constexpr double wray = real(0.999999), gray = real(0.0), fray = real(0.1);
       auto alpha = [](double w, double uu, double g, double e) {
-        return .75 * w * uu * ((1. + g * (1. - w)) / (1. - e * e * uu * uu));
+        return real(.75) * w * uu * ((real(1.) + g * (real(1.) - w)) / (real(1.) - e * e * uu * uu));
       };
       auto gamma = [](double w, double uu, double g, double e) {
-        return .50 * w * ((3. * g * (1. - w) * uu * uu + 1.) / (1. - e * e * uu * uu));
+        return real(.50) * w * ((real(3.) * g * (real(1.) - w) * uu * uu + real(1.)) / (real(1.) - e * e * uu * uu));
       };
-      auto el = [](double w, double g) { return std::sqrt(3. * (1. - w) * (1. - w * g)); };
-      auto taus = [](double w, double f, double t) { return (1. - w * f) * t; };
-      auto omgs = [](double w, double f) { return (1. - f) * w / (1. - w * f); };
-      auto asys = [](double g, double f) { return (g - f) / (1. - f); };
-      auto uf = [](double w, double g, double e) { return 1.5 * (1. - w * g) / e; };
-      auto nf = [](double uu, double et) { return ((uu + 1.) * (uu + 1.) / et) - ((uu - 1.) * (uu - 1.) * et); };
+      auto el = [](double w, double g) { return std::sqrt(real(3.) * (real(1.) - w) * (real(1.) - w * g)); };
+      auto taus = [](double w, double f, double t) { return (real(1.) - w * f) * t; };
+      auto omgs = [](double w, double f) { return (real(1.) - f) * w / (real(1.) - w * f); };
+      auto asys = [](double g, double f) { return (g - f) / (real(1.) - f); };
+      auto uf = [](double w, double g, double e) { return real(1.5) * (real(1.) - w * g) / e; };
+      auto nf = [](double uu, double et) { return ((uu + real(1.)) * (uu + real(1.)) / et) - ((uu - real(1.)) * (uu - real(1.)) * et); };
       for (int k = 0; k <= pver; ++k) {
         const double tauray = trayoslp * (S.pflx(k + 1) - S.pflx(k));
         const double taugab = abh2o[ns - 1] * S.uh2o(k) + abo3[ns - 1] * S.uo3(k) + abco2[ns - 1] * S.uco2(k) +
@@ -447,22 +450,22 @@ CPPMPAS_HD void Column::radcswmx(const CamCall& c) {
         double alp = alpha(ws, coszrs, gs, lm);
         double gam = gamma(ws, coszrs, gs, lm);
         double ue = uf(ws, gs, lm);
-        double arg = c_min(lm * ts, 25.);
+        double arg = c_min(lm * ts, real(25.));
         double extins = libm::exp(-arg);
         double ne = nf(ue, extins);
-        S.rdif(ns, k) = (ue + 1.) * (ue - 1.) * (1. / extins - extins) / ne;
-        S.tdif(ns, k) = 4. * ue / ne;
-        arg = c_min(ts / coszrs, 25.);
+        S.rdif(ns, k) = (ue + real(1.)) * (ue - real(1.)) * (real(1.) / extins - extins) / ne;
+        S.tdif(ns, k) = real(4.) * ue / ne;
+        arg = c_min(ts / coszrs, real(25.));
         S.explay(ns, k) = libm::exp(-arg);
         double apg = alp + gam;
         double amg = alp - gam;
-        S.rdir(ns, k) = amg * (S.tdif(ns, k) * S.explay(ns, k) - 1.) + apg * S.rdif(ns, k);
-        S.tdir(ns, k) = apg * S.tdif(ns, k) + (amg * S.rdif(ns, k) - (apg - 1.)) * S.explay(ns, k);
-        S.rdir(ns, k) = c_max(S.rdir(ns, k), 0.0);
-        S.tdir(ns, k) = c_max(S.tdir(ns, k), 0.0);
-        S.rdif(ns, k) = c_max(S.rdif(ns, k), 0.0);
-        S.tdif(ns, k) = c_max(S.tdif(ns, k), 0.0);
-        if (tauxcl(k) == 0.0 && tauxci(k) == 0.0) {
+        S.rdir(ns, k) = amg * (S.tdif(ns, k) * S.explay(ns, k) - real(1.)) + apg * S.rdif(ns, k);
+        S.tdir(ns, k) = apg * S.tdif(ns, k) + (amg * S.rdif(ns, k) - (apg - real(1.))) * S.explay(ns, k);
+        S.rdir(ns, k) = c_max(S.rdir(ns, k), real(0.0));
+        S.tdir(ns, k) = c_max(S.tdir(ns, k), real(0.0));
+        S.rdif(ns, k) = c_max(S.rdif(ns, k), real(0.0));
+        S.tdif(ns, k) = c_max(S.tdif(ns, k), real(0.0));
+        if (tauxcl(k) == real(0.0) && tauxci(k) == real(0.0)) {
           S.rdirc(ns, k) = S.rdir(ns, k);
           S.tdirc(ns, k) = S.tdir(ns, k);
           S.rdifc(ns, k) = S.rdif(ns, k);
@@ -482,21 +485,21 @@ CPPMPAS_HD void Column::radcswmx(const CamCall& c) {
           alp = alpha(ws, coszrs, gs, lm);
           gam = gamma(ws, coszrs, gs, lm);
           ue = uf(ws, gs, lm);
-          arg = c_min(lm * ts, 25.);
+          arg = c_min(lm * ts, real(25.));
           extins = libm::exp(-arg);
           ne = nf(ue, extins);
-          S.rdifc(ns, k) = (ue + 1.) * (ue - 1.) * (1. / extins - extins) / ne;
-          S.tdifc(ns, k) = 4. * ue / ne;
-          arg = c_min(ts / coszrs, 25.);
+          S.rdifc(ns, k) = (ue + real(1.)) * (ue - real(1.)) * (real(1.) / extins - extins) / ne;
+          S.tdifc(ns, k) = real(4.) * ue / ne;
+          arg = c_min(ts / coszrs, real(25.));
           S.explayc(ns, k) = libm::exp(-arg);
           apg = alp + gam;
           amg = alp - gam;
-          S.rdirc(ns, k) = amg * (S.tdifc(ns, k) * S.explayc(ns, k) - 1.) + apg * S.rdifc(ns, k);
-          S.tdirc(ns, k) = apg * S.tdifc(ns, k) + (amg * S.rdifc(ns, k) - (apg - 1.)) * S.explayc(ns, k);
-          S.rdirc(ns, k) = c_max(S.rdirc(ns, k), 0.0);
-          S.tdirc(ns, k) = c_max(S.tdirc(ns, k), 0.0);
-          S.rdifc(ns, k) = c_max(S.rdifc(ns, k), 0.0);
-          S.tdifc(ns, k) = c_max(S.tdifc(ns, k), 0.0);
+          S.rdirc(ns, k) = amg * (S.tdifc(ns, k) * S.explayc(ns, k) - real(1.)) + apg * S.rdifc(ns, k);
+          S.tdirc(ns, k) = apg * S.tdifc(ns, k) + (amg * S.rdifc(ns, k) - (apg - real(1.))) * S.explayc(ns, k);
+          S.rdirc(ns, k) = c_max(S.rdirc(ns, k), real(0.0));
+          S.tdirc(ns, k) = c_max(S.tdirc(ns, k), real(0.0));
+          S.rdifc(ns, k) = c_max(S.rdifc(ns, k), real(0.0));
+          S.tdifc(ns, k) = c_max(S.tdifc(ns, k), real(0.0));
         }
       }
     }
@@ -504,7 +507,7 @@ CPPMPAS_HD void Column::radcswmx(const CamCall& c) {
 
   // RC:6624-6866: the cloud configurations of the maximum-random overlap
   int nconfig = 0;
-  double totwgt = 0.0;
+  double totwgt = real(0.0);
   double wgtv[nconfgmax + 1] = {};
   int ptrc[nconfgmax + 1] = {};
   int npasses = 0;
@@ -538,7 +541,7 @@ CPPMPAS_HD void Column::radcswmx(const CamCall& c) {
             if (cld(k) >= cldmin) {
               nxs = nxs + 1;
               S.ksort(nxs) = k;
-              S.asort(nxs) = 1.0 - cld(k);
+              S.asort(nxs) = real(1.0) - cld(k);
             }
           }
         }
@@ -558,7 +561,7 @@ CPPMPAS_HD void Column::radcswmx(const CamCall& c) {
         for (int k = k1; k <= k2; ++k)
           for (int m = 1; m <= nxs + 1; ++m) S.cstr(k, m) = 0;
         int mstr = 1;
-        double cld0 = 0.0;
+        double cld0 = real(0.0);
         for (int l = 1; l <= nxs; ++l) {
           if (S.asort(l) != cld0) {
             S.wstr(mstr, mrgn) = S.asort(l) - cld0;
@@ -568,7 +571,7 @@ CPPMPAS_HD void Column::radcswmx(const CamCall& c) {
           for (int m = mstr; m <= nxs + 1; ++m) S.cstr(S.ksort(l), m) = 1;
         }
         S.nstr(mrgn) = mstr;
-        S.wstr(mstr, mrgn) = 1.0 - cld0;
+        S.wstr(mstr, mrgn) = real(1.0) - cld0;
       }
     }
     const int nrgn = mrgn;
@@ -579,11 +582,11 @@ CPPMPAS_HD void Column::radcswmx(const CamCall& c) {
     const int nconfigm = int(std::int32_t(prod));
     for (int m = 1; m <= nrgn; ++m) S.istr(m) = 1;
     nconfig = 0;
-    totwgt = 0.0;
+    totwgt = real(0.0);
     bool new_term = true;
     int j = 0;
     for (int iconfig = 1; iconfig <= nconfigm; ++iconfig) {
-      double xwgt = 1.0;
+      double xwgt = real(1.0);
       for (mrgn = 1; mrgn <= nrgn; ++mrgn) xwgt = xwgt * S.wstr(S.istr(mrgn), mrgn);
       if (xwgt >= areamin) {
         nconfig = nconfig + 1;
@@ -615,11 +618,11 @@ CPPMPAS_HD void Column::radcswmx(const CamCall& c) {
         S.istr(mrgn) = S.istr(mrgn) + 1;
       }
     }
-    if (totwgt > 0.) break;
+    if (totwgt > real(0.)) break;
     npasses = npasses + 1;
     // (npasses >= 2: a message to unit 6)
     nmxrgn = 1;
-    pmxrgn(1) = 1.0e30;
+    pmxrgn(1) = real(1.0e30);
   }
   // RC:6871-6956: the unique configurations from the top and from the bottom
   for (int jj = 1; jj <= nconfgmax; ++jj) {
@@ -689,22 +692,22 @@ CPPMPAS_HD void Column::radcswmx(const CamCall& c) {
   }
   // RC:6969-7303: the fluxes
   for (int k = 0; k <= pver; ++k) {
-    S.totfld(k) = 0.0;
-    S.fswup(k) = 0.0;
-    S.fswdn(k) = 0.0;
-    S.fswupc(k) = 0.0;
-    S.fswdnc(k) = 0.0;
+    S.totfld(k) = real(0.0);
+    S.fswup(k) = real(0.0);
+    S.fswdn(k) = real(0.0);
+    S.fswupc(k) = real(0.0);
+    S.fswdnc(k) = real(0.0);
   }
-  S.fswup(pverp) = 0.0;
-  S.fswdn(pverp) = 0.0;
-  S.fswupc(pverp) = 0.0;
-  S.fswdnc(pverp) = 0.0;
+  S.fswup(pverp) = real(0.0);
+  S.fswdn(pverp) = real(0.0);
+  S.fswupc(pverp) = real(0.0);
+  S.fswdnc(pverp) = real(0.0);
   for (int ns = 1; ns <= nspint; ++ns) {
     const double wgtint = nirwgt[ns - 1];
     for (int jj = 1; jj <= nconfig; ++jj) {
-      S.rdndif(0, jj) = 0.0;
-      S.exptdn(0, jj) = 1.0;
-      S.tdntot(0, jj) = 1.0;
+      S.rdndif(0, jj) = real(0.0);
+      S.exptdn(0, jj) = real(1.0);
+      S.tdntot(0, jj) = real(1.0);
     }
     for (int k = 1; k <= pverp; ++k) {  // RC:7006-7065
       const int km1 = k - 1;
@@ -717,14 +720,14 @@ CPPMPAS_HD void Column::radcswmx(const CamCall& c) {
         double zexpt, zrdnd, ztdnt;
         if (S.ccon(km1, jj) == 1) {
           const double ytdnd = S.tdif(ns, km1), yrdnd = S.rdif(ns, km1);
-          const double rdenom = 1. / (1. - yrdnd * xrdnd);
+          const double rdenom = real(1.) / (real(1.) - yrdnd * xrdnd);
           const double rdirexp = S.rdir(ns, km1) * xexpt;
           zexpt = xexpt * S.explay(ns, km1);
           zrdnd = yrdnd + xrdnd * (ytdnd * ytdnd) * rdenom;
           ztdnt = xexpt * S.tdir(ns, km1) + ytdnd * (tdnmexp + xrdnd * rdirexp) * rdenom;
         } else {
           const double ytdnd = S.tdifc(ns, km1), yrdnd = S.rdifc(ns, km1);
-          const double rdenom = 1. / (1. - yrdnd * xrdnd);
+          const double rdenom = real(1.) / (real(1.) - yrdnd * xrdnd);
           const double rdirexp = S.rdirc(ns, km1) * xexpt;
           zexpt = xexpt * S.explayc(ns, km1);
           zrdnd = yrdnd + xrdnd * (ytdnd * ytdnd) * rdenom;
@@ -751,14 +754,14 @@ CPPMPAS_HD void Column::radcswmx(const CamCall& c) {
         double zrupd, zrups;
         if (S.ccon(k, jj) == 1) {
           const double yexpt = S.explay(ns, k), yrupd = S.rdif(ns, k), ytupd = S.tdif(ns, k);
-          const double rdenom = 1. / (1. - yrupd * xrupd);
+          const double rdenom = real(1.) / (real(1.) - yrupd * xrupd);
           const double tdnmexp = (S.tdir(ns, k) - yexpt);
           const double rdirexp = xrups * yexpt;
           zrupd = yrupd + xrupd * (ytupd * ytupd) * rdenom;
           zrups = S.rdir(ns, k) + ytupd * (rdirexp + xrupd * tdnmexp) * rdenom;
         } else {
           const double yexpt = S.explayc(ns, k), yrupd = S.rdifc(ns, k), ytupd = S.tdifc(ns, k);
-          const double rdenom = 1. / (1. - yrupd * xrupd);
+          const double rdenom = real(1.) / (real(1.) - yrupd * xrupd);
           const double tdnmexp = (S.tdirc(ns, k) - yexpt);
           const double rdirexp = xrups * yexpt;
           zrupd = yrupd + xrupd * (ytupd * ytupd) * rdenom;
@@ -772,20 +775,20 @@ CPPMPAS_HD void Column::radcswmx(const CamCall& c) {
       }
     }
     for (int k = 0; k <= pverp; ++k) {  // RC:7149-7185
-      S.fluxup(k) = 0.0;
-      S.fluxdn(k) = 0.0;
+      S.fluxup(k) = real(0.0);
+      S.fluxdn(k) = real(0.0);
       for (int iconfig = 1; iconfig <= nconfig; ++iconfig) {
         const double xwgt = wgtv[iconfig];
         const double xexpt = S.exptdn(k, iconfig), xtdnt = S.tdntot(k, iconfig), xrdnd = S.rdndif(k, iconfig),
                      xrupd = S.rupdif(k, iconfig), xrups = S.rupdir(k, iconfig);
-        const double rdenom = 1. / (1. - xrdnd * xrupd);
+        const double rdenom = real(1.) / (real(1.) - xrdnd * xrupd);
         S.fluxup(k) = S.fluxup(k) + xwgt * ((xexpt * xrups + (xtdnt - xexpt) * xrupd) * rdenom);
         S.fluxdn(k) = S.fluxdn(k) + xwgt * (xexpt + (xtdnt - xexpt + xexpt * xrups * xrdnd) * rdenom);
       }
       S.fluxup(k) = S.fluxup(k) / totwgt;
       S.fluxdn(k) = S.fluxdn(k) / totwgt;
     }
-    double wexptdn = 0.0;
+    double wexptdn = real(0.0);
     for (int iconfig = 1; iconfig <= nconfig; ++iconfig) wexptdn = wexptdn + wgtv[iconfig] * S.exptdn(pverp, iconfig);
     wexptdn = wexptdn / totwgt;
     const double solflx = solin_ * frcsol[ns - 1] * psf[ns];  // RC:7199-7229
@@ -811,9 +814,9 @@ CPPMPAS_HD void Column::radcswmx(const CamCall& c) {
       S.fswup(kp1) = S.fswup(kp1) + solflx * S.fluxup(kp1);
     }
     // RC:7233-7295: clear sky
-    S.exptdnc(0) = 1.0;
-    S.rdndifc(0) = 0.0;
-    S.tdntotc(0) = 1.0;
+    S.exptdnc(0) = real(1.0);
+    S.rdndifc(0) = real(0.0);
+    S.tdntotc(0) = real(1.0);
     S.rupdirc(pverp) = albdir[ns];
     S.rupdifc(pverp) = albdif[ns];
     for (int k = 1; k <= pverp; ++k) {
@@ -821,7 +824,7 @@ CPPMPAS_HD void Column::radcswmx(const CamCall& c) {
       const double xexpt = S.exptdnc(km1), xrdnd = S.rdndifc(km1);
       const double yrdnd = S.rdifc(ns, km1), ytdnd = S.tdifc(ns, km1);
       S.exptdnc(k) = xexpt * S.explayc(ns, km1);
-      const double rdenom = 1. / (1. - yrdnd * xrdnd);
+      const double rdenom = real(1.) / (real(1.) - yrdnd * xrdnd);
       const double rdirexp = S.rdirc(ns, km1) * xexpt;
       const double tdnmexp = S.tdntotc(km1) - xexpt;
       S.tdntotc(k) = xexpt * S.tdirc(ns, km1) + ytdnd * (tdnmexp + xrdnd * rdirexp) * rdenom;
@@ -830,12 +833,12 @@ CPPMPAS_HD void Column::radcswmx(const CamCall& c) {
     for (int k = pver; k >= 0; --k) {
       const double xrupd = S.rupdifc(k + 1);
       const double yexpt = S.explayc(ns, k), yrupd = S.rdifc(ns, k), ytupd = S.tdifc(ns, k);
-      const double rdenom = 1. / (1. - yrupd * xrupd);
+      const double rdenom = real(1.) / (real(1.) - yrupd * xrupd);
       S.rupdirc(k) = S.rdirc(ns, k) + ytupd * (S.rupdirc(k + 1) * yexpt + xrupd * (S.tdirc(ns, k) - yexpt)) * rdenom;
       S.rupdifc(k) = yrupd + xrupd * (ytupd * ytupd) * rdenom;
     }
     for (int k = 0; k <= pverp; ++k) {  // RC:7270-7289 (the two loops k = 0,1 and 2,pverp: the same statements)
-      const double rdenom = 1. / (1. - S.rdndifc(k) * S.rupdifc(k));
+      const double rdenom = real(1.) / (real(1.) - S.rdndifc(k) * S.rupdifc(k));
       S.fluxup(k) = (S.exptdnc(k) * S.rupdirc(k) + (S.tdntotc(k) - S.exptdnc(k)) * S.rupdifc(k)) * rdenom;
       S.fluxdn(k) = S.exptdnc(k) + (S.tdntotc(k) - S.exptdnc(k) + S.exptdnc(k) * S.rupdirc(k) * S.rdndifc(k)) * rdenom;
       S.fswupc(k) = S.fswupc(k) + solflx * S.fluxup(k);
@@ -847,7 +850,7 @@ CPPMPAS_HD void Column::radcswmx(const CamCall& c) {
     fsdsc = fsdsc + solflx * (S.fluxdn(pverp));
     fsnrtoac = fsnrtoac + wgtint * solflx * (S.fluxdn(0) - S.fluxup(0));
   }
-  for (int k = 1; k <= pver; ++k) qrs(k) = -1.E-4 * gravit * S.totfld(k) / (pint(k) - pint(k + 1));  // RC:7307-7309
+  for (int k = 1; k <= pver; ++k) qrs(k) = -real(1.E-4) * gravit * S.totfld(k) / (pint(k) - pint(k + 1));  // RC:7307-7309
   for (int k = 1; k <= pverp; ++k) {
     fsup(k) = S.fswup(k);
     fsupc(k) = S.fswupc(k);

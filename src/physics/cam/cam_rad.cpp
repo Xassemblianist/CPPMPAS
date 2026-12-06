@@ -82,59 +82,59 @@ std::size_t Column::block_bytes(const CamTables& t, int pver, int levsiz, int nu
 CPPMPAS_HD void Column::param_cldoptics_calc() {
   const int ixl = T.ixcldliq, ixi = T.ixcldice;
   for (int k = 1; k <= pver; ++k) {
-    const double gicewp = q(k, ixi) * pdel(k) / T.gravmks * 1000.0;
-    const double gliqwp = q(k, ixl) * pdel(k) / T.gravmks * 1000.0;
+    const double gicewp = q(k, ixi) * pdel(k) / T.gravmks * real(1000.0);
+    const double gliqwp = q(k, ixl) * pdel(k) / T.gravmks * real(1000.0);
     cicewp(k) = gicewp / c_max(0.01, cld(k));
     cliqwp(k) = gliqwp / c_max(0.01, cld(k));
     ficemr(k) = q(k, ixi) / c_max(1.e-10, (q(k, ixi) + q(k, ixl)));
   }
   // cldefr -> reltab (CS:2306-2364)
   {
-    const double rliqocean = 14.0, rliqice = 14.0, rliqland = 8.0;
+    const double rliqocean = real(14.0), rliqice = real(14.0), rliqland = real(8.0);
     for (int k = 1; k <= pver; ++k) {
-      rel(k) = rliqland + (rliqocean - rliqland) * c_min(1.0, c_max(0.0, (T.tmelt - t(k)) * 0.05));
-      rel(k) = rel(k) + (rliqocean - rel(k)) * c_min(1.0, c_max(0.0, snowh * 10.));
-      rel(k) = rel(k) + (rliqocean - rel(k)) * c_min(1.0, c_max(0.0, 1.0 - landm));
-      rel(k) = rel(k) + (rliqice - rel(k)) * c_min(1.0, c_max(0.0, icefrac));
+      rel(k) = rliqland + (rliqocean - rliqland) * c_min(real(1.0), c_max(real(0.0), (T.tmelt - t(k)) * real(0.05)));
+      rel(k) = rel(k) + (rliqocean - rel(k)) * c_min(real(1.0), c_max(real(0.0), snowh * real(10.)));
+      rel(k) = rel(k) + (rliqocean - rel(k)) * c_min(real(1.0), c_max(real(0.0), real(1.0) - landm));
+      rel(k) = rel(k) + (rliqice - rel(k)) * c_min(real(1.0), c_max(real(0.0), icefrac));
     }
   }
   // -> reitab (CS:2366-2389)
   for (int k = 1; k <= pver; ++k) {
-    int index = int(t(k) - 179.);
+    int index = int(t(k) - real(179.));
     index = index > 1 ? index : 1;  // MIN(MAX(index, 1), 94)
     index = index < 94 ? index : 94;
     const double corr = t(k) - double(int(t(k)));
-    rei(k) = T.retab[index - 1] * (1. - corr) + T.retab[index] * corr;
+    rei(k) = T.retab[index - 1] * (real(1.) - corr) + T.retab[index] * corr;
   }
   // cldems (CS:2102-2155; cwp = cicewp + cliqwp, fice = ficemr): the loop is vectorised over i (_ZGVbN2v_exp)
   {
-    constexpr double kabsl = 0.090361;
+    constexpr double kabsl = real(0.090361);
     for (int k = 1; k <= pver; ++k) {
       const double cwp = cicewp(k) + cliqwp(k);
-      const double kabsi = 0.005 + 1. / rei(k);
-      const double kabs = kabsl * (1. - ficemr(k)) + kabsi * ficemr(k);
-      emis(k) = 1. - detail::vexp(lv, -1.66 * kabs * cwp);
+      const double kabsi = real(0.005) + real(1.) / rei(k);
+      const double kabs = kabsl * (real(1.) - ficemr(k)) + kabsi * ficemr(k);
+      emis(k) = real(1.) - detail::vexp(lv, -real(1.66) * kabs * cwp);
     }
   }
   // cldovrlap (CS:2158-2233)
   {
     bool cld_found = false;
-    for (int k = 1; k <= pverp; ++k) pmxrgn(k) = 0.0;
+    for (int k = 1; k <= pverp; ++k) pmxrgn(k) = real(0.0);
     int n = 1;
     for (int k = 1; k <= pver; ++k) {
-      const bool layer = cld(k) > 0.0;
+      const bool layer = cld(k) > real(0.0);
       if (layer && !cld_found) {
         cld_found = true;
       } else if (!layer && cld_found) {
         cld_found = false;
         int cnt = 0;
-        for (int kk = k; kk <= pver; ++kk) cnt += cld(kk) > 0.0 ? 1 : 0;
+        for (int kk = k; kk <= pver; ++kk) cnt += cld(kk) > real(0.0) ? 1 : 0;
         if (cnt == 0) break;
-        pmxrgn(n) = pint(k) * 10.;
+        pmxrgn(n) = pint(k) * real(10.);
         n = n + 1;
       }
     }
-    pmxrgn(n) = pint(pverp) * 10.;
+    pmxrgn(n) = pint(pverp) * real(10.);
     nmxrgn = n;
   }
 }
@@ -175,24 +175,24 @@ CPPMPAS_HD void Column::radozn() {
 // RC:7609-7693 (eccf = 1 in the CamCall)
 CPPMPAS_HD void Column::radinp() {
   for (int k = 1; k <= pver; ++k) {
-    pbr(k) = pmid(k) * 10.0;
-    pnm(k) = pint(k) * 10.0;
+    pbr(k) = pmid(k) * real(10.0);
+    pnm(k) = pint(k) * real(10.0);
   }
-  pnm(pverp) = pint(pverp) * 10.0;
-  constexpr double amo = 48.0000;  // RC:184
+  pnm(pverp) = pint(pverp) * real(10.0);
+  constexpr double amo = real(48.0000);  // RC:184
   const double vmmr = amo / T.amd;
   for (int k = 1; k <= pver; ++k) o3mmr(k) = vmmr * o3vmr(k);
 }
 
 // CS:1677-1740 (kstart..kend = 1..pver)
 CPPMPAS_HD void Column::aqsat() {
-  const double omeps = 1.0 - T.epsqs;
+  const double omeps = real(1.0) - T.epsqs;
   for (int k = 1; k <= pver; ++k) {
     esat(k) = T.estblf(t(k));
     qsat(k) = T.epsqs * esat(k) / (pmid(k) - omeps * esat(k));
-    qsat(k) = c_min(1.0, qsat(k));
-    if (qsat(k) < 0.0) {
-      qsat(k) = 1.0;
+    qsat(k) = c_min(real(1.0), qsat(k));
+    if (qsat(k) < real(0.0)) {
+      qsat(k) = real(1.0);
       esat(k) = pmid(k);
     }
   }
@@ -221,7 +221,7 @@ CPPMPAS_HD void Column::vert_interpolate(double match_ps, const A2& aerosolc, co
       if (!found && pint(k) < m_hybi[0] * match_ps) {
         aer(k, m) = aerosolc(1, m);
       } else if (!found && pint(k) > m_hybi[paerlev - 1] * match_ps) {
-        aer(k, m) = 0.0;
+        aer(k, m) = real(0.0);
       } else {
         const double dpu = pint(k) - m_hybi[kupper - 1] * match_ps;
         const double dpl = m_hybi[kupper] * match_ps - pint(k);
@@ -229,14 +229,14 @@ CPPMPAS_HD void Column::vert_interpolate(double match_ps, const A2& aerosolc, co
       }
     }
   }
-  for (int m = 1; m <= naer; ++m) aer(pverp, m) = 0.;
+  for (int m = 1; m <= naer; ++m) aer(pverp, m) = real(0.);
   for (int m = 1; m <= naer; ++m)
     for (int k = 1; k <= pver; ++k)
-      if (aer(k, m) < 1.e-40) aer(k, m) = 0.;
+      if (aer(k, m) < 1.e-40) aer(k, m) = real(0.);
   for (int m = 1; m <= naer; ++m) {
     for (int k = 1; k <= pver; ++k) {
       double AER_diff = aer(k, m) - aer(k + 1, m);
-      if (std::fabs(AER_diff) < 1e-15 * aer(1, m)) AER_diff = 0.;
+      if (std::fabs(AER_diff) < real(1e-15) * aer(1, m)) AER_diff = real(0.);
       const double m_to_mmr = T.gravmks / (pint(k + 1) - pint(k));
       aerosol_mmr(k, m) = AER_diff * m_to_mmr;  // (< 0: messages to unit 6 only)
     }
@@ -253,28 +253,28 @@ CPPMPAS_HD void Column::get_aerosol(const CamCall& c) {
   {
     if (T.mxaerl == 0) kernel_fail("CAMrad abort: mxaerl equals 0 in subroutine background");
     const int pverr = pver, pverrp = pverp;
-    constexpr double tauback = 0.;
+    constexpr double tauback = real(0.);
     const double mass2mmr = T.gravmks / (pint(pverrp) - pint(pverrp - T.mxaerl));
     for (int k = 1; k <= pverr; ++k) {
       if (k >= pverrp - T.mxaerl) {
-        const double mass = tauback / (1.e3 * T.kbg[idxVIS - 1]);
+        const double mass = tauback / (real(1.e3) * T.kbg[idxVIS - 1]);
         aerosol(k, T.idxBG) = mass2mmr * mass;
       } else {
-        aerosol(k, T.idxBG) = 0.;
+        aerosol(k, T.idxBG) = real(0.);
       }
     }
   }
-  for (int k = 1; k <= pver; ++k) aerosol(k, T.idxVOLC) = 0.;
+  for (int k = 1; k <= pver; ++k) aerosol(k, T.idxVOLC) = real(0.);
   // scale_aerosols with get_int_scales (CS:1873-1912): every scale 1 (sulscl = carscl = ssltscl = dustscl = volcscl
   // = 1, CS:47-53)
   double scales[naer_all + 1];
-  for (int m = 1; m <= naer_all; ++m) scales[m] = 1.;
-  scales[T.idxBG] = 1.;
-  scales[T.idxSUL] = 1.;
-  scales[T.idxSSLT] = 1.;
-  for (int m = T.idxCARBONfirst; m <= T.idxCARBONfirst + numCARBON - 1; ++m) scales[m] = 1.;
-  for (int m = T.idxDUSTfirst; m <= T.idxDUSTfirst + numDUST - 1; ++m) scales[m] = 1.;
-  scales[T.idxVOLC] = 1.;
+  for (int m = 1; m <= naer_all; ++m) scales[m] = real(1.);
+  scales[T.idxBG] = real(1.);
+  scales[T.idxSUL] = real(1.);
+  scales[T.idxSSLT] = real(1.);
+  for (int m = T.idxCARBONfirst; m <= T.idxCARBONfirst + numCARBON - 1; ++m) scales[m] = real(1.);
+  for (int m = T.idxDUSTfirst; m <= T.idxDUSTfirst + numDUST - 1; ++m) scales[m] = real(1.);
+  scales[T.idxVOLC] = real(1.);
   for (int m = 1; m <= naer_all; ++m)
     for (int k = 1; k <= pver; ++k) aerosol(k, m) = scales[m] * aerosol(k, m);
 }
@@ -290,39 +290,39 @@ CPPMPAS_HD void Column::radctl(const CamCall& c) {
     aqsat();
     const double epsilo = T.epsilo;
     for (int k = 1; k <= pver; ++k)
-      rh(k) = q(k, 1) / qsat(k) * ((1.0 - epsilo) * qsat(k) + epsilo) / ((1.0 - epsilo) * q(k, 1) + epsilo);
+      rh(k) = q(k, 1) / qsat(k) * ((real(1.0) - epsilo) * qsat(k) + epsilo) / ((real(1.0) - epsilo) * q(k, 1) + epsilo);
     get_aerosol(c);
     // aerosol_indirect (RC:1172-1310): its object code is an empty routine (outputs nothing)
     radcswmx(c);
-    solin_ = solin_ * 1.e-3;
-    fsds = fsds * 1.e-3;
-    fsnt = fsnt * 1.e-3;
-    fsns = fsns * 1.e-3;
-    fsntoa_ = fsntoa_ * 1.e-3;
-    fsntoac_ = fsntoac_ * 1.e-3;
+    solin_ = solin_ * real(1.e-3);
+    fsds = fsds * real(1.e-3);
+    fsnt = fsnt * real(1.e-3);
+    fsns = fsns * real(1.e-3);
+    fsntoa_ = fsntoa_ * real(1.e-3);
+    fsntoac_ = fsntoac_ * real(1.e-3);
     swcf = fsntoa_ - fsntoac_;
     for (int k = 1; k <= pverp; ++k) {
-      fsup(k) = fsup(k) * 1.e-3;
-      fsupc(k) = fsupc(k) * 1.e-3;
-      fsdn(k) = fsdn(k) * 1.e-3;
-      fsdnc(k) = fsdnc(k) * 1.e-3;
+      fsup(k) = fsup(k) * real(1.e-3);
+      fsupc(k) = fsupc(k) * real(1.e-3);
+      fsdn(k) = fsdn(k) * real(1.e-3);
+      fsdnc(k) = fsdnc(k) * real(1.e-3);
     }
   }
   if (c.dolw) {
     get_aerosol(c);  // radclwmx reads only aerosol(:,:,idxVOLC) (0)
     trcmix();
     radclwmx(c);
-    flnt = flnt * 1.e-3;
-    flut = flut * 1.e-3;
-    flutc_ = flutc_ * 1.e-3;
-    flns = flns * 1.e-3;
-    flwds = flwds * 1.e-3;
+    flnt = flnt * real(1.e-3);
+    flut = flut * real(1.e-3);
+    flutc_ = flutc_ * real(1.e-3);
+    flns = flns * real(1.e-3);
+    flwds = flwds * real(1.e-3);
     lwcf = flutc_ - flut;
     for (int k = 1; k <= pverp; ++k) {
-      flup(k) = flup(k) * 1.e-3;
-      flupc(k) = flupc(k) * 1.e-3;
-      fldn(k) = fldn(k) * 1.e-3;
-      fldnc(k) = fldnc(k) * 1.e-3;
+      flup(k) = flup(k) * real(1.e-3);
+      flupc(k) = flupc(k) * real(1.e-3);
+      fldn(k) = fldn(k) * real(1.e-3);
+      fldnc(k) = fldnc(k) * real(1.e-3);
     }
   }
 }

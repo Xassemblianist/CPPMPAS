@@ -205,8 +205,25 @@ void check_dycore_supported(const DycoreConfig& c, const Mesh& m, const State& s
   // the single scheme changes of mesoscale_reference the single-precision references verify, one at a time on RG's
   // package: Kain-Fritsch (RGKF, mpas842-sgl-rgkf-002), the original Tiedtke (RGTDK, mpas842-sgl-rgtdk-002), Noah-MP
   // (RGNMP, mpas842-sgl-rgnmp-002), the original MM5 surface layer (RGSFC, mpas842-sgl-rgsfc-002), Thompson's cloud
-  // fraction (RGCFT, mpas842-sgl-rgcft-002)
-  auto fp32_single_change = [&c](const std::string* x) {
+  // fraction (RGCFT, mpas842-sgl-rgcft-002), the CAM radiation (RGCAM, mpas842-sgl-rgcam-002)
+  // convection_permitting (RGCP) with the single changes its single-precision references verify, one at a time on
+  // RGCP24's package: Kain-Fritsch, the original and the New Tiedtke (RGCPKF, RGCPTDK: mpas842-sgl-rgcpkftdk-002;
+  // RGCPNTK), Noah-MP (RGCPNMP: rgcpntknmp-002), Thompson's cloud fraction and the aerosol-aware Thompson (RGCPCFT,
+  // RGCPTHA: rgcpcfttha-002), the CAM radiation (RGCPCAM, rgcpcam-002), the convection, GWDO or cloud fraction 'off'
+  // (RGCPOFF, rgcpovoff-002)
+  auto fp32_single_change = [&c, cp](const std::string* x) {
+    if (cp) {
+      if (*x == "off")
+        return x == &c.config_convection_scheme || x == &c.config_gwdo_scheme || x == &c.config_radt_cld_scheme;
+      if (x == &c.config_convection_scheme)
+        return *x == "cu_kain_fritsch" || *x == "cu_tiedtke" || *x == "cu_ntiedtke";
+      if (x == &c.config_lsm_scheme) return *x == "sf_noahmp";
+      if (x == &c.config_radt_cld_scheme) return *x == "cld_fraction_thompson";
+      if (x == &c.config_microp_scheme) return *x == "mp_thompson_aerosols";
+      if (x == &c.config_radt_lw_scheme) return *x == "cam_lw";
+      if (x == &c.config_radt_sw_scheme) return *x == "cam_sw";
+      return false;
+    }
     // the convection, the GWDO or the cloud fraction 'off' (RGOFF, mpas842-sgl-rgoff-002)
     if (*x == "off")
       return x == &c.config_convection_scheme || x == &c.config_gwdo_scheme || x == &c.config_radt_cld_scheme;
@@ -216,15 +233,18 @@ void check_dycore_supported(const DycoreConfig& c, const Mesh& m, const State& s
     if (x == &c.config_radt_cld_scheme) return *x == "cld_fraction_thompson";
     if (x == &c.config_microp_scheme) return *x == "mp_thompson_aerosols";  // RGTHA (mpas842-sgl-rgtha-002)
     if (x == &c.config_gwdo_scheme) return *x == "bl_ugwp_gwdo";  // RGUGWP, RGNGW (mpas842-sgl-rgugwp-002, rgngw-002)
+    // the CAM longwave and shortwave radiation (RGCAM, mpas842-sgl-rgcam-002)
+    if (x == &c.config_radt_lw_scheme) return *x == "cam_lw";
+    if (x == &c.config_radt_sw_scheme) return *x == "cam_sw";
     return false;
   };
   // mesoscale_reference (RG, mpas842-sgl-rg-002) or convection_permitting (RGCP, mpas842-sgl-rgcp-002) with every
-  // scheme 'suite' and the options at their defaults, or mesoscale_reference with one of the single changes above
+  // scheme 'suite' and the options at their defaults, or either suite with one of the single changes above
   if (suite) {
     for (const std::string* x : {&c.config_microp_scheme, &c.config_convection_scheme, &c.config_pbl_scheme,
                                  &c.config_gwdo_scheme, &c.config_radt_lw_scheme, &c.config_radt_sw_scheme,
                                  &c.config_radt_cld_scheme, &c.config_sfclayer_scheme, &c.config_lsm_scheme})
-      if (*x != "suite" && !(!cp && fp32_single_change(x)))
+      if (*x != "suite" && !fp32_single_change(x))
         no32("a scheme other than 'suite' with config_physics_suite = '" + c.config_physics_suite + "'");
     // the 1-d ocean mixed layer (RGOML, mpas842-sgl-rgoml-002) and the urban physics with Noah-MP (RGURB,
     // mpas842-sgl-rgurb-002) are verified

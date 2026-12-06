@@ -13,6 +13,7 @@
 
 #include "core/backend.hpp"
 #include "core/field.hpp"
+#include "core/precision.hpp"
 
 namespace cppmpas::phys::cam {
 
@@ -30,26 +31,26 @@ inline constexpr int plenest = 250;
 inline constexpr int idxVIS = 8;
 inline constexpr int nrh = 1000;
 inline constexpr int nspint = 19;
-inline constexpr double min_tp_h2o = 160.0, max_tp_h2o = 349.999999, dtp_h2o = 21.111111111111;
-inline constexpr double min_te_h2o = -120.0, max_te_h2o = 79.999999, dte_h2o = 10.0;
-inline constexpr double min_rh_h2o = 0.0, max_rh_h2o = 1.19999999, drh_h2o = 0.2;
-inline constexpr double min_lu_h2o = -8.0, min_u_h2o = 1.0e-8, max_lu_h2o = 3.9999999, dlu_h2o = 0.5;
-inline constexpr double min_lp_h2o = -3.0, min_p_h2o = 1.0e-3, max_lp_h2o = -0.0000001, dlp_h2o = 0.3333333333333;
+inline constexpr double min_tp_h2o = real(160.0), max_tp_h2o = real(349.999999), dtp_h2o = real(21.111111111111);
+inline constexpr double min_te_h2o = -real(120.0), max_te_h2o = real(79.999999), dte_h2o = real(10.0);
+inline constexpr double min_rh_h2o = real(0.0), max_rh_h2o = real(1.19999999), drh_h2o = real(0.2);
+inline constexpr double min_lu_h2o = -real(8.0), min_u_h2o = real(1.0e-8), max_lu_h2o = real(3.9999999), dlu_h2o = real(0.5);
+inline constexpr double min_lp_h2o = -real(3.0), min_p_h2o = real(1.0e-3), max_lp_h2o = -real(0.0000001), dlp_h2o = real(0.3333333333333);
 // CS:116-121 (abs_cff_mss_aer, used only with strat_volcanic, which is .false.)
 // CS:194-209 coefh(2,4), coefj(3,2), coefk(3,2) in Fortran order
-inline constexpr double coefh[4][2] = {{5.46557e+01, -7.30387e-02}, {1.09311e+02, -1.46077e-01},
-                                       {5.11479e+01, -6.82615e-02}, {1.02296e+02, -1.36523e-01}};
-inline constexpr double coefj[2][3] = {{2.82096e-02, 2.47836e-04, 1.16904e-06}, {9.27379e-02, 8.04454e-04, 6.88844e-06}};
-inline constexpr double coefk[2][3] = {{2.48852e-01, 2.09667e-03, 2.60377e-06}, {1.03594e+00, 6.58620e-03, 4.04456e-06}};
+inline constexpr double coefh[4][2] = {{real(5.46557e+01), -real(7.30387e-02)}, {real(1.09311e+02), -real(1.46077e-01)},
+                                       {real(5.11479e+01), -real(6.82615e-02)}, {real(1.02296e+02), -real(1.36523e-01)}};
+inline constexpr double coefj[2][3] = {{real(2.82096e-02), real(2.47836e-04), real(1.16904e-06)}, {real(9.27379e-02), real(8.04454e-04), real(6.88844e-06)}};
+inline constexpr double coefk[2][3] = {{real(2.48852e-01), real(2.09667e-03), real(2.60377e-06)}, {real(1.03594e+00), real(6.58620e-03), real(4.04456e-06)}};
 // CS:224-235 fat(o_fa,nbands), fet(o_fe,nbands)
 inline constexpr double fat[2][6] = {
-    {-1.06665373E-01, 2.90617375E-02, -2.70642049E-04, 1.07595511E-06, -1.97419681E-09, 1.37763374E-12},
-    {1.10666537E+00, -2.90617375E-02, 2.70642049E-04, -1.07595511E-06, 1.97419681E-09, -1.37763374E-12}};
+    {-real(1.06665373E-01), real(2.90617375E-02), -real(2.70642049E-04), real(1.07595511E-06), -real(1.97419681E-09), real(1.37763374E-12)},
+    {real(1.10666537E+00), -real(2.90617375E-02), real(2.70642049E-04), -real(1.07595511E-06), real(1.97419681E-09), -real(1.37763374E-12)}};
 inline constexpr double fet[2][6] = {
-    {3.46148163E-01, 1.51240299E-02, -1.21846479E-04, 4.04970123E-07, -6.15368936E-10, 3.52415071E-13},
-    {6.53851837E-01, -1.51240299E-02, 1.21846479E-04, -4.04970123E-07, 6.15368936E-10, -3.52415071E-13}};
+    {real(3.46148163E-01), real(1.51240299E-02), -real(1.21846479E-04), real(4.04970123E-07), -real(6.15368936E-10), real(3.52415071E-13)},
+    {real(6.53851837E-01), -real(1.51240299E-02), real(1.21846479E-04), -real(4.04970123E-07), real(6.15368936E-10), -real(3.52415071E-13)}};
 // CS:303-307 (the trace gas volume mixing ratios; co2vmr is overwritten by every camrad call, RC:426-427)
-inline constexpr double n2ovmr = 0.311e-6, ch4vmr = 1.714e-6, f11vmr = 0.280e-9, f12vmr = 0.503e-9;
+inline constexpr double n2ovmr = real(0.311e-6), ch4vmr = real(1.714e-6), f11vmr = real(0.280e-9), f12vmr = real(0.503e-9);
 // CS:310-344: yrdata and co2 (ppmv) for 1869..2101
 inline constexpr int cyr = 233;
 extern const int yrdata[cyr];

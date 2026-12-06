@@ -3229,8 +3229,8 @@ MUTATIONS += [
       'dycore_JW_step1_theta', 'dycore_JW_step1_pressure_p']),
 ]
 
-# --- FP32 (the single-precision build, tests/fp32.cmake): appended after the FP64 1.0 mutants in merge order; the
-# indices their comments name are those of the FP32 branch (1184 there is 1244 here: add 60)
+# --- FP32 (the single-precision build, tests/fp32.cmake): appended after the FP64 1.0 mutants in merge order (1244 ..;
+# on the FP32 branches they were 1184 .., their commit messages name those indices)
 MUTATIONS += [
     # the FP32 build (tests/fp32.cmake): the 4-lane rules read from the single-precision executable, the host libm
     # independence, the double-rounding check and the refusal of the physics suites
@@ -3351,7 +3351,7 @@ MUTATIONS += [
     ("src/physics/mpas_atmphys_control.cpp", '  if (c.config_sounding_interval != "none" || !c.config_frac_seaice',
      '  if (!c.config_frac_seaice', ["err_fp32_physics_option", "err_fp32_physics_sounding"]),
 ]
-# the lines of mutants 1210, 1213 and 1214 changed by the single changes and the x1.40962 cases (their fragments are
+# the lines of mutants 1270, 1273 and 1274 changed by the single changes and the x1.40962 cases (their fragments are
 # stale): the same checks on the new lines
 MUTATIONS += [
     ("src/core_atmosphere/atm_dycore.cpp", '      if (*x != "suite" && !(!cp && fp32_single_change(x)))',
@@ -3381,11 +3381,32 @@ MUTATIONS += [
      "CPPMPAS_HD inline bool vector_lane(int t, int n) { return false; }", ["fp32_dycore_RGNGW_mpas_compare"]),
     ("src/physics/mpas_atmphys_driver_ugwp.cpp", "    const real rad2deg = real(180.) / real(3.1415926);  // GD:303",
      "    const real rad2deg = 180. / 3.1415926;  // GD:303", ["fp32_dycore_RGNGW_mpas_compare"]),
-    # mutant 1218's line with config_oml1d verified: the remaining options off their defaults stay refused
+    # mutant 1278's line with config_oml1d verified: the remaining options off their defaults stay refused
     ("src/core_atmosphere/atm_dycore.cpp", "    if (c.physics_option_changed)\n      no32(\"config_radt_cld_overlap",
      "    if (false)\n      no32(\"config_radt_cld_overlap", ["err_fp32_dycore_overlap"]),
 ]
 
+# FP32 CAM radiation (fp32_cam_column: MPAS single's camrad against the port): the REAL DATA wavmin never equals
+# 0.700_r8, abstot_3d / absnxt_3d / emstot_3d persist as REAL, coszrs' 4-lane loop, radclwmx's cldmin = 1.0d-80,
+# camrad's q in REAL
+MUTATIONS += [
+    ("src/physics/cam/cam_sw.cpp", "    } else if (wavmin[ns - 1] == 0.700) {",
+     "    } else if (wavmin[ns - 1] == real(0.700)) {", ["fp32_cam_column"]),
+    ("src/physics/mpas_atmphys_radiation_cam.cpp", "    if (c.doabsems && dolw) {", "    if (false) {",
+     ["fp32_cam_column"]),
+    ("src/physics/mpas_atmphys_radiation_cam.cpp", "      const bool vl = libm::mvec_lane(ii - 1, ncol);",
+     "      const bool vl = col.lv;", ["fp32_cam_column"]),
+    ("src/physics/cam/cam_lw.cpp", "  constexpr double cldmin = 1.0e-80;  // 1.0d-80 (RC:4607)",
+     "  constexpr double cldmin = real(1.0e-80);  // 1.0d-80 (RC:4607)", ["fp32_cam_column"]),
+    ("src/physics/mpas_atmphys_radiation_cam.cpp", "      const real qv = qv_p(i, k), qc = qc_p(i, k);",
+     "      const double qv = qv_p(i, k), qc = qc_p(i, k);", ["fp32_cam_column"]),
+]
+# mutants 1271, 1289 and 1291 are stale (the MYNN refusal accepts the verified sets; err_fp32_physics_scheme and
+# err_fp32_physics_suite are gone: no input reaches fp32_single_change's refusal): the MYNN check on its new line
+MUTATIONS += [
+    ("src/physics/mpas_atmphys_control.cpp", "    if (!whole)\n      throw Error(\"physics: the MYNN option \"",
+     "    if (false)\n      throw Error(\"physics: the MYNN option \"", ["err_fp32_mynn"]),
+]
 
 def ctest(build, regex):
     """CTest on the tests the regex selects, one at a time (-j 1 overrides CTEST_PARALLEL_LEVEL)"""

@@ -29,7 +29,7 @@ namespace {
 struct Rec {
   std::string name;
   std::int32_t kind = 0, nd = 0, dims[4] = {1, 1, 1, 1};
-  cppmpas::FStorage<double> r;  // managed memory in the CUDA build: the kernels read the views of it
+  cppmpas::FStorage<real> r;  // managed memory in the CUDA build: the kernels read the views of it
   cppmpas::FStorage<std::int32_t> iv;
   std::size_t n() const {
     std::size_t s = 1;
@@ -73,7 +73,7 @@ void dump_all(std::FILE* o) {
     if (r.name == "hdr" || r.name == "dtl" || r.name == "time" || r.name[0] == '@') continue;
     write_header(o, r.name, r.kind, r.nd, r.dims);
     if (r.kind == 0)
-      std::fwrite(r.r.data(), 8, r.r.size(), o);
+      std::fwrite(r.r.data(), sizeof(real), r.r.size(), o);
     else
       std::fwrite(r.iv.data(), 4, r.iv.size(), o);
   }
@@ -102,7 +102,7 @@ int main(int argc, char** argv) {
       for (int d = 0; d < 4; ++d) r.dims[d] = meta[2 + d];
       if (r.kind == 0) {
         r.r.resize(r.n());
-        if (std::fread(r.r.data(), 8, r.r.size(), in) != r.r.size()) throw cppmpas::Error("short in.bin");
+        if (std::fread(r.r.data(), sizeof(real), r.r.size(), in) != r.r.size()) throw cppmpas::Error("short in.bin");
       } else {
         r.iv.resize(r.n());
         if (std::fread(r.iv.data(), 4, r.iv.size(), in) != r.iv.size()) throw cppmpas::Error("short in.bin");
@@ -143,11 +143,11 @@ int main(int argc, char** argv) {
     // the aerosols var_array as the model's constituent arrays (index 1..12)
     Rec& aer = rec("aerosols");
     const int naer = aer.dims[0], naerlev = aer.dims[1], ncell = aer.dims[2];
-    std::vector<cppmpas::FStorage<double>> constituents(std::size_t(naer) + 1);
+    std::vector<cppmpas::FStorage<real>> constituents(std::size_t(naer) + 1);
     ph::CamPools cp;
     cp.aerosols.resize(1);
     for (int n = 1; n <= naer; ++n) {
-      constituents[n].assign(std::size_t(naerlev) * ncell, 0.0);
+      constituents[n].assign(std::size_t(naerlev) * ncell, real(0));
       cp.aerosols.push_back(FView<real>{constituents[n].data(), naerlev, ncell, 1});
     }
     auto aerosols_back = [&]() {
@@ -189,11 +189,11 @@ int main(int argc, char** argv) {
     ph::camradinit(argv[3], m, cp, cam, nC + 1, nC, nV, 4, log);
     std::FILE* o = std::fopen(argv[2], "wb");
     if (!o) return 2;
-    {  // the module tables camradinit leaves (harness_cam.F90's #T records)
+    {  // the module tables camradinit leaves (harness_cam.F90's #T records: CAM's r8, kind 2 in the FP32 build)
       const auto& T = cam.tables;
       auto put = [&](const char* name, const std::vector<double>& a) {
         const std::int32_t dims[4] = {static_cast<std::int32_t>(a.size()), 1, 1, 1};
-        write_header(o, name, 0, 1, dims);
+        write_header(o, name, sizeof(real) == 8 ? 0 : 2, 1, dims);
         std::fwrite(a.data(), 8, a.size(), o);
       };
       auto arr = [](const double* p, std::size_t n) { return std::vector<double>(p, p + n); };

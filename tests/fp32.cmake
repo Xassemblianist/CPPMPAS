@@ -127,12 +127,11 @@ add_test(NAME fp32_dycore_restart_MW_output60_all COMMAND ${PY} ${T}/compare_arr
 set_tests_properties(fp32_dycore_restart_MW_output60_all PROPERTIES FIXTURES_REQUIRED fp32_dycore_restart_long_MW
   LABELS long)
 
-# the FP32 build refuses what no single-precision reference verifies (atm_dycore.cpp check_dycore_supported):
-# convection_permitting with a scheme other than 'suite' (RGCP's steps namelist with config_microp_scheme =
-# 'mp_thompson_aerosols', which the FP64 build runs (RGCPTHA): refused before the run)
-set(editcp32 "s/config_physics_suite = 'convection_permitting'/&\\n    config_microp_scheme = 'mp_thompson_aerosols'/")
-add_test(NAME err_fp32_physics_suite COMMAND ${CMAKE_COMMAND} -E env sh -c
-  "mkdir -p '${W}' && sed \"${editcp32}\" '${REF32_RGCP}/steps/namelist.atmosphere' > '${W}/err_fp32_physics_suite.nml' && grep -q mp_thompson_aerosols '${W}/err_fp32_physics_suite.nml' && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"a scheme other than 'suite' with config_physics_suite = 'convection_permitting' has no verified port in the FP32 build\" '${EXE32}' run '${REF32_RGCP}/init/x1.10242.init.nc' '${W}/err_fp32_physics_suite' --namelist '${W}/err_fp32_physics_suite.nml' --scalars qv,qc,qr,qi,qs,qg,ni,nr,nc,nifa,nwfa --steps 1 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' --thompson '${REF32_RGCP}/tables'")
+# the FP32 build refuses the schemes no single-precision reference verifies (atm_dycore.cpp check_dycore_supported's
+# fp32_single_change): every convection_permitting single change of the namelist's verified list (core/namelist.cpp)
+# now has its single reference, so no input of this code base reaches that refusal (err_fp32_physics_suite, whose input
+# was RGCPTHA's mp_thompson_aerosols, is gone; the YSU / MYNN pairs of RGCPYSU, RGCPYSO and RGMYNN reach it again once
+# the namelist accepts them)
 
 set(REF32_JW ${CPPMPAS_REFS_DIR}/mpas842-sgl-jw-002/JW)
 set(INIT32_JW ${REF32_JW}/init/x1.40962.init.nc)
@@ -243,12 +242,9 @@ fp32_set_props(fp32_dycore_run_RGR_restart PROPERTIES FIXTURES_SETUP fp32_dycore
 fp32_add_test(NAME fp32_dycore_RGR_restart_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
   ${REF32_RGR}/restart ${W}/fp32_dycore_RGR ${W}/fp32_dycore_RGR.json 5 712)
 fp32_set_props(fp32_dycore_RGR_restart_all PROPERTIES FIXTURES_REQUIRED fp32_dycore_RGR)
-# mesoscale_reference in the FP32 build: only with every scheme 'suite' or one of the single changes the single
-# references verify (atm_dycore.cpp fp32_single_change; RG's steps namelist with the CAM radiation, which the FP64
-# build runs (RGCAM): refused before the run)
-set(edit32 "s/config_physics_suite = 'mesoscale_reference'/&\\n    config_radt_lw_scheme = 'cam_lw'\\n    config_radt_sw_scheme = 'cam_sw'/")
-add_test(NAME err_fp32_physics_scheme COMMAND ${CMAKE_COMMAND} -E env sh -c
-  "mkdir -p '${W}' && sed \"${edit32}\" '${REF32_RG}/steps/namelist.atmosphere' > '${W}/err_fp32_physics_scheme.nml' && grep -q cam_lw '${W}/err_fp32_physics_scheme.nml' && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"a scheme other than 'suite' with config_physics_suite = 'mesoscale_reference' has no verified port in the FP32 build\" '${EXE32}' run '${INIT32_RG}' '${W}/err_fp32_physics_scheme' --namelist '${W}/err_fp32_physics_scheme.nml' --scalars qv,qc,qr,qi,qs,qg --steps 1 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
+# mesoscale_reference in the FP32 build: every single change the namelist's verified list accepts (core/namelist.cpp)
+# has a single-precision reference since RGCAM (atm_dycore.cpp fp32_single_change), so no mesoscale_reference input
+# reaches that refusal (err_fp32_physics_scheme, its CAM input, is gone)
 # RG24 (mpas842-sgl-rg24-001, label long): RG's 24 h forecast as the reference made it (history and diagnostics every
 # 3 h, the restart file at 12:10): every file of its forecast directory, every variable and attribute
 set(REF32_RG24 ${CPPMPAS_REFS_DIR}/mpas842-sgl-rg24-001/RG24)
@@ -284,7 +280,7 @@ function(cppmpas_fp32_rg_case case tag scalars nsteps nfc_files nfc_vars rst nrs
   set(init "${ref}/init/x1.10242.init.nc")
   if(case MATCHES "^RG(DEF|DT|URB)$")
     set(init "${ref}/init/x1.40962.init.nc")
-  elseif(case MATCHES "^RGLR?$")
+  elseif(case MATCHES "^RG(CP)?LR?$")
     set(init "${ref}/init/rgl.init.nc")
   endif()
   set(args "--scalars ${scalars} --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' ${O_ARGS}")
@@ -393,6 +389,17 @@ add_test(NAME fp32_mynn_column COMMAND ${CMAKE_COMMAND} -E env CPPMPAS_COLUMN_FP
   $<TARGET_FILE:test_mynn_column_fp32>)
 set_tests_properties(fp32_mynn_column PROPERTIES FIXTURES_REQUIRED work_dir)
 
+# The CAM radiation column check in FP32 (tests/cam_column/run_check.sh with CPPMPAS_COLUMN_FP32=1): MPAS's own
+# camradinit, cloudiness and CAM LW / SW drivers with camrad built with MPAS single's flags (radiation_column/
+# build_ref.sh single), against test_cam_column built on cppmpas_fp32: the r8 tables camradinit leaves (binary64) and
+# every pool array (binary32) after each step, on the FP64 check's columns
+add_executable(test_cam_column_fp32 cam_column/test_cam_column.cpp)
+target_link_libraries(test_cam_column_fp32 PRIVATE cppmpas_fp32)
+add_test(NAME fp32_cam_column COMMAND ${CMAKE_COMMAND} -E env CPPMPAS_COLUMN_FP32=1
+  ${T}/cam_column/run_check.sh ${CPPMPAS_MPAS_SRC} ${CPPMPAS_MPAS_TABLES} ${W}/fp32_cam_column
+  $<TARGET_FILE:test_cam_column_fp32>)
+set_tests_properties(fp32_cam_column PROPERTIES FIXTURES_REQUIRED work_dir)
+
 # Every refusal of the FP32 build has a test (an input a single-precision reference does not run, refused with the FP32
 # message). tests/fp32_edit_namelist.py sets one option of a reference's steps namelist, tests/fp32_edit_init.py writes
 # an init file with a variable-resolution meshDensity or another level count. Not tested because nothing reaches them
@@ -423,9 +430,10 @@ foreach(spec
   add_test(NAME err_fp32_${name} COMMAND ${ERR32}
     "mkdir -p '${W}' && ${EDIT_NML_S} '${REF32_RG}/steps/namelist.atmosphere' '${W}/err_fp32_${name}.nml' ${group} ${opt} \"${val}\" && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"${msg}\" '${EXE32}' run '${INIT32_RG}' '${W}/err_fp32_${name}' --namelist '${W}/err_fp32_${name}.nml' ${RG32_ARGS}")
 endforeach()
-# the MYNN option sets with convection_permitting (RGCP's namelist with config_mynn_closure = 3.0, RGMYL's FP64 value)
+# a MYNN option set's value alone with convection_permitting (RGCP's namelist with config_mynn_cloudpdf = 0, one value
+# of RGMYP's set, which the FP64 build accepts alone): only whole sets are verified in FP32
 add_test(NAME err_fp32_mynn COMMAND ${ERR32}
-  "mkdir -p '${W}' && ${EDIT_NML_S} '${REF32_RGCP}/steps/namelist.atmosphere' '${W}/err_fp32_mynn.nml' physics config_mynn_closure 3.0 && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"the MYNN option config_mynn_closure = 3.0 (a config_mynn_* value off MPAS's default) has no verified port in the FP32 build\" '${EXE32}' run '${REF32_RGCP}/init/x1.10242.init.nc' '${W}/err_fp32_mynn' --namelist '${W}/err_fp32_mynn.nml' ${RGCP32_ARGS} --steps 1")
+  "mkdir -p '${W}' && ${EDIT_NML_S} '${REF32_RGCP}/steps/namelist.atmosphere' '${W}/err_fp32_mynn.nml' physics config_mynn_cloudpdf 0 && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"the MYNN option config_mynn_cloudpdf = 0 (a config_mynn_* value off MPAS's default) has no verified port in the FP32 build\" '${EXE32}' run '${REF32_RGCP}/init/x1.10242.init.nc' '${W}/err_fp32_mynn' --namelist '${W}/err_fp32_mynn.nml' ${RGCP32_ARGS} --steps 1")
 # meshes: RGCP's init with one cell of meshDensity 0.5; with 54 levels; MW's mesh (1600 cells) cut to 55 levels with
 # RGCP's namelist
 foreach(spec "mesh_density|density|${REF32_RGCP}/init/x1.10242.init.nc|a variable-resolution mesh (meshDensity other than 1) has no verified port in the FP32 build"
@@ -468,6 +476,11 @@ cppmpas_fp32_rg_case(RGL mpas842-sgl-rgl-002 ${_s} 165 15 1772 "" 0 0 7200
   ARGS --lbc-dir '@REF@/lbc' STEPARGS --lbc-streams '@REF@/steps/streams.atmosphere')
 cppmpas_fp32_rg_case(RGLR mpas842-sgl-rglr-002 ${_s} 0 16 2068 restart.2026-10-12_09.00.00.nc 11 1336 7200 NOSTEPS
   ARGS --lbc-dir '@REF@/lbc')
+# RGCPL and RGCPLR: RGL and RGLR with config_physics_suite = 'convection_permitting' (mpas842-sgl-rgcpl-002, both cases)
+cppmpas_fp32_rg_case(RGCPL mpas842-sgl-rgcpl-002 qv,qc,qr,qi,qs,qg,ni,nr 187 15 1823 "" 0 0 7200
+  ARGS --lbc-dir '@REF@/lbc' --thompson '@REF@/tables' STEPARGS --lbc-streams '@REF@/steps/streams.atmosphere')
+cppmpas_fp32_rg_case(RGCPLR mpas842-sgl-rgcpl-002 qv,qc,qr,qi,qs,qg,ni,nr 0 16 2160 restart.2026-10-12_09.00.00.nc 11
+  1387 7200 NOSTEPS ARGS --lbc-dir '@REF@/lbc' --thompson '@REF@/tables')
 # RGTHA: Thompson with the aerosols (mp_thompson_aerosols) on the single-change package: scalars ni, nr, nc, nifa, nwfa,
 # the reference run's Thompson tables, the RRTMG shortwave aerosol optics (aer_opt 3)
 cppmpas_fp32_rg_case(RGTHA mpas842-sgl-rgtha-002 qv,qc,qr,qi,qs,qg,ni,nr,nc,nifa,nwfa 220 16 2121 ${_r} 9 1162 7200
@@ -530,6 +543,54 @@ endforeach()
 # RGURB: Noah-MP with the urban physics (config_urban_physics = true) on RGDEF's package (x1.40962, 24 h, the restart
 # run from 12:00)
 cppmpas_fp32_rg_case(RGURB mpas842-sgl-rgurb-002 ${_s} 165 16 2198 ${_r} 9 1193 14400)
+# RGCAM: the CAM longwave and shortwave radiation on RG24's package (history every 3 h; the restarts at 12:00 and 24:00,
+# the restart run from 12:00): camrad's interface in REAL (coszrs with the 4-lane sinf / cosf, q, lwups' TSK**4), the
+# literals without _r8 binary32, abstot / absnxt / emstot stored as REAL between the calls (physics/
+# mpas_atmphys_radiation_cam.cpp, physics/cam/)
+cppmpas_fp32_rg_case(RGCAM mpas842-sgl-rgcam-002 ${_s} 165 20 2464 ${_r} 9 1128 7200)
+# The single changes of convection_permitting on RGCP24's package (cppmpas-data ci/rgcpsc, two cases per release):
+# steps 0-10, the 24 h forecast (19 files) and the restart run from the 12:10 checkpoint (7 files); RGCPTHA with the
+# aerosol scalars nc, nifa, nwfa (220 step variables)
+set(_c12 restart.2026-10-12_12.10.00.nc)
+set(_cp qv,qc,qr,qi,qs,qg,ni,nr)
+cppmpas_fp32_rg_case(RGCPKF mpas842-sgl-rgcpkftdk-002 ${_cp} 187 19 2220 ${_c12} 7 960 7200 ARGS --thompson '@REF@/tables')
+cppmpas_fp32_rg_case(RGCPTDK mpas842-sgl-rgcpkftdk-002 ${_cp} 187 19 2217 ${_c12} 7 957 7200 ARGS --thompson '@REF@/tables')
+cppmpas_fp32_rg_case(RGCPNTK mpas842-sgl-rgcpntknmp-002 ${_cp} 187 19 2217 ${_c12} 7 957 7200 ARGS --thompson '@REF@/tables')
+cppmpas_fp32_rg_case(RGCPNMP mpas842-sgl-rgcpntknmp-002 ${_cp} 187 19 2292 ${_c12} 7 1032 7200 ARGS --thompson '@REF@/tables')
+cppmpas_fp32_rg_case(RGCPCFT mpas842-sgl-rgcpcfttha-002 ${_cp} 187 19 2227 ${_c12} 7 967 7200 ARGS --thompson '@REF@/tables')
+cppmpas_fp32_rg_case(RGCPTHA mpas842-sgl-rgcpcfttha-002 qv,qc,qr,qi,qs,qg,ni,nr,nc,nifa,nwfa 220 19 2262 ${_c12} 7 984 7200
+  ARGS --thompson '@REF@/tables')
+# The option sets with convection_permitting: RGCPOV (the buckets and intervals), RGCPOFF (schemes and albedo options
+# off; mpas842-sgl-rgcpovoff-002: the restart run from 12:00), RGCPSST (the SST / skin / deep-soil updates, 48 h with
+# the surface stream, the restart run from 24:00), RGCPRE (config_microp_re: Thompson's effective radii in RRTMG, the
+# 24 h forecast) and RGCPRRE (its restart run from the 12:10 checkpoint, mpas842-sgl-rgcpre-002)
+cppmpas_fp32_rg_case(RGCPOV mpas842-sgl-rgcpovoff-002 ${_cp} 187 16 2160 ${_r} 9 1177 7200 ARGS --thompson '@REF@/tables')
+cppmpas_fp32_rg_case(RGCPOFF mpas842-sgl-rgcpovoff-002 ${_cp} 187 16 2094 ${_r} 9 1140 7200 ARGS --thompson '@REF@/tables')
+cppmpas_fp32_rg_case(RGCPSST mpas842-sgl-rgcpsst-002 ${_cp} 187 28 3436 restart.2026-10-13_00.00.00.nc 17 2017 14400
+  ARGS --sfc-dir '@REF@/sfc' --thompson '@REF@/tables' STEPARGS --sfc-streams '@REF@/steps/streams.atmosphere')
+cppmpas_fp32_rg_case(RGCPRE mpas842-sgl-rgcpre-002 ${_cp} 187 19 2227 "" 0 0 7200 ARGS --thompson '@REF@/tables')
+set(_ref ${CPPMPAS_REFS_DIR}/mpas842-sgl-rgcpre-002/RGCPRRE)
+fp32_add_test(NAME fp32_dycore_run_RGCPRRE_restart COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/fp32_dycore_RGCPRRE_restart' && mkdir -p '${W}/fp32_dycore_RGCPRRE_restart' && '${EXE32}' run '${_ref}/forecast/${_c12}' '${W}/fp32_dycore_RGCPRRE_restart' --namelist '${_ref}/restart/namelist.atmosphere' --streams '${_ref}/restart/streams.atmosphere' --every 0 --scalars ${_cp} --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' --thompson '${_ref}/tables'")
+fp32_set_props(fp32_dycore_run_RGCPRRE_restart PROPERTIES FIXTURES_SETUP fp32_dycore_RGCPRRE_restart LABELS long
+  TIMEOUT 7200)
+fp32_add_test(NAME fp32_dycore_RGCPRRE_restart_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+  ${_ref}/restart ${W}/fp32_dycore_RGCPRRE_restart ${W}/fp32_dycore_RGCPRRE_restart.json 7 967)
+fp32_set_props(fp32_dycore_RGCPRRE_restart_all PROPERTIES FIXTURES_REQUIRED fp32_dycore_RGCPRRE_restart LABELS long)
+# RGCPCAM: the CAM radiation with convection_permitting (RGCP24's package, the restarts at 12:00 and 24:00, the
+# restart run from 12:00)
+cppmpas_fp32_rg_case(RGCPCAM mpas842-sgl-rgcpcam-002 qv,qc,qr,qi,qs,qg,ni,nr 187 20 2564 ${_r} 9 1177 7200
+  ARGS --thompson '@REF@/tables')
+# The MYNN option sets with convection_permitting (cppmpas-data ci/rgmy, two cases per release): RGCP24's package
+# with one whole config_mynn_* set, steps 0-10 (187 variables) and the 6 h forecast (RGMYL: 2 h), RGMYT also the
+# restart run from 03:10; the Thompson tables of each reference run
+cppmpas_fp32_rg_case(RGMYL mpas842-sgl-rgmylp-002 ${_cp} 187 5 827 "" 0 0 7200 ARGS --thompson '@REF@/tables')
+cppmpas_fp32_rg_case(RGMYP mpas842-sgl-rgmylp-002 ${_cp} 187 7 1045 "" 0 0 7200 ARGS --thompson '@REF@/tables')
+cppmpas_fp32_rg_case(RGMYM mpas842-sgl-rgmymb-002 ${_cp} 187 7 1045 "" 0 0 7200 ARGS --thompson '@REF@/tables')
+cppmpas_fp32_rg_case(RGMYB mpas842-sgl-rgmymb-002 ${_cp} 187 7 1045 "" 0 0 7200 ARGS --thompson '@REF@/tables')
+cppmpas_fp32_rg_case(RGMYC mpas842-sgl-rgmycd-002 ${_cp} 187 7 1045 "" 0 0 7200 ARGS --thompson '@REF@/tables')
+cppmpas_fp32_rg_case(RGMYT mpas842-sgl-rgmyt2-002 ${_cp} 187 7 1045 restart.2026-10-12_03.10.00.nc 3 573 7200
+  ARGS --thompson '@REF@/tables')
 # ---------------------------------------------------------------------------------------------------------------
 # FP32 on CUDA (cppmpas_fp32_gpu, CMake options CPPMPAS_ENABLE_CUDA + CPPMPAS_FP32_GPU): the CUDA build's kernels in
 # float, with glibc 2.41's float functions and libmvec's 4-lane float lanes on the device (core/libm.hpp). The same

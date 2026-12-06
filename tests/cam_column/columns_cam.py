@@ -11,7 +11,8 @@ and the constant decorrelation length the CAM drivers do not read), with what th
     zero, camradinit's aerosol_init sets them; diag pressure_base (nVertLevels, nCells + 1): the cells' pressures
     with a perturbation (aerosol_init counts the levels at or below 900 hPa: mxaerl);
   - "@qr_p", "@qg_p", "@zmid_p", "@rho_p" of MPAS_to_physics (camrad's qr3d, qg3d, z, rho_phy).
-The year is 2026 (the co2 of yrdata). The file format is columns.py's; compare is columns.py's compare.
+The year is 2026 (the co2 of yrdata). The file format is columns.py's; compare is columns.py's compare. With
+CPPMPAS_COLUMN_FP32=1 (the FP32 check) the reals are binary32, CAM's r8 tables (kind 2) binary64.
 """
 import importlib.util
 import sys
@@ -36,7 +37,7 @@ def make(path, nC, nV, nsteps, seed, o3clim):
     ncell = nC + 2
     arr = {}
     for name, kind, dims, data in recs:
-        a = data.view("<f8" if kind == 0 else "<i4").reshape(dims[::-1])
+        a = data.view({0: cols.FT, 1: "<i4", 2: "<f8"}[kind]).reshape(dims[::-1])
         arr[name] = (kind, a)
     pres = arr["@pres_hyd_p"][1].T  # (nC, nV)
     t = arr["@t_p"][1].T
