@@ -275,15 +275,15 @@ void init_lsm_noahmp(bool config_do_restart, const std::string& mminlu, const st
     // IM:98-218
     real qtdrain = real(0.0);
     real tvxy = tsk, tgxy = tsk;
-    if ((snow > real(0.0)) && (tsk > t0)) tvxy = t0;
-    if ((snow > real(0.0)) && (tsk > t0)) tgxy = t0;
+    if ((snow > real(0.0)) && (CPPMPAS_GT32(tsk, t0))) tvxy = t0;
+    if ((snow > real(0.0)) && (CPPMPAS_GT32(tsk, t0))) tgxy = t0;
     real canwat = real(0.0);
     const real canliqxy = canwat, canicexy = real(0.0), eahxy = real(2000.0);
     real tahxy = tsk, t2mv = tsk, t2mb = tsk, t2m = tsk;
-    if ((snow > real(0.0)) && (tsk > t0)) tahxy = t0;
-    if ((snow > real(0.0)) && (tsk > t0)) t2mv = t0;
-    if ((snow > real(0.0)) && (tsk > t0)) t2mb = t0;
-    if ((snow > real(0.0)) && (tsk > t0)) t2m = t0;
+    if ((snow > real(0.0)) && (CPPMPAS_GT32(tsk, t0))) tahxy = t0;
+    if ((snow > real(0.0)) && (CPPMPAS_GT32(tsk, t0))) t2mv = t0;
+    if ((snow > real(0.0)) && (CPPMPAS_GT32(tsk, t0))) t2mb = t0;
+    if ((snow > real(0.0)) && (CPPMPAS_GT32(tsk, t0))) t2m = t0;
     const real cmxy = real(0.0), chxy = real(0.0), fwetxy = real(0.0), sneqvoxy = real(0.0), alboldxy = real(0.65), qsnowxy = real(0.0), qrainxy = real(0.0),
                wslakexy = real(0.0);
     real waxy, wtxy, zwtxy;  // iopt_runsub /= 5 (IM:145-152; 5 is refused)

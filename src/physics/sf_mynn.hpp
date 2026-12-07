@@ -56,6 +56,7 @@
 
 #include "core/backend.hpp"
 #include "core/libm.hpp"
+#include "core/minmax.hpp"
 #include "physics/sf_sfclayrev.hpp"
 
 namespace cppmpas::phys::sfmynn {
@@ -114,11 +115,11 @@ CPPMPAS_HD inline void li_etal_2010(real& zl, real rib, real zaz0, real z0zt) {
                  bw21 = -real(0.669), bw22 = -real(3.282);
   constexpr real as11 = real(0.7529), as21 = real(14.94), bs11 = real(0.1569), bs21 = -real(0.3091), bs22 = -real(1.303);
   real zaz02 = zaz0;  // :1749-1751
-  if (zaz0 < real(100.0)) zaz02 = real(100.);
-  if (zaz0 > real(100000.0)) zaz02 = real(100000.);
+  if (CPPMPAS_LT32(zaz0, real(100.0))) zaz02 = real(100.);
+  if (CPPMPAS_GT32(zaz0, real(100000.0))) zaz02 = real(100000.);
   real z0zt2 = z0zt;  // :1754-1756
-  if (z0zt < real(0.5)) z0zt2 = real(0.5);
-  if (z0zt > real(100.0)) z0zt2 = real(100.);
+  if (CPPMPAS_LT32(z0zt, real(0.5))) z0zt2 = real(0.5);
+  if (CPPMPAS_GT32(z0zt, real(100.0))) z0zt2 = real(100.);
   const real alfa = libm::log(zaz02);  // :1758-1759 (log(1e5), log(100.) folded on the clamped paths: same bits)
   const real beta = libm::log(z0zt2);
   if (rib <= real(0.0)) {  // :1761-1769
@@ -226,7 +227,7 @@ CPPMPAS_HD inline void andreas_2002(real z_0, real bvisc, real ustar, real& zt, 
                           (real(5.) * libm::exp(-(((ustar - real(0.18)) / real(0.1)) * ((ustar - real(0.18)) / real(0.1)))) +
                            real(1.));
   real ren2 = ustar * zntsno / bvisc;
-  if (ren2 > real(1000.)) ren2 = real(1000.);
+  if (CPPMPAS_GT32(ren2, real(1000.))) ren2 = real(1000.);
   const real l = libm::log(ren2);  // log(ren2) of both lines (one call in MPAS's object)
   if (ren2 <= real(0.135)) {
     zt = zntsno * libm::exp(bt0_s + bt1_s * l + bt2_s * (l * l));

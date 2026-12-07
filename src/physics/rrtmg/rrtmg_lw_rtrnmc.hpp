@@ -11,6 +11,7 @@
 //   rrtmg_lw_heating        per column: heating rates from the net fluxes
 // Composed in order for one column they reproduce rtrnmc bit for bit.
 #include "core/backend.hpp"
+#include "core/minmax.hpp"
 #include "physics/rrtmg/parkind.hpp"
 #include "physics/rrtmg/strided.hpp"
 #include "physics/rrtmg/rrtmg_lw_tables.hpp"
@@ -33,8 +34,8 @@ CPPMPAS_HD inline void rrtmg_lw_secdiff(rb pwvcm, SD secdiff) {
       secdiff[ibnd] = rb(1.66);
     } else {
       rb s = a0[ibnd] + a1[ibnd] * libm::exp(a2[ibnd] * pwvcm);
-      if (s > rb(1.80)) s = rb(1.80);
-      if (s < rb(1.50)) s = rb(1.50);
+      if (CPPMPAS_GT32(s, rb(1.80))) s = rb(1.80);
+      if (CPPMPAS_LT32(s, rb(1.50))) s = rb(1.50);
       secdiff[ibnd] = s;
     }
   }

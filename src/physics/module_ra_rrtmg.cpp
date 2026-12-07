@@ -213,10 +213,10 @@ CPPMPAS_HD inline void inirad(SD o3prof, SD plev, int kts, int kte, const RrtmgM
   ppwrkh[31] = real(0.);                                                         // LW 12420
   for (int k = kts; k <= kte + 1; ++k) {                                   // LW 12421-12442
     for (int jj = 1; jj <= 31; ++jj) {
-      const real pb1 = (-(PR(k) - ppwrkh[jj - 1])) >= real(0.) ? real(0.) : PR(k) - ppwrkh[jj - 1];
-      const real pb2 = (-(PR(k) - ppwrkh[jj])) >= real(0.) ? real(0.) : PR(k) - ppwrkh[jj];
-      const real pt1 = (-(PR(k + 1) - ppwrkh[jj - 1])) >= real(0.) ? real(0.) : PR(k + 1) - ppwrkh[jj - 1];
-      const real pt2 = (-(PR(k + 1) - ppwrkh[jj])) >= real(0.) ? real(0.) : PR(k + 1) - ppwrkh[jj];
+      const real pb1 = CPPMPAS_GE32(-(PR(k) - ppwrkh[jj - 1]), real(0.)) ? real(0.) : PR(k) - ppwrkh[jj - 1];
+      const real pb2 = CPPMPAS_GE32(-(PR(k) - ppwrkh[jj]), real(0.)) ? real(0.) : PR(k) - ppwrkh[jj];
+      const real pt1 = CPPMPAS_GE32(-(PR(k + 1) - ppwrkh[jj - 1]), real(0.)) ? real(0.) : PR(k + 1) - ppwrkh[jj - 1];
+      const real pt2 = CPPMPAS_GE32(-(PR(k + 1) - ppwrkh[jj]), real(0.)) ? real(0.) : PR(k + 1) - ppwrkh[jj];
       O3(k) = O3(k) + (pb2 - pb1 - pt2 + pt1) * o3wrk[jj - 1];
     }
     O3(k) = O3(k) / (PR(k) - PR(k + 1));

@@ -517,6 +517,11 @@ FP32_GPU_MUTATIONS = [
      dev("CPPMPAS_HD inline bool lane(int i, int n) { return ::cppmpas::libm::mvec_lane(i, n); }",
          "CPPMPAS_HD inline bool lane(int i, int n) { return false; }"),
      ["gpu_fp32_dycore_RG_mpas_compare", "gpu_fp32_dycore_RG_vs_cpu"]),
+    # the float comparisons of the clamps (CPPMPAS_LT32 / GT32 / LE32 / GE32) as the C++ operator on the device:
+    # ptxas for sm_120 folds the clamps into FMNMX again (389 in f9646d6's FP32 build). sm_120 builds only: sm_75
+    # keeps them
+    (MM, "    return cmp_f32<op>(a, b);", "    return op == 0 ? a < b : op == 1 ? a > b : op == 2 ? a <= b : a >= b;",
+     ["gpu_no_fp_minmax_fp32"]),
 ]
 
 

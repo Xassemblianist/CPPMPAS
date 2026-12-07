@@ -44,6 +44,7 @@
 
 #include "core/backend.hpp"
 #include "core/libm.hpp"
+#include "core/minmax.hpp"
 #include "physics/bl_ysu.hpp"
 
 namespace cppmpas::phys::sfclayrev {
@@ -240,9 +241,9 @@ CPPMPAS_HD inline T depth_dependent_z0(T water_depth, T z0, T ust) {
   using std::exp;
   using std::log;
   T effective_depth;
-  if (water_depth < static_cast<T>(10.0)) {
+  if (CPPMPAS_LT32(water_depth, static_cast<T>(10.0))) {
     effective_depth = static_cast<T>(10.0);
-  } else if (water_depth > static_cast<T>(100.0)) {
+  } else if (CPPMPAS_GT32(water_depth, static_cast<T>(100.0))) {
     effective_depth = static_cast<T>(100.0);
   } else {
     effective_depth = water_depth;

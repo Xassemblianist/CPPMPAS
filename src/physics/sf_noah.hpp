@@ -447,13 +447,13 @@ struct NoahKernel {
 
     real part[kMaxSoilLevels];
     real gx = (sh2o[0] - smcwlt) / (smcref - smcwlt);
-    if (gx > real(1.0)) gx = real(1.0);
-    if (gx < real(0.0)) gx = real(0.0);
+    if (CPPMPAS_GT32(gx, real(1.0))) gx = real(1.0);
+    if (CPPMPAS_LT32(gx, real(0.0))) gx = real(0.0);
     part[0] = (zsoil[0] / zsoil[nroot - 1]) * gx;
     for (int k = 1; k < nroot; ++k) {
       gx = (sh2o[k] - smcwlt) / (smcref - smcwlt);
-      if (gx > real(1.0)) gx = real(1.0);
-      if (gx < real(0.0)) gx = real(0.0);
+      if (CPPMPAS_GT32(gx, real(1.0))) gx = real(1.0);
+      if (CPPMPAS_LT32(gx, real(0.0))) gx = real(0.0);
       part[k] = ((zsoil[k] - zsoil[k - 1]) / zsoil[nroot - 1]) * gx;
     }
     for (int k = 0; k < nroot; ++k) rcsoil += part[k];
@@ -779,7 +779,7 @@ struct NoahKernel {
     constexpr real t0 = real(273.15);
 
     real bx = bexp;
-    if (bexp > blim) bx = blim;
+    if (CPPMPAS_GT32(bexp, blim)) bx = blim;
     int nlog = 0;
     int kcount = 0;
     if (tkelv > (t0 - real(1.0e-3))) {
@@ -806,7 +806,7 @@ struct NoahKernel {
         free_w = smc - swl;
       } else {
         real fk = libm::pow((hlice / (gs * (- psis))) * ((tkelv - t0) / tkelv), - real(1.0) / bx) * smcmax;
-        if (fk < real(0.02)) fk = real(0.02);
+        if (CPPMPAS_LT32(fk, real(0.02))) fk = real(0.02);
         free_w = sel_min(fk, smc);
       }
     }
@@ -1018,8 +1018,8 @@ struct NoahKernel {
     }
     pexp += real(1.0);
     real dsx = sndens * pexp;
-    if (dsx > real(0.40)) dsx = real(0.40);
-    if (dsx < real(0.05)) dsx = real(0.05);
+    if (CPPMPAS_GT32(dsx, real(0.40))) dsx = real(0.40);
+    if (CPPMPAS_LT32(dsx, real(0.05))) dsx = real(0.05);
     sndens = dsx;
     if (tsnowc >= real(0.0)) {
       real dw = real(0.13) * dthr / real(24.0);
@@ -1216,7 +1216,7 @@ struct NoahKernel {
         real t14 = t1 * t1;  // T14 = T1*T1; T14 = T14*T14
         t14 = t14 * t14;
         flx3 = fdown - flx1 - flx2 - emissi * sigma * t14 - ssoil - seh - etanrg;
-        if (flx3 <= real(0.0)) flx3 = real(0.0);
+        if (CPPMPAS_LE32(flx3, real(0.0))) flx3 = real(0.0);
         ex = flx3 * real(0.001) / lsubf;
         snomlt = ex * dt;
         if (esd - snomlt >= esdmin) {

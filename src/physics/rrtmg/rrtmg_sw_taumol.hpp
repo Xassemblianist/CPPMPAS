@@ -102,7 +102,7 @@ CPPMPAS_FORCEINLINE void taumol_sw_layers(
     for (int lay = lay0; lay < (laytrop < lay1 ? laytrop : lay1); ++lay) {
       rb speccomb = colh2o[lay] + b.strrat1 * colch4[lay];
       rb specparm = colh2o[lay] / speccomb;
-      if (specparm >= oneminus) specparm = oneminus;
+      if (CPPMPAS_GE32(specparm, oneminus)) specparm = oneminus;
       rb specmult = rb(8.0) * specparm;
       int js = 1 + static_cast<int>(specmult);
       rb fs = specmult - static_cast<rb>(js - 1);
@@ -166,7 +166,7 @@ CPPMPAS_FORCEINLINE void taumol_sw_layers(
     for (int lay = lay0; lay < (laytrop < lay1 ? laytrop : lay1); ++lay) {
       rb speccomb = colh2o[lay] + b.strrat * colco2[lay];
       rb specparm = colh2o[lay] / speccomb;
-      if (specparm >= oneminus) specparm = oneminus;
+      if (CPPMPAS_GE32(specparm, oneminus)) specparm = oneminus;
       rb specmult = rb(8.0) * specparm;
       int js = 1 + static_cast<int>(specmult);
       rb fs = specmult - static_cast<rb>(js - 1);
@@ -209,7 +209,7 @@ CPPMPAS_FORCEINLINE void taumol_sw_layers(
     for (int lay = (laytrop > lay0 ? laytrop : lay0); lay < (nlayers < lay1 ? nlayers : lay1); ++lay) {
       rb speccomb = colh2o[lay] + b.strrat * colco2[lay];
       rb specparm = colh2o[lay] / speccomb;
-      if (specparm >= oneminus) specparm = oneminus;
+      if (CPPMPAS_GE32(specparm, oneminus)) specparm = oneminus;
       rb specmult = rb(4.0) * specparm;
       int js = 1 + static_cast<int>(specmult);
       rb fs = specmult - static_cast<rb>(js - 1);
@@ -257,7 +257,7 @@ CPPMPAS_FORCEINLINE void taumol_sw_layers(
     for (int lay = lay0; lay < (laytrop < lay1 ? laytrop : lay1); ++lay) {
       rb speccomb = colh2o[lay] + b.strrat * colch4[lay];
       rb specparm = colh2o[lay] / speccomb;
-      if (specparm >= oneminus) specparm = oneminus;
+      if (CPPMPAS_GE32(specparm, oneminus)) specparm = oneminus;
       rb specmult = rb(8.0) * specparm;
       int js = 1 + static_cast<int>(specmult);
       rb fs = specmult - static_cast<rb>(js - 1);
@@ -324,7 +324,7 @@ CPPMPAS_FORCEINLINE void taumol_sw_layers(
     for (int lay = lay0; lay < (laytrop < lay1 ? laytrop : lay1); ++lay) {
       rb speccomb = colh2o[lay] + b.strrat * colco2[lay];
       rb specparm = colh2o[lay] / speccomb;
-      if (specparm >= oneminus) specparm = oneminus;
+      if (CPPMPAS_GE32(specparm, oneminus)) specparm = oneminus;
       rb specmult = rb(8.0) * specparm;
       int js = 1 + static_cast<int>(specmult);
       rb fs = specmult - static_cast<rb>(js - 1);
@@ -439,7 +439,7 @@ CPPMPAS_FORCEINLINE void taumol_sw_layers(
     for (int lay = lay0; lay < (laytrop < lay1 ? laytrop : lay1); ++lay) {
       rb speccomb = colh2o[lay] + b.strrat * colco2[lay];
       rb specparm = colh2o[lay] / speccomb;
-      if (specparm >= oneminus) specparm = oneminus;
+      if (CPPMPAS_GE32(specparm, oneminus)) specparm = oneminus;
       rb specmult = rb(8.0) * specparm;
       int js = 1 + static_cast<int>(specmult);
       rb fs = specmult - static_cast<rb>(js - 1);
@@ -485,7 +485,7 @@ CPPMPAS_FORCEINLINE void taumol_sw_layers(
     for (int lay = (laytrop > lay0 ? laytrop : lay0); lay < (nlayers < lay1 ? nlayers : lay1); ++lay) {
       rb speccomb = colh2o[lay] + b.strrat * colco2[lay];
       rb specparm = colh2o[lay] / speccomb;
-      if (specparm >= oneminus) specparm = oneminus;
+      if (CPPMPAS_GE32(specparm, oneminus)) specparm = oneminus;
       rb specmult = rb(4.0) * specparm;
       int js = 1 + static_cast<int>(specmult);
       rb fs = specmult - static_cast<rb>(js - 1);
@@ -531,7 +531,7 @@ CPPMPAS_FORCEINLINE void taumol_sw_layers(
       rb o2cont = rb(4.35e-4) * colo2[lay] / (rb(350.0) * rb(2.0));
       rb speccomb = colh2o[lay] + o2adj * b.strrat * colo2[lay];
       rb specparm = colh2o[lay] / speccomb;
-      if (specparm >= oneminus) specparm = oneminus;
+      if (CPPMPAS_GE32(specparm, oneminus)) specparm = oneminus;
       rb specmult = rb(8.0) * specparm;
       int js = 1 + static_cast<int>(specmult);
       rb fs = specmult - static_cast<rb>(js - 1);
@@ -637,7 +637,7 @@ CPPMPAS_FORCEINLINE void taumol_sw_layers(
     for (int lay = lay0; lay < (laytrop < lay1 ? laytrop : lay1); ++lay) {
       rb speccomb = colh2o[lay] + b.strrat * colo2[lay];
       rb specparm = colh2o[lay] / speccomb;
-      if (specparm >= oneminus) specparm = oneminus;
+      if (CPPMPAS_GE32(specparm, oneminus)) specparm = oneminus;
       rb specmult = rb(8.0) * specparm;
       int js = 1 + static_cast<int>(specmult);
       rb fs = specmult - static_cast<rb>(js - 1);
@@ -787,7 +787,7 @@ CPPMPAS_FORCEINLINE void taumol_sw_layers(
     for (int lay = lay0; lay < (laytrop < lay1 ? laytrop : lay1); ++lay) {
       rb speccomb = colo3[lay] + b.strrat * colo2[lay];
       rb specparm = colo3[lay] / speccomb;
-      if (specparm >= oneminus) specparm = oneminus;
+      if (CPPMPAS_GE32(specparm, oneminus)) specparm = oneminus;
       rb specmult = rb(8.0) * specparm;
       int js = 1 + static_cast<int>(specmult);
       rb fs = specmult - static_cast<rb>(js - 1);
@@ -823,7 +823,7 @@ CPPMPAS_FORCEINLINE void taumol_sw_layers(
     for (int lay = (laytrop > lay0 ? laytrop : lay0); lay < (nlayers < lay1 ? nlayers : lay1); ++lay) {
       rb speccomb = colo3[lay] + b.strrat * colo2[lay];
       rb specparm = colo3[lay] / speccomb;
-      if (specparm >= oneminus) specparm = oneminus;
+      if (CPPMPAS_GE32(specparm, oneminus)) specparm = oneminus;
       rb specmult = rb(4.0) * specparm;
       int js = 1 + static_cast<int>(specmult);
       rb fs = specmult - static_cast<rb>(js - 1);

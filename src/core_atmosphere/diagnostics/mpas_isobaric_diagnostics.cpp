@@ -29,6 +29,7 @@
 #include "core/field.hpp"
 #include "core/halo.hpp"
 #include "core/libm.hpp"
+#include "core/minmax.hpp"
 #include "core_atmosphere/diagnostics/mpas_atm_diagnostics.hpp"
 #include "physics/mpas_atmphys_constants.hpp"
 
@@ -400,7 +401,7 @@ void interp_diagnostics(DiagnosticsContext& c, const Needs& need) {
         temperature(k, iCell) =
             (theta_m(k, iCell) / (real(1.) + rvord * scalars(index_qv, k, iCell))) * exner(k, iCell);
         real evp = pressure(k, iCell) * scalars(index_qv, k, iCell) / (scalars(index_qv, k, iCell) + real(0.622));
-        evp = evp < real(1.0e-8) ? real(1.0e-8) : evp;  // std::max(evp, 1.0e-8)
+        evp = CPPMPAS_LT32(evp, real(1.0e-8)) ? real(1.0e-8) : evp;  // std::max(evp, 1.0e-8)
         const real le = libm::mvec_lane(k - 1, nVertLevels) ? libm::mvec_log(evp / real(6.112)) : libm::log(evp / real(6.112));
         dewpoint(k, iCell) = (real(243.5) * le) / (real(17.67) - le);
         dewpoint(k, iCell) = dewpoint(k, iCell) + real(273.15);

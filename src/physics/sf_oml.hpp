@@ -37,7 +37,7 @@ CPPMPAS_HD inline void oml1d(real& tml, real t0ml, real& h, real h0, real& huml,
   // SO:90
   const real q = (-hfx - lh + gsw + glw * emiss - stbolt * emiss * tml * tml * tml * tml) / (rhowater * cwater);
   real wspd = std::sqrt(uair * uair + vair * vair);  // SO:92
-  if (wspd < real(1.e-10)) wspd = real(1.e-10);      // SO:93-96
+  if (CPPMPAS_LT32(wspd, real(1.e-10))) wspd = real(1.e-10);      // SO:93-96
   const real ust2 = real(0.5) * ust;                 // SO:100
   const real tauxair = ust2 * ust2 * uair / wspd;    // SO:101
   const real taux = rhoair / rhowater * tauxair;     // SO:102

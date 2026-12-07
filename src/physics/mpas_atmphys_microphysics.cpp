@@ -84,7 +84,7 @@ void radar_reflectivity_wsm6(const MicrophysicsPools& m, int its, int ite, int k
       wsm6::refl10cm_wsm6<InBuffer>(*m.radar, qv1d, qr1d, qs1d, qg1d, t1d, p1d, dBZ1d, kte, cppmpas_cw_);
       int kp = 1;
       for (int k = kts; k <= kte; ++k) {
-        dBZ1d[k - 1] = -real(35.) > dBZ1d[k - 1] ? -real(35.) : dBZ1d[k - 1];  // max(-35._RKIND, dBZ1d(k))
+        dBZ1d[k - 1] = CPPMPAS_GT32(-real(35.), dBZ1d[k - 1]) ? -real(35.) : dBZ1d[k - 1];  // max(-35._RKIND, dBZ1d(k))
         m.refl10cm(k, i) = dBZ1d[k - 1];
         if (zp[k - 1] < real(1000.)) kp = k;
       }
