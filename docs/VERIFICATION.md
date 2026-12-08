@@ -76,7 +76,8 @@ RGXT, RGCPTHAG and RGTHAGP4 have no GPU test.
 checks, CAM, every MYNN set (52 of 52), RGCP, RGCPR, RGCP24 and eight other RGCP* cases. The other 80 (twelve RGCP*
 cases) were cut by the run's time limit. All of them passed on the A100 (above).
 On an RTX PRO 6000 Blackwell (`sm_120`), `gpu_no_fp_minmax` passed at `058745a`: 0 FP64 `min` / `max` instructions in
-PTX and SASS. No FP64 run of a case has used `sm_120` at `058745a`.
+PTX and SASS. The 52 FP64 MYNN GPU tests passed there at `058745a` ([FP32](#fp32), `sm_120` row); no other FP64
+case has run on `sm_120` at `058745a`.
 
 **1.0.x on `sm_120`.** In the 1.0.x code, nvcc for `sm_120` merged MYNN's `sqc > 0 || sqi > 0` test into one FP64
 `max.f64` instruction. `gpu_no_fp_minmax` would fail there. For `sm_80` nvcc keeps the two comparisons, so the A100
@@ -130,7 +131,7 @@ bit). There are 409 FP32 GPU tests.
 | --- | --- | --- | --- |
 | NVIDIA L4 (`sm_89`), Colab, driver 580.82.07, nvcc 13.0.88 | `058745a` | All 409 FP32 GPU tests | **409 / 409**, no bit difference; GPU mutants 100, 102, 103, 104 killed |
 | Tesla T4 (`sm_75`), Colab, driver 580.82.07, nvcc 13.0.88 | `be287fd`, `3a8c0b2` (before the merge) | MW, JW, SC (39 tests); RG, RGR, RG24, RGCP, RGCP24, RGCPR and 30 `mesoscale_reference` and LES cases (263 tests) | 39 / 39 and 263 / 263, no bit difference |
-| RTX PRO 6000 Blackwell (`sm_120`), driver 620.70.06, nvcc 13.0.88 | `058745a` | `gpu_no_fp_minmax_fp32`, `gpu_no_fp_minmax`, `gpu_cmp32_fp32`; GPU mutant 102 | 3 / 3 passed (0 float and 0 FP64 `min` / `max` instructions); mutant 102 killed. The MYNN GPU tests on `sm_120`: TODO(G4) |
+| RTX PRO 6000 Blackwell (`sm_120`), driver 620.70.06, nvcc 13.0.88 | `058745a` | `gpu_no_fp_minmax_fp32`, `gpu_no_fp_minmax`, `gpu_cmp32_fp32`; GPU mutant 102; the MYNN GPU tests (44 FP32, 52 FP64) | 3 / 3 passed (0 float and 0 FP64 `min` / `max` instructions); mutant 102 killed; **96 / 96** MYNN GPU tests, no bit difference (`CPPMPAS_RRTMG_CHUNK=1024`, below) |
 | RTX PRO 6000 Blackwell (`sm_120`), Colab G4, driver 580.82.07, nvcc 13.0.88 | `f9646d6` (before the fixes) | 408 FP32 GPU tests | 393 / 408, no bit difference; two defects, fixed in `058745a` (below) |
 
 The two defects at `f9646d6`: ptxas folded plain float clamps into float `min` / `max` instructions (389 `FMNMX` on
@@ -139,6 +140,11 @@ comparisons in the integer domain and keeps those arrays in managed memory. The 
 `sm_89` and `sm_90`; `sm_75` keeps a compare and a select. With the fix (`b3bf6a3`, in `058745a`) the FP32 device
 code has 0 float `min` / `max` instructions on `sm_75`, `sm_80`, `sm_89`, `sm_90` and `sm_120` (per-file compile
 scan, nvcc 13.1.115).
+
+The `sm_120` MYNN runs at `058745a` ran in a sandboxed container (gVisor). There one `cudaMallocManaged` of 2 GiB or
+more did not return, and RRTMG's chunk buffers are that large on this GPU. The runs set `CPPMPAS_RRTMG_CHUNK=1024`.
+The chunk only groups columns into launches; the bits do not depend on it (`gpu_radiation_RG_*_chunk7`). The other
+FP32 GPU tests have not run on `sm_120` at `058745a`.
 
 **Refused in FP32.** Each refusal has an `err_fp32_*` test.
 
@@ -225,7 +231,8 @@ was taken at `058745a`, and the FP32 build has no timing.
 
 | Gap | Detail |
 | --- | --- |
-| MYNN on `sm_120` | No MYNN GPU test (FP32 44, FP64 52) has finished on `sm_120` at `058745a`. TODO(G4). On an L4 (`sm_89`) all of them passed. |
+| Sandboxed container runtimes | Under a sandboxed runtime such as gVisor, one `cudaMallocManaged` of 2 GiB or more can hang. RRTMG's chunk buffers reach that size on a GPU with about 20 GB or more free. Set `CPPMPAS_RRTMG_CHUNK=1024`; the results are unchanged. The code does not cap the allocation itself. |
+| FP32 on `sm_120` | At `058745a` only the instruction checks and the MYNN GPU tests (96 / 96) ran on `sm_120`. The full FP32 GPU set ran there at `f9646d6`, before the two fixes (393 / 408). |
 | FP64 MYNN in 1.0.x on `sm_120` | One `max.f64` instruction in the MYNN device code (above). Fixed in 1.1.0. The A100 proofs of 1.0.x are not affected. |
 | GPU mutant 35 | Caught only by its fixture's failure, not by a target test, so not counted as killed. Its target list lacks the fixture `gpu_dycore_run_RG`. |
 | Stale GPU mutants | 21 of 0-97 do not match exactly one source line at `058745a` (3 and 38 match two, 63 three, the rest none): 3, 11, 13, 14, 15, 18, 19, 22, 23, 37, 38, 40, 43, 44, 45, 48, 49, 50, 53, 63, 70. Six of them (18, 19, 22, 23, 37, 45) were made stale by the FP32 literal rewrites. |

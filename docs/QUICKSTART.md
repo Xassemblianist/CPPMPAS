@@ -113,6 +113,11 @@ cmp "$ref/forecast/restart_timestamp" "$gout/restart_timestamp"
 
 Expect the same `SAME 5 file(s), 702 variable(s)`.
 
+**Known issue: sandboxed container runtimes.** Under a sandboxed runtime such as gVisor, one `cudaMallocManaged` of
+2 GiB or more can hang; RRTMG's chunk buffers reach that size on a GPU with about 20 GB or more free. Set
+`export CPPMPAS_RRTMG_CHUNK=1024` before the run. The chunk only groups columns into launches, so the results are
+unchanged (bit-identical).
+
 ## Run on several MPI ranks
 
 Configure with `-DCPPMPAS_MPI=ON` to build `cppmpas_mpi`. A run on N ranks is compared with MPAS's own run on N

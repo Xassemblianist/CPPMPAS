@@ -36,8 +36,8 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   RGLR); RGCP, RGCP24, RGCPR and `convection_permitting`'s (RGCPKF, RGCPTDK, RGCPNTK, RGCPNMP, RGCPCFT, RGCPTHA,
   RGCPCAM, RGCPYSU, RGCPYSO, RGCPOV, RGCPOFF, RGCPSST, RGCPRE, RGCPRRE, RGCPL, RGCPLR, RGMYL, RGMYP, RGMYM, RGMYB,
   RGMYC, RGMYT, RGMY2). On CUDA, every one of these cases: all 409 FP32 GPU tests passed at `058745a` on one NVIDIA
-  L4 (`sm_89`); earlier commits passed on a Tesla T4 (`sm_75`). On `sm_120` the instruction checks passed at
-  `058745a`; the MYNN GPU tests there: TODO(G4). Refused in the FP32 build (an `err_fp32_*` test each): more than one
+  L4 (`sm_89`); earlier commits passed on a Tesla T4 (`sm_75`). On `sm_120` the instruction checks and all 96
+  MYNN GPU tests (44 FP32, 52 FP64) passed at `058745a`. Refused in the FP32 build (an `err_fp32_*` test each): more than one
   rank, a variable-resolution mesh, a physics suite on another mesh size than x1.10242, x1.40962 or RGL's limited
   area, the scheme-off cases RGXLW .. RGCPXLSM, and every configuration without a single-precision reference. See
   [FP32 verification](VERIFICATION.md#fp32) and the [FP32 plan](FP32_PLAN.md).
@@ -476,5 +476,5 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   and 47775638822, one plan in two parts) passed all 5,307 CPU tests (3,009 short, 2,298 long), FP64 and FP32, the
   several-rank tests included.
 
-Open work includes the MYNN GPU tests on `sm_120`, FP32 beyond one rank, larger meshes, more MPI ranks, runs on
+Open work includes the other FP32 GPU tests on `sm_120` at the release commit, FP32 beyond one rank, larger meshes, more MPI ranks, runs on
 several GPUs and performance work. See the [known gaps](VERIFICATION.md#known-gaps).
