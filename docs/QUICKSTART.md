@@ -2,7 +2,8 @@
 
 RG is a two-hour real-data forecast on the global 240 km `x1.10242` mesh with the `mesoscale_reference` physics
 suite. This guide uses the CPU FP64 build and the published MPAS-Atmosphere v8.4.2 inputs and outputs. The same
-steps apply at CPPMPAS 1.0.0 (verified code `01e9511`). Sections at the end cover the GPU and several MPI ranks.
+steps apply at CPPMPAS 1.1.0 (verified code `058745a`). Sections at the end cover the GPU, several MPI ranks and the
+FP32 build.
 [RG reference release](https://github.com/Xassemblianist/cppmpas-data/releases/tag/mpas842-dbl-rg-004)
 
 ## Get the inputs
@@ -124,3 +125,29 @@ ctest --test-dir build --output-on-failure -R '^mpi_dycore_.*RGP4'
 
 `cppmpas_mpi run` takes `--partition` with the partition file of the reference
 (`package/x1.10242.graph.info.part.4` in the RGP4 archive). [Limits on several ranks](STATUS.md)
+
+## Run the FP32 build
+
+The FP32 build is compared with MPAS built with `PRECISION=single`, so it needs the single-precision reference of
+RG. `CPPMPAS_FP32` is on by default, so the build above already made `build/cppmpas_fp32`. It takes the same
+arguments as `cppmpas run`. This is the command of `fp32_dycore_run_RG_streams`.
+[FP32 test recipes](../tests/fp32.cmake)
+
+```bash
+tag32=mpas842-sgl-rg-002
+ci/data.sh fetch "$tag32" "$data/download-$tag32"
+ci/data.sh extract "$tag32" "$data/download-$tag32" "$data"
+ref32="$data/refs/$tag32/RG"
+out32="$PWD/build/test_work/fp32_dycore_RG_streams"
+mkdir -p "$out32"
+build/cppmpas_fp32 run "$ref32/init/x1.10242.init.nc" "$out32" \
+  --namelist "$ref32/forecast/namelist.atmosphere" \
+  --streams "$ref32/forecast/streams.atmosphere" \
+  --scalars qv,qc,qr,qi,qs,qg --every 0 \
+  --tables "$data/mpasbuild/tables" --rrtmg "$data/rrtmg"
+python3 -I tools/mpas_compare.py "$ref32/forecast" "$out32"
+```
+
+Expect `SAME 5 file(s), 702 variable(s)`. The FP32 build reads the float RRTMG tables from the same `--rrtmg`
+directory. On CUDA, `build-cuda/cppmpas_fp32_gpu` takes the same arguments. The FP32 build runs on one rank only and
+refuses every configuration without a single-precision reference. [FP32 limits](VERIFICATION.md#fp32)

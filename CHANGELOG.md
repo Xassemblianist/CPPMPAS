@@ -2,21 +2,35 @@
 
 The dates below are milestone commit dates.
 
-## 1.1.0 candidate (unreleased)
+## 1.1.0 (TODO: release date)
 
-The FP64 1.0.1 code with the FP32 build merged: `cppmpas_fp32` (real = float) and, on CUDA, `cppmpas_fp32_gpu`,
-bit-identical to MPAS-Atmosphere 8.4.2 `PRECISION=single` at tolerance 0 on one rank. The FP64 results are those of
-1.0.0 until the candidate's own GPU proof. [FP32 verification](docs/VERIFICATION.md#fp32-110-candidate)
+Verified code `058745a` (the release adds only the documents and the version number). 1.1.0 is the FP64 code of
+1.0.1 with the FP32 build added: `cppmpas_fp32` (real = float) and, on CUDA, `cppmpas_fp32_gpu`, bit-identical to
+MPAS-Atmosphere 8.4.2 `PRECISION=single` at tolerance 0 on one rank. [Verification results](docs/VERIFICATION.md)
 
+Limits, before the features: FP32 runs on one rank only; FP32 refuses variable-resolution meshes, a physics suite on
+another mesh size than x1.10242, x1.40962 or RGL's limited area, and the scheme-off cases RGXLW .. RGCPXLSM. The MYNN
+GPU tests have not finished on `sm_120`: TODO(G4). [Known gaps](docs/VERIFICATION.md#known-gaps)
+
+- **Release proof.** At `058745a`, the CPU workflow passed all 5,307 CPU tests, FP64 and FP32 (runs 47775619863
+  and 47775638822, one plan of 339 jobs in two parts). On one A100 (`sm_80`), all 2,500 one-rank FP64 GPU tests,
+  1,867 delayed-launch checks, 604 column-budget checks and 70 MPI with CUDA tests (42 also with delayed launches)
+  passed, and 76 of the 77 live FP64 GPU mutants were killed (35 is caught by its fixture). On one L4 (`sm_89`), all
+  409 FP32 GPU tests passed, and the FP32 GPU mutants 100, 102, 103 and 104 were killed. On `sm_120`, the checks for
+  float and FP64 `min` / `max` instructions and `gpu_cmp32_fp32` passed.
 - **FP32 on the CPU.** MW, JW, SC, the LES models, RG, RGR, RG24, RGCP, RGCP24, RGCPR and the single changes, option
   sets and MYNN sets of both suites listed in the [case catalog](docs/STATUS.md), each with its `mpas842-sgl-*`
   reference; the Thompson, MYNN and CAM column checks in FP32. Everything else is refused in the FP32 build, with an
-  `err_fp32_*` test each. The full CPU workflow at `7291958` (split into runs 47616350150 and 47616360851) passed
-  every test but the FP32 runs without the physics suite, which two option checks of 1.0 refused in float (a float
-  compared with a double literal); fixed in `40ef8f8` and `ad8698b` (FP64 unchanged), whose MW, JW, SC, SCLES,
-  SCTKE FP32 tests and unit, namelist, error and init tests passed (run 47648917532).
-- **FP32 on CUDA.** A GPU twin of every real-data FP32 test. Proven before the merge on a Tesla T4 for MW, JW, SC and
-  36 real-data cases (263 of 263 GPU tests at `3a8c0b2`); the candidate's GPU proof is pending.
+  `err_fp32_*` test each.
+- **FP32 on CUDA.** A GPU twin of every real-data FP32 test, and `gpu_libm_fp32`, `gpu_no_fp_minmax_fp32`,
+  `gpu_no_approx_fp32` and `gpu_cmp32_fp32`. The float comparisons of the FP32 device code are made in the integer
+  domain (`b3bf6a3`): ptxas had folded plain float clamps into `FMNMX` on `sm_80` and later. FP32 CAM keeps its two
+  double arrays in managed memory (`9b7ab59`).
+- **FP64 on `sm_120`.** MYNN's `sqc > 0 || sqi > 0` test compiled to one `max.f64` instruction for `sm_120` in 1.0.x.
+  It now uses order-preserving comparisons (`b3bf6a3`). The A100 proofs of 1.0.x are not affected. The fix
+  leaves the rest of the FP64 PTX unchanged (one file differs only in a path hash).
+- **Fixes in the FP32 merge.** Two option checks of 1.0 compared a float with a double literal and refused the FP32
+  runs without a physics suite (`40ef8f8`, `ad8698b`; FP64 unchanged).
 - **CI.** `tools/ci/ci_submit.sh` splits a plan of more than 256 test jobs (GitHub's matrix limit) into runs of at most
   256 jobs by the tests' cases (`tools/ci/split_plan.py`) and merges their summaries.
 - **Citation.** The Zenodo concept DOI [10.5281/zenodo.24886515](https://doi.org/10.5281/zenodo.24886515) in the README

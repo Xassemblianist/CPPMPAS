@@ -131,18 +131,38 @@ the storage.
 
 ## Order of cases and effort (one worker; honest estimates)
 
-| Phase | Content | Effort |
-| --- | --- | --- |
-| 1 | this plan; references MW, JW, SC (AMD + Intel) and one RG single; build switch; MW, JW, SC on the CPU (steps, forecast, restart); CI cases | 3-5 days |
-| 2 | RG (mesoscale_reference): WSM6, New Tiedtke, YSU, GWDO, revised MM5 surface layer, Noah, RRTMG LW/SW, the MPAS physics interface and drivers in float; reuse CPPWRF's verified FP32 kernels where MPAS's code is WRF's; every vectorised physics loop's 4-lane rule | 1.5-2.5 weeks |
-| 3 | convection_permitting (Thompson with its double precision parts, Grell-Freitas, MYNN) and the single scheme changes (KF, Tiedtke, Noah-MP, CAM with its r8 parts, UGWP, OML, sounding, isobaric / convective diagnostics), restarts, IAU, LBCs, LES, multi-rank | 2-4 weeks |
-| 4 | CUDA FP32 identity: the same kernels in float with --fmad=false, glibc's float ports and the 4-lane lanes on the device (CPPWRF has both), the float min / max selections; GPU proof of every FP32 case | 1-2 weeks plus GPU time |
+| Phase | Content | Effort | State at 1.1.0 (`058745a`) |
+| --- | --- | --- | --- |
+| 1 | this plan; references MW, JW, SC (AMD + Intel) and one RG single; build switch; MW, JW, SC on the CPU (steps, forecast, restart); CI cases | 3-5 days | Done |
+| 2 | RG (mesoscale_reference): WSM6, New Tiedtke, YSU, GWDO, revised MM5 surface layer, Noah, RRTMG LW/SW, the MPAS physics interface and drivers in float; reuse CPPWRF's verified FP32 kernels where MPAS's code is WRF's; every vectorised physics loop's 4-lane rule | 1.5-2.5 weeks | Done |
+| 3 | convection_permitting (Thompson with its double precision parts, Grell-Freitas, MYNN) and the single scheme changes (KF, Tiedtke, Noah-MP, CAM with its r8 parts, UGWP, OML, sounding, isobaric / convective diagnostics), restarts, IAU, LBCs, LES, multi-rank | 2-4 weeks | Done but the soundings and multi-rank (refused) |
+| 4 | CUDA FP32 identity: the same kernels in float with --fmad=false, glibc's float ports and the 4-lane lanes on the device (CPPWRF has both), the float min / max selections; GPU proof of every FP32 case | 1-2 weeks plus GPU time | Done on `sm_75` (before the merge) and `sm_89` (409 / 409); on `sm_120` the instruction checks pass, the MYNN GPU tests: TODO(G4) |
 
 Bottlenecks: each vectorised loop's lane rule and guard must be read from the single executable (they are not the
 double build's); physics init tables folded by gfortran in binary32 (CPPWRF's experience: Thompson, WSM6, MYNN
 constants); the remaining compile-only physics paths. FP32 breadth equal to FP64's is not reachable by 2026-12-20.
 
 ## State
+
+**At 1.1.0 (`058745a`).** Done and remaining:
+
+| Done | Detail |
+| --- | --- |
+| CPU | Every case of tests/fp32.cmake passes at tolerance 0 in the full CPU workflow (runs 47775619863 and 47775638822): the cases below, the three column checks and the `err_fp32_*` refusals. |
+| CUDA, `sm_89` | All 409 FP32 GPU tests on one NVIDIA L4; GPU mutants 100, 102, 103, 104 killed. |
+| CUDA, `sm_75` | MW, JW, SC (39 tests, `be287fd`) and 36 real-data cases (263 tests, `3a8c0b2`) on a Tesla T4, before the merge. |
+| CUDA, `sm_120` | `gpu_no_fp_minmax_fp32`, `gpu_no_fp_minmax` and `gpu_cmp32_fp32` pass (0 float and 0 FP64 min / max instructions); GPU mutant 102 killed. |
+| Device fixes | Float comparisons in the integer domain (`b3bf6a3`; ptxas folded float clamps into `FMNMX` on `sm_80` and later); FP32 CAM's `pin8` / `hybi8` in managed memory (`9b7ab59`). |
+
+| Remaining | Detail |
+| --- | --- |
+| MYNN on `sm_120` | The MYNN GPU tests (44 FP32, 52 FP64) have not finished on `sm_120`. TODO(G4). |
+| Several ranks | No single-precision multi-rank reference; CMake refuses an FP32 MPI build. |
+| Variable resolution | Refused (every single reference has meshDensity 1). |
+| Other mesh sizes with physics | Refused: the 4-lane loop guards were read for x1.10242, x1.40962 and RGL's limited area only. |
+| Scheme-off cases | RGXLW .. RGCPXLSM have FP64 references only. |
+| Options without a single reference | The soundings, the ozone climatology off, the cloud overlap, greenness and microphysics-top options; RGXT, RGCPTHAG, RGV48. |
+| Open libmvec sites | The sites marked "open" in the table below (BEP / BEM, `init_nazdir_`, MYNN's `topdown_cloudrad`, `mpas_reconstruct_1d`, PedoTransferSR2006, `snowthermalproperty`, the UGWP init routines): no lane rule was read for them from the single executable. |
 
 Verified on the CPU at tolerance 0 (tests/fp32.cmake): RG (mpas842-sgl-rg-002, mesoscale_reference: steps 0-10,
 initdump, the 2 h forecast's every stream file), RGR (mpas842-sgl-rgr-001: the restart run from 01:10) and RG24
