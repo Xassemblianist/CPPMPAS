@@ -34,6 +34,11 @@ sandboxed container runtime such as gVisor, set `CPPMPAS_RRTMG_CHUNK=1024` (resu
   leaves the rest of the FP64 PTX unchanged (one file differs only in a path hash).
 - **Fixes in the FP32 merge.** Two option checks of 1.0 compared a float with a double literal and refused the FP32
   runs without a physics suite (`40ef8f8`, `ad8698b`; FP64 unchanged).
+- **Mutation tests.** Every stale CPU and GPU mutant was retargeted to its statement or retired; the full CPU sweep
+  of the 1,268 live mutants killed 1,263 (601, 751, 1266, 1269 and the unreachable 1289 survive). The retargeted GPU
+  mutants compile and have not yet run on a GPU.
+- **Tests.** Checks that could pass on a missing, empty or partial result now fail, and every planned CI job must
+  report each of its tests; an empty test selection fails.
 - **CI.** `tools/ci/ci_submit.sh` splits a plan of more than 256 test jobs (GitHub's matrix limit) into runs of at most
   256 jobs by the tests' cases (`tools/ci/split_plan.py`) and merges their summaries.
 - **Citation.** The Zenodo concept DOI [10.5281/zenodo.24886515](https://doi.org/10.5281/zenodo.24886515) in the README

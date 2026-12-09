@@ -7,8 +7,8 @@ source tree builds `cppmpas` for the CPU with optional OpenMP, `cppmpas_mpi` for
 `cppmpas_gpu` for one NVIDIA GPU, and `cppmpas_mpi_gpu` for several ranks on a GPU. The FP32 build makes separate
 executables: `cppmpas_fp32` for the CPU and `cppmpas_fp32_gpu` for one GPU. The GPU backend is CUDA.
 
-This page describes CPPMPAS 1.1.0. Its verified code is `058745a`. The release adds only these documents and the
-version number. 1.1.0 adds the FP32 build to 1.0.1; its FP64 device code changes only in MYNN's `sm_120` comparison and a
+This page describes CPPMPAS 1.1.0. Its verified code is `058745a`. The release commit adds only documents, the
+version number, the mutation catalog and tightened test and CI checks; no source file changes. 1.1.0 adds the FP32 build to 1.0.1; its FP64 device code changes only in MYNN's `sm_120` comparison and a
 device-visibility check before the CAM launch.
 
 `cppmpas run` reads MPAS initial-condition or restart NetCDF files, `namelist.atmosphere`, and `streams.atmosphere`.
@@ -77,7 +77,8 @@ Because the bits are equal, the port's results for exactly the verified configur
 - **GPUs.** One GPU. No run has used several GPUs. HIP is not supported.
 - **Combinations.** Scheme and option changes are verified one at a time. The startup checks refuse the
   unverified values and combinations, except two documented kinds: a verified change on another quasi-uniform mesh
-  size, and the free clock and time-step options with a verified change. [Case catalog and configuration limits](docs/STATUS.md)
+  size, and the free clock and time-step options with a verified change. A review at `058745a` lists further accepted
+  but unverified paths; they are open items in the [known gaps](docs/VERIFICATION.md#known-gaps). [Case catalog and configuration limits](docs/STATUS.md)
 - **FP32.** One rank only. No variable-resolution mesh, no physics suite on another mesh size than x1.10242,
   x1.40962 or RGL's limited area, and no `off` scheme other than the convection, the GWDO and the cloud fraction.
   [FP32 refusals](docs/VERIFICATION.md#fp32)
