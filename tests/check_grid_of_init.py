@@ -2,9 +2,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """An init file read as a grid (`cppmpas info <init>` without --init): its vertical fields (dimension nVertLevels or
 nVertLevelsP1) are left out (src/io/mpas_reader.cpp). The check writes a copy of the init file without any variable
-of a vertical dimension (same NetCDF format, dimensions and attributes) and runs `info` on both: every line but the
-first (the file name) must be the same, the number of fields read included, and that number must be above 0. A
-loader that kept a vertical field of the init file would read more fields from it than from the copy.
+and without the vertical dimensions (same NetCDF format, other dimensions and attributes) and runs `info` on both:
+every line but the first (the file name) must be the same, the number of fields read and nVertLevels included, and
+the number of fields read must be above 0. A loader that kept a vertical field of the init file would read more
+fields from it than from the copy, and one that took nVertLevels from the init file would print another nVertLevels.
+The init file must have vertical variables and other variables (else the check proves nothing).
 
 usage: check_grid_of_init.py <cppmpas> <init.nc> <work dir>
 """
@@ -20,20 +22,24 @@ VERTICAL = {"nVertLevels", "nVertLevelsP1"}
 def strip(src, dst):
     with nc.Dataset(src) as a, nc.Dataset(dst, "w", format=a.data_model) as b:
         a.set_auto_maskandscale(False)
+        a.set_auto_chartostring(False)
         b.set_fill_off()
         b.setncatts({k: a.getncattr(k) for k in a.ncattrs()})
         for name, d in a.dimensions.items():
-            b.createDimension(name, None if d.isunlimited() else len(d))
-        kept = 0
+            if name not in VERTICAL:
+                b.createDimension(name, None if d.isunlimited() else len(d))
+        kept = dropped = 0
         for name, v in a.variables.items():
             if VERTICAL & set(v.dimensions):
+                dropped += 1
                 continue
             w = b.createVariable(name, v.datatype, v.dimensions)
             w.set_auto_maskandscale(False)
+            w.set_auto_chartostring(False)
             w.setncatts({k: v.getncattr(k) for k in v.ncattrs()})
             w[...] = v[...]
             kept += 1
-    return kept
+    return kept, dropped
 
 
 def info(exe, path):
@@ -49,7 +55,11 @@ def main():
     work.mkdir(parents=True, exist_ok=True)
     grid = work / ("grid_of_" + init.name)
     grid.unlink(missing_ok=True)
-    strip(init, grid)
+    kept, dropped = strip(init, grid)
+    if kept == 0 or dropped == 0:
+        grid.unlink()
+        print(f"FAIL {init.name}: {dropped} vertical and {kept} other variables: the check needs both")
+        return 1
     ra, la, ea = info(exe, init)
     rb, lb, eb = info(exe, grid)
     grid.unlink()
@@ -57,7 +67,10 @@ def main():
     if ra != 0 or rb != 0:
         print(f"FAIL info exited {ra} on {init.name}, {rb} on the copy without vertical fields\n{ea}{eb}")
         return 1
-    n = [l for l in la if l.startswith("fields read ")]
+    if len(la) < 2 or len(lb) < 2 or not la[0].startswith("file ") or not lb[0].startswith("file "):
+        print("FAIL info did not print its 'file ...' line and the mesh lines")
+        return 1
+    n = [l for l in la[1:] if l.startswith("fields read ")]
     if len(n) != 1 or int(n[0].split()[-1]) < 1:
         print(f"FAIL no 'fields read N' line with N > 0 for {init.name}")
         return 1

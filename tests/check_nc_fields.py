@@ -1,14 +1,19 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
 """A file written by `cppmpas init --fields ...` holds the fields asked for: it opens as NetCDF and every named
-variable is in it with at least one value. A missing file, a file that is not NetCDF, a missing variable or one with
+variable is in it with at least one value. A missing file, a file that is not classic-format NetCDF (what cppmpas
+writes), a file shorter than its header says (tools/mpas_compare.py's header check), a missing variable or one with
 no value is a failure.
 
 usage: check_nc_fields.py <file.nc> <var>[,<var>...]
 """
 import sys
+from pathlib import Path
 
 import netCDF4 as nc
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+import mpas_compare  # noqa: E402  (its raw header reader)
 
 
 def main():
@@ -16,6 +21,19 @@ def main():
         print(__doc__)
         return 2
     path, names = sys.argv[1], sys.argv[2].split(",")
+    try:
+        h = mpas_compare.classic_header(path)
+    except (mpas_compare.InputError, OSError) as exc:
+        print(f"FAIL {path}: {exc}")
+        return 1
+    if h is None:
+        print(f"FAIL {path}: not a classic-format NetCDF file")
+        return 1
+    problems = mpas_compare.header_problems(Path(path), h)
+    for p in problems:
+        print(f"FAIL {path}: {p}")
+    if problems:
+        return 1
     try:
         d = nc.Dataset(path)
     except (OSError, RuntimeError) as exc:

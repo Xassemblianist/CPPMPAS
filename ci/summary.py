@@ -92,6 +92,8 @@ def main():
             where = "; ".join(f"{j}: {st} {m}".strip() for j, st, _, m in got) or "no result in any job"
             problems.append(f"{name} [{info['job']}]: {v} ({where})")
     # each planned (test, job) pair has a result in that job (a job whose junit.xml is missing is reported above)
+    for job in sorted({j for _, j in pairs} - set(job_state)):
+        problems.append(f"job {job}: in the plan's expected.tsv but not in its matrix.json (never ran)")
     for name, job in pairs:
         if job in job_state and job_state[job].endswith(" results") and not any(j == job for j, _, _, _ in runs.get(name, [])):
             problems.append(f"{name} [{job}]: no result in this job, which the plan gives it to")

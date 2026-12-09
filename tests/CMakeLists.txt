@@ -731,7 +731,7 @@ set_tests_properties(dycore_run_RG_streams PROPERTIES FIXTURES_SETUP dycore_RG_s
 # first write is left as it was (clobber_mode never_modify, the default: MPAS logs the error and goes on,
 # mpas_atm_core.F:704-706): RG's forecast for one step, history.2026-10-12_00.00.00.nc there before the run
 add_test(NAME err_streams_one_name COMMAND ${CMAKE_COMMAND} -E env sh -c
-  "rm -rf '${W}/err_streams_one_name' && mkdir -p '${W}/err_streams_one_name/out' && cp '${REF_RG}/forecast/'stream_list.* '${W}/err_streams_one_name/' && sed 's/history[.][$]Y-[$]M-[$]D_[$]h[.][$]m[.][$]s[.]nc/history.nc/' '${REF_RG}/forecast/streams.atmosphere' > '${W}/err_streams_one_name/streams.atmosphere' && grep -q '\"history.nc\"' '${W}/err_streams_one_name/streams.atmosphere' && ${Python3_EXECUTABLE} -I '${T}/expect_error.py' \"stream 'output' writes history.nc at 2026-10-12_01:00:00, a file it wrote before in this run\" '${EXE}' run '${REF_RG}/init/x1.10242.init.nc' '${W}/err_streams_one_name/out' --namelist '${REF_RG}/forecast/namelist.atmosphere' --streams '${W}/err_streams_one_name/streams.atmosphere' --scalars qv,qc,qr,qi,qs,qg --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' && test -d '${W}/err_streams_one_name/out' && test -z \"$(ls -A '${W}/err_streams_one_name/out')\"")
+  "rm -rf '${W}/err_streams_one_name' && mkdir -p '${W}/err_streams_one_name/out' && cp '${REF_RG}/forecast/'stream_list.* '${W}/err_streams_one_name/' && sed 's/history[.][$]Y-[$]M-[$]D_[$]h[.][$]m[.][$]s[.]nc/history.nc/' '${REF_RG}/forecast/streams.atmosphere' > '${W}/err_streams_one_name/streams.atmosphere' && grep -q '\"history.nc\"' '${W}/err_streams_one_name/streams.atmosphere' && ${Python3_EXECUTABLE} -I '${T}/expect_error.py' \"stream 'output' writes history.nc at 2026-10-12_01:00:00, a file it wrote before in this run\" '${EXE}' run '${REF_RG}/init/x1.10242.init.nc' '${W}/err_streams_one_name/out' --namelist '${REF_RG}/forecast/namelist.atmosphere' --streams '${W}/err_streams_one_name/streams.atmosphere' --scalars qv,qc,qr,qi,qs,qg --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' && test -d '${W}/err_streams_one_name/out' && entries=$(ls -A '${W}/err_streams_one_name/out') && test -z \"$entries\"")
 add_test(NAME streams_clobber_never COMMAND ${CMAKE_COMMAND} -E env sh -c
   "set -e; d='${W}/streams_clobber_never'; rm -rf \"$d\" && mkdir -p \"$d/out\" && cp '${REF_RG}/forecast/'stream_list.* '${REF_RG}/forecast/streams.atmosphere' \"$d/\" && sed \"s/config_run_duration = .*/config_run_duration = '0_00:10:00'/\" '${REF_RG}/forecast/namelist.atmosphere' > \"$d/namelist.atmosphere\" && grep -q \"'0_00:10:00'\" \"$d/namelist.atmosphere\" && echo keep > \"$d/out/history.2026-10-12_00.00.00.nc\" && '${EXE}' run '${REF_RG}/init/x1.10242.init.nc' \"$d/out\" --namelist \"$d/namelist.atmosphere\" --streams \"$d/streams.atmosphere\" --scalars qv,qc,qr,qi,qs,qg --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' > \"$d/run.log\" 2>&1 && grep -q \"Writing to stream 'output' would clobber file 'history.2026-10-12_00.00.00.nc'\" \"$d/run.log\" && grep -qx keep \"$d/out/history.2026-10-12_00.00.00.nc\" && test -s \"$d/out/diag.2026-10-12_00.00.00.nc\"")
 set_tests_properties(err_streams_one_name streams_clobber_never PROPERTIES FIXTURES_REQUIRED work_dir TIMEOUT 600)
@@ -2340,13 +2340,17 @@ if(CPPMPAS_ENABLE_CUDA)
     endforeach()
     math(EXPR _i "${_i} + 1")
   endforeach()
-  # and the strict flags follow the user's: a CUDA source compiles with them last on nvcc's command line
-  # (and no flag that changes results comes after them; flags.make of the Makefile generators). A line without the
-  # strict flags (a source's own flags, "<object>_FLAGS = ...", which nvcc gets after CUDA_FLAGS) may hold no such flag
-  # at all
-  set(_bad "(fmad[= ]true|use_fast_math|ffast-math|ftz[= ]true|prec-div[= ]false|prec-sqrt[= ]false|ffp-contract=fast|funsafe-math|Ofast)")
-  add_test(NAME cmake_cuda_strict_flags_last COMMAND ${CMAKE_COMMAND} -E env sh -c
-    "f='${CMAKE_BINARY_DIR}/CMakeFiles/cppmpas_cuda.dir/flags.make'; test -s \"$f\" && grep -h -- '--fmad=false' \"$f\" | grep -q -- '-O3 -DNDEBUG.*--fmad=false --ftz=false --prec-div=true --prec-sqrt=true -Xcompiler=-ffp-contract=off' && ! grep -E -- '-ffp-contract=off.*${_bad}' \"$f\" && ! grep -v -- '-Xcompiler=-ffp-contract=off' \"$f\" | grep -E -- '${_bad}'")
+  # and the strict flags follow the user's: every CUDA translation unit of every CUDA target compiles with them, and no
+  # flag assignment of those targets' flags.make (CUDA_FLAGS, CXX_FLAGS, a source's own "<object>_FLAGS", which nvcc
+  # gets after CUDA_FLAGS) holds a flag of the top-level refused-flag pattern (_cppmpas_fp_bad), anywhere on the line
+  # (tests/check_cuda_flags.py)
+  set(_flags_files)
+  foreach(_t cppmpas_cuda cppmpas_fp32_cuda cppmpas_gpu cppmpas_fp32_gpu cppmpas_mpi_gpu)
+    if(TARGET ${_t})
+      list(APPEND _flags_files ${CMAKE_BINARY_DIR}/CMakeFiles/${_t}.dir/flags.make)
+    endif()
+  endforeach()
+  add_test(NAME cmake_cuda_strict_flags_last COMMAND ${PY} ${T}/check_cuda_flags.py "${_cppmpas_fp_bad}" ${_flags_files})
   set_tests_properties(cmake_cuda_strict_flags_last PROPERTIES LABELS gpu)
 else()
   add_test(NAME gpu_backend COMMAND ${GPU} device)
