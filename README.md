@@ -64,8 +64,9 @@ Because the bits are equal, the port's results for exactly the verified configur
   tolerance 0, on one rank, for MW, JW, SC, the LES models, RG and RGCP with their restarts, and the single changes,
   option sets and MYNN sets of both suites. At `058745a`, all 409 FP32 GPU tests passed on one NVIDIA L4 (`sm_89`).
   Earlier commits passed on a Tesla T4 (`sm_75`). [FP32 results](docs/VERIFICATION.md#fp32)
-- **Mutation tests.** The full CPU sweep of 1,184 mutants at `1d7b5d7` killed 1,149. Two survive (601 and 751) and
-  33 are retired. Stale CPU and GPU mutants: TODO(OPM119) (the numbers after the retarget pass).
+- **Mutation tests.** The full CPU sweep of 1,268 live mutants on the 1.1.0 code killed 1,263. Five survive (601, 751,
+  1266, 1269 and the unreachable 1289); 44 are retired. No CPU or GPU mutant is stale. 21 retargeted GPU mutants and
+  mutant 35 have not yet run on a GPU.
   [Mutation results and known gaps](docs/VERIFICATION.md#mutation-tests)
 
 ## Limits
@@ -210,7 +211,7 @@ end. [CUDA test coverage](docs/STATUS.md)
 
 ## Citation
 
-Cite CPPMPAS with its concept DOI, which covers every version: [10.5281/zenodo.24886515](https://doi.org/10.5281/zenodo.24886515) (1.0.1: [10.5281/zenodo.24886516](https://doi.org/10.5281/zenodo.24886516); 1.1.0: TODO, assigned when archived). The citation metadata are in [CITATION.cff](CITATION.cff).
+Cite CPPMPAS with its concept DOI, which covers every version: [10.5281/zenodo.24886515](https://doi.org/10.5281/zenodo.24886515) (1.0.1: [10.5281/zenodo.24886516](https://doi.org/10.5281/zenodo.24886516); 1.1.0: on the Zenodo record of the concept DOI). The citation metadata are in [CITATION.cff](CITATION.cff).
 
 ## License
 

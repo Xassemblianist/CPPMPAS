@@ -2,9 +2,9 @@
 
 The dates below are milestone commit dates.
 
-## 1.1.0 (TODO: release date)
+## 1.1.0 (2026-12-10)
 
-Verified code `058745a` (the release adds only the documents and the version number). 1.1.0 adds the FP32 build to
+Verified code `058745a`. The release commit adds only the documents, the version number, the mutation catalog and tightened test and CI checks; no source file changes, so the GPU proofs of `058745a` stand for it. 1.1.0 adds the FP32 build to
 1.0.1 (its FP64 device code changes only in MYNN's `sm_120` comparison, below, and a host check that the CAM kernel's
 arrays are device-visible before its launch, `9b7ab59`): `cppmpas_fp32` (real = float) and, on CUDA, `cppmpas_fp32_gpu`, bit-identical to
 MPAS-Atmosphere 8.4.2 `PRECISION=single` at tolerance 0 on one rank. [Verification results](docs/VERIFICATION.md)

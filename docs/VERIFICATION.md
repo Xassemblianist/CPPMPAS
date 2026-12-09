@@ -191,19 +191,20 @@ A test counts only if a deliberate one-line bug makes it fail. A mutant is such 
 
 | Set | Mutants | Result | State |
 | --- | ---: | --- | --- |
-| CPU 0-1183, full sweep at `1d7b5d7` | 1,184 | 1,149 killed, 2 survive, 33 retired | Complete at `1d7b5d7` |
-| CPU 1184-1243, added after the sweep | 60 | 60 killed | Each run once, on the branch that added it |
-| CPU 1244-1311, the FP32 branches | 68 | 1307-1311 killed at the merge | 1244-1306 come from the FP32 branches; 12 of them are stale |
-| GPU 0-97 (FP64) at `058745a` | 98 | 76 killed, 1 caught by its fixture (35) | 77 live, 21 stale |
+| CPU 0-1311, full sweep on the 1.1.0 code (source = `058745a`) | 1,312 | 1,263 killed, 5 survive, 44 retired | 1,268 live; 0 stale; one GitHub run per mutant |
+| GPU 0-97 (FP64) at `058745a` | 98 | 76 killed, 1 caught by its fixture (35) | 21 stale at the run; retargeted since (compile-checked), not yet run on a GPU |
 | GPU 98-104 (FP32 and the managed copies) | 7 | 98, 99, 101 killed at `f9646d6` (`sm_120`); 100, 102, 103, 104 killed at `058745a` (`sm_89`); 102 also killed on `sm_120` | All 7 killed |
 
 - **Survivors.** Mutant 601 turns off the writer's branch for the pool fields' input attributes. The fallback writes
   the same values unless an input file's attributes are not the Registry's keys in order. Mutant 751 lowers MYNN's
-  unstable `psih` cap from 0.9 to 0.8. No tested column reaches the cap. Neither is proven equivalent.
-- **Retired.** 28 mutants had no fragment left in the source. 5 were proven equivalent (67, 249, 250, 389, 559).
-  The indices are kept.
-- **Stale.** TODO(OPM119): the CPU and GPU mutants that do not match exactly one source line, after the retarget
-  pass. Most CPU ones were made stale by the FP32 literal rewrites (`0.5 *` became `real(0.5) *`). See [Known gaps](#known-gaps).
+  unstable `psih` cap from 0.9 to 0.8. No tested column reaches the cap. Neither is proven equivalent. Mutants 1266
+  (FP32 MYNN lane rule) and 1269 (an FP32 GF constant) survive the FP32 RGCP checks at 1.1.0; mutant 1289 is
+  unreachable.
+- **Retired.** 44 in all: mutants whose code was removed or whose refusal no longer exists, duplicates, and 6
+  proven equivalent (67, 249, 250, 389, 559, 831). The indices are kept.
+- **Stale.** None: every CPU and GPU fragment matches exactly one source line. 248 CPU mutants made stale by the FP32
+  literal rewrites (`0.5 *` became `real(0.5) *`) and by code moves were retargeted to the same statement or retired,
+  and 21 GPU mutants were retargeted. See [Known gaps](#known-gaps).
 
 ## Speed
 
@@ -245,10 +246,9 @@ was taken at `058745a`, and the FP32 build has no timing.
 | FP32 on `sm_120` | At `058745a` only the instruction checks and the MYNN GPU tests (96 / 96) ran on `sm_120`. The full FP32 GPU set ran there at `f9646d6`, before the two fixes (393 / 408). |
 | FP64 MYNN in 1.0.x on `sm_120` | One `max.f64` instruction in the MYNN device code (above). Fixed in 1.1.0. The A100 proofs of 1.0.x are not affected. |
 | GPU mutant 35 | Caught only by its fixture's failure, not by a target test, so not counted as killed. Its target list lacks the fixture `gpu_dycore_run_RG`. |
-| Stale GPU mutants | TODO(OPM119): the count and list after the retarget pass. |
-| Stale CPU mutants | TODO(OPM119): the count and list after the retarget pass. Mutant 1289 matches but is unreachable. |
+| Retargeted GPU mutants | 3, 11, 13-15, 18, 19, 22, 23, 37, 38, 40, 43-45, 48-50, 53, 63 and 70 were retargeted and compile, but have not run on a GPU since. Mutant 35's target list now names `gpu_dycore_run_RG`; not yet run. |
+| New CPU survivors | 1266 (FP32 MYNN lane rule) and 1269 (an FP32 GF constant) survive the FP32 RGCP checks; they were killed on their branch. Not yet explained. Mutant 1289 matches but is unreachable. |
 | CPU survivors | 601 and 751 survive and are not proven equivalent. |
-| CPU sweep | The full sweep ran at `1d7b5d7`, not at `058745a`. Mutants 1184-1311 were not run again after their merges. |
 | GPU code without a mutant | The UGWP device code and the device code added for RGCPTHA and the MYNN options have no GPU mutant. Their comparisons with the references and the CPU build cover them. |
 | GPU stack check | `stack_fits` refuses a stack reservation larger than a rank's share of the device. It is unit-tested, but no GPU run reaches its call. The managed cache's per-rank limit is unit-tested only. |
 | A 4-rank report check | `mpi_gpu_dycore_RGP4_budget` can fail its report check while its outputs are identical: the 4 ranks' report lines are not single atomic writes, so in the shared log one line can land inside another and the check misses that rank. The GPU runner reruns that test alone once. |
