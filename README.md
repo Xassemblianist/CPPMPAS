@@ -8,7 +8,8 @@ source tree builds `cppmpas` for the CPU with optional OpenMP, `cppmpas_mpi` for
 executables: `cppmpas_fp32` for the CPU and `cppmpas_fp32_gpu` for one GPU. The GPU backend is CUDA.
 
 This page describes CPPMPAS 1.1.0. Its verified code is `058745a`. The release adds only these documents and the
-version number. 1.1.0 is the FP64 code of 1.0 with the FP32 build added.
+version number. 1.1.0 adds the FP32 build to 1.0.1; its FP64 device code changes only in MYNN's `sm_120` comparison and a
+device-visibility check before the CAM launch.
 
 `cppmpas run` reads MPAS initial-condition or restart NetCDF files, `namelist.atmosphere`, and `streams.atmosphere`.
 It also reads lateral-boundary and surface-update files for the configurations that use them. It accepts CDF-1,
@@ -41,8 +42,8 @@ Because the bits are equal, the port's results for exactly the verified configur
   The FP32 build runs fewer configurations than the FP64 build (below).
 - **The preload.** Unmodified MPAS gives different results on Intel and AMD CPUs, because glibc's vector `log`
   uses `rcpps`. The real-data references run with an Intel `libmvec` preload that provides the same vector `log`
-  and `log10` on either vendor; with it, Intel and AMD runs match. The FP32 references preload Intel's 4-lane float
-  functions in the same way.
+  and `log10` on either vendor; with it, Intel and AMD runs match. The FP32 references preload Intel's 4-lane `powf`
+  and 2-lane `log` / `log10` in the same way.
   [Why the preload is part of the reference](docs/STATUS.md)
 - **Several ranks.** MPAS's own results depend on the number of ranks and on the partition. The port matches
   MPAS's own run on the same number of ranks and the same partition.
@@ -64,7 +65,7 @@ Because the bits are equal, the port's results for exactly the verified configur
   option sets and MYNN sets of both suites. At `058745a`, all 409 FP32 GPU tests passed on one NVIDIA L4 (`sm_89`).
   Earlier commits passed on a Tesla T4 (`sm_75`). [FP32 results](docs/VERIFICATION.md#fp32)
 - **Mutation tests.** The full CPU sweep of 1,184 mutants at `1d7b5d7` killed 1,149. Two survive (601 and 751) and
-  33 are retired. 246 later CPU mutants and 21 GPU mutants are stale.
+  33 are retired. Stale CPU and GPU mutants: TODO(OPM119) (the numbers after the retarget pass).
   [Mutation results and known gaps](docs/VERIFICATION.md#mutation-tests)
 
 ## Limits

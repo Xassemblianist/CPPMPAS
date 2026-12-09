@@ -159,7 +159,7 @@ constants); the remaining compile-only physics paths. FP32 breadth equal to FP64
 | Variable resolution | Refused (every single reference has meshDensity 1). |
 | Other mesh sizes with physics | Refused: the 4-lane loop guards were read for x1.10242, x1.40962 and RGL's limited area only. |
 | Scheme-off cases | RGXLW .. RGCPXLSM have FP64 references only. |
-| Options without a single reference | The soundings, the ozone climatology off, the cloud overlap, greenness and microphysics-top options; RGXT, RGCPTHAG, RGV48. |
+| Options without a single reference | Refused: the soundings, the ozone climatology off, the cloud overlap, greenness, microphysics-top and `config_n_microp` options (RGOVL*, RGGRN, RGMPT, RGNMIC); RGV48 and RGV48L are in the variable-resolution row. Accepted with FP64 references only (as in FP64): RG120, RG120L, RGCP120, RGLY, RGXT, RGTHAG, RGCPTHAG. |
 | Open libmvec sites | The sites marked "open" in the table below (BEP / BEM, `init_nazdir_`, `mpas_reconstruct_1d`, the UGWP init routines): no lane rule was read for them from the single executable. |
 
 Verified on the CPU at tolerance 0 (tests/fp32.cmake): RG (mpas842-sgl-rg-002, mesoscale_reference: steps 0-10,
@@ -248,7 +248,7 @@ unrolled copies), and what verifies each:
 | --- | --- | --- |
 | atm_core::atm_compute_mesh_scaling | N4vv_powf x1 | RG/JW (meshDensity 1) |
 | atm_core::atm_initialize_deformation_weights | N4v_cosf x6, N4v_sinf x6 | JW (`3c8c31e`) |
-| atm_time_integration::atm_compute_dyn_tend_work | N4v_cosf x1, N4v_sinf x1 | rule read (`a192159`), term +-0 in all cases |
+| atm_time_integration::atm_compute_dyn_tend_work | N4v_cosf x1, N4v_sinf x1 | rule read (`997dffc`), term +-0 in all cases |
 | atm_time_integration::atm_init_coupled_diagnostics | N4vv_powf x2 | MW (`c55e46d`) |
 | atm_time_integration::atm_recover_large_step_variables_work | N4vv_powf x1 | MW (`c55e46d`) |
 | bl_mynn::bl_mynn_run | N4v_expf x1, N4vv_powf x1 | RGCP (dissipative heating, n >= 4) |
@@ -300,14 +300,14 @@ unrolled copies), and what verifies each:
 | mp_radar::radar_init | N2v_exp x48, N2v_log x12, N4v_expf x3 | RG |
 | mp_wsm6::mp_wsm6_run | N4v_expf x4, N4v_logf x4 | RG |
 | mp_wsm6::refl10cm_wsm6 | N2v_log10 x2 | RG |
-| pedotransfersr2006mod::pedotransfersr2006 | N4v_logf x2, N4vv_powf x1 | RGNMA .. RGNMH (`soil` 2-3); rule not read separately |
+| pedotransfersr2006mod::pedotransfersr2006 | N4v_logf x2, N4vv_powf x1 | RGNMA .. RGNMH (`soil` 3 with `pedo` 1); rule not read separately |
 | resistanceabovecanopymostmod::resistanceabovecanopymost | N4v_logf x1 | RGNMP |
 | resistancebaregroundmostmod::resistancebaregroundmost | N4v_logf x1 | RGNMP |
 | sf_mynn::sf_mynn_init | N4v_atanf x3, N4v_logf x7, N4vv_powf x7 | RGCP |
 | sf_mynn::sf_mynn_run | N4vv_powf x2 | RGCP |
 | sf_sfclayrev::sf_sfclayrev_init | N4v_atanf x3, N4v_logf x7, N4vv_powf x7 | RG |
 | sf_sfclayrev::sf_sfclayrev_run | N4vv_powf x2 | RG |
-| snowthermalpropertymod::snowthermalproperty | N4vv_powf x1 | RGNMA .. RGNMH (`tksno` 2-5); rule not read separately |
+| snowthermalpropertymod::snowthermalproperty | N4vv_powf x1 | RGNMA .. RGNMH (the `pow` in `tksno` 5); rule not read separately |
 | soilwatermainmod::soilwatermain | N4v_expf x1 | RGNMP |
 | ugwp_conv_init::init_conv_gws | N4v_cosf x1, N4v_sinf x1 | open |
 | ugwp_fjet_init::init_fjet_gws | N4v_cosf x1, N4v_sinf x1 | open |

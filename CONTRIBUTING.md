@@ -114,7 +114,7 @@ gh run list --workflow cpu_suite.yml -L 1
 
 The run fails if any test fails or does not run. The `summary` artifact lists the counts per label and every
 failing test. GPU tests exit 77 and count as skipped on the CPU build. One workflow run takes at most
-256 test jobs (GitHub's matrix limit). With the FP32 tests the `all` plan is larger (339 jobs at `058745a`), so a
+256 test jobs (GitHub's matrix limit). With the FP32 tests the `all` plan is larger (315 jobs at `058745a`), so a
 dispatch or a push to `main` with all tests fails without running them; run the full suite through
 `tools/ci/ci_submit.sh`, which splits the plan into runs of at most 256 jobs (`tools/ci/split_plan.py`) and merges
 their summaries.

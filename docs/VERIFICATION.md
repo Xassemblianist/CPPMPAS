@@ -16,7 +16,7 @@ difference from a pinned MPAS executable**. Comparisons use tolerance 0, and `-0
 | FP32 build | The same target with `PRECISION=single` (MPAS's default precision) |
 | Compiler and system | gfortran 14.2, Debian 13, glibc 2.41 |
 | Ranks | One, except the FP64 `*p2` / `*p4` references, which are MPAS's own runs on 2 or 4 ranks |
-| Preload | Intel `libmvec` in the real-data references: vector `log` and `log10` (FP64), the 4-lane float functions (FP32) |
+| Preload | Intel `libmvec`: vector `log` and `log10` in the real-data FP64 references; `ci/mvec_intel_r4` (4-lane `powf`, 2-lane `log` / `log10`, the rsqrtps / rcpps functions) in every FP32 reference |
 | Record | Each archive's `provenance.json`; checksums in the [reference index](REFERENCES.md) |
 
 The claim covers these two executables, not every build of the source. Another compiler or other flags change MPAS's
@@ -25,8 +25,8 @@ own bits. CPPMPAS builds the two precisions as separate executables: `cppmpas` a
 
 ## CPU
 
-The full CPU workflow on `058745a` ran as one plan of 339 test jobs, split into two runs because GitHub accepts at
-most 256 jobs per run: [47775619863](https://github.com/Xassemblianist/CPPMPAS/actions/runs/47775619863) (171 jobs)
+The full CPU workflow on `058745a` has a plan of 315 test jobs, more than the 256 GitHub accepts per run, so it ran
+as two runs, each planned for its half of the tests: [47775619863](https://github.com/Xassemblianist/CPPMPAS/actions/runs/47775619863) (171 jobs)
 and [47775638822](https://github.com/Xassemblianist/CPPMPAS/actions/runs/47775638822) (168 jobs). Both passed. No
 CPU test failed, was skipped, or did not run.
 
@@ -99,9 +99,10 @@ instructions on `sm_120` at `058745a` (above).
 ## FP32
 
 The FP32 build is compared at tolerance 0 with MPAS-Atmosphere 8.4.2 built with
-`make gfortran CORE=atmosphere PRECISION=single`, with the Intel `libmvec` preload of its 4-lane float functions
-(cppmpas-data `ci/mvec_intel_r4`). The single-precision references are the `mpas842-sgl-*` releases of the
-[reference index](REFERENCES.md#single-precision-references). Their AMD and Intel runs are identical. How the build
+`make gfortran CORE=atmosphere PRECISION=single`, with the Intel `libmvec` preload cppmpas-data `ci/mvec_intel_r4` (4-lane
+`powf`, 2-lane `log` / `log10`, the rsqrtps / rcpps functions). The single-precision references are the `mpas842-sgl-*` releases of the
+[reference index](REFERENCES.md#single-precision-references). For 33 of the 48 an AMD and an Intel run are identical (refcompare); the other
+15 record no such run. How the build
 reproduces MPAS single is in [the FP32 plan](FP32_PLAN.md).
 
 | Executable | Backend | CMake |
@@ -109,7 +110,8 @@ reproduces MPAS single is in [the FP32 plan](FP32_PLAN.md).
 | `cppmpas_fp32` | CPU, real = float | `CPPMPAS_FP32` (default ON) |
 | `cppmpas_fp32_gpu` | CUDA, real = float | `CPPMPAS_FP32_GPU` (default ON) with `CPPMPAS_ENABLE_CUDA` |
 
-The FP64 executables are built from the same sources and are unchanged by the FP32 build.
+The FP64 executables are built from the same sources and do not depend on the `CPPMPAS_FP32` / `CPPMPAS_FP32_GPU`
+options.
 
 **CPU.** Every case below passes at tolerance 0 in the full CPU workflow at `058745a` (runs 47775619863 and
 47775638822, above).
@@ -121,16 +123,18 @@ The FP64 executables are built from the same sources and are unchanged by the FP
 | `convection_permitting` | RGCP, RGCP24, RGCPR; the single changes RGCPKF, RGCPTDK, RGCPNTK, RGCPNMP, RGCPCFT, RGCPTHA, RGCPCAM, RGCPYSU, RGCPYSO; the option sets RGCPOV, RGCPOFF, RGCPSST, RGCPRE, RGCPRRE; the limited area RGCPL, RGCPLR; the MYNN sets RGMYL, RGMYP, RGMYM, RGMYB, RGMYC, RGMYT, RGMY2 |
 | Column checks | `fp32_thompson_column`, `fp32_mynn_column`, `fp32_cam_column` (MPAS's own scheme code built with MPAS single's flags) |
 
-**CUDA.** Every CPU FP32 test of a real-data case has a GPU twin (`gpu_<name>`). The steps and init blocks are also
-compared with the CPU FP32 run's (`gpu_fp32_*_vs_cpu`). The checks: `gpu_libm_fp32` (the float libm on the device
-against the host), `gpu_no_fp_minmax_fp32` (no float `min` / `max` instruction), `gpu_no_approx_fp32` (no
-approximate PTX instruction) and `gpu_cmp32_fp32` (the float comparisons on the device against the host, bit for
-bit). There are 409 FP32 GPU tests.
+**CUDA.** Every CPU FP32 test of a real-data case and of SCLES / SCTKE has a GPU twin (`gpu_<name>`); MW, JW and
+SC have their own GPU tests. The steps and init blocks are also compared with the CPU FP32 run's
+(`gpu_fp32_*_vs_cpu`). The checks: `gpu_device_fp32` (the kernels run on the device), `gpu_libm_fp32` (the float
+libm on the device against the host), `gpu_cmp32_fp32` (the float comparisons on the device against the host, bit
+for bit), `gpu_no_fp_minmax_fp32` (no float `min` / `max` instruction), `gpu_no_approx_fp32` (no approximate PTX
+instruction) and `gpu_host_libm_fp32` (the host code imports no float libm function). There are 409 FP32 GPU tests:
+6 checks, 34 MW / JW / SC tests, 14 SCLES / SCTKE twins and 355 real-data twins.
 
 | GPU | Commit | Tests | Result |
 | --- | --- | --- | --- |
 | NVIDIA L4 (`sm_89`), Colab, driver 580.82.07, nvcc 13.0.88 | `058745a` | All 409 FP32 GPU tests | **409 / 409**, no bit difference; GPU mutants 100, 102, 103, 104 killed |
-| Tesla T4 (`sm_75`), Colab, driver 580.82.07, nvcc 13.0.88 | `be287fd`, `3a8c0b2` (before the merge) | MW, JW, SC (39 GPU tests: 5 checks, 34 case tests); MW, JW, SC with RG, RGR, RG24, RGCP, RGCP24, RGCPR, the single changes and option sets of `mesoscale_reference` and the LES models SCLES, SCTKE (257 GPU tests: 5 checks, 34 MW / JW / SC tests, 218 twins; with 6 CPU fixtures 263 ctest entries) | 39 / 39 and 257 / 257, no bit difference |
+| Tesla T4 (`sm_75`), Colab, driver 580.82.07, nvcc 13.0.88 | `be287fd`, `3a8c0b2` (before the merge) | MW, JW, SC (39 GPU tests: 5 checks, 34 case tests); MW, JW, SC with RG, RGR, RG24, RGCP, RGCP24, RGCPR, the `mesoscale_reference` single changes of that commit (not RGCAM, then refused, nor RGMYNN, added later), its option sets, RGDT, RGDEF, RGURB, RGL, RGLR and the LES models SCLES, SCTKE (257 GPU tests: 5 checks, 34 MW / JW / SC tests, 218 twins; with 6 CPU fixtures 263 ctest entries) | 39 / 39 and 257 / 257, no bit difference |
 | RTX PRO 6000 Blackwell (`sm_120`), driver 620.70.06, nvcc 13.0.88 | `058745a` | `gpu_no_fp_minmax_fp32`, `gpu_no_fp_minmax`, `gpu_cmp32_fp32`; GPU mutant 102; the MYNN GPU tests (44 FP32, 52 FP64) | 3 / 3 passed (0 float and 0 FP64 `min` / `max` instructions); mutant 102 killed; **96 / 96** MYNN GPU tests, no bit difference (`CPPMPAS_RRTMG_CHUNK=1024`, below) |
 | RTX PRO 6000 Blackwell (`sm_120`), Colab G4, driver 580.82.07, nvcc 13.0.88 | `f9646d6` (before the fixes) | 408 FP32 GPU tests | 393 / 408, no bit difference; two defects, fixed in `058745a` (below) |
 
@@ -198,8 +202,8 @@ A test counts only if a deliberate one-line bug makes it fail. A mutant is such 
   unstable `psih` cap from 0.9 to 0.8. No tested column reaches the cap. Neither is proven equivalent.
 - **Retired.** 28 mutants had no fragment left in the source. 5 were proven equivalent (67, 249, 250, 389, 559).
   The indices are kept.
-- **Stale.** 246 CPU mutants and 21 GPU mutants do not match exactly one source line. Most CPU ones were made stale
-  by the FP32 literal rewrites (`0.5 *` became `real(0.5) *`). See [Known gaps](#known-gaps).
+- **Stale.** TODO(OPM119): the CPU and GPU mutants that do not match exactly one source line, after the retarget
+  pass. Most CPU ones were made stale by the FP32 literal rewrites (`0.5 *` became `real(0.5) *`). See [Known gaps](#known-gaps).
 
 ## Speed
 
@@ -241,8 +245,8 @@ was taken at `058745a`, and the FP32 build has no timing.
 | FP32 on `sm_120` | At `058745a` only the instruction checks and the MYNN GPU tests (96 / 96) ran on `sm_120`. The full FP32 GPU set ran there at `f9646d6`, before the two fixes (393 / 408). |
 | FP64 MYNN in 1.0.x on `sm_120` | One `max.f64` instruction in the MYNN device code (above). Fixed in 1.1.0. The A100 proofs of 1.0.x are not affected. |
 | GPU mutant 35 | Caught only by its fixture's failure, not by a target test, so not counted as killed. Its target list lacks the fixture `gpu_dycore_run_RG`. |
-| Stale GPU mutants | 21 of 0-97 do not match exactly one source line at `058745a` (3 and 38 match two, 63 three, the rest none): 3, 11, 13, 14, 15, 18, 19, 22, 23, 37, 38, 40, 43, 44, 45, 48, 49, 50, 53, 63, 70. Six of them (18, 19, 22, 23, 37, 45) were made stale by the FP32 literal rewrites. |
-| Stale CPU mutants | 246 do not match exactly one source line: 7 of 1.0 (398, 540, 1072, 1134, 1165, 1166, 1194), 227 of 0-1243 made stale by the FP32 literal rewrites, and 12 of the FP32 block (1249, 1259, 1260, 1270, 1271, 1273-1278, 1291). Mutant 1289 matches but is unreachable. A retarget pass is open. |
+| Stale GPU mutants | TODO(OPM119): the count and list after the retarget pass. |
+| Stale CPU mutants | TODO(OPM119): the count and list after the retarget pass. Mutant 1289 matches but is unreachable. |
 | CPU survivors | 601 and 751 survive and are not proven equivalent. |
 | CPU sweep | The full sweep ran at `1d7b5d7`, not at `058745a`. Mutants 1184-1311 were not run again after their merges. |
 | GPU code without a mutant | The UGWP device code and the device code added for RGCPTHA and the MYNN options have no GPU mutant. Their comparisons with the references and the CPU build cover them. |

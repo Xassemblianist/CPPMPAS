@@ -155,4 +155,4 @@ python3 -I tools/mpas_compare.py "$ref32/forecast" "$out32"
 
 Expect `SAME 5 file(s), 702 variable(s)`. The FP32 build reads the float RRTMG tables from the same `--rrtmg`
 directory. On CUDA, `build-cuda/cppmpas_fp32_gpu` takes the same arguments. The FP32 build runs on one rank only and
-refuses every configuration without a single-precision reference. [FP32 limits](VERIFICATION.md#fp32)
+refuses the configurations listed in its limits; a few are accepted with FP64 references only, as in FP64. [FP32 limits](VERIFICATION.md#fp32)
