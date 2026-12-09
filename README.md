@@ -2,12 +2,14 @@
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24886515.svg)](https://doi.org/10.5281/zenodo.24886515)
 
-CPPMPAS is a C++20 port of MPAS-Atmosphere v8.4.2 in FP64 (`PRECISION=double`). One source tree builds `cppmpas`
-for the CPU with optional OpenMP, `cppmpas_mpi` for several MPI ranks on the CPU, `cppmpas_gpu` for one NVIDIA
-GPU, and `cppmpas_mpi_gpu` for several ranks on a GPU. The GPU backend is CUDA.
+CPPMPAS is a C++20 port of MPAS-Atmosphere v8.4.2 in FP64 (`PRECISION=double`) and FP32 (`PRECISION=single`). One
+source tree builds `cppmpas` for the CPU with optional OpenMP, `cppmpas_mpi` for several MPI ranks on the CPU,
+`cppmpas_gpu` for one NVIDIA GPU, and `cppmpas_mpi_gpu` for several ranks on a GPU. The FP32 build makes separate
+executables: `cppmpas_fp32` for the CPU and `cppmpas_fp32_gpu` for one GPU. The GPU backend is CUDA.
 
-This page describes CPPMPAS 1.0.1, the FP64 release (1.0.0 with archive metadata). Its verified code is `01e9511`; the tag adds only these
-documents and the version number.
+This page describes CPPMPAS 1.1.0. Its verified code is `058745a`. The release adds only these documents and the
+version number. 1.1.0 adds the FP32 build to 1.0.1; its FP64 device code changes only in MYNN's `sm_120` comparison and a
+device-visibility check before the CAM launch.
 
 `cppmpas run` reads MPAS initial-condition or restart NetCDF files, `namelist.atmosphere`, and `streams.atmosphere`.
 It also reads lateral-boundary and surface-update files for the configurations that use them. It accepts CDF-1,
@@ -15,8 +17,9 @@ CDF-2 and CDF-5 inputs and writes history, diagnostics and restart streams in CD
 writes `restart_timestamp`.
 
 CPPMPAS follows the same statement-by-statement method as its sister project, CPPWRF, a port of WRF-ARW v4.8.0.
-CPPWRF v1.6.1 passed 465 CUDA FP64 checks and 63 CUDA FP32 identity checks on Colab G4, and all 40 CPU CI jobs.
-CPPWRF v1.6.0 passed 567 CPU suite checks (519 FP64 and 48 FP32). [CPPWRF verification results](https://github.com/Xassemblianist/CPPWRF#how-it-is-verified)
+The full CPU CI of the CPPWRF v1.8.1 release commit passed 1,037 suite checks (1,035 of them against WRF at
+tolerance 0). Its GPU proof of v1.8.0 on a Colab A100 passed 695 of 695 CUDA FP64 and 248 of 248 CUDA FP32 identity
+checks. [CPPWRF v1.8.1 release notes](https://github.com/Xassemblianist/CPPWRF/releases/tag/v1.8.1)
 
 ## What is claimed
 
@@ -26,37 +29,44 @@ unexplained bit of difference from a pinned MPAS executable**. Every compared va
 
 The reference recipe is MPAS-Atmosphere v8.4.2's own `gfortran` Makefile target with MPAS's own flags
 (`PRECISION=double`: `-O3 -fdefault-real-8 -fdefault-double-8`), built with gfortran 14.2 in a Debian 13 container
-(glibc 2.41) whose image and package snapshot are pinned, with nothing tuned. Tolerance 0 is the one test of a port
+(glibc 2.41) whose image and package snapshot are pinned, with nothing tuned. The FP32 reference is the same target
+built with `PRECISION=single`. Tolerance 0 is the one test of a port
 that needs no judgment, because any tolerance can hide a real error behind the growth of rounding differences.
 Because the bits are equal, the port's results for exactly the verified configurations are MPAS's results.
 
-- **One executable, not every build.** The port follows the code that this compiler generated, including which
-  loops call the 2-lane `libmvec` routines. Another compiler or other flags change MPAS's own bits, and the port
+- **One executable per precision, not every build.** The port follows the code that this compiler generated,
+  including which loops call the 2-lane (FP32: 4-lane) `libmvec` routines. Another compiler or other flags change MPAS's own bits, and the port
   does not match that build.
-- **Double precision.** MPAS's default build is single precision. An FP32 identity build is in progress and is
-  not part of 1.0.
+- **Two precisions, two executables.** `cppmpas` matches MPAS built with `PRECISION=double`. `cppmpas_fp32`
+  matches MPAS built with `PRECISION=single`, MPAS's default. Each is compared with its own reference executable.
+  The FP32 build runs fewer configurations than the FP64 build (below).
 - **The preload.** Unmodified MPAS gives different results on Intel and AMD CPUs, because glibc's vector `log`
   uses `rcpps`. The real-data references run with an Intel `libmvec` preload that provides the same vector `log`
-  and `log10` on either vendor; with it, Intel and AMD runs match.
+  and `log10` on either vendor; with it, Intel and AMD runs match. The FP32 references preload Intel's 4-lane `powf`
+  and 2-lane `log` / `log10` in the same way.
   [Why the preload is part of the reference](docs/STATUS.md)
 - **Several ranks.** MPAS's own results depend on the number of ranks and on the partition. The port matches
   MPAS's own run on the same number of ranks and the same partition.
 
 ## Status
 
-- **CPU.** At `01e9511`, the CPU workflow passed all 4,946 CPU tests (run 47456695388). Every reference comparison
-  uses tolerance 0. [Verification results](docs/VERIFICATION.md) · [Reference releases](docs/REFERENCES.md)
+- **CPU.** At `058745a`, the CPU workflow passed all 5,307 CPU tests, FP64 and FP32 (runs 47775619863 and
+  47775638822, one plan in two parts). Every reference comparison uses tolerance 0.
+  [Verification results](docs/VERIFICATION.md) · [Reference releases](docs/REFERENCES.md)
 - **MPI.** `cppmpas_mpi` runs the CPU build on several ranks. The verified runs use 2 and 4 ranks and match MPAS's
   own runs on the same number of ranks at tolerance 0. Only 2 and 4 ranks are accepted, and on 2 ranks only the
-  configurations the 2-rank references run. The 4,946 CPU tests include these.
-- **CUDA.** At `01e9511`, all 2,500 one-rank GPU tests passed on one NVIDIA A100-SXM4-40GB (`sm_80`), and 82 of
-  the 83 live GPU mutants were killed.
-  [Verification results](docs/VERIFICATION.md)
-- **MPI with CUDA.** `cppmpas_mpi_gpu` runs MW, JW and SC (without restart) and RG's options on 2 and 4 ranks and
-  RGCP on 4 ranks, with every rank on one GPU. At `01e9511`, all 70 tests passed on one
-  A100-SXM4-40GB.
+  configurations the 2-rank references run. The 5,307 CPU tests include these.
+- **CUDA.** At `058745a`, all 2,500 one-rank FP64 GPU tests passed on one NVIDIA A100-SXM4-40GB (`sm_80`), and 76
+  of the 77 live FP64 GPU mutants were killed. [Verification results](docs/VERIFICATION.md)
+- **MPI with CUDA.** `cppmpas_mpi_gpu` runs MW, JW and SC (without restart) and RG, RG24 and RGR24 (`mesoscale_reference`
+  with its own schemes) on 2 and 4 ranks and RGCP on 4 ranks, with every rank on one GPU. At `058745a`, all 70 tests passed on one A100-SXM4-40GB.
+- **FP32.** `cppmpas_fp32` and `cppmpas_fp32_gpu` are bit-identical to MPAS 8.4.2 `PRECISION=single` at
+  tolerance 0, on one rank, for MW, JW, SC, the LES models, RG and RGCP with their restarts, and the single changes,
+  option sets and MYNN sets of both suites. At `058745a`, all 409 FP32 GPU tests passed on one NVIDIA L4 (`sm_89`).
+  Earlier commits passed on a Tesla T4 (`sm_75`). [FP32 results](docs/VERIFICATION.md#fp32)
 - **Mutation tests.** The full CPU sweep of 1,184 mutants at `1d7b5d7` killed 1,149. Two survive (601 and 751) and
-  33 are retired. [Mutation results and known gaps](docs/VERIFICATION.md#mutation-tests)
+  33 are retired. Stale CPU and GPU mutants: TODO(OPM119) (the numbers after the retarget pass).
+  [Mutation results and known gaps](docs/VERIFICATION.md#mutation-tests)
 
 ## Limits
 
@@ -64,9 +74,14 @@ Because the bits are equal, the port's results for exactly the verified configur
   240-48 km). No larger mesh is in the test suite.
 - **Ranks.** Only 2 and 4 MPI ranks. A variable-resolution mesh runs on one rank only.
 - **GPUs.** One GPU. No run has used several GPUs. HIP is not supported.
-- **Combinations.** Scheme and option changes are verified one at a time. The startup checks refuse every
-  unverified value and combination. [Case catalog and configuration limits](docs/STATUS.md)
-- **Precision.** FP64 only.
+- **Combinations.** Scheme and option changes are verified one at a time. The startup checks refuse the
+  unverified values and combinations, except two documented kinds: a verified change on another quasi-uniform mesh
+  size, and the free clock and time-step options with a verified change. [Case catalog and configuration limits](docs/STATUS.md)
+- **FP32.** One rank only. No variable-resolution mesh, no physics suite on another mesh size than x1.10242,
+  x1.40962 or RGL's limited area, and no `off` scheme other than the convection, the GWDO and the cloud fraction.
+  [FP32 refusals](docs/VERIFICATION.md#fp32)
+- **Sandboxed runtimes.** Under a sandboxed container runtime such as gVisor, one managed allocation of 2 GiB or more
+  can hang. Set `CPPMPAS_RRTMG_CHUNK=1024` there; the results are unchanged. [Known gaps](docs/VERIFICATION.md#known-gaps)
 - **Initialization.** `init_atmosphere` is not ported. Use MPAS's own; CPPMPAS reads its files unchanged.
 
 ## Quick build
@@ -84,7 +99,9 @@ cmake --build build-cuda --parallel
 ```
 
 Set `-DCPPMPAS_OPENMP=ON` for OpenMP on the CPU and `-DCPPMPAS_MPI=ON` to also build `cppmpas_mpi`. With both
-`CPPMPAS_MPI` and `CPPMPAS_ENABLE_CUDA`, the build also makes `cppmpas_mpi_gpu`.
+`CPPMPAS_MPI` and `CPPMPAS_ENABLE_CUDA`, the build also makes `cppmpas_mpi_gpu`. `CPPMPAS_FP32` (default ON) builds
+`cppmpas_fp32`, and `CPPMPAS_FP32_GPU` (default ON) with CUDA builds `cppmpas_fp32_gpu`. CMake refuses an FP32 MPI
+build.
 `CMAKE_CUDA_ARCHITECTURES` defaults to `native`.
 
 Run a published MPAS case and compare the output at tolerance 0. [Quick start](docs/QUICKSTART.md)
@@ -92,9 +109,10 @@ Run a published MPAS case and compare the output at tolerance 0. [Quick start](d
 ## What is ported
 
 The table gives representative verification cases. Release tags point to the [reference catalog](docs/REFERENCES.md).
-At `01e9511`, the CPU build matches every case in the table (run 47456695388). The CUDA build has GPU tests for
-every row except RGXT, RGCPTHAG and the 4-rank RGTHAGP4, and at `01e9511` it matches every case it tests. The MPI
-row is the CPU build, and the MPI with CUDA row lists what `cppmpas_mpi_gpu` runs.
+The table is the FP64 build. At `058745a`, the CPU build matches every case in the table (runs 47775619863 and
+47775638822). The CUDA build has GPU tests for every row except RGXT, RGCPTHAG and the 4-rank RGTHAGP4, and at
+`058745a` it matches every case it tests. The MPI row is the CPU build, and the MPI with CUDA row lists what
+`cppmpas_mpi_gpu` runs. The FP32 cases are listed under [FP32 results](docs/VERIFICATION.md#fp32).
 
 | Capability | Verified configuration | Case and reference release |
 | --- | --- | --- |
@@ -143,13 +161,13 @@ row is the CPU build, and the MPI with CUDA row lists what `cppmpas_mpi_gpu` run
 | Idealized meshes | Mountain wave, baroclinic wave and supercell | MW (`mpas842-dbl-mw-001`), JW (`mpas842-dbl-jw-001`), SC (`mpas842-dbl-sc-001`) |
 | Namelist and output streams | MPAS-generated defaults, with tested changes to time step and start time. History, diagnostics and restart output | RGDEF (`mpas842-dbl-rgdef-001`), RGDT (`mpas842-dbl-rgdt-001`) |
 | Clock | A leap-year run across February 29 that ends by `config_stop_time`, and a restart whose start time comes from `restart_timestamp` (`config_start_time = 'file'`); a run past 24 h with a 588 s time step (the physics clock modulo one day) | RGLY (`mpas842-dbl-rgly-001`), RGXT (`mpas842-dbl-rgxt-001`) |
-| Restart | Mountain wave and `mesoscale_reference`, including the supported single-scheme overrides | MW (`mpas842-dbl-mw-001`), RGR24 (`mpas842-dbl-rgr24-001`), RGNMP (`mpas842-dbl-rgnmp-001`) |
+| Restart | Mountain wave and `mesoscale_reference`, and the single-scheme changes and option sets with a restart reference (the restarts STATUS lists as refused stay refused) | MW (`mpas842-dbl-mw-001`), RGR24 (`mpas842-dbl-rgr24-001`), RGNMP (`mpas842-dbl-rgnmp-001`) |
 | Limited-area restart | Restart of RGL and RGCPL from 09:00, between two boundary records (`lbc_in` with `reference_time`) | RGLR (`mpas842-dbl-rglr-001`), RGCPLR (`mpas842-dbl-rgcplr-001`) |
 | `convection_permitting` restart | Restart from RGCP24’s 12:10 checkpoint with its options and Thompson tables, and from RGCPRE’s with `config_microp_re = true` | RGCPR (`mpas842-dbl-rgcpr-001`), RGCPRRE (`mpas842-dbl-rgcprre-001`) |
 | Incremental analysis update | `config_IAU_option = 'on'` with the default 6 h window, a 12 h forecast and a restart inside the window | RGIAU (`mpas842-dbl-rgiau-001`) |
 | LES models | `config_les_model = '3d_smagorinsky'`, and `'prognostic_1.5_order'` with the `tke` scalar, specified surface fluxes and `config_mix_scalars`, on the supercell; restart from the 00:30:03 checkpoint | SCLES (`mpas842-dbl-scles-001`), SCTKE (`mpas842-dbl-sctke-001`) |
 | Soundings | `config_sounding_interval` with the stations of `sounding_locations.txt`, text files byte for byte, with `mesoscale_reference` (its own schemes or Kain-Fritsch) and `convection_permitting` and the other options at their defaults | RGSND (`mpas842-dbl-rgsnd-001`), RGKFSND (`mpas842-dbl-rgkfsnd-001`), RGCPSND (`mpas842-dbl-rgcpsnd-001`) |
-| Several MPI ranks | `cppmpas_mpi` on 2 or 4 ranks: MW, JW and SC, and MW's restart; RG with `mesoscale_reference`, its single scheme changes and restart; the override sets with either suite; RGCP with `convection_permitting` and its restart; RGL and RGLR; CAM, OML, IAU and soundings; RGTHAG's GOCART init. CPU build | RGP2, RGP4 (`mpas842-dbl-rgp{2,4}-001`), RGR24P4 (`mpas842-dbl-rgr24p4-001`), RGCPRP4 (`mpas842-dbl-rgcprp4-001`), RGLRP4 (`mpas842-dbl-rglrp4-001`) and the other `*p2` / `*p4` releases |
+| Several MPI ranks | `cppmpas_mpi` on 4 ranks: MW, JW and SC, and MW's restart; RG with `mesoscale_reference`, its restart and the single scheme changes not verified on one rank only; the override sets with either suite; RGCP with `convection_permitting` and its restart; RGL and RGLR; CAM, OML, IAU, the soundings of RGSND and RGCPSND; RGTHAG's GOCART init. On 2 ranks only what the 2-rank references run (MW, JW, SC, RG, RG24, RGR24). CPU build | RGP2, RGP4 (`mpas842-dbl-rgp{2,4}-001`), RGR24P4 (`mpas842-dbl-rgr24p4-001`), RGCPRP4 (`mpas842-dbl-rgcprp4-001`), RGLRP4 (`mpas842-dbl-rglrp4-001`) and the other `*p2` / `*p4` releases |
 | MPI with CUDA | `cppmpas_mpi_gpu` on 2 or 4 ranks that share one GPU: MW, JW and SC without restart; RG, RG24 and RGR24; RGCP on 4 ranks. Every other several-rank configuration is refused there | RGP2, RGP4 (`mpas842-dbl-rgp{2,4}-001`), RGR24P2, RGR24P4 (`mpas842-dbl-rgr24p{2,4}-001`), RGCPP4 (`mpas842-dbl-rgcpp4-001`) |
 | GPU suite | One NVIDIA GPU. The suite includes steps, forecasts and restarts, and a sweep with delayed kernel launches | RGTHA (`mpas842-dbl-rgtha-001`), RG24 (`mpas842-dbl-rg24-001`), RGR24 (`mpas842-dbl-rgr24-001`) |
 
@@ -158,7 +176,7 @@ verify a complete set of switches, and RGCPSST, RGCPOV and RGCPOFF the same sets
 
 ## Speed
 
-Correctness has priority, and the timing record is small. The one measurement with MPAS and CPPMPAS on the same
+Correctness has priority, and the timing record is small. All timings are FP64. The one measurement with MPAS and CPPMPAS on the same
 machine is RG24 on the 10,242-cell mesh at `3ca63da`, on a VM with 24 CPU cores and one NVIDIA RTX PRO 6000
 Blackwell. There the GPU was 4.06 times as fast as MPAS on one rank, and MPAS on 24 ranks was 2.84 times as fast as
 the GPU. On the 40,962-cell mesh only CPPMPAS was timed on one A100, so no MPAS comparison is given for it.
@@ -170,8 +188,9 @@ the GPU. On the 40,962-cell mesh only CPPMPAS was timed on one A100, so no MPAS 
 - [Case catalog](docs/STATUS.md) lists the results and refused configurations.
 - [Reference releases](docs/REFERENCES.md) lists the data, mesh sizes and archive checksums.
 - [Verification results](docs/VERIFICATION.md) records the measured runs, the mutation tests and the known gaps.
+- [FP32 plan](docs/FP32_PLAN.md) explains how the FP32 build reproduces MPAS single precision, and what is left.
 - [Timing report](tools/timing/README.md) gives the timing method and conditions.
-- [1.0 scope](docs/ROADMAP_1.0.md) says what 1.0 contains and what comes after it.
+- [1.0 scope](docs/ROADMAP_1.0.md) says what 1.0 contained.
 - [Changelog](CHANGELOG.md) lists the changes by date.
 - [Contributing](CONTRIBUTING.md) covers local tests and the maintainer CI workflow.
 
@@ -181,8 +200,9 @@ The split-explicit solver preserves the order of edge sums on MPAS’s unstructu
 uses MPAS wrappers and the pinned MMM-physics versions. Shared CPPWRF kernels take MPAS constants where needed,
 including gravity of 9.80616 m s⁻². [Shared code ledger](SHARED_WITH_CPPWRF.md)
 
-CPU and CUDA builds use strict floating-point settings. CUDA uses device ports of the reference’s glibc math and
-preserves the reference’s min/max operand order. The dycore, physics, radiation and diagnostics kernels run on
+CPU and CUDA builds use strict floating-point settings. CUDA uses device ports of the reference’s glibc math, in
+double and in float, and preserves the reference’s min/max operand order. The FP32 device code makes its float
+comparisons in the integer domain, so that no compiler folds them into a float `min` / `max` instruction. The dycore, physics, radiation and diagnostics kernels run on
 the GPU. Physics initialization, scalar setup and stream I/O run on the host. CUDA pools managed allocations
 and uses a chunked device buffer for column work. Ranks that share a GPU each keep to their share of its memory.
 Where the device supports concurrent managed access, `AsyncRegion` queues kernels on one stream and waits at the
@@ -190,7 +210,7 @@ end. [CUDA test coverage](docs/STATUS.md)
 
 ## Citation
 
-Cite CPPMPAS with its concept DOI, which covers every version: [10.5281/zenodo.24886515](https://doi.org/10.5281/zenodo.24886515) (1.0.1: [10.5281/zenodo.24886516](https://doi.org/10.5281/zenodo.24886516)). The citation metadata are in [CITATION.cff](CITATION.cff).
+Cite CPPMPAS with its concept DOI, which covers every version: [10.5281/zenodo.24886515](https://doi.org/10.5281/zenodo.24886515) (1.0.1: [10.5281/zenodo.24886516](https://doi.org/10.5281/zenodo.24886516); 1.1.0: TODO, assigned when archived). The citation metadata are in [CITATION.cff](CITATION.cff).
 
 ## License
 

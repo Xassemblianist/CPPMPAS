@@ -1,6 +1,7 @@
 # Port status and verification cases
 
-These cases document FP64 comparisons with MPAS-Atmosphere 8.4.2 at tolerance 0.
+These cases document FP64 comparisons with MPAS-Atmosphere 8.4.2 at tolerance 0. The FP32 build and its cases are
+described in the FP32 bullet below.
 The reference uses gfortran 14.2 with `-O3 -fdefault-real-8 -fdefault-double-8` on glibc 2.41 and one rank
 (the MPI cases: MPAS's own runs on as many ranks).
 The real-data references use the Intel `libmvec` preload.
@@ -14,7 +15,7 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   builds match `mpas842-dbl-rg24-001` bit for bit across all 19 history, diagnostics and restart files and
   all 2168 variables. The comparison excludes only the value of the random `file_id` global attribute.
   It compares the attribute's presence, type and position, and it compares `parent_id`.
-- **GPU.** At `01e9511`, all 2,500 one-rank GPU tests passed on an NVIDIA A100-SXM4-40GB (`sm_80`), and the
+- **GPU.** At `058745a`, all 2,500 one-rank FP64 GPU tests passed on an NVIDIA A100-SXM4-40GB (`sm_80`), and the
   delayed-launch sweep passed 1,867 checks. Where a case below says that CTest
   defines CUDA comparisons, those comparisons are part of this suite. RGXT, RGCPTHAG and RGTHAGP4 have no GPU test.
   `cppmpas_gpu` has no MPI: several ranks on the GPU run `cppmpas_mpi_gpu` (below).
@@ -28,16 +29,21 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   VM, CPPMPAS `c072a36` ran the 6 h RG120 and RGCP120 forecasts 6.4 and 3.3 times as fast as CPPMPAS `ab21efb`.
   Every timed CPPMPAS run matched its reference at tolerance 0.
   See [speed measurements](VERIFICATION.md#speed) and the [timing report](../tools/timing/README.md).
-- **FP32 (1.1.0 candidate).** On the 1.1.0 candidate, not on `01e9511`: `cppmpas_fp32` (real = float) against MPAS
-  8.4.2 `PRECISION=single` (`mpas842-sgl-*`), at tolerance 0, one rank. Verified on the CPU: MW, JW, SC, SCLES,
+- **FP32 (1.1.0).** `cppmpas_fp32` (real = float) and `cppmpas_fp32_gpu` against MPAS 8.4.2 `PRECISION=single`
+  (`mpas842-sgl-*`), at tolerance 0, one rank. Verified on the CPU at `058745a`: MW, JW, SC, SCLES,
   SCTKE; RG, RGR, RG24 and `mesoscale_reference`'s single changes and option sets (RGKF, RGTDK, RGNMP, RGCFT, RGSFC,
   RGTHA, RGUGWP, RGNGW, RGCAM, RGMYNN, RGRE, RGOV, RGOFF, RGSST, RGIAU, RGOML, RGNMA .. RGNMH, RGDT, RGDEF, RGURB, RGL,
   RGLR); RGCP, RGCP24, RGCPR and `convection_permitting`'s (RGCPKF, RGCPTDK, RGCPNTK, RGCPNMP, RGCPCFT, RGCPTHA,
   RGCPCAM, RGCPYSU, RGCPYSO, RGCPOV, RGCPOFF, RGCPSST, RGCPRE, RGCPRRE, RGCPL, RGCPLR, RGMYL, RGMYP, RGMYM, RGMYB,
-  RGMYC, RGMYT, RGMY2). On CUDA (`cppmpas_fp32_gpu`, a Tesla T4 before the merge): MW, JW, SC, SCLES, SCTKE, RG, RGR, RG24, RGCP,
-  RGCP24, RGCPR and the `mesoscale_reference` cases above but RGCAM and RGMYNN; the other cases have GPU tests that
-  have not run yet. Everything else is refused in the FP32 build (an `err_fp32_*` test each). See
-  [FP32 verification](VERIFICATION.md#fp32-110-candidate) and the [FP32 plan](FP32_PLAN.md).
+  RGMYC, RGMYT, RGMY2). On CUDA, every one of these cases: all 409 FP32 GPU tests passed at `058745a` on one NVIDIA
+  L4 (`sm_89`); earlier commits passed on a Tesla T4 (`sm_75`). On `sm_120` the instruction checks and all 96
+  MYNN GPU tests (44 FP32, 52 FP64) passed at `058745a`. Refused in the FP32 build (the `err_fp32_*` tests): more than one
+  rank, a variable-resolution mesh, a physics suite on another mesh size than x1.10242, x1.40962 or RGL's limited
+  area, the scheme-off cases RGXLW .. RGCPXLSM, and the options without a single-precision reference. Accepted without
+  a single-precision run of exactly that configuration, as in FP64: a verified suite or change on another accepted
+  mesh (RGCP on x1.40962), the free clock and time-step options (RGLY, RGXT) and an init file with the GOCART
+  aerosols (RGTHAG, RGCPTHAG). See
+  [FP32 verification](VERIFICATION.md#fp32) and the [FP32 plan](FP32_PLAN.md).
 - **RG.** Both builds match `mpas842-dbl-rg-004` for the checked fields at steps 0 through 10 and all
   702 variables in the 5 forecast stream files.
 - **RGCP, RGCP24.** RG and RG24 with the `convection_permitting` suite (Thompson, Grell-Freitas, MYNN
@@ -160,7 +166,7 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   2464 variables) and the restart run from the 12:00 checkpoint (9 files, 1128 variables). The CUDA
   build runs `camrad`'s columns as one kernel (one thread per column, the column's arrays in the column work buffer,
   the tables and the stored absorptivities in managed memory); its GPU tests (`gpu_cam_column` against the CPU port,
-  `gpu_dycore_RGCAM_*` against the reference and the CPU build) passed on the A100 at `b4a43b8`.
+  `gpu_dycore_RGCAM_*` against the reference and the CPU build) passed on the A100 at `b4a43b8` and again in the full GPU suite at `058745a`.
 - **RGCPRRE (`convection_permitting` restart with the effective radii).** RGCPRE's forecast restarted from its
   12:10 checkpoint to 24:00 with `config_microp_re = true` and the trial's Thompson tables; the first radiation
   step after the restart reads the checkpoint's `re_cloud`, `re_ice` and `re_snow`. The CPU build matches
@@ -227,7 +233,7 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   read as 0. The port computes the same flat offset in the same Fortran-order array on both backends (`FView::offset`
   in managed memory on the GPU, no copy or other layout) and returns +0.0 for the element before the array without
   reading memory, so the CPU and the GPU take the same value, deterministically; the microphysics off stays accepted
-  on both (the GPU tests run in the batched GPU proof). On a mesh other than x1.10242 with 55 levels it is refused:
+  on both (its GPU tests passed in the full GPU suite at `058745a`). On a mesh other than x1.10242 with 55 levels it is refused:
   the array's size and the allocations before it decide whether glibc maps it, and from the heap MPAS would read the
   end of the chunk before it.
 - **RGMYL, RGMYP, RGMYM, RGMYB, RGMYC, RGMYT (the MYNN options).** The `config_mynn_*` values MPAS's MYNN PBL
@@ -267,7 +273,12 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
 - **Device MIN / MAX.** nvcc can compile a C++ selection with a constant operand to PTX `min.f64` / `max.f64`, which
   order -0.0 below +0.0, unlike the CPU's `minsd` / `maxsd`. `src/core/minmax.hpp` provides PTX `setp` + `selp`
   selections that preserve operand order. `gpu_no_fp_minmax` checks the CUDA library and `cppmpas_gpu` for
-  floating-point min / max instructions in SASS and in PTX when present.
+  floating-point min / max instructions in SASS and in PTX when present. ptxas can also fold a plain comparison and
+  select into a min / max instruction: for `sm_80` and later it did so for float clamps, and for `sm_120` nvcc merged
+  MYNN's `sqc > 0 || sqi > 0` into one `max.f64` in 1.0.x. The FP32 device code makes its float comparisons in the
+  integer domain (`CPPMPAS_LT32` ... in `src/core/minmax.hpp`; `gpu_cmp32_fp32` checks them against the host), and
+  the MYNN site uses order-preserving comparisons in both precisions. `gpu_no_fp_minmax_fp32` checks the FP32
+  library and `cppmpas_fp32_gpu`. Both checks pass on `sm_120` at `058745a`.
 - **Idealized cases.** MW (mountain wave), JW (Jablonowski–Williamson baroclinic wave) and SC (supercell with
   Kessler microphysics) match on the CPU and GPU for the 57 initdump fields per case, the tested initial
   restart-stream fields, and the checked fields at steps 0 through 10.
@@ -373,7 +384,8 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   (RGMPT), `config_n_microp` (RGNMIC), the greenness cadence (RGGRN), `mp_thompson_aerosols` with
   `convection_permitting` (RGCPTHA) and the other single scheme changes of `convection_permitting` (RGCPKF, RGCPTDK,
   RGCPNTK, RGCPNMP, RGCPCFT, RGCPCAM), every `config_noahmp_iopt_*` value other than the Registry default
-  (RGNMA ... RGNMH), `config_urban_physics = true` (RGURB), RGKFSND's
+  (RGNMA ... RGNMH), `config_urban_physics = true` (RGURB), the PBL / surface-layer pairs (RGCPYSU, RGCPYSO,
+  RGMYNN), UGWP (RGUGWP, RGNGW), one scheme `'off'` (RGXLW .. RGCPXLSM) and MYNN closure 2.0 (RGMY2), RGKFSND's
   soundings (Kain-Fritsch), the LES models (SCLES, SCTKE) and SC's Kessler restart;
   a variable-resolution mesh (meshDensity other than 1), a rank count other than 2 and 4 (MPAS's own N-rank runs; the
   partition decides each rank's libmvec tails, the operands of the reductions and the soundings' owner ranks) and a
@@ -406,8 +418,8 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   runs RG and RGP4 under a 4 MiB budget against MPAS at tolerance 0 (CPU and GPU) and checks the 4-rank stack
   reservation. At `72b3a1f` all 68 tests of tests/mpi_gpu.cmake passed with every rank on one A100-SXM4-40GB, the
   4-rank RG runs included (2,626 MiB per rank at the peak of RG24 on 4 ranks, sampled once a second), and the
-  one-rank runs of RGCP, RGRE and RGL under the 4 MiB budget passed 604 of 604 comparisons. At `01e9511`:
-  all 70 tests passed, and 42 of 42 with delayed launches. No run has used several GPUs, and no GPU run reaches the
+  one-rank runs of RGCP, RGRE and RGL under the 4 MiB budget passed 604 of 604 comparisons. At `01e9511` and
+  again at `058745a`: all 70 tests passed, and 42 of 42 with delayed launches. No run has used several GPUs, and no GPU run reaches the
   refusal of a stack reservation larger than a rank's share (`stack_fits`, unit-tested).
 - **Refused configurations.** The clock refuses a `config_stop_time` that disagrees with `config_run_duration`, one
   that is not a positive whole number of steps after the start, a stop time in a run without `--streams`, and a
@@ -429,15 +441,15 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   UGWP (`bl_ugwp_gwdo`, RGUGWP; with the NGW and its diagnostics, RGNGW) is one more: with RG24's options only, not
   with any other single change or option above, `convection_permitting`, a limited-area mesh or several ranks.
   The port refuses combinations of these changes with one another or with the RGSST, RGOV or RGOFF sets.
-  Both real-data suites require microphysics, PBL, longwave and shortwave radiation, the land surface and
-  the surface layer. With `convection_permitting` the same three sets are accepted the same way (RGCPSST,
+  Both real-data suites require the shortwave radiation, the PBL and the surface layer; the longwave radiation, the
+  microphysics or the land surface may be `'off'` only alone, as in RGXLW .. RGCPXLSM (above). With `convection_permitting` the same three sets are accepted the same way (RGCPSST,
   RGCPOV, RGCPOFF; RGCPOFF's set has no `config_ysu_pblmix`, which only YSU reads); that suite also refuses DA cycling.
   Its single scheme changes (RGCPKF, RGCPTDK, RGCPNTK, RGCPNMP, RGCPCFT, RGCPCAM, RGCPTHA) are accepted one at a
   time, not with an override set, `config_microp_re`, the soundings or a `config_mynn_*` option, and Noah-MP only with
   the Registry defaults of `config_noahmp_iopt_*` and without urban physics. Still refused with
-  `convection_permitting`: WSM6, Kessler or no microphysics, the YSU PBL with any other change (RGCPYSU and RGCPYSO
-  alone),
-  the PBL, the land surface or a part of RGCPOFF's set off, and one of `cam_lw` / `cam_sw` alone.
+  `convection_permitting`: WSM6 or Kessler microphysics, the YSU PBL with any other change (RGCPYSU and RGCPYSO
+  alone), the PBL or a part of RGCPOFF's set off, a scheme `'off'` other than as RGCPXLW, RGCPXMP or RGCPXLSM alone,
+  and one of `cam_lw` / `cam_sw` alone.
   Also refused (an audit of every accepted single change and pair, in a restart, on a limited-area mesh and on several
   ranks): an option MPAS reads only for a scheme the run does not use (`config_mynn_*` without MYNN,
   `config_noahmp_iopt_*` without Noah-MP, `config_ysu_pblmix` without YSU); RGOV's bucket sizes without the rest of
@@ -464,8 +476,9 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   run with a step one day or more after its start is refused (MPAS zeroes the absorptivities again there; no CAM
   reference runs that long).
 - **CPU suites.** With the Intel `libmvec` preload, run `ctest -LE long` and `ctest -L long` for the short and
-  long suites, respectively. The CPU build skips the GPU tests. At `01e9511`, the CPU workflow (run 47456695388)
-  passed all 4,946 CPU tests (2,860 short, 2,086 long), the several-rank tests included.
+  long suites, respectively. The CPU build skips the GPU tests. At `058745a`, the CPU workflow (runs 47775619863
+  and 47775638822, one plan in two parts) passed all 5,307 CPU tests (3,009 short, 2,298 long), FP64 and FP32, the
+  several-rank tests included.
 
-Open work includes the GPU proof of the FP32 candidate and FP32 beyond one rank, larger meshes, more MPI ranks, runs on
+Open work includes the other FP32 GPU tests on `sm_120` at the release commit, FP32 beyond one rank, larger meshes, more MPI ranks, runs on
 several GPUs and performance work. See the [known gaps](VERIFICATION.md#known-gaps).

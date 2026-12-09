@@ -26,6 +26,7 @@ local_tests+='|cmake_fp_flags|cmake_rejects_Ofast|cmake_rejects_ffast-math|mutat
 local_tests+='|hardening_(views|sfclayrev|ntclamp|raw|thin|seaice|capacity|radius|prep|wsm6_1km)'
 ctest --test-dir build --output-on-failure -R "^($local_tests)$"
 ctest --test-dir build --output-on-failure -R '^unit_libm$'
+ctest --test-dir build --output-on-failure -R '^unit_fp32_(host_libm|double_rounding)$'   # the FP32 build (default ON)
 ```
 
 CTest adds the `make_work_dir` fixture where needed. For model changes, run the affected reference checks on each
@@ -35,6 +36,8 @@ backend and report the case names and results. A CUDA build can also run these c
 ```bash
 ctest --test-dir build-cuda --output-on-failure \
   -R '^(gpu_device|gpu_skip_without_device|gpu_backend|gpu_libm|gpu_mvec_log|gpu_minmax|gpu_no_fp_minmax)$'
+ctest --test-dir build-cuda --output-on-failure \
+  -R '^(gpu_device_fp32|gpu_libm_fp32|gpu_no_fp_minmax_fp32|gpu_no_approx_fp32|gpu_cmp32_fp32)$'
 ```
 
 ### Reference suites
@@ -105,12 +108,16 @@ The Actions cache keeps small, frequently used inputs. Test jobs download missin
 The planner splits the tests into parallel jobs, and CTest runs under the preload. [CI planner](ci/plan.py)
 
 ```bash
-gh workflow run cpu_suite.yml -f ref=main -f labels=all   # or use labels=short or labels=long
+gh workflow run cpu_suite.yml -f ref=main -f labels=short   # or labels=long
 gh run list --workflow cpu_suite.yml -L 1
 ```
 
 The run fails if any test fails or does not run. The `summary` artifact lists the counts per label and every
-failing test. GPU tests exit 77 and count as skipped on the CPU build. Pushes to `main` run all tests.
+failing test. GPU tests exit 77 and count as skipped on the CPU build. One workflow run takes at most
+256 test jobs (GitHub's matrix limit). With the FP32 tests the `all` plan is larger (315 jobs at `058745a`), so a
+dispatch or a push to `main` with all tests fails without running them; run the full suite through
+`tools/ci/ci_submit.sh`, which splits the plan into runs of at most 256 jobs (`tools/ci/split_plan.py`) and merges
+their summaries.
 
 Maintainers with workflow dispatch access to CPPMPAS and release-upload access to `Xassemblianist/cppmpas-data`
 can test an unpushed commit with
