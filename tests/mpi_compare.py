@@ -8,11 +8,14 @@ step files' order in time), the variable, the first differing element (global ID
 distance in ULPs, the rank that owns the element in PARTITION (config_block_decomp_file_prefix + N), and whether the
 element lies in another rank's halo (within two cells of another block: halo cells, or an edge / a vertex touching
 one) or inside its block. INIT is the case's init file (cellsOnCell, cellsOnEdge, cellsOnVertex). A run that compares
-fewer than N variables is a failure.
+fewer than N variables is a failure, and so are a variable with no value, a candidate file matching GLOB that the
+reference lacks, a candidate variable the reference file lacks, and a candidate that is the reference file itself (the
+same directory, or a link).
 
 usage: mpi_compare.py REF_DIR CAND_DIR PARTITION INIT GLOB N
 Exit status: 0 identical, 1 differences, 2 usage or input error.
 """
+import os
 import sys
 from pathlib import Path
 
@@ -64,16 +67,27 @@ def main(argv):
     if not files:
         print(f"ERROR no reference file {pattern} in {ref_dir}")
         return 2
+    extra = sorted({p.name for p in cand_dir.glob(pattern)} - {p.name for p in files})
+    if extra:
+        print(f"ERROR the candidate has files the reference lacks: {extra[:5]}")
+        return 1
     compared = 0
     for ref in files:
         cand = cand_dir / ref.name
         if not cand.is_file():
             print(f"ERROR {cand} missing")
             return 1
+        if os.path.samefile(ref, cand):
+            print(f"ERROR {cand} is the reference file {ref} (the same directory or a link)")
+            return 2
         with nc.Dataset(ref) as a, nc.Dataset(cand) as b:
             for ds in (a, b):
                 ds.set_auto_maskandscale(False)
                 ds.set_auto_chartostring(False)
+            only = sorted(set(b.variables) - set(a.variables))
+            if only:
+                print(f"DIFF {ref.name}: variables only in the candidate: {only[:5]}")
+                return 1
             for name, va in a.variables.items():
                 if name not in b.variables:
                     print(f"DIFF {ref.name} {name}: not in the candidate")
@@ -83,6 +97,9 @@ def main(argv):
                 compared += 1
                 if x.dtype != y.dtype or x.shape != y.shape or va.dimensions != vb.dimensions:
                     print(f"DIFF {ref.name} {name}: type, shape or dimensions {x.dtype}{x.shape} | {y.dtype}{y.shape}")
+                    return 1
+                if x.size == 0:
+                    print(f"DIFF {ref.name} {name}: no value (shape {x.shape}): nothing to compare")
                     return 1
                 if x.tobytes() == y.tobytes():
                     continue

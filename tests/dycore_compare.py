@@ -5,7 +5,7 @@ is identical: the report may hold no difference other than "global attributes", 
 compared. The global attributes are then checked file by file here: the candidate has exactly the reference's
 attributes, in the reference's order, each with the reference's value, the namelist options (config_*) and the
 physics options MPAS writes (input_soil_data, ..., camdim1) included; only file_id's value (a random identifier) is
-not compared. Only the reference's step.*.nc files are compared (a reference steps/ directory may also hold other
+not compared (its NetCDF type is, as tools/mpas_compare.py does). Only the reference's step.*.nc files are compared (a reference steps/ directory may also hold other
 files, such as initdump.nc). Attribute values are compared as the raw header bytes with their NetCDF type (so -0.0
 differs from +0.0, NC_FLOAT from NC_DOUBLE, and NUL bytes count). A report file left by an earlier run is deleted
 first.
@@ -42,6 +42,8 @@ def global_attribute_problems(ref_dir, cand_dir):
             out.append(f"{n}: no file_id")
         for k, v in ca.items():
             if k == "file_id":
+                if k in ra and v[0] != ra[k][0]:
+                    out.append(f"{n}: attribute file_id has NetCDF type {v[0]}, reference {ra[k][0]}")
                 continue
             if k not in ra:
                 out.append(f"{n}: attribute {k} not in the reference")

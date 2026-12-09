@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Run a command that must fail with exit status 1 and an 'ERROR:' message containing the given text, or (--warning)
-succeed with exit status 0 and an 'MPAS warning:' line containing it.
+"""Run a command that must fail with exit status 1 and an 'ERROR:' line containing the given text after its 'ERROR:'
+(tools/cppmpas.cpp prints the error as one line: 'ERROR: ' and the message), or (--warning) succeed with exit status 0
+and an 'MPAS warning:' line containing it. The text elsewhere in stderr (a log line, a note, a warning) next to an
+unrelated error does not count.
 
 usage: expect_error.py [--warning] "<expected text>" <command> [args...]
 """
@@ -21,8 +23,8 @@ def main():
             print(f"FAIL: exit {r.returncode}, expected success with an MPAS warning containing {expected!r}")
             return 1
         return 0
-    if r.returncode != 1 or "ERROR:" not in msg or expected not in msg:
-        print(f"FAIL: exit {r.returncode}, expected an error containing {expected!r}")
+    if r.returncode != 1 or not any("ERROR:" in l and expected in l.split("ERROR:", 1)[1] for l in msg.splitlines()):
+        print(f"FAIL: exit {r.returncode}, expected an 'ERROR:' line containing {expected!r}")
         return 1
     return 0
 

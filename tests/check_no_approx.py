@@ -35,7 +35,8 @@ def main():
     for f in files:
         r = subprocess.run([tool, "-ptx", f], capture_output=True, text=True)
         ptx = r.stdout
-        funcs = len(re.findall(r"^\s*(?:\.visible\s+|\.weak\s+|\.extern\s+)?\.(?:entry|func)\b", ptx, re.M))
+        # function bodies only: an .extern declaration has no instruction to check
+        funcs = len(re.findall(r"^\s*(?:\.visible\s+|\.weak\s+)?\.(?:entry|func)\b", ptx, re.M))
         if r.returncode != 0 or funcs == 0:
             print(f"{f}: no PTX (cuobjdump exit {r.returncode}): nothing to check, a failure")
             bad += 1

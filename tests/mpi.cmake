@@ -262,7 +262,7 @@ set_tests_properties(mpi_physics_check_var2d PROPERTIES LABELS mpi PROCESSORS 2 
 set(MPI_MXAERL ${W}/mpi_mxaerl)
 set(MPI_REF_RGP4 ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgp4-001/RGP4)
 add_test(NAME mpi_physics_cam_mxaerl COMMAND ${CMAKE_COMMAND} -E env ${MPI_ENV} sh -c
-  "rm -rf '${MPI_MXAERL}' && mkdir -p '${MPI_MXAERL}/out' && ${Python3_EXECUTABLE} -I '${T}/mpi_mxaerl.py' prepare '${MPI_REF_RGP4}/init/x1.10242.init.nc' '${MPI_REF_RGP4}/package/x1.10242.graph.info.part.4' 1 '${MPI_MXAERL}/x1.10242.init.nc' && ${MPIRUN} 4 '${MPI_EXE}' run '${MPI_MXAERL}/x1.10242.init.nc' '${MPI_MXAERL}/out' --namelist '${CMAKE_SOURCE_DIR}/tests/namelists/RGCAM/steps/namelist.atmosphere' ${MPI_RG_ARGS} --steps 0 --every 0 --partition '${MPI_REF_RGP4}/package/x1.10242.graph.info.part.4' > '${MPI_MXAERL}/run.log' 2>&1 && ${Python3_EXECUTABLE} -I '${T}/mpi_mxaerl.py' check '${MPI_MXAERL}/run.log'")
+  "rm -rf '${MPI_MXAERL}' && mkdir -p '${MPI_MXAERL}/out' && ${Python3_EXECUTABLE} -I '${T}/mpi_mxaerl.py' prepare '${MPI_REF_RGP4}/init/x1.10242.init.nc' '${MPI_REF_RGP4}/package/x1.10242.graph.info.part.4' 1 '${MPI_MXAERL}/x1.10242.init.nc' && ${MPIRUN} 4 '${MPI_EXE}' run '${MPI_MXAERL}/x1.10242.init.nc' '${MPI_MXAERL}/out' --namelist '${CMAKE_SOURCE_DIR}/tests/namelists/RGCAM/steps/namelist.atmosphere' ${MPI_RG_ARGS} --steps 0 --every 0 --partition '${MPI_REF_RGP4}/package/x1.10242.graph.info.part.4' > '${MPI_MXAERL}/run.log' 2>&1 && ${Python3_EXECUTABLE} -I '${T}/mpi_mxaerl.py' check '${MPI_MXAERL}/run.log' 4")
 set_tests_properties(mpi_physics_cam_mxaerl PROPERTIES LABELS mpi PROCESSORS 4 TIMEOUT 600)
 
 # Phase 3 (label mpi; the forecast and restart runs also long): MPAS's own runs on 4 ranks (cppmpas-data
