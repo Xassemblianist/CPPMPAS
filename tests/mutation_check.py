@@ -4166,6 +4166,14 @@ RETIRED.update({
     1277: "the FP32 build's IAU refusal is gone (RGIAU, mpas842-sgl-rgiau-002)",
 })
 
+# the sweep of 058745a: 1208 / 1210 and 1209 stop RGXMP's / RGXLW's run (its comparison is then Not Run, not failed;
+# runs 48311651991, 48312717860, 48311672614): the run is the test that fails
+MUTATIONS[1208] = MUTATIONS[1208][:3] + (["dycore_run_RGXMP"],)
+MUTATIONS[1209] = MUTATIONS[1209][:3] + (["dycore_run_RGXLW"],)
+MUTATIONS[1210] = MUTATIONS[1210][:3] + (["dycore_run_RGXMP"],)
+RETIRED[831] = ("equivalent: evapo's nroot < 1 (sf_noah.hpp:530) is reached by no input since c43ce15: the driver refuses "
+                "shdfac > 0 with xlai <= 0 (kFatalNoahNoLeavesPc, :1513) and with nroot < 1 (kFatalNoahNoRootsCanres, "
+                ":1515) before nopac / snopac (:1548, :1560) with the same cur_shdfac and nroot (survived, run 48266887652)")
 
 if __name__ == "__main__":
     raise SystemExit(main())
