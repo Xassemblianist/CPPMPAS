@@ -79,9 +79,7 @@ FP64 build does for PRECISION=double (CONSTITUTION.md). This file is the plan an
   - (the lateral boundaries and the IAU are verified by RGL, RGLR and RGIAU: the run command's early refusals are
     gone)
   - CMake: no FP32 MPI build (CPPMPAS_SINGLE_PRECISION with CPPMPAS_MPI).
-  SC's Kessler, RG's mesoscale_reference and RGCP's convection_permitting (every scheme 'suite', the options at their
-  defaults, one rank, RG's mesh) and the single changes of mesoscale_reference above are verified; the other physics
-  code compiles in FP32 but is unverified.
+  The cases of the State section below are verified; the other physics code compiles in FP32 but is unverified.
 - Left as they are (inert under the refusals): atm_compute_mesh_scaling's cell loop keeps the double build's pair
   rule (meshDensity is 1); a double
   input variable is read and rounded to float (no reference has one; netCDF's NC_ERANGE for a value beyond the float
@@ -110,7 +108,7 @@ glibc 2.41's float ports (core/glibc_mathf.hpp: expf, logf, powf, sinf, cosf as 
 multiply-adds as fma(), the CORE-MATH functions) and one lane of libmvec's 4-lane float functions (core/libmvec_f4.hpp,
 Intel's rcpps in powf, the masked lanes through the scalar ports), with the same lane rule `libm::mvec_lane` (kLanes =
 4). These headers are CPPWRF's, whose CUDA FP32 identity build proved them on the device against the host for every
-float input (CPPWRF docs/FP32_IDENTITY.md). The float selections are core/minmax.hpp's integer-domain selections (ptxas 13 folds a float setp + selp into FMNMX).
+float input of the one-argument functions and on sampled pairs for powf and atan2f (CPPWRF docs/FP32_IDENTITY.md). The float selections are core/minmax.hpp's integer-domain selections (ptxas 13 folds a float setp + selp into FMNMX).
 The host code of
 `cppmpas_fp32_gpu` defines the C library's float functions with the same ports (core/glibc_mathf_host.cpp), as
 `cppmpas_fp32` does.
@@ -118,11 +116,11 @@ The host code of
 Checks (tests/fp32.cmake, label gpu): `gpu_libm_fp32` (every float wrapper and the lane rule on the device against the
 host: special values, 2^22 float bit patterns, pairs for powf / atan2f), `gpu_no_fp_minmax_fp32` (no min / max
 instruction in the FP32 device code) and `gpu_no_approx_fp32` (no approximate PTX instruction, so no CUDA math
-function), and MW, JW and SC on the GPU as on the CPU: `gpu_dycore_fp32_<case>_mpas_compare` / `_vs_cpu` (ten steps
+function), `gpu_cmp32_fp32` (the float comparisons on the device against the host, `7d0d6e4`), and MW, JW and SC on the GPU as on the CPU: `gpu_dycore_fp32_<case>_mpas_compare` / `_vs_cpu` (ten steps
 against mpas842-sgl-* and against the CPU FP32 run), `gpu_initdump_fp32_<case>_all` / `_vs_cpu`, and (label long) the
 forecasts' history and restart files and the restart runs (`gpu_dycore_fp32_*_all`).
-The real-data cases (RG, RGR, RG24, RGCP, RGCP24, RGCPR and the single changes and option sets of mesoscale_reference:
-every case of the `fp32_` tests) have a GPU twin of every CPU FP32 test, `gpu_<name>` (tests/fp32.cmake
+The real-data cases (RG, RGR, RG24, RGCP, RGCP24, RGCPR, the single changes and option sets of both suites, the
+limited area, the MYNN sets and the LES models: every case of the `fp32_` tests) have a GPU twin of every CPU FP32 test, `gpu_<name>` (tests/fp32.cmake
 `fp32_add_test` / `fp32_set_props`: the same command with `cppmpas_fp32_gpu`, outputs under `gpu_fp32_*`), and their
 steps and init blocks are compared with the CPU FP32 run's (`gpu_fp32_dycore_<case>_vs_cpu`,
 `gpu_fp32_initdump_<case>_vs_cpu`). The physics needed no device change: the schemes are the CPU FP32 build's kernels,
@@ -140,7 +138,7 @@ the storage.
 
 Bottlenecks: each vectorised loop's lane rule and guard must be read from the single executable (they are not the
 double build's); physics init tables folded by gfortran in binary32 (CPPWRF's experience: Thompson, WSM6, MYNN
-constants); the remaining compile-only physics paths. FP32 breadth equal to FP64's is not reachable by 2026-12-20.
+constants); the remaining compile-only physics paths. FP32 breadth equal to FP64's is not reachable by 2026-12-20 (estimate made before phase 1).
 
 ## State
 
@@ -150,7 +148,7 @@ constants); the remaining compile-only physics paths. FP32 breadth equal to FP64
 | --- | --- |
 | CPU | Every case of tests/fp32.cmake passes at tolerance 0 in the full CPU workflow (runs 47775619863 and 47775638822): the cases below, the three column checks and the `err_fp32_*` refusals. |
 | CUDA, `sm_89` | All 409 FP32 GPU tests on one NVIDIA L4; GPU mutants 100, 102, 103, 104 killed. |
-| CUDA, `sm_75` | MW, JW, SC (39 tests, `be287fd`) and 36 real-data cases (263 tests, `3a8c0b2`) on a Tesla T4, before the merge. |
+| CUDA, `sm_75` | MW, JW, SC (39 GPU tests, `be287fd`) and with the real-data and LES cases of that commit (257 GPU tests, `3a8c0b2`) on a Tesla T4, before the merge. |
 | CUDA, `sm_120` | `gpu_no_fp_minmax_fp32`, `gpu_no_fp_minmax` and `gpu_cmp32_fp32` pass (0 float and 0 FP64 min / max instructions); GPU mutant 102 killed; all 96 MYNN GPU tests (44 FP32, 52 FP64) pass (`CPPMPAS_RRTMG_CHUNK=1024`). |
 | Device fixes | Float comparisons in the integer domain (`b3bf6a3`; ptxas folded float clamps into `FMNMX` on `sm_80` and later); FP32 CAM's `pin8` / `hybi8` in managed memory (`9b7ab59`). |
 
@@ -162,7 +160,7 @@ constants); the remaining compile-only physics paths. FP32 breadth equal to FP64
 | Other mesh sizes with physics | Refused: the 4-lane loop guards were read for x1.10242, x1.40962 and RGL's limited area only. |
 | Scheme-off cases | RGXLW .. RGCPXLSM have FP64 references only. |
 | Options without a single reference | The soundings, the ozone climatology off, the cloud overlap, greenness and microphysics-top options; RGXT, RGCPTHAG, RGV48. |
-| Open libmvec sites | The sites marked "open" in the table below (BEP / BEM, `init_nazdir_`, MYNN's `topdown_cloudrad`, `mpas_reconstruct_1d`, PedoTransferSR2006, `snowthermalproperty`, the UGWP init routines): no lane rule was read for them from the single executable. |
+| Open libmvec sites | The sites marked "open" in the table below (BEP / BEM, `init_nazdir_`, `mpas_reconstruct_1d`, the UGWP init routines): no lane rule was read for them from the single executable. |
 
 Verified on the CPU at tolerance 0 (tests/fp32.cmake): RG (mpas842-sgl-rg-002, mesoscale_reference: steps 0-10,
 initdump, the 2 h forecast's every stream file), RGR (mpas842-sgl-rgr-001: the restart run from 01:10) and RG24
@@ -195,8 +193,8 @@ RGCPOV, RGCPOFF (rgcpovoff-002), RGCPSST (rgcpsst-002), RGCPRE / RGCPRRE (rgcpre
 RGCPLR (rgcpl-002); the MYNN option sets RGMYL, RGMYP (rgmylp-002), RGMYM, RGMYB (rgmymb-002), RGMYC (rgmycd-002),
 RGMYT (rgmyt2-002), each set whole; RGMY2 (closure 2.0, rgmyt2-002); the PBL / surface-layer pairs RGCPYSU and
 RGCPYSO (convection_permitting with YSU and the revised or the original MM5 surface layer, rgcpys-002) and RGMYNN
-(mesoscale_reference with MYNN, rgmynn-002), identical on their first run (CI 47609780799; no numeric change). AMD and Intel references
-are identical (refcompare). mpas842-sgl-rg-001 / -002 (RG, mesoscale_reference) exist for phase 2. Lane rules read
+(mesoscale_reference with MYNN, rgmynn-002), identical on their first run (CI 47609780799; no numeric change). For 33 of the 48 single
+releases an AMD and an Intel run are identical (refcompare, [REFERENCES](REFERENCES.md)); the other 15 record no such run. mpas842-sgl-rg-001 / -002 (RG, mesoscale_reference) exist for phase 2. Lane rules read
 from the single executable so far: atm_recover_large_step_variables, atm_init_coupled_diagnostics,
 atm_initialize_deformation_weights (sphere path), Kessler's sedimentation and production loops (n >= 4); the
 reference_u Coriolis term of atm_compute_dyn_tend_work (the double rule: second j of a pair 4-lane cosf / sinf for
@@ -249,21 +247,21 @@ unrolled copies), and what verifies each:
 | Routine | libmvec calls (call sites) | Verified by |
 | --- | --- | --- |
 | atm_core::atm_compute_mesh_scaling | N4vv_powf x1 | RG/JW (meshDensity 1) |
-| atm_core::atm_initialize_deformation_weights | N4v_cosf x6, N4v_sinf x6 | JW (OPM98) |
-| atm_time_integration::atm_compute_dyn_tend_work | N4v_cosf x1, N4v_sinf x1 | rule read (OPM100), term +-0 in all cases |
-| atm_time_integration::atm_init_coupled_diagnostics | N4vv_powf x2 | MW (OPM98) |
-| atm_time_integration::atm_recover_large_step_variables_work | N4vv_powf x1 | MW (OPM98) |
+| atm_core::atm_initialize_deformation_weights | N4v_cosf x6, N4v_sinf x6 | JW (`3c8c31e`) |
+| atm_time_integration::atm_compute_dyn_tend_work | N4v_cosf x1, N4v_sinf x1 | rule read (`a192159`), term +-0 in all cases |
+| atm_time_integration::atm_init_coupled_diagnostics | N4vv_powf x2 | MW (`c55e46d`) |
+| atm_time_integration::atm_recover_large_step_variables_work | N4vv_powf x1 | MW (`c55e46d`) |
 | bl_mynn::bl_mynn_run | N4v_expf x1, N4vv_powf x1 | RGCP (dissipative heating, n >= 4) |
 | bl_mynn_subroutines::dmp_mf | N4vv_powf x2 | RGCP (the first plume loop's l**d, used by both loops) |
 | bl_mynn_subroutines::mym_turbulence | N4v_expf x1 | refused (spp_pbl branch) |
-| bl_mynn_subroutines::topdown_cloudrad | N4vv_powf x1 | open (bl_mynn_topdown = 0 in RGCP) |
+| bl_mynn_subroutines::topdown_cloudrad | N4vv_powf x1 | no rule needed: the pow feeds only KHtopdown, which bl_mynn_run discards (bl_mynn.hpp:2450); the top-down TKE source runs in the MYNN sets |
 | cires_ugwpv1_module::cires_ugwpv1_init | N4v_expf x1 | RGNGW |
 | cires_ugwpv1_solv2::cires_ugwpv1_ngw_solv2 | N4v_expf x2, N4v_sinf x1 | RGNGW |
 | cu_ntiedtke::cu_ntiedtke_run | N4v_expf x4 | RG |
 | init_nazdir_ | N4v_cosf x1, N4v_sinf x1 | open |
 | module_cu_kfeta::kf_eta_para | N4v_expf x1, N4vv_powf x3 | RGKF |
 | module_cu_tiedtke::tiecnv | N4v_expf x1 | RGTDK |
-| module_mp_kessler::kessler | N4v_expf x1, N4vv_powf x6 | SC (OPM98) |
+| module_mp_kessler::kessler | N4v_expf x1, N4vv_powf x6 | SC (`2567328`) |
 | module_mp_thompson::calc_refl10cm | N2v_log10 x2 | rule read (two calls per four levels); no test distinguishes it |
 | module_mp_thompson::freezeh2o | N2vv_pow x2 | build_tables only (the tables are the reference's files) |
 | module_mp_thompson::qr_acr_qg | N2v_exp x2, N2vv_pow x2 | build_tables only (the tables are the reference's files) |
@@ -302,14 +300,14 @@ unrolled copies), and what verifies each:
 | mp_radar::radar_init | N2v_exp x48, N2v_log x12, N4v_expf x3 | RG |
 | mp_wsm6::mp_wsm6_run | N4v_expf x4, N4v_logf x4 | RG |
 | mp_wsm6::refl10cm_wsm6 | N2v_log10 x2 | RG |
-| pedotransfersr2006mod::pedotransfersr2006 | N4v_logf x2, N4vv_powf x1 | open |
+| pedotransfersr2006mod::pedotransfersr2006 | N4v_logf x2, N4vv_powf x1 | RGNMA .. RGNMH (`soil` 2-3); rule not read separately |
 | resistanceabovecanopymostmod::resistanceabovecanopymost | N4v_logf x1 | RGNMP |
 | resistancebaregroundmostmod::resistancebaregroundmost | N4v_logf x1 | RGNMP |
 | sf_mynn::sf_mynn_init | N4v_atanf x3, N4v_logf x7, N4vv_powf x7 | RGCP |
 | sf_mynn::sf_mynn_run | N4vv_powf x2 | RGCP |
 | sf_sfclayrev::sf_sfclayrev_init | N4v_atanf x3, N4v_logf x7, N4vv_powf x7 | RG |
 | sf_sfclayrev::sf_sfclayrev_run | N4vv_powf x2 | RG |
-| snowthermalpropertymod::snowthermalproperty | N4vv_powf x1 | open |
+| snowthermalpropertymod::snowthermalproperty | N4vv_powf x1 | RGNMA .. RGNMH (`tksno` 2-5); rule not read separately |
 | soilwatermainmod::soilwatermain | N4v_expf x1 | RGNMP |
 | ugwp_conv_init::init_conv_gws | N4v_cosf x1, N4v_sinf x1 | open |
 | ugwp_fjet_init::init_fjet_gws | N4v_cosf x1, N4v_sinf x1 | open |

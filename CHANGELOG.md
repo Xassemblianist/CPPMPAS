@@ -20,8 +20,9 @@ sandboxed container runtime such as gVisor, set `CPPMPAS_RRTMG_CHUNK=1024` (resu
   float and FP64 `min` / `max` instructions and `gpu_cmp32_fp32` passed, and all 96 MYNN GPU tests (52 FP64, 44 FP32).
 - **FP32 on the CPU.** MW, JW, SC, the LES models, RG, RGR, RG24, RGCP, RGCP24, RGCPR and the single changes, option
   sets and MYNN sets of both suites listed in the [case catalog](docs/STATUS.md), each with its `mpas842-sgl-*`
-  reference; the Thompson, MYNN and CAM column checks in FP32. Everything else is refused in the FP32 build, with an
-  `err_fp32_*` test each.
+  reference; the Thompson, MYNN and CAM column checks in FP32. Other configurations are refused in the FP32 build
+  (the `err_fp32_*` tests), except those accepted without a run of exactly that configuration, as in FP64
+  ([STATUS](docs/STATUS.md)).
 - **FP32 on CUDA.** A GPU twin of every real-data FP32 test, and `gpu_libm_fp32`, `gpu_no_fp_minmax_fp32`,
   `gpu_no_approx_fp32` and `gpu_cmp32_fp32`. The float comparisons of the FP32 device code are made in the integer
   domain (`b3bf6a3`): ptxas had folded plain float clamps into `FMNMX` on `sm_80` and later. FP32 CAM keeps its two

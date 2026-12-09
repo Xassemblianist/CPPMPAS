@@ -114,7 +114,7 @@ The FP64 executables are built from the same sources and are unchanged by the FP
 **CPU.** Every case below passes at tolerance 0 in the full CPU workflow at `058745a` (runs 47775619863 and
 47775638822, above).
 
-| Group | Cases (each: steps 0-10, the forecast's every stream file and, where the reference has one, the restart run) |
+| Group | Cases (per case what its reference has: steps 0-10, the forecast's stream files or selected fields, the restart run) |
 | --- | --- |
 | Idealized | MW, JW, SC (Kessler), the LES models SCLES and SCTKE |
 | `mesoscale_reference` | RG, RGR, RG24; the single changes RGKF, RGTDK, RGNMP, RGCFT, RGSFC, RGTHA, RGUGWP, RGNGW, RGCAM, RGMYNN; the option sets RGRE, RGOV, RGOFF, RGSST, RGIAU, RGOML, RGNMA .. RGNMH; x1.40962: RGDT, RGDEF, RGURB; the limited area RGL, RGLR |
@@ -130,7 +130,7 @@ bit). There are 409 FP32 GPU tests.
 | GPU | Commit | Tests | Result |
 | --- | --- | --- | --- |
 | NVIDIA L4 (`sm_89`), Colab, driver 580.82.07, nvcc 13.0.88 | `058745a` | All 409 FP32 GPU tests | **409 / 409**, no bit difference; GPU mutants 100, 102, 103, 104 killed |
-| Tesla T4 (`sm_75`), Colab, driver 580.82.07, nvcc 13.0.88 | `be287fd`, `3a8c0b2` (before the merge) | MW, JW, SC (39 tests); RG, RGR, RG24, RGCP, RGCP24, RGCPR and 30 `mesoscale_reference` and LES cases (263 tests) | 39 / 39 and 263 / 263, no bit difference |
+| Tesla T4 (`sm_75`), Colab, driver 580.82.07, nvcc 13.0.88 | `be287fd`, `3a8c0b2` (before the merge) | MW, JW, SC (39 GPU tests: 5 checks, 34 case tests); MW, JW, SC with RG, RGR, RG24, RGCP, RGCP24, RGCPR, the single changes and option sets of `mesoscale_reference` and the LES models SCLES, SCTKE (257 GPU tests: 5 checks, 34 MW / JW / SC tests, 218 twins; with 6 CPU fixtures 263 ctest entries) | 39 / 39 and 257 / 257, no bit difference |
 | RTX PRO 6000 Blackwell (`sm_120`), driver 620.70.06, nvcc 13.0.88 | `058745a` | `gpu_no_fp_minmax_fp32`, `gpu_no_fp_minmax`, `gpu_cmp32_fp32`; GPU mutant 102; the MYNN GPU tests (44 FP32, 52 FP64) | 3 / 3 passed (0 float and 0 FP64 `min` / `max` instructions); mutant 102 killed; **96 / 96** MYNN GPU tests, no bit difference (`CPPMPAS_RRTMG_CHUNK=1024`, below) |
 | RTX PRO 6000 Blackwell (`sm_120`), Colab G4, driver 580.82.07, nvcc 13.0.88 | `f9646d6` (before the fixes) | 408 FP32 GPU tests | 393 / 408, no bit difference; two defects, fixed in `058745a` (below) |
 
@@ -146,7 +146,8 @@ more did not return, and RRTMG's chunk buffers are that large on this GPU. The r
 The chunk only groups columns into launches; the bits do not depend on it (`gpu_radiation_RG_*_chunk7`). The other
 FP32 GPU tests have not run on `sm_120` at `058745a`.
 
-**Refused in FP32.** Each refusal has an `err_fp32_*` test.
+**Refused in FP32.** The `err_fp32_*` tests cover the refusals; `tests/fp32.cmake` names the few that no input reaches
+alone, and CMake refuses an FP32 MPI build.
 
 | Refused | Why |
 | --- | --- |
@@ -155,7 +156,12 @@ FP32 GPU tests have not run on `sm_120` at `058745a`.
 | A physics suite on a mesh other than x1.10242, x1.40962 or RGL's limited area | The physics' 4-lane loop guards were read for those sizes only. |
 | The longwave radiation, the microphysics or the land surface `off` (RGXLW .. RGCPXLSM) | FP64 references only. |
 | The soundings, the ozone climatology off | No single reference. |
-| The cloud overlap, greenness and microphysics-top options; RGXT, RGCPTHAG, RGV48 | No single reference. |
+| The cloud overlap, greenness, microphysics-top and `config_n_microp` options (RGOVL*, RGGRN, RGMPT, RGNMIC); RGV48, RGV48L (variable resolution) | No single reference. |
+
+**Accepted in FP32 without a single-precision run of exactly that configuration**, as in FP64 ([STATUS](STATUS.md)):
+a verified suite or change on another accepted mesh (RG120, RG120L, RGCP120 on x1.40962: FP64 references only), the
+free clock and time-step options (RGLY, RGXT: FP64 references only) and an init file with the GOCART aerosols
+(RGTHAG, RGCPTHAG: FP64 references only).
 
 ## Earlier GPU runs
 
@@ -244,7 +250,7 @@ was taken at `058745a`, and the FP32 build has no timing.
 | A 4-rank report check | `mpi_gpu_dycore_RGP4_budget` can fail its report check while its outputs are identical: the 4 ranks' report lines are not single atomic writes, so in the shared log one line can land inside another and the check misses that rank. The GPU runner reruns that test alone once. |
 | FP32 scope | One rank only. The FP32 refusals are listed under [FP32](#fp32). |
 | MPI rank counts | Only 2 and 4 ranks are verified and accepted, each on the partition its reference names. On 2 ranks only MW, JW, SC, RG, RG24 and RGR24 are verified. |
-| MPI with CUDA scope | MW, JW and SC without restart, RG's options on 2 and 4 ranks, RGCP on 4 ranks. All ranks shared one GPU. No run used several GPUs. |
+| MPI with CUDA scope | MW, JW and SC without restart, RG, RG24 and RGR24 (`mesoscale_reference` with its own schemes) on 2 and 4 ranks, RGCP on 4 ranks. All ranks shared one GPU. No run used several GPUs. |
 | Mesh sizes | Verified meshes: x1.10242 (10,242 cells, 240 km), x1.40962 (40,962 cells, 120 km), x5.30210 (30,210 cells, 240-48 km), a 3,621-cell regional mesh, and the idealized mountain-wave and supercell meshes. No larger mesh is in the suite. |
 | Variable resolution | x5.30210 is verified in FP64 with `mesoscale_reference` on one rank only. |
 | Forecast length | The longest verified forecasts are 48 h (RGSST, RGCPSST and their 4-rank runs, RG120L). |

@@ -37,9 +37,12 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   RGCPCAM, RGCPYSU, RGCPYSO, RGCPOV, RGCPOFF, RGCPSST, RGCPRE, RGCPRRE, RGCPL, RGCPLR, RGMYL, RGMYP, RGMYM, RGMYB,
   RGMYC, RGMYT, RGMY2). On CUDA, every one of these cases: all 409 FP32 GPU tests passed at `058745a` on one NVIDIA
   L4 (`sm_89`); earlier commits passed on a Tesla T4 (`sm_75`). On `sm_120` the instruction checks and all 96
-  MYNN GPU tests (44 FP32, 52 FP64) passed at `058745a`. Refused in the FP32 build (an `err_fp32_*` test each): more than one
+  MYNN GPU tests (44 FP32, 52 FP64) passed at `058745a`. Refused in the FP32 build (the `err_fp32_*` tests): more than one
   rank, a variable-resolution mesh, a physics suite on another mesh size than x1.10242, x1.40962 or RGL's limited
-  area, the scheme-off cases RGXLW .. RGCPXLSM, and every configuration without a single-precision reference. See
+  area, the scheme-off cases RGXLW .. RGCPXLSM, and the options without a single-precision reference. Accepted without
+  a single-precision run of exactly that configuration, as in FP64: a verified suite or change on another accepted
+  mesh (RGCP on x1.40962), the free clock and time-step options (RGLY, RGXT) and an init file with the GOCART
+  aerosols (RGTHAG, RGCPTHAG). See
   [FP32 verification](VERIFICATION.md#fp32) and the [FP32 plan](FP32_PLAN.md).
 - **RG.** Both builds match `mpas842-dbl-rg-004` for the checked fields at steps 0 through 10 and all
   702 variables in the 5 forecast stream files.
@@ -163,7 +166,7 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   2464 variables) and the restart run from the 12:00 checkpoint (9 files, 1128 variables). The CUDA
   build runs `camrad`'s columns as one kernel (one thread per column, the column's arrays in the column work buffer,
   the tables and the stored absorptivities in managed memory); its GPU tests (`gpu_cam_column` against the CPU port,
-  `gpu_dycore_RGCAM_*` against the reference and the CPU build) passed on the A100 at `b4a43b8`.
+  `gpu_dycore_RGCAM_*` against the reference and the CPU build) passed on the A100 at `b4a43b8` and again in the full GPU suite at `058745a`.
 - **RGCPRRE (`convection_permitting` restart with the effective radii).** RGCPRE's forecast restarted from its
   12:10 checkpoint to 24:00 with `config_microp_re = true` and the trial's Thompson tables; the first radiation
   step after the restart reads the checkpoint's `re_cloud`, `re_ice` and `re_snow`. The CPU build matches
@@ -230,7 +233,7 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   read as 0. The port computes the same flat offset in the same Fortran-order array on both backends (`FView::offset`
   in managed memory on the GPU, no copy or other layout) and returns +0.0 for the element before the array without
   reading memory, so the CPU and the GPU take the same value, deterministically; the microphysics off stays accepted
-  on both (the GPU tests run in the batched GPU proof). On a mesh other than x1.10242 with 55 levels it is refused:
+  on both (its GPU tests passed in the full GPU suite at `058745a`). On a mesh other than x1.10242 with 55 levels it is refused:
   the array's size and the allocations before it decide whether glibc maps it, and from the heap MPAS would read the
   end of the chunk before it.
 - **RGMYL, RGMYP, RGMYM, RGMYB, RGMYC, RGMYT (the MYNN options).** The `config_mynn_*` values MPAS's MYNN PBL
@@ -381,7 +384,8 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   (RGMPT), `config_n_microp` (RGNMIC), the greenness cadence (RGGRN), `mp_thompson_aerosols` with
   `convection_permitting` (RGCPTHA) and the other single scheme changes of `convection_permitting` (RGCPKF, RGCPTDK,
   RGCPNTK, RGCPNMP, RGCPCFT, RGCPCAM), every `config_noahmp_iopt_*` value other than the Registry default
-  (RGNMA ... RGNMH), `config_urban_physics = true` (RGURB), RGKFSND's
+  (RGNMA ... RGNMH), `config_urban_physics = true` (RGURB), the PBL / surface-layer pairs (RGCPYSU, RGCPYSO,
+  RGMYNN), UGWP (RGUGWP, RGNGW), one scheme `'off'` (RGXLW .. RGCPXLSM) and MYNN closure 2.0 (RGMY2), RGKFSND's
   soundings (Kain-Fritsch), the LES models (SCLES, SCTKE) and SC's Kessler restart;
   a variable-resolution mesh (meshDensity other than 1), a rank count other than 2 and 4 (MPAS's own N-rank runs; the
   partition decides each rank's libmvec tails, the operands of the reductions and the soundings' owner ranks) and a
@@ -437,15 +441,15 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   UGWP (`bl_ugwp_gwdo`, RGUGWP; with the NGW and its diagnostics, RGNGW) is one more: with RG24's options only, not
   with any other single change or option above, `convection_permitting`, a limited-area mesh or several ranks.
   The port refuses combinations of these changes with one another or with the RGSST, RGOV or RGOFF sets.
-  Both real-data suites require microphysics, PBL, longwave and shortwave radiation, the land surface and
-  the surface layer. With `convection_permitting` the same three sets are accepted the same way (RGCPSST,
+  Both real-data suites require the shortwave radiation, the PBL and the surface layer; the longwave radiation, the
+  microphysics or the land surface may be `'off'` only alone, as in RGXLW .. RGCPXLSM (above). With `convection_permitting` the same three sets are accepted the same way (RGCPSST,
   RGCPOV, RGCPOFF; RGCPOFF's set has no `config_ysu_pblmix`, which only YSU reads); that suite also refuses DA cycling.
   Its single scheme changes (RGCPKF, RGCPTDK, RGCPNTK, RGCPNMP, RGCPCFT, RGCPCAM, RGCPTHA) are accepted one at a
   time, not with an override set, `config_microp_re`, the soundings or a `config_mynn_*` option, and Noah-MP only with
   the Registry defaults of `config_noahmp_iopt_*` and without urban physics. Still refused with
-  `convection_permitting`: WSM6, Kessler or no microphysics, the YSU PBL with any other change (RGCPYSU and RGCPYSO
-  alone),
-  the PBL, the land surface or a part of RGCPOFF's set off, and one of `cam_lw` / `cam_sw` alone.
+  `convection_permitting`: WSM6 or Kessler microphysics, the YSU PBL with any other change (RGCPYSU and RGCPYSO
+  alone), the PBL or a part of RGCPOFF's set off, a scheme `'off'` other than as RGCPXLW, RGCPXMP or RGCPXLSM alone,
+  and one of `cam_lw` / `cam_sw` alone.
   Also refused (an audit of every accepted single change and pair, in a restart, on a limited-area mesh and on several
   ranks): an option MPAS reads only for a scheme the run does not use (`config_mynn_*` without MYNN,
   `config_noahmp_iopt_*` without Noah-MP, `config_ysu_pblmix` without YSU); RGOV's bucket sizes without the rest of

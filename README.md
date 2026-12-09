@@ -16,8 +16,9 @@ CDF-2 and CDF-5 inputs and writes history, diagnostics and restart streams in CD
 writes `restart_timestamp`.
 
 CPPMPAS follows the same statement-by-statement method as its sister project, CPPWRF, a port of WRF-ARW v4.8.0.
-CPPWRF v1.6.1 passed 465 CUDA FP64 checks and 63 CUDA FP32 identity checks on Colab G4, and all 40 CPU CI jobs.
-CPPWRF v1.6.0 passed 567 CPU suite checks (519 FP64 and 48 FP32). [CPPWRF verification results](https://github.com/Xassemblianist/CPPWRF#how-it-is-verified)
+The full CPU CI of the CPPWRF v1.8.1 release commit passed 1,037 suite checks (1,035 of them against WRF at
+tolerance 0). Its GPU proof of v1.8.0 on a Colab A100 passed 695 of 695 CUDA FP64 and 248 of 248 CUDA FP32 identity
+checks. [CPPWRF v1.8.1 release notes](https://github.com/Xassemblianist/CPPWRF/releases/tag/v1.8.1)
 
 ## What is claimed
 
@@ -56,8 +57,8 @@ Because the bits are equal, the port's results for exactly the verified configur
   configurations the 2-rank references run. The 5,307 CPU tests include these.
 - **CUDA.** At `058745a`, all 2,500 one-rank FP64 GPU tests passed on one NVIDIA A100-SXM4-40GB (`sm_80`), and 76
   of the 77 live FP64 GPU mutants were killed. [Verification results](docs/VERIFICATION.md)
-- **MPI with CUDA.** `cppmpas_mpi_gpu` runs MW, JW and SC (without restart) and RG's options on 2 and 4 ranks and
-  RGCP on 4 ranks, with every rank on one GPU. At `058745a`, all 70 tests passed on one A100-SXM4-40GB.
+- **MPI with CUDA.** `cppmpas_mpi_gpu` runs MW, JW and SC (without restart) and RG, RG24 and RGR24 (`mesoscale_reference`
+  with its own schemes) on 2 and 4 ranks and RGCP on 4 ranks, with every rank on one GPU. At `058745a`, all 70 tests passed on one A100-SXM4-40GB.
 - **FP32.** `cppmpas_fp32` and `cppmpas_fp32_gpu` are bit-identical to MPAS 8.4.2 `PRECISION=single` at
   tolerance 0, on one rank, for MW, JW, SC, the LES models, RG and RGCP with their restarts, and the single changes,
   option sets and MYNN sets of both suites. At `058745a`, all 409 FP32 GPU tests passed on one NVIDIA L4 (`sm_89`).
@@ -72,8 +73,9 @@ Because the bits are equal, the port's results for exactly the verified configur
   240-48 km). No larger mesh is in the test suite.
 - **Ranks.** Only 2 and 4 MPI ranks. A variable-resolution mesh runs on one rank only.
 - **GPUs.** One GPU. No run has used several GPUs. HIP is not supported.
-- **Combinations.** Scheme and option changes are verified one at a time. The startup checks refuse every
-  unverified value and combination. [Case catalog and configuration limits](docs/STATUS.md)
+- **Combinations.** Scheme and option changes are verified one at a time. The startup checks refuse the
+  unverified values and combinations, except two documented kinds: a verified change on another quasi-uniform mesh
+  size, and the free clock and time-step options with a verified change. [Case catalog and configuration limits](docs/STATUS.md)
 - **FP32.** One rank only. No variable-resolution mesh, no physics suite on another mesh size than x1.10242,
   x1.40962 or RGL's limited area, and no `off` scheme other than the convection, the GWDO and the cloud fraction.
   [FP32 refusals](docs/VERIFICATION.md#fp32)
@@ -158,13 +160,13 @@ The table is the FP64 build. At `058745a`, the CPU build matches every case in t
 | Idealized meshes | Mountain wave, baroclinic wave and supercell | MW (`mpas842-dbl-mw-001`), JW (`mpas842-dbl-jw-001`), SC (`mpas842-dbl-sc-001`) |
 | Namelist and output streams | MPAS-generated defaults, with tested changes to time step and start time. History, diagnostics and restart output | RGDEF (`mpas842-dbl-rgdef-001`), RGDT (`mpas842-dbl-rgdt-001`) |
 | Clock | A leap-year run across February 29 that ends by `config_stop_time`, and a restart whose start time comes from `restart_timestamp` (`config_start_time = 'file'`); a run past 24 h with a 588 s time step (the physics clock modulo one day) | RGLY (`mpas842-dbl-rgly-001`), RGXT (`mpas842-dbl-rgxt-001`) |
-| Restart | Mountain wave and `mesoscale_reference`, including the supported single-scheme overrides | MW (`mpas842-dbl-mw-001`), RGR24 (`mpas842-dbl-rgr24-001`), RGNMP (`mpas842-dbl-rgnmp-001`) |
+| Restart | Mountain wave and `mesoscale_reference`, and the single-scheme changes and option sets with a restart reference (the restarts STATUS lists as refused stay refused) | MW (`mpas842-dbl-mw-001`), RGR24 (`mpas842-dbl-rgr24-001`), RGNMP (`mpas842-dbl-rgnmp-001`) |
 | Limited-area restart | Restart of RGL and RGCPL from 09:00, between two boundary records (`lbc_in` with `reference_time`) | RGLR (`mpas842-dbl-rglr-001`), RGCPLR (`mpas842-dbl-rgcplr-001`) |
 | `convection_permitting` restart | Restart from RGCP24’s 12:10 checkpoint with its options and Thompson tables, and from RGCPRE’s with `config_microp_re = true` | RGCPR (`mpas842-dbl-rgcpr-001`), RGCPRRE (`mpas842-dbl-rgcprre-001`) |
 | Incremental analysis update | `config_IAU_option = 'on'` with the default 6 h window, a 12 h forecast and a restart inside the window | RGIAU (`mpas842-dbl-rgiau-001`) |
 | LES models | `config_les_model = '3d_smagorinsky'`, and `'prognostic_1.5_order'` with the `tke` scalar, specified surface fluxes and `config_mix_scalars`, on the supercell; restart from the 00:30:03 checkpoint | SCLES (`mpas842-dbl-scles-001`), SCTKE (`mpas842-dbl-sctke-001`) |
 | Soundings | `config_sounding_interval` with the stations of `sounding_locations.txt`, text files byte for byte, with `mesoscale_reference` (its own schemes or Kain-Fritsch) and `convection_permitting` and the other options at their defaults | RGSND (`mpas842-dbl-rgsnd-001`), RGKFSND (`mpas842-dbl-rgkfsnd-001`), RGCPSND (`mpas842-dbl-rgcpsnd-001`) |
-| Several MPI ranks | `cppmpas_mpi` on 2 or 4 ranks: MW, JW and SC, and MW's restart; RG with `mesoscale_reference`, its single scheme changes and restart; the override sets with either suite; RGCP with `convection_permitting` and its restart; RGL and RGLR; CAM, OML, IAU and soundings; RGTHAG's GOCART init. CPU build | RGP2, RGP4 (`mpas842-dbl-rgp{2,4}-001`), RGR24P4 (`mpas842-dbl-rgr24p4-001`), RGCPRP4 (`mpas842-dbl-rgcprp4-001`), RGLRP4 (`mpas842-dbl-rglrp4-001`) and the other `*p2` / `*p4` releases |
+| Several MPI ranks | `cppmpas_mpi` on 4 ranks: MW, JW and SC, and MW's restart; RG with `mesoscale_reference`, its restart and the single scheme changes not verified on one rank only; the override sets with either suite; RGCP with `convection_permitting` and its restart; RGL and RGLR; CAM, OML, IAU, the soundings of RGSND and RGCPSND; RGTHAG's GOCART init. On 2 ranks only what the 2-rank references run (MW, JW, SC, RG, RG24, RGR24). CPU build | RGP2, RGP4 (`mpas842-dbl-rgp{2,4}-001`), RGR24P4 (`mpas842-dbl-rgr24p4-001`), RGCPRP4 (`mpas842-dbl-rgcprp4-001`), RGLRP4 (`mpas842-dbl-rglrp4-001`) and the other `*p2` / `*p4` releases |
 | MPI with CUDA | `cppmpas_mpi_gpu` on 2 or 4 ranks that share one GPU: MW, JW and SC without restart; RG, RG24 and RGR24; RGCP on 4 ranks. Every other several-rank configuration is refused there | RGP2, RGP4 (`mpas842-dbl-rgp{2,4}-001`), RGR24P2, RGR24P4 (`mpas842-dbl-rgr24p{2,4}-001`), RGCPP4 (`mpas842-dbl-rgcpp4-001`) |
 | GPU suite | One NVIDIA GPU. The suite includes steps, forecasts and restarts, and a sweep with delayed kernel launches | RGTHA (`mpas842-dbl-rgtha-001`), RG24 (`mpas842-dbl-rg24-001`), RGR24 (`mpas842-dbl-rgr24-001`) |
 
