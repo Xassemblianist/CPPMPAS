@@ -541,10 +541,15 @@ CAM_VISIBLE_GPU_MUTATIONS = [
 
 
 def mutants():
-    return ([m for m in GPU_MUTATIONS] + [cpu_mutant(p) + (t,) for p, t in CPU_MUTANTS] + PHYSICS_MUTATIONS +
-            HARDENING_MUTATIONS + [cpu_mutant(p) + (t,) for p, t in RESTART_MUTANTS] + CP_GPU_MUTATIONS +
-            PERF_GPU_MUTATIONS + ASYNC_GPU_MUTATIONS + ASYNC2_GPU_MUTATIONS + THA_GPU_MUTATIONS + CAM_GPU_MUTATIONS +
-            MPI_GPU_MUTATIONS + BUDGET_GPU_MUTATIONS + FP32_GPU_MUTATIONS + CAM_VISIBLE_GPU_MUTATIONS)
+    ms = ([m for m in GPU_MUTATIONS] + [cpu_mutant(p) + (t,) for p, t in CPU_MUTANTS] + PHYSICS_MUTATIONS +
+          HARDENING_MUTATIONS + [cpu_mutant(p) + (t,) for p, t in RESTART_MUTANTS] + CP_GPU_MUTATIONS +
+          PERF_GPU_MUTATIONS + ASYNC_GPU_MUTATIONS + ASYNC2_GPU_MUTATIONS + THA_GPU_MUTATIONS + CAM_GPU_MUTATIONS +
+          MPI_GPU_MUTATIONS + BUDGET_GPU_MUTATIONS + FP32_GPU_MUTATIONS + CAM_VISIBLE_GPU_MUTATIONS)
+    for i, m in GPU_RETARGETED.items():
+        ms[i] = m
+    for i, ts in GPU_TARGETS.items():
+        ms[i] = ms[i][:3] + (ts,)
+    return ms
 
 
 def build(b):
@@ -605,6 +610,101 @@ def main():
         print("PROBLEM", x)
     print(f"{len(covered)} GPU tests killed by at least one mutant; {len(bad)} problems")
     return 1 if bad else 0
+
+
+
+# --- the 1.1.0 milestone (058745a, catalog maintenance): the mutants whose fragment later changes left stale,
+# retargeted to the same statement (same index, same intent; the device-only ones with dev() as before), and the
+# target lists that name the test the mutant stops (a fixture whose failure leaves its consumers Not Run)
+GPU_RETARGETED = {
+    # synchronize() has the same check: after_launch's is named
+    3: ('src/core/backend_cuda.cu', '  e = cudaDeviceSynchronize();\n  if (e != cudaSuccess) fail(what, e);\n  if (g_err && g_err->set) {',
+        '  e = cudaDeviceSynchronize();\n  if (e != cudaSuccess) fail(what, e);\n  if (g_err) {',
+        ['gpu_device', 'gpu_backend']),
+    # the flag list spells each flag in full (6649734)
+    11: ('CMakeLists.txt', '"${_cppmpas_sep}(-Ofast|-ffast-math|-funsafe-math-optimizations|',
+        '"${_cppmpas_sep}(-Ofast|-funsafe-math-optimizations|',
+        ['cmake_rejects_cuda_6_CMAKE_CUDA_FLAGS', 'cmake_rejects_cuda_6_CMAKE_CUDA_FLAGS_RELEASE']),
+    # sw2 is a local array now
+    13: ('src/core_atmosphere/atm_advance_scalars.cpp', '      sw2[j] = m.adv_coefs(j, iEdge) + sign1(uhAvg(k, iEdge)) * m.adv_coefs_3rd(j, iEdge);',
+        '#if defined(__CUDA_ARCH__)\n      sw2[j] = m.adv_coefs(j, iEdge) - sign1(uhAvg(k, iEdge)) * m.adv_coefs_3rd(j, iEdge);\n#else\n      sw2[j] = m.adv_coefs(j, iEdge) + sign1(uhAvg(k, iEdge)) * m.adv_coefs_3rd(j, iEdge);\n#endif',
+        ['gpu_dycore_SC_step1_qv', 'gpu_dycore_SC_step10_qv', 'gpu_dycore_SC_vs_cpu', 'gpu_dycore_SC_mpas_compare']),
+    # the flux sum in sn first
+    14: ('src/core_atmosphere/atm_advance_scalars.cpp', '      scalar_new(k, iCell) = (sn + (-(rdnw(k) * (wdtn(k + 1, iCell) - wdtn(k, iCell))))) / rho_lim(k, iCell);',
+        '#if defined(__CUDA_ARCH__)\n      scalar_new(k, iCell) = (sn + (-(rdnw(k) * (wdtn(k + 1, iCell) + wdtn(k, iCell))))) / rho_lim(k, iCell);\n#else\n      scalar_new(k, iCell) = (sn + (-(rdnw(k) * (wdtn(k + 1, iCell) - wdtn(k, iCell))))) / rho_lim(k, iCell);\n#endif',
+        ['gpu_dycore_SC_step1_qv', 'gpu_dycore_SC_step10_qv', 'gpu_dycore_SC_vs_cpu', 'gpu_dycore_SC_mpas_compare']),
+    # the hexagon loop and the default case are one loop over nEdgesOnCell now: the last neighbour skipped
+    15: ('src/core_atmosphere/atm_advance_scalars.cpp', '      for (int i = 1; i <= m.nEdgesOnCell(iCell); ++i) {\n        mx = vmax(mx,',
+        '#if defined(__CUDA_ARCH__)\n      for (int i = 1; i < m.nEdgesOnCell(iCell); ++i) {\n#else\n      for (int i = 1; i <= m.nEdgesOnCell(iCell); ++i) {\n#endif\n        mx = vmax(mx,',
+        ['gpu_dycore_SC_restart_qv', 'gpu_dycore_SC_output30_qv']),
+    # literal real()
+    18: ('src/core_atmosphere/atm_microphysics.cpp', '      theta_m(k, i) = P(th_p, i, k) * (real(1.0) + rvord * P(qv_p, i, k));',
+        '#if defined(__CUDA_ARCH__)\n      theta_m(k, i) = P(th_p, i, k) * (real(1.0) + rvord * P(qc_p, i, k));\n#else\n      theta_m(k, i) = P(th_p, i, k) * (real(1.0) + rvord * P(qv_p, i, k));\n#endif',
+        ['gpu_dycore_SC_step1_theta_m', 'gpu_dycore_SC_step10_theta_m', 'gpu_dycore_SC_vs_cpu', 'gpu_dycore_SC_mpas_compare']),
+    # the lane rule is libm::mvec_lane
+    19: ('src/physics/mp_kessler.hpp', 'CPPMPAS_HD inline bool lane(int i, int n) { return ::cppmpas::libm::mvec_lane(i, n); }',
+        'CPPMPAS_HD inline bool lane(int i, int n) {\n#if defined(__CUDA_ARCH__)\n  return false;\n#else\n  return ::cppmpas::libm::mvec_lane(i, n);\n#endif\n}',
+        ['gpu_dycore_SC_restart_qc', 'gpu_dycore_SC_restart_qr', 'gpu_dycore_SC_output30_qc', 'gpu_dycore_SC_output30_qr']),
+    # literal real()
+    22: ('src/physics/mpas_atmphys_radiation.cpp', '        cldfrac_p(i, k) = libm::pow(rhum / rhgrid, pexp) * (real(1.) - libm::exp(arg));  // CL:361',
+        '#if defined(__CUDA_ARCH__)\n        cldfrac_p(i, k) = libm::pow(rhum / rhgrid, gamma) * (real(1.) - libm::exp(arg));  // CL:361\n#else\n        cldfrac_p(i, k) = libm::pow(rhum / rhgrid, pexp) * (real(1.) - libm::exp(arg));  // CL:361\n#endif',
+        ['gpu_radiation_RG_1800']),
+    # literal real()
+    23: ('src/physics/mpas_atmphys_radiation.cpp', '        p2dv(i, k) = pres_hyd_p(i, k) / real(100.);',
+        '#if defined(__CUDA_ARCH__)\n        p2dv(i, k) = pres_hyd_p(i, k) / real(10.);\n#else\n        p2dv(i, k) = pres_hyd_p(i, k) / real(100.);\n#endif',
+        ['gpu_radiation_RG_0', 'gpu_radiation_RG_1800']),
+    # literal real()
+    37: ('src/physics/mpas_atmphys_driver_lsm.cpp', '      L.at(L.sfc_albedo_p, i) = x * L.at(L.sfc_albedo_p, i) + (real(1.) - x) * real(0.08);',
+        '#if defined(__CUDA_ARCH__)\n      L.at(L.sfc_albedo_p, i) = x * L.at(L.sfc_albedo_p, i) + (real(1.) - x) * real(0.07);\n#else\n      L.at(L.sfc_albedo_p, i) = x * L.at(L.sfc_albedo_p, i) + (real(1.) - x) * real(0.08);\n#endif',
+        ['gpu_dycore_RG_restart_sfc_albedo']),
+    # Noah-MP's branch has the same line: Noah's is named
+    38: ('src/physics/mpas_atmphys_driver_lsm.cpp', '    p.th2m(i) = p.t2m(i) * libm::pow(pc::P0 / p.surface_pressure(i), pc::rcp);\n  });',
+        '#if defined(__CUDA_ARCH__)\n    p.th2m(i) = p.t2m(i) * libm::pow(pc::P0 / p.surface_pressure(i), pc::rcp) + real(1.);\n#else\n    p.th2m(i) = p.t2m(i) * libm::pow(pc::P0 / p.surface_pressure(i), pc::rcp);\n#endif\n  });',
+        ['gpu_dycore_RG_restart_th2m']),
+    # bl_gwdo_run takes the column work buffer
+    40: ('src/physics/mpas_atmphys_gwdo.cpp', '    bl_gwdo::bl_gwdo_run<real, InBuffer>(c, kte, gravity, cp, R_d, ep_1, pii, m.dt_pbl, cppmpas_cw_);',
+        '#if defined(__CUDA_ARCH__)\n    (void)c; (void)kte; (void)m.dt_pbl; (void)cppmpas_cw_;\n#else\n    bl_gwdo::bl_gwdo_run<real, InBuffer>(c, kte, gravity, cp, R_d, ep_1, pii, m.dt_pbl, cppmpas_cw_);\n#endif',
+        ['gpu_dycore_RG_restart_dtaux3d', 'gpu_dycore_RG_restart_dusfcg']),
+    # the WSM6 call takes the column work buffer
+    43: ('src/physics/module_mp_wsm6.cpp', '        i - its, ite - its + 1, cppmpas_cw_);',
+        '#if defined(__CUDA_ARCH__)\n        0 * (i - its), 1 + 0 * (ite - its + 1), cppmpas_cw_);\n#else\n        i - its, ite - its + 1, cppmpas_cw_);\n#endif',
+        ['gpu_dycore_RG_restart_qr', 'gpu_dycore_RG_restart_qv', 'gpu_dycore_RG_vs_cpu']),
+    # refl10cm_wsm6 takes the column work buffer
+    44: ('src/physics/mpas_atmphys_microphysics.cpp', '      wsm6::refl10cm_wsm6<InBuffer>(*m.radar, qv1d, qr1d, qs1d, qg1d, t1d, p1d, dBZ1d, kte, cppmpas_cw_);',
+        '#if defined(__CUDA_ARCH__)\n      (void)m.radar;\n#else\n      wsm6::refl10cm_wsm6<InBuffer>(*m.radar, qv1d, qr1d, qs1d, qg1d, t1d, p1d, dBZ1d, kte, cppmpas_cw_);\n#endif',
+        ['gpu_dycore_RG24_diag.2026-10-12_03.00.00']),
+    # literal real()
+    45: ('src/physics/mpas_atmphys_microphysics.cpp', '        m.relhum(k, i) = m.relhum(k, i) * real(100.);',
+        '#if defined(__CUDA_ARCH__)\n        m.relhum(k, i) = m.relhum(k, i) * real(10.);\n#else\n        m.relhum(k, i) = m.relhum(k, i) * real(100.);\n#endif',
+        ['gpu_dycore_RG_streams_history.2026-10-12_01.00.00']),
+    # the level search keeps ku in a local
+    48: ('src/core_atmosphere/diagnostics/mpas_isobaric_diagnostics.cpp', '      kupper[icol] = ku;',
+        '#if defined(__CUDA_ARCH__)\n      kupper[icol] = ku > 1 ? ku - 1 : ku;\n#else\n      kupper[icol] = ku;\n#endif',
+        ['gpu_dycore_RG_streams_diag.2026-10-12_00.00.00']),
+    # the vertex sums run over the built lists
+    49: ('src/core_atmosphere/diagnostics/mpas_convective_diagnostics.cpp', '        for (int e = e0; e < e1; ++e) acc = acc + kiteAreasOnVertex(uh_j(e), uh_vertex(e)) * vorticity(k, uh_vertex(e));',
+        '#if defined(__CUDA_ARCH__)\n        for (int e = e0; e < e1; ++e) acc = acc + real(0.) * kiteAreasOnVertex(uh_j(e), uh_vertex(e)) * vorticity(k, uh_vertex(e));\n#else\n        for (int e = e0; e < e1; ++e) acc = acc + kiteAreasOnVertex(uh_j(e), uh_vertex(e)) * vorticity(k, uh_vertex(e));\n#endif',
+        ['gpu_dycore_RG24_diag.2026-10-12_03.00.00']),
+    # getcape takes the column work buffer
+    50: ('src/core_atmosphere/diagnostics/mpas_convective_diagnostics.cpp', '      getcape<InBuffer>(nVertLevels, p_in.data(), t_in.data(), td_in.data(), cape_out, cin_out, cppmpas_cw_);',
+        '#if defined(__CUDA_ARCH__)\n      (void)p_in;\n#else\n      getcape<InBuffer>(nVertLevels, p_in.data(), t_in.data(), td_in.data(), cape_out, cin_out, cppmpas_cw_);\n#endif',
+        ['gpu_dycore_RG_streams_diag.2026-10-12_00.00.00']),
+    # sel_lt moved to core/minmax.hpp (mutant 61 is the same bug for gpu_minmax)
+    53: ('src/core/minmax.hpp', 'CPPMPAS_HD inline T sel_lt(T a, T b) {\n#if defined(__CUDA_ARCH__)',
+        'CPPMPAS_HD inline T sel_lt(T a, T b) {\n#if 0',
+        ['gpu_hardening_ntclamp']),
+    # column_for_levels and the CPU buffer have the same loop: column_for's is named
+    63: ('src/core/column_work.hpp', '  for (long c0 = first; c0 <= long(last); c0 += long(cols)) {\n    const long c1 = c0 + long(cols) - 1 < long(last) ? c0 + long(cols) - 1 : long(last);\n    parallel_for(int(c0), int(c1), detail::ColumnLaunch<K>{k, ColumnWork{buf, bpc, int(c0)}});',
+        '  for (long c0 = first; c0 + long(cols) - 1 <= long(last); c0 += long(cols)) {\n    const long c1 = c0 + long(cols) - 1 < long(last) ? c0 + long(cols) - 1 : long(last);\n    parallel_for(int(c0), int(c1), detail::ColumnLaunch<K>{k, ColumnWork{buf, bpc, int(c0)}});',
+        ['gpu_dycore_RGCP_chunk1000']),
+    # managed_zero's memset is stream-ordered now
+    70: ('src/core/backend_cuda.cu', '  ck(cudaMemsetAsync(p, 0, bytes, 0), "cudaMemsetAsync");',
+        '  (void)p;\n  (void)bytes;',
+        ['gpu_backend']),
+}
+# mutant 35 (Noah's land-ice call skipped on the device) stops RG's GPU run (sf_sfclayrev: z/L outside the psim /
+# psih lookup): its fixture gpu_dycore_run_RG is the test that fails, the comparisons after it are Not Run
+GPU_TARGETS = {35: ["gpu_dycore_run_RG"]}
 
 
 if __name__ == "__main__":
