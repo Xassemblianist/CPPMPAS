@@ -4174,6 +4174,10 @@ MUTATIONS[1210] = MUTATIONS[1210][:3] + (["dycore_run_RGXMP"],)
 RETIRED[831] = ("equivalent: evapo's nroot < 1 (sf_noah.hpp:530) is reached by no input since c43ce15: the driver refuses "
                 "shdfac > 0 with xlai <= 0 (kFatalNoahNoLeavesPc, :1513) and with nroot < 1 (kFatalNoahNoRootsCanres, "
                 ":1515) before nopac / snopac (:1548, :1560) with the same cur_shdfac and nroot (survived, run 48266887652)")
+# the direct observers of the SC microphysics' exner and rtheta_p (the step files hold neither, tests/CMakeLists.txt:407):
+# the restart file's exner and rtheta_p
+MUTATIONS[527] = MUTATIONS[527][:3] + (MUTATIONS[527][3] + ["dycore_SC_restart_exner"],)
+MUTATIONS[530] = MUTATIONS[530][:3] + (MUTATIONS[530][3] + ["dycore_SC_restart_rtheta_p"],)
 
 if __name__ == "__main__":
     raise SystemExit(main())
