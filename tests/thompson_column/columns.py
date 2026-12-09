@@ -183,6 +183,11 @@ def compare(inp, ref, cpp, diags=None):
         return 1
     a = np.fromfile(ref, dtype=UT)
     b = np.fromfile(cpp, dtype=UT)
+    # np.fromfile reads whole words only: a file with a partial word at its end must not pass
+    for path, x in ((ref, a), (cpp, b)):
+        if os.path.getsize(path) != x.size * x.itemsize:
+            print(f"FAIL: {path} has {os.path.getsize(path)} bytes, not a whole number of {x.itemsize}-byte words")
+            return 1
     size = {"s": 8 * nV * nC, "v": nV * nC, "c": nC}
     per = sum(size[t] for _, t in out)
     head = 2 * nC + 2

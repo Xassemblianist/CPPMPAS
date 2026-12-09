@@ -5,9 +5,10 @@
 # were made with this preload, docs/REFERENCES.md).
 #   run_tests.sh <tests file> [gpu]
 # gpu: without the fixture setups (ctest -FA): every GPU test of this CPU build exits 77 (Skipped) before it reads
-# anything. Writes /w/out/ctest.log, junit.xml, LastTest.log. Exit status: ctest's; 6 when the preload is missing,
-# is not mapped into a process started with it, or ld.so reported it could not preload it (ld.so only warns and goes
-# on, and on an Intel runner glibc's own lanes are the reference's, so a missing preload would pass there silently).
+# anything. An empty selection is an error (--no-tests=error). Writes /w/out/ctest.log, junit.xml, LastTest.log. Exit
+# status: ctest's; 6 when the preload is missing, is not mapped into a process started with it, or ld.so reported it
+# could not preload it (ld.so only warns and goes on, and on an Intel runner glibc's own lanes are the reference's, so
+# a missing preload would pass there silently).
 set -uo pipefail
 list=$1; kind=${2:-cpu}
 mkdir -p /w/out
@@ -30,7 +31,7 @@ extra=()
 [ "$kind" = gpu ] && extra=(-FA '.*')
 cd /w/build
 start=$(date +%s)
-LD_PRELOAD=$so ctest -j "$(getconf _NPROCESSORS_ONLN)" --tests-from-file "$list" "${extra[@]}" \
+LD_PRELOAD=$so ctest -j "$(getconf _NPROCESSORS_ONLN)" --tests-from-file "$list" "${extra[@]}" --no-tests=error \
   --output-on-failure --output-junit /w/out/junit.xml > /w/out/ctest.log 2>&1
 rc=$?
 echo "ctest exit status $rc, $(( $(date +%s) - start )) s" | tee -a /w/out/ctest.log

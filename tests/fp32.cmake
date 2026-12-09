@@ -78,8 +78,8 @@ endfunction()
 
 # cppmpas_fp32 imports none of the C library's float functions and no libmvec function: every one is glibc 2.41's
 # port (core/glibc_mathf_host.cpp, core/libmvec_f4.hpp), whatever the host's libm is
-add_test(NAME unit_fp32_host_libm COMMAND ${CMAKE_COMMAND} -E env sh -c
-  "! nm -D --undefined-only '${EXE32}' | grep -E ' (_ZGV[a-zA-Z0-9_]*|(exp|log|pow|sin|cos|sincos|tan|atan|atan2|asin|acos|sinh|tanh|log10|erf|tgamma)f)(@|$)'")
+# (tests/check_host_libm.py: a missing or empty executable, or an nm that fails, is a failure, not "no import")
+add_test(NAME unit_fp32_host_libm COMMAND ${PY} ${T}/check_host_libm.py ${EXE32})
 # decimal literals whose double is a float rounding midpoint: real(c) of one would round twice (CPPWRF 492d33c9
 # tools/fp32_double_rounding.py, src mode over src/ and tools/)
 add_test(NAME unit_fp32_double_rounding COMMAND ${PY} ${CMAKE_SOURCE_DIR}/tools/fp32_double_rounding.py
@@ -639,8 +639,7 @@ if(TARGET cppmpas_fp32_cuda)
     $<TARGET_FILE:cppmpas_fp32_cuda>)
   # the host code of cppmpas_fp32_gpu imports no float function of the C library and no libmvec function (as
   # unit_fp32_host_libm for cppmpas_fp32): core/glibc_mathf_host.cpp defines them
-  add_test(NAME gpu_host_libm_fp32 COMMAND ${CMAKE_COMMAND} -E env sh -c
-    "! nm -D --undefined-only '$<TARGET_FILE:cppmpas_fp32_gpu>' | grep -E ' (_ZGV[a-zA-Z0-9_]*|(exp|log|pow|sin|cos|sincos|tan|atan|atan2|asin|acos|sinh|tanh|log10|erf|tgamma)f)(@|$)'")
+  add_test(NAME gpu_host_libm_fp32 COMMAND ${PY} ${T}/check_host_libm.py $<TARGET_FILE:cppmpas_fp32_gpu>)
   set_tests_properties(gpu_no_fp_minmax_fp32 gpu_no_approx_fp32 gpu_host_libm_fp32 PROPERTIES LABELS gpu)
 else()
   add_test(NAME gpu_libm_fp32 COMMAND ${GPU32} device)

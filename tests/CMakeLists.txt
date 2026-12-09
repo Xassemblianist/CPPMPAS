@@ -74,8 +74,9 @@ add_test(NAME order_init_MW COMMAND ${CMAKE_COMMAND} -E env sh -c
 add_test(NAME order_init_SC COMMAND ${CMAKE_COMMAND} -E env sh -c
   "rm -f '${W}/dump_sc_init.nc' && '${EXE}' dump '${W}/sc_init.nc' '${W}/dump_sc_init.nc' --init --scalars qv,qc,qr && ${Python3_EXECUTABLE} -I '${T}/check_order.py' '${W}/sc_init.nc' '${W}/dump_sc_init.nc' SC --init qv,qc,qr")
 set_tests_properties(order_init_MW order_init_SC PROPERTIES FIXTURES_REQUIRED inputs)
-# an init file read as a grid: its vertical fields (nVertLevels and nVertLevelsP1) are left out
-add_test(NAME grid_read_of_init COMMAND ${EXE} info ${W}/mw_init.nc)
+# an init file read as a grid: its vertical fields (nVertLevels and nVertLevelsP1) are left out (tests/
+# check_grid_of_init.py: info reads the same fields from it as from a copy without its vertical variables)
+add_test(NAME grid_read_of_init COMMAND ${PY} ${T}/check_grid_of_init.py ${EXE} ${W}/mw_init.nc ${W}/grid_read_of_init)
 add_test(NAME global_atts COMMAND ${PY} ${T}/check_global_atts.py ${EXE} ${MW} ${W}/mw_init_long_parent.nc ${W})
 set_tests_properties(grid_read_of_init global_atts PROPERTIES FIXTURES_REQUIRED inputs)
 
@@ -261,13 +262,13 @@ add_test(NAME namelist_free COMMAND ${PY} ${T}/check_namelist_free.py ${EXE}
 cppmpas_error_test(unverified "field exner is computed by a port not yet verified against MPAS output; --unverified writes it anyway"
   init ${W}/sc_init.nc ${W}/x.nc --namelist ${REF_SC}/steps/namelist.atmosphere --scalars qv,qc,qr --fields pv_edge,exner)
 add_test(NAME init_unverified_SC COMMAND ${CMAKE_COMMAND} -E env sh -c
-  "rm -f '${W}/init_unverified_SC.nc' && '${EXE}' init '${W}/sc_init.nc' '${W}/init_unverified_SC.nc' --namelist '${REF_SC}/steps/namelist.atmosphere' --scalars qv,qc,qr --fields pv_edge,exner --unverified && test -s '${W}/init_unverified_SC.nc' && rm '${W}/init_unverified_SC.nc'")
+  "rm -f '${W}/init_unverified_SC.nc' && '${EXE}' init '${W}/sc_init.nc' '${W}/init_unverified_SC.nc' --namelist '${REF_SC}/steps/namelist.atmosphere' --scalars qv,qc,qr --fields pv_edge,exner --unverified && ${Python3_EXECUTABLE} -I '${T}/check_nc_fields.py' '${W}/init_unverified_SC.nc' pv_edge,exner && rm '${W}/init_unverified_SC.nc'")
 set_tests_properties(init_unverified_SC PROPERTIES FIXTURES_REQUIRED inputs)
 # meshDensity = 2 in one cell and config_h_ScaleWithMesh = true (the MW namelist with JW's value): an even nCells
 # (MW: 1600), so the meshScaling* arrays are verified (RGV48, initdump_RGV48_*) and written without --unverified; an
 # odd nCells with meshDensity(nCells) other than 1 is refused (mesh_scaling_unverified, unit_init_guards)
 add_test(NAME init_scaled_mesh COMMAND ${CMAKE_COMMAND} -E env sh -c
-  "sed 's/config_h_ScaleWithMesh = false/config_h_ScaleWithMesh = true/' '${REF_MW}/steps/namelist.atmosphere' > '${W}/namelist_scaled' && grep -q 'config_h_ScaleWithMesh = true' '${W}/namelist_scaled' && rm -f '${W}/init_scaled_mesh.nc' && '${EXE}' init '${W}/mw_init_dense.nc' '${W}/init_scaled_mesh.nc' --namelist '${W}/namelist_scaled' --scalars qv --fields meshScalingDel2,meshScalingRegionalCell && test -s '${W}/init_scaled_mesh.nc' && rm '${W}/init_scaled_mesh.nc'")
+  "sed 's/config_h_ScaleWithMesh = false/config_h_ScaleWithMesh = true/' '${REF_MW}/steps/namelist.atmosphere' > '${W}/namelist_scaled' && grep -q 'config_h_ScaleWithMesh = true' '${W}/namelist_scaled' && rm -f '${W}/init_scaled_mesh.nc' && '${EXE}' init '${W}/mw_init_dense.nc' '${W}/init_scaled_mesh.nc' --namelist '${W}/namelist_scaled' --scalars qv --fields meshScalingDel2,meshScalingRegionalCell && ${Python3_EXECUTABLE} -I '${T}/check_nc_fields.py' '${W}/init_scaled_mesh.nc' meshScalingDel2,meshScalingRegionalCell && rm '${W}/init_scaled_mesh.nc'")
 set_tests_properties(init_scaled_mesh PROPERTIES FIXTURES_REQUIRED inputs)
 # guards and atm_core_init steps on the MW reference init file
 add_executable(test_init_guards test_init_guards.cpp)
@@ -725,11 +726,12 @@ add_test(NAME dycore_run_RG_streams COMMAND ${CMAKE_COMMAND} -E env sh -c
 set_tests_properties(dycore_run_RG_streams PROPERTIES FIXTURES_SETUP dycore_RG_streams TIMEOUT 1800)
 # the output files of a --streams run (tools/cppmpas.cpp): a template that names one file for two writes (MPAS appends
 # a record to the file it has open, mpas_stream_manager.F:3268, 3346) is refused before anything is written (RG's
-# forecast streams with the history template 'history.nc': writes at 00:00 and 01:00); a file that exists before its
+# forecast streams with the history template 'history.nc': writes at 00:00 and 01:00; the output directory must still
+# exist and hold no entry at all, dot files included); a file that exists before its
 # first write is left as it was (clobber_mode never_modify, the default: MPAS logs the error and goes on,
 # mpas_atm_core.F:704-706): RG's forecast for one step, history.2026-10-12_00.00.00.nc there before the run
 add_test(NAME err_streams_one_name COMMAND ${CMAKE_COMMAND} -E env sh -c
-  "rm -rf '${W}/err_streams_one_name' && mkdir -p '${W}/err_streams_one_name/out' && cp '${REF_RG}/forecast/'stream_list.* '${W}/err_streams_one_name/' && sed 's/history[.][$]Y-[$]M-[$]D_[$]h[.][$]m[.][$]s[.]nc/history.nc/' '${REF_RG}/forecast/streams.atmosphere' > '${W}/err_streams_one_name/streams.atmosphere' && grep -q '\"history.nc\"' '${W}/err_streams_one_name/streams.atmosphere' && ${Python3_EXECUTABLE} -I '${T}/expect_error.py' \"stream 'output' writes history.nc at 2026-10-12_01:00:00, a file it wrote before in this run\" '${EXE}' run '${REF_RG}/init/x1.10242.init.nc' '${W}/err_streams_one_name/out' --namelist '${REF_RG}/forecast/namelist.atmosphere' --streams '${W}/err_streams_one_name/streams.atmosphere' --scalars qv,qc,qr,qi,qs,qg --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' && test -z \"$(ls '${W}/err_streams_one_name/out')\"")
+  "rm -rf '${W}/err_streams_one_name' && mkdir -p '${W}/err_streams_one_name/out' && cp '${REF_RG}/forecast/'stream_list.* '${W}/err_streams_one_name/' && sed 's/history[.][$]Y-[$]M-[$]D_[$]h[.][$]m[.][$]s[.]nc/history.nc/' '${REF_RG}/forecast/streams.atmosphere' > '${W}/err_streams_one_name/streams.atmosphere' && grep -q '\"history.nc\"' '${W}/err_streams_one_name/streams.atmosphere' && ${Python3_EXECUTABLE} -I '${T}/expect_error.py' \"stream 'output' writes history.nc at 2026-10-12_01:00:00, a file it wrote before in this run\" '${EXE}' run '${REF_RG}/init/x1.10242.init.nc' '${W}/err_streams_one_name/out' --namelist '${REF_RG}/forecast/namelist.atmosphere' --streams '${W}/err_streams_one_name/streams.atmosphere' --scalars qv,qc,qr,qi,qs,qg --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' && test -d '${W}/err_streams_one_name/out' && entries=$(ls -A '${W}/err_streams_one_name/out') && test -z \"$entries\"")
 add_test(NAME streams_clobber_never COMMAND ${CMAKE_COMMAND} -E env sh -c
   "set -e; d='${W}/streams_clobber_never'; rm -rf \"$d\" && mkdir -p \"$d/out\" && cp '${REF_RG}/forecast/'stream_list.* '${REF_RG}/forecast/streams.atmosphere' \"$d/\" && sed \"s/config_run_duration = .*/config_run_duration = '0_00:10:00'/\" '${REF_RG}/forecast/namelist.atmosphere' > \"$d/namelist.atmosphere\" && grep -q \"'0_00:10:00'\" \"$d/namelist.atmosphere\" && echo keep > \"$d/out/history.2026-10-12_00.00.00.nc\" && '${EXE}' run '${REF_RG}/init/x1.10242.init.nc' \"$d/out\" --namelist \"$d/namelist.atmosphere\" --streams \"$d/streams.atmosphere\" --scalars qv,qc,qr,qi,qs,qg --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' > \"$d/run.log\" 2>&1 && grep -q \"Writing to stream 'output' would clobber file 'history.2026-10-12_00.00.00.nc'\" \"$d/run.log\" && grep -qx keep \"$d/out/history.2026-10-12_00.00.00.nc\" && test -s \"$d/out/diag.2026-10-12_00.00.00.nc\"")
 set_tests_properties(err_streams_one_name streams_clobber_never PROPERTIES FIXTURES_REQUIRED work_dir TIMEOUT 600)
@@ -2165,6 +2167,13 @@ set_tests_properties(dycore_RGCP120_all PROPERTIES FIXTURES_REQUIRED dycore_long
 # namelist started at 00:30:03, config_do_restart = true), whose 599 steps end at output.nc record 2 (01:00): the tke
 # and rainnc of the checkpoint go through the restart reader, every field of the record the port holds is compared.
 # SC's own restart (tests/namelists/SC_restart, the Kessler restart without LES) the same way against sc-002's output.
+# the restart namelist is the forecast's with the checkpoint's start, the rest of the hour and config_do_restart: sed's
+# output goes to a file first (sed's own status is checked; a pipe into cmp would hide a sed that failed and wrote
+# nothing), it must hold the three edited values, then it must be the checked-in restart namelist byte for byte
+function(cppmpas_restart_namelist_test case forecast restart)
+  add_test(NAME namelist_restart_${case} COMMAND ${CMAKE_COMMAND} -E env sh -c
+    "o='${W}/namelist_restart_${case}' && mkdir -p '${W}' && rm -f \"$o\" && sed -e \"s/'0000-01-01_00:00:00'/'0000-01-01_00:30:03'/\" -e \"s/'0_01:00:00'/'0_00:29:57'/\" -e 's/config_do_restart = false/config_do_restart = true/' ${forecast} > \"$o\" && test -s \"$o\" && grep -q \"config_start_time *= *'0000-01-01_00:30:03'\" \"$o\" && grep -q \"config_run_duration *= *'0_00:29:57'\" \"$o\" && grep -q 'config_do_restart = true' \"$o\" && cmp \"$o\" ${restart}")
+endfunction()
 set(LES_SCALARS qv,qc,qr,tke)
 set(DYCORE_LES_FIELDS ${DYCORE_SC_FIELDS} tke)
 set(DYCORE_LES_RESTART_FIELDS ${DYCORE_SC_RESTART_FIELDS} tke rainnc)
@@ -2183,8 +2192,7 @@ foreach(case SCLES SCTKE)
   add_test(NAME namelist_copy_${case} COMMAND ${CMAKE_COMMAND} -E env sh -c
     "cmp '${CMAKE_SOURCE_DIR}/tests/namelists/${case}/steps/namelist.atmosphere' '${REF}/steps/namelist.atmosphere' && cmp '${CMAKE_SOURCE_DIR}/tests/namelists/${case}/forecast/namelist.atmosphere' '${REF}/forecast/namelist.atmosphere'")
   # the restart namelist is the forecast's with the checkpoint's start, the rest of the hour and config_do_restart
-  add_test(NAME namelist_restart_${case} COMMAND ${CMAKE_COMMAND} -E env sh -c
-    "sed -e \"s/'0000-01-01_00:00:00'/'0000-01-01_00:30:03'/\" -e \"s/'0_01:00:00'/'0_00:29:57'/\" -e 's/config_do_restart = false/config_do_restart = true/' '${REF}/forecast/namelist.atmosphere' | cmp - '${NML_RST}'")
+  cppmpas_restart_namelist_test(${case} '${REF}/forecast/namelist.atmosphere' '${NML_RST}')
   add_test(NAME dycore_run_${case} COMMAND ${CMAKE_COMMAND} -E env sh -c
     "rm -rf '${W}/dycore_${case}' && mkdir -p '${W}/dycore_${case}' && '${EXE}' run '${REF}/init/supercell_init.nc' '${W}/dycore_${case}' --namelist '${REF}/steps/namelist.atmosphere' --scalars ${LES_SCALARS} --steps 10")
   set_tests_properties(dycore_run_${case} PROPERTIES FIXTURES_SETUP dycore_${case} TIMEOUT 900)
@@ -2242,8 +2250,7 @@ set_tests_properties(dycore_restart_run_long_SC PROPERTIES FIXTURES_SETUP dycore
 add_test(NAME dycore_restart_SC_all COMMAND ${PY} ${T}/compare_arrays.py ${OUT_SC}
   ${W}/dycore_restart_long_SC/state.0000-01-01_01.00.00.nc ${DYCORE_SC_RST_OUTPUT_LIST} --record 2)
 set_tests_properties(dycore_restart_SC_all PROPERTIES FIXTURES_REQUIRED dycore_restart_long_SC LABELS long)
-add_test(NAME namelist_restart_SC COMMAND ${CMAKE_COMMAND} -E env sh -c
-  "sed -e \"s/'0000-01-01_00:00:00'/'0000-01-01_00:30:03'/\" -e \"s/'0_01:00:00'/'0_00:29:57'/\" -e 's/config_do_restart = false/config_do_restart = true/' '${REF_SC}/forecast/namelist.atmosphere' | cmp - '${NML_RST_SC}'")
+cppmpas_restart_namelist_test(SC '${REF_SC}/forecast/namelist.atmosphere' '${NML_RST_SC}')
 # the LES refusals at the command line (before any file is written): config_les_surface = 'varying' (the surface
 # layer's ustm, hfx, qfx), and SCLES's model with SCTKE's surface option
 function(cppmpas_les_error name text sed)
@@ -2333,10 +2340,17 @@ if(CPPMPAS_ENABLE_CUDA)
     endforeach()
     math(EXPR _i "${_i} + 1")
   endforeach()
-  # and the strict flags follow the user's: a CUDA source compiles with them last on nvcc's command line
-  # (and no flag that changes results comes after them; flags.make of the Makefile generators)
-  add_test(NAME cmake_cuda_strict_flags_last COMMAND ${CMAKE_COMMAND} -E env sh -c
-    "f='${CMAKE_BINARY_DIR}/CMakeFiles/cppmpas_cuda.dir/flags.make'; test -s \"$f\" && grep -h -- '--fmad=false' \"$f\" | grep -q -- '-O3 -DNDEBUG.*--fmad=false --ftz=false --prec-div=true --prec-sqrt=true -Xcompiler=-ffp-contract=off' && ! grep -E -- '-ffp-contract=off.*(fmad[= ]true|use_fast_math|ffast-math|ftz[= ]true|prec-div[= ]false|prec-sqrt[= ]false|ffp-contract=fast|funsafe-math|Ofast)' \"$f\"")
+  # and the strict flags follow the user's: every CUDA translation unit of every CUDA target compiles with them, and no
+  # flag assignment of those targets' flags.make (CUDA_FLAGS, CXX_FLAGS, a source's own "<object>_FLAGS", which nvcc
+  # gets after CUDA_FLAGS) holds a flag of the top-level refused-flag pattern (_cppmpas_fp_bad), anywhere on the line
+  # (tests/check_cuda_flags.py)
+  set(_flags_files)
+  foreach(_t cppmpas_cuda cppmpas_fp32_cuda cppmpas_gpu cppmpas_fp32_gpu cppmpas_mpi_gpu)
+    if(TARGET ${_t})
+      list(APPEND _flags_files ${CMAKE_BINARY_DIR}/CMakeFiles/${_t}.dir/flags.make)
+    endif()
+  endforeach()
+  add_test(NAME cmake_cuda_strict_flags_last COMMAND ${PY} ${T}/check_cuda_flags.py "${_cppmpas_fp_bad}" ${_flags_files})
   set_tests_properties(cmake_cuda_strict_flags_last PROPERTIES LABELS gpu)
 else()
   add_test(NAME gpu_backend COMMAND ${GPU} device)

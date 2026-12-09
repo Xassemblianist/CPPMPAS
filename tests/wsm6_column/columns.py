@@ -16,6 +16,7 @@ supersaturated), 2 snow, 3 graupel (deep mixed-phase column), 4 everything with 
 are perturbed per cell. depth (m): the column is that deep above the terrain, its levels evenly spaced (the default:
 a model top at 30 km, levels following the terrain); a shallow column has no level midpoint at or above 1 km AGL.
 """
+import os
 import sys
 
 import numpy as np
@@ -134,6 +135,11 @@ def compare(inp, ref, cpp, diags=None):
     nC, nV, nsteps = int(hdr[0]), int(hdr[1]), int(hdr[2])
     a = np.fromfile(ref, dtype="<u8")
     b = np.fromfile(cpp, dtype="<u8")
+    # np.fromfile reads whole words only: a file with a partial word at its end must not pass
+    for path, x in ((ref, a), (cpp, b)):
+        if os.path.getsize(path) != x.size * x.itemsize:
+            print(f"FAIL: {path} has {os.path.getsize(path)} bytes, not a whole number of {x.itemsize}-byte words")
+            return 1
     size = {"s": 6 * nV * nC, "v": nV * nC, "c": nC}
     per = sum(size[t] for _, t in out)
     if per * nsteps <= 0:

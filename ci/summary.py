@@ -8,6 +8,8 @@ usage: summary.py <plan dir> <results dir (one sub-directory per job, each with 
 - A test without the label "gpu" passes only if it ran and passed in every job that ran it (a fixture setup such as
   make_inputs runs in several jobs). Failed, Not Run (a fixture failed, an executable is missing), Skipped, or no
   result at all: the suite fails. A check that did not run is a failure.
+- Every (job, test) pair of the plan must have a result in that job's JUnit file: a fixture setup the plan gives to
+  several jobs must have run in each of them (a result for the same name from another job does not stand in).
 - A job without junit.xml, or a plan without a CPU test, fails the suite.
 - A test with the label "gpu" must be reported Skipped (exit status 77: this CPU build has no CUDA backend). It is
   counted as skipped, never as passed; a GPU test that passes or fails here is an error.
@@ -29,9 +31,12 @@ def main():
     plan, results, out = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3])
     out.mkdir(parents=True, exist_ok=True)
     expected = {}
+    pairs = []  # every (test, job) of the plan: a setup can be in several jobs
     for line in (plan / "expected.tsv").read_text().splitlines():
         name, labels, job, kind = line.split("\t")
-        expected[name] = {"labels": labels.split(";") if labels else [], "job": job, "kind": kind}
+        pairs.append((name, job))
+        if name not in expected or kind == "selected":
+            expected[name] = {"labels": labels.split(";") if labels else [], "job": job, "kind": kind}
     jobs = json.loads((plan / "matrix.json").read_text())["include"]
 
     runs = {}  # name -> [(job, status, seconds, message)]
@@ -86,6 +91,12 @@ def main():
         if not ok:
             where = "; ".join(f"{j}: {st} {m}".strip() for j, st, _, m in got) or "no result in any job"
             problems.append(f"{name} [{info['job']}]: {v} ({where})")
+    # each planned (test, job) pair has a result in that job (a job whose junit.xml is missing is reported above)
+    for job in sorted({j for _, j in pairs} - set(job_state)):
+        problems.append(f"job {job}: in the plan's expected.tsv but not in its matrix.json (never ran)")
+    for name, job in pairs:
+        if job in job_state and job_state[job].endswith(" results") and not any(j == job for j, _, _, _ in runs.get(name, [])):
+            problems.append(f"{name} [{job}]: no result in this job, which the plan gives it to")
     # tests CTest added to a job by itself (fixture setups) must pass as well
     for name, got in runs.items():
         if name not in expected and any(st != "passed" for _, st, _, _ in got):
