@@ -78,7 +78,8 @@ Because the bits are equal, the port's results for exactly the verified configur
 - **Combinations.** Scheme and option changes are verified one at a time. The startup checks refuse the
   unverified values and combinations, except two documented kinds: a verified change on another quasi-uniform mesh
   size, and the free clock and time-step options with a verified change. A review at `058745a` lists further accepted
-  but unverified paths; they are open items in the [known gaps](docs/VERIFICATION.md#known-gaps). [Case catalog and configuration limits](docs/STATUS.md)
+  but unverified paths; they are open items in the [known gaps](docs/VERIFICATION.md#known-gaps). From 1.2, a value
+  counts as verified only with a case where it changes the output and a mutant of it that fails (constitution rule 4). [Case catalog and configuration limits](docs/STATUS.md)
 - **FP32.** One rank only. No variable-resolution mesh, no physics suite on another mesh size than x1.10242,
   x1.40962 or RGL's limited area, and no `off` scheme other than the convection, the GWDO and the cloud fraction.
   [FP32 refusals](docs/VERIFICATION.md#fp32)
