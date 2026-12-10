@@ -8,3 +8,8 @@
    by dumps of internal arrays in both codes.
 3. **Port: from the Fortran, statement by statement.** Each C++ routine names the Fortran it reproduces and keeps
    its operation order, parenthesisation, branches and loop order as the reference executable computes them.
+4. **Verified needs an active case.** An option value, or a combination of schemes or features, counts as verified
+   only if a suite case runs it where it actively changes the computation and its effect reaches the compared output,
+   and a mutant of that value (its code path broken, or the value swapped for the default) makes that case fail.
+   Without such a case and mutant the value stays unproven, and the verification tools encode the active condition.
+   Applies from 1.2; 1.1.0 lists the values it cannot back this way as known limitations.
