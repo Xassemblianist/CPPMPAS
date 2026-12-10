@@ -11,7 +11,9 @@ MPAS-Atmosphere 8.4.2 `PRECISION=single` at tolerance 0 on one rank. [Verificati
 
 Limits, before the features: FP32 runs on one rank only; FP32 refuses variable-resolution meshes, a physics suite on
 another mesh size than x1.10242, x1.40962 or RGL's limited area, and the scheme-off cases RGXLW .. RGCPXLSM. Under a
-sandboxed container runtime such as gVisor, set `CPPMPAS_RRTMG_CHUNK=1024` (results unchanged). [Known gaps](docs/VERIFICATION.md#known-gaps)
+sandboxed container runtime such as gVisor, set `CPPMPAS_RRTMG_CHUNK=1024` (results unchanged). A custom output
+stream that names one of MPAS's internal `diag` / `tend` / `tend_physics` fields can write zeros or a variable MPAS
+leaves out, and an FP32 Noah-MP restart cannot read an FP64 checkpoint; neither is refused yet. [Known gaps](docs/VERIFICATION.md#known-gaps)
 
 - **Release proof.** At `058745a`, the CPU workflow passed all 5,307 CPU tests, FP64 and FP32 (runs 47775619863
   and 47775638822, a plan of 315 jobs, split into two runs of 171 and 168 jobs). On one A100 (`sm_80`), all 2,500 one-rank FP64 GPU tests,

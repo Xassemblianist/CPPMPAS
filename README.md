@@ -84,6 +84,8 @@ Because the bits are equal, the port's results for exactly the verified configur
   [FP32 refusals](docs/VERIFICATION.md#fp32)
 - **Sandboxed runtimes.** Under a sandboxed container runtime such as gVisor, one managed allocation of 2 GiB or more
   can hang. Set `CPPMPAS_RRTMG_CHUNK=1024` there; the results are unchanged. [Known gaps](docs/VERIFICATION.md#known-gaps)
+- **Custom output streams.** Only MPAS's default streams are verified. A stream that names one of MPAS's internal
+  `diag` / `tend` / `tend_physics` fields can write zeros or a variable MPAS leaves out. [Known gaps](docs/VERIFICATION.md#known-gaps)
 - **Initialization.** `init_atmosphere` is not ported. Use MPAS's own; CPPMPAS reads its files unchanged.
 
 ## Quick build
