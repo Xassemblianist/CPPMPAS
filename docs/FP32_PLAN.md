@@ -67,10 +67,12 @@ FP64 build does for PRECISION=double (CONSTITUTION.md). This file is the plan an
     longwave radiation, the microphysics or the land surface 'off' (RGXLW .. RGCPXLSM, FP64 references only) is
     refused with either suite (err_fp32_physics_scheme, err_fp32_physics_suite); config_radt_cld_overlap, config_microphysics_top, config_n_microp, config_greeness_update
     (config_radt_cld_dcorrlen is refused there too but never reaches it alone; config_oml1d, config_urban_physics and
-    the LES models are verified by RGOML, RGURB, SCLES and SCTKE); a variable-resolution mesh (meshDensity other than 1
-    anywhere: every reference has 1, so the meshDensity pows are pow(1, x)); a physics suite on another mesh than
-    RG's, x1.40962 or RGL's limited area (nCells 10242, 40962 or 3621, nVertLevels 55: the physics' 4-lane loop guards
-    are the generic n >= 4 rule, read for those sizes only).
+    the LES models are verified by RGOML, RGURB, SCLES and SCTKE); a variable-resolution mesh (meshDensity other than 1)
+    without mesoscale_reference or with lateral boundaries (RGV48 / RGV48L run mesoscale_reference on x5.30210); a
+    physics suite on a mesh whose nCells % 4 is 0 or 3 or whose nVertLevels is not 55 (the physics' 4-lane loops over
+    the cells are vectorised for n >= 4 with a tail of n % 4 scalar cells; the references run tails of 1 (RGL, RGCPL)
+    and 2 (RG, RGCP, RGDEF, RGDT, RGV48)); config_h_ScaleWithMesh with meshDensity other than 1 in the third scalar
+    tail cell of meshScalingRegionalCell (nCells % 4 = 3) or with nCells < 4 (mesh_scaling_tail_unverified).
   - check_physics_supported (mpas_atmphys_control.cpp): the physics options off RG's value that no option set
     verifies (the soundings, the ozone climatology off; config_frac_seaice and config_do_DAcycling are refused by the
     namelist table first: the SST / skin / deep-soil updates (RGSST), config_microp_re (RGRE), the buckets and the
@@ -80,8 +82,11 @@ FP64 build does for PRECISION=double (CONSTITUTION.md). This file is the plan an
     gone)
   - CMake: no FP32 MPI build (CPPMPAS_SINGLE_PRECISION with CPPMPAS_MPI).
   The cases of the State section below are verified; the other physics code compiles in FP32 but is unverified.
-- Left as they are (inert under the refusals): atm_compute_mesh_scaling's cell loop keeps the double build's pair
-  rule (meshDensity is 1); a double
+- atm_compute_mesh_scaling's cell loop: _ZGVbN4vv_powf for cells 1 .. 4*(nCells/4), powf for the rest (nCells >= 4;
+  all powf below); the pair rule it had before failed RGV48's single initdump in cell 30209. camrad's lnpint / lnpmid
+  loops: four columns per two _ZGVbN2v_log, log for the last ncol % 4 (the r8 routines keep the pairs); the pair
+  rule there changes no binary32 output of RGCAM or of fp32_cam_column (ncol 2, 3, 6, 7, 11, 402, 403): no test
+  distinguishes it. A double
   input variable is read and rounded to float (no reference has one; netCDF's NC_ERANGE for a value beyond the float
   range is an error where MPAS gives Inf).
 - Mixed kinds as declared in the convection_permitting schemes: Thompson (mp_thompson.hpp `RK` for MT's REAL, double
@@ -156,8 +161,8 @@ constants); the remaining compile-only physics paths. FP32 breadth equal to FP64
 | --- | --- |
 | Other FP32 GPU tests on `sm_120` | Not run at `058745a` (the full set ran at `f9646d6`, before the two fixes). |
 | Several ranks | No single-precision multi-rank reference; CMake refuses an FP32 MPI build. |
-| Variable resolution | Refused (every single reference has meshDensity 1). |
-| Other mesh sizes with physics | Refused: the 4-lane loop guards were read for x1.10242, x1.40962 and RGL's limited area only. |
+| Variable resolution | mesoscale_reference on one rank (RGV48, RGV48L: x5.30210). Refused: other suites or none, lateral boundaries. No restart-run reference (MPAS's restart run starts the physics alarms at the restart time, so the forecast is no reference for it). |
+| Other mesh sizes with physics | Accepted for nCells % 4 = 1 or 2 with 55 levels (the cell tails the references run); refused for nCells % 4 = 0 or 3 and other level counts. |
 | Scheme-off cases | RGXLW .. RGCPXLSM have FP64 references only. |
 | Options without a single reference | Refused: the soundings, the ozone climatology off, the cloud overlap, greenness, microphysics-top and `config_n_microp` options (RGOVL*, RGGRN, RGMPT, RGNMIC); RGV48 and RGV48L are in the variable-resolution row. Accepted with FP64 references only (as in FP64): RG120, RG120L, RGCP120, RGLY, RGXT, RGTHAG, RGCPTHAG. |
 | Open libmvec sites | The sites marked "open" in the table below (BEP / BEM, `init_nazdir_`, `mpas_reconstruct_1d`, the UGWP init routines): no lane rule was read for them from the single executable. |
@@ -246,7 +251,7 @@ unrolled copies), and what verifies each:
 
 | Routine | libmvec calls (call sites) | Verified by |
 | --- | --- | --- |
-| atm_core::atm_compute_mesh_scaling | N4vv_powf x1 | RG/JW (meshDensity 1) |
+| atm_core::atm_compute_mesh_scaling | N4vv_powf x1 | RGV48 (fp32_initdump_RGV48_all: 4-lane cells 1-30208, powf 30209-30210) |
 | atm_core::atm_initialize_deformation_weights | N4v_cosf x6, N4v_sinf x6 | JW (`3c8c31e`) |
 | atm_time_integration::atm_compute_dyn_tend_work | N4v_cosf x1, N4v_sinf x1 | rule read (`997dffc`), term +-0 in all cases |
 | atm_time_integration::atm_init_coupled_diagnostics | N4vv_powf x2 | MW (`c55e46d`) |
@@ -269,7 +274,7 @@ unrolled copies), and what verifies each:
 | module_mp_thompson::table_dropevap | N2vv_pow x1 | fp32_thompson_column (thompson_init dump) |
 | module_mp_thompson::thompson_init | N2v_exp x10 | fp32_thompson_column (thompson_init dump) |
 | module_ra_cam::aer_trn | N2v_exp x1 | RGCAM, fp32_cam_column |
-| module_ra_cam::camrad | N2v_log x8, N4v_cosf x2, N4v_sinf x1 | RGCAM, fp32_cam_column (coszrs in REAL: 4 lanes for 4*(n/4) columns, sincosf / cosf for the rest) |
+| module_ra_cam::camrad | N2v_log x8, N4v_cosf x2, N4v_sinf x1 | RGCAM, fp32_cam_column (coszrs in REAL: 4 lanes for 4*(n/4) columns, sincosf / cosf for the rest; lnpint / lnpmid of REAL pressures: 4 columns per two N2v_log, log for the rest, rule read, no test distinguishes it) |
 | module_ra_cam::radabs | N2v_exp x10, N2v_log x8, N2vv_pow x2 | RGCAM, fp32_cam_column |
 | module_ra_cam::radems | N2v_exp x9, N2v_log x4, N2vv_pow x1 | RGCAM, fp32_cam_column |
 | module_ra_cam_support::cldclw | N2v_exp x1, N2v_log x1 | RGCAM, fp32_cam_column |
