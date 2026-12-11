@@ -7,9 +7,11 @@ source tree builds `cppmpas` for the CPU with optional OpenMP, `cppmpas_mpi` for
 `cppmpas_gpu` for one NVIDIA GPU, and `cppmpas_mpi_gpu` for several ranks on a GPU. The FP32 build makes separate
 executables: `cppmpas_fp32` for the CPU and `cppmpas_fp32_gpu` for one GPU. The GPU backend is CUDA.
 
-This page describes CPPMPAS 1.1.0. Its verified code is `058745a`. The release commit adds only documents, the
-version number, the mutation catalog and tightened test and CI checks; no source file changes. 1.1.0 adds the FP32 build to 1.0.1; its FP64 device code changes only in MYNN's `sm_120` comparison and a
-device-visibility check before the CAM launch.
+This page describes CPPMPAS 1.1.0. Its verified code is `058745a`. 1.1.0 differs from `058745a` only in the
+documents, `CONSTITUTION.md`, the version number, `tests/` and `ci/`; `src/` is the same. 1.1.0 adds the FP32 build
+to 1.0.1. The FP32 work also touched source shared with the FP64 build, so the FP64 GPU suite ran again at `058745a`;
+its intended FP64 changes are MYNN's `sm_120` comparison and a host check that the CAM kernel's arrays are
+device-visible before its launch.
 
 `cppmpas run` reads MPAS initial-condition or restart NetCDF files, `namelist.atmosphere`, and `streams.atmosphere`.
 It also reads lateral-boundary and surface-update files for the configurations that use them. It accepts CDF-1,
@@ -40,20 +42,20 @@ Because the bits are equal, the port's results for exactly the verified configur
   The FP32 build runs fewer configurations than the FP64 build (below).
 - **The preload.** Unmodified MPAS gives different results on Intel and AMD CPUs, because glibc's vector `log`
   uses `rcpps`. The real-data references run with an Intel `libmvec` preload that provides the same vector `log`
-  and `log10` on either vendor; with it, Intel and AMD runs match. The FP32 references preload Intel's 4-lane `powf`
-  and 2-lane `log` / `log10` in the same way.
+  and `log10` on either vendor; with it, Intel and AMD runs match. The FP32 references preload Intel's 4-lane `powf`,
+  2-lane `log` / `log10` and the rsqrtps / rcpps functions in the same way.
   [Why the preload is part of the reference](docs/STATUS.md)
 - **Several ranks.** MPAS's own results depend on the number of ranks and on the partition. The port matches
   MPAS's own run on the same number of ranks and the same partition.
 
 ## Status
 
-- **CPU.** At `058745a`, the CPU workflow passed all 5,307 CPU tests, FP64 and FP32 (runs 47775619863 and
-  47775638822, one plan in two parts). Every reference comparison uses tolerance 0.
+- **CPU.** The full CPU workflow passed every CPU test, FP64 and FP32, at `058745a` and again at 1.1.0 (`0616516`).
+  Every reference comparison uses tolerance 0.
   [Verification results](docs/VERIFICATION.md) · [Reference releases](docs/REFERENCES.md)
 - **MPI.** `cppmpas_mpi` runs the CPU build on several ranks. The verified runs use 2 and 4 ranks and match MPAS's
   own runs on the same number of ranks at tolerance 0. Only 2 and 4 ranks are accepted, and on 2 ranks only the
-  configurations the 2-rank references run, apart from the exceptions under [Limits](#limits). The 5,307 CPU tests include these.
+  configurations the 2-rank references run, apart from the exceptions under [Limits](#limits). The CPU tests include these.
 - **CUDA.** At `058745a`, all 2,500 one-rank FP64 GPU tests passed on one NVIDIA A100-SXM4-40GB (`sm_80`), and 76
   of the 77 live FP64 GPU mutants were killed. [Verification results](docs/VERIFICATION.md)
 - **MPI with CUDA.** `cppmpas_mpi_gpu` runs MW, JW and SC (without restart) and RG, RG24 and RGR24 (`mesoscale_reference`
@@ -63,8 +65,8 @@ Because the bits are equal, the port's results for exactly the verified configur
   option sets and MYNN sets of both suites listed under FP32 results. At `058745a`, all 409 FP32 GPU tests passed on one NVIDIA L4 (`sm_89`) and on one RTX PRO 6000 Blackwell (`sm_120`).
   Earlier commits passed on a Tesla T4 (`sm_75`). [FP32 results](docs/VERIFICATION.md#fp32)
 - **Mutation tests.** The full CPU sweep on the 1.1.0 code killed every live mutant (1,267; four of
-  them by tests added after the sweep), and 45 are retired. No CPU or GPU mutant is stale. Of the 22 retargeted GPU mutants,
-  21 are killed on an L4 and one (48) is equivalent.
+  them by tests added after the sweep), and 45 are retired. No CPU or GPU mutant is stale. Of the 22 retargeted GPU mutants
+  (35 included), 21 are killed on an L4 and one (48) is equivalent.
   [Mutation results and known gaps](docs/VERIFICATION.md#mutation-tests)
 
 ## Limits
@@ -112,8 +114,8 @@ Run a published MPAS case and compare the output at tolerance 0. [Quick start](d
 ## What is ported
 
 The table gives representative verification cases. Release tags point to the [reference catalog](docs/REFERENCES.md).
-The table is the FP64 build. At `058745a`, the CPU build matches every case in the table (runs 47775619863 and
-47775638822). The CUDA build has GPU tests for every one-rank case in the table except RGXT and RGCPTHAG, and at
+The table is the FP64 build. In the full CPU workflow ([runs](docs/VERIFICATION.md#cpu)), the CPU build matches
+every case in the table. The CUDA build has GPU tests for every one-rank case in the table except RGXT and RGCPTHAG, and at
 `058745a` it matches every case it tests. The MPI row is the CPU build, and the MPI with CUDA row lists what
 `cppmpas_mpi_gpu` runs. The FP32 cases are listed under [FP32 results](docs/VERIFICATION.md#fp32).
 

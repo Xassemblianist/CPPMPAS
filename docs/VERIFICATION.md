@@ -1,6 +1,6 @@
 # Verification at `058745a`
 
-`058745a` is the verified code of the 1.1.0 release. The release commit adds only documents, the version number, the mutation catalog and tightened test and CI checks; no source file changes. The
+`058745a` is the verified code of the 1.1.0 release. 1.1.0 (`0616516`) differs from `058745a` only in the documents, `CONSTITUTION.md`, the version number, `tests/` and `ci/`; `src/` is the same. The
 results below are for this sha, in FP64 and in FP32, unless a row names another commit. The results of the FP64 1.0
 release (`01e9511`) are under [Earlier GPU runs](#earlier-gpu-runs).
 
@@ -38,6 +38,11 @@ CPU test failed, was skipped, or did not run.
 
 The counts include the FP64 and FP32 tests, and the several-rank MPI tests of `cppmpas_mpi`. A GPU test exits with
 the skip code in a CPU build and is counted as skipped, never as passed.
+
+The full CPU workflow on `0616516` (the 1.1.0 tag) also passed: all 5,309 CPU tests, runs
+[48710149758](https://github.com/Xassemblianist/CPPMPAS/actions/runs/48710149758) and
+[48710167409](https://github.com/Xassemblianist/CPPMPAS/actions/runs/48710167409). The two tests added since `058745a`
+are `dycore_RGNMP_restart_fillvalue` and `fp32_gf_satvap`, for mutation survivors (below).
 [CPU workflow](../.github/workflows/cpu_suite.yml) · [Maintainer CI](../CONTRIBUTING.md#maintainer-ci)
 
 The suite reads 167 reference archives (119 FP64, 48 single precision), each checked against its SHA-256 before use.
@@ -113,22 +118,22 @@ reproduces MPAS single is in [the FP32 plan](FP32_PLAN.md).
 The FP64 executables are built from the same sources and do not depend on the `CPPMPAS_FP32` / `CPPMPAS_FP32_GPU`
 options.
 
-**CPU.** Every case below passes at tolerance 0 in the full CPU workflow at `058745a` (runs 47775619863 and
-47775638822, above).
+**CPU.** Every case below passes at tolerance 0 in the full CPU workflow at `0616516` (runs 48710149758 and
+48710167409, above), and every case but `fp32_gf_satvap`, added since, at `058745a`.
 
 | Group | Cases (per case what its reference has: steps 0-10, the forecast's stream files or selected fields, the restart run) |
 | --- | --- |
 | Idealized | MW, JW, SC (Kessler), the LES models SCLES and SCTKE |
 | `mesoscale_reference` | RG, RGR, RG24; the single changes RGKF, RGTDK, RGNMP, RGCFT, RGSFC, RGTHA, RGUGWP, RGNGW, RGCAM, RGMYNN; the option sets RGRE, RGOV, RGOFF, RGSST, RGIAU, RGOML, RGNMA .. RGNMH; x1.40962: RGDT, RGDEF, RGURB; the limited area RGL, RGLR |
 | `convection_permitting` | RGCP, RGCP24, RGCPR; the single changes RGCPKF, RGCPTDK, RGCPNTK, RGCPNMP, RGCPCFT, RGCPTHA, RGCPCAM, RGCPYSU, RGCPYSO; the option sets RGCPOV, RGCPOFF, RGCPSST, RGCPRE, RGCPRRE; the limited area RGCPL, RGCPLR; the MYNN sets RGMYL, RGMYP, RGMYM, RGMYB, RGMYC, RGMYT, RGMY2 |
-| Column checks | `fp32_thompson_column`, `fp32_mynn_column`, `fp32_cam_column` (MPAS's own scheme code built with MPAS single's flags) |
+| Column checks | `fp32_thompson_column`, `fp32_mynn_column`, `fp32_cam_column`, `fp32_gf_satvap` (MPAS's own scheme code built with MPAS single's flags) |
 
 **CUDA.** Every CPU FP32 test of a real-data case and of SCLES / SCTKE has a GPU twin (`gpu_<name>`); MW, JW and
 SC have their own GPU tests. The steps and init blocks are also compared with the CPU FP32 run's
 (`gpu_fp32_*_vs_cpu`). The checks: `gpu_device_fp32` (the kernels run on the device), `gpu_libm_fp32` (the float
 libm on the device against the host), `gpu_cmp32_fp32` (the float comparisons on the device against the host, bit
 for bit), `gpu_no_fp_minmax_fp32` (no float `min` / `max` instruction), `gpu_no_approx_fp32` (no approximate PTX
-instruction) and `gpu_host_libm_fp32` (the host code imports no float libm function). There are 409 FP32 GPU tests:
+instruction other than the `div.approx` / `rcp.approx` of CUDA's exact `fmodf`) and `gpu_host_libm_fp32` (the host code imports no float libm function). There are 409 FP32 GPU tests:
 6 checks, 34 MW / JW / SC tests, 14 SCLES / SCTKE twins and 355 real-data twins.
 
 | GPU | Commit | Tests | Result |
@@ -182,8 +187,8 @@ Every commit is an ancestor of `058745a`.
 | `01e9511` (1.0.0) | 2,500 / 2,500 | 1,867 / 1,867 | 70 / 70, 42 / 42 delayed | 82 / 83 live (0-97) |
 | `f9646d6` (FP32 merged) | 2,500 / 2,500 | 1,867 / 1,867 | 70 / 70, 42 / 42 delayed | 76 / 77 live (0-97) |
 
-At `01e9511` the CPU workflow passed all 4,946 CPU tests (run 47456695388). Its GPU sets ran on two clean builds of
-the same sha on two VMs.
+At `01e9511` the CPU workflow passed all 4,946 CPU tests (run 47456695388). The GPU sets of `01e9511` and of
+`f9646d6` each ran on two clean builds of the same sha on two VMs.
 
 ## Mutation tests
 
@@ -193,7 +198,7 @@ A test counts only if a deliberate one-line bug makes it fail. A mutant is such 
 | Set | Mutants | Result | State |
 | --- | ---: | --- | --- |
 | CPU 0-1311, full sweep on the 1.1.0 code (source = `058745a`) | 1,312 | 1,263 killed in the sweep; the 5 survivors then triaged: 601, 751, 1266 and 1269 killed by new tests, 1289 retired as unreachable | 1,267 live, all killed; 45 retired; 0 stale; one GitHub run per mutant |
-| GPU 0-97 (FP64) at `058745a` | 98 | 76 killed, 1 caught by its fixture (35) | 21 stale at the run; retargeted since (compile-checked), not yet run on a GPU |
+| GPU 0-97 (FP64) at `058745a` | 98 | 76 killed, 1 caught by its fixture (35) | 21 stale at the run; these and 35 retargeted since and run on an L4 at `058745a`: 21 killed, 48 equivalent ([Known gaps](#known-gaps)) |
 | GPU 98-104 (FP32 and the managed copies) | 7 | 98, 99, 101 killed at `f9646d6` (`sm_120`); 100, 102, 103, 104 killed at `058745a` (`sm_89`); 102 also killed on `sm_120` | All 7 killed |
 
 - **Survivors.** None. The sweep left five; each was then killed by a new test or retired: 601 (the writer's
@@ -202,11 +207,11 @@ A test counts only if a deliberate one-line bug makes it fail. A mutant is such 
   two new `fp32_mynn_column` cases, and 1269 (an FP32 GF constant as double) by `fp32_gf_satvap`; 1289 is unreachable
   (the namelist lets only verified selectors through) and is retired. 1266 and 1269 were killed on their branch but
   are rarely observable in the RGCP runs, so they now have column tests.
-- **Retired.** 45 in all: mutants whose code was removed or whose refusal no longer exists, duplicates, and 6
-  proven equivalent (67, 249, 250, 389, 559, 831). The indices are kept.
+- **Retired.** 45 in all: mutants whose code was removed or whose refusal no longer exists, duplicates, 6
+  proven equivalent (67, 249, 250, 389, 559, 831) and 1 unreachable (1289). The indices are kept.
 - **Stale.** None: every CPU and GPU fragment matches exactly one source line. 248 CPU mutants made stale by the FP32
   literal rewrites (`0.5 *` became `real(0.5) *`) and by code moves were retargeted to the same statement or retired,
-  and 21 GPU mutants were retargeted. See [Known gaps](#known-gaps).
+  and 22 GPU mutants were retargeted: the 21 stale ones and 35, whose target list gained its fixture. See [Known gaps](#known-gaps).
 
 ## Speed
 

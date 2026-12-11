@@ -2,11 +2,12 @@
 
 The dates below are milestone commit dates.
 
-## 1.1.0 (2026-12-10)
+## 1.1.0 (2026-12-11)
 
-Verified code `058745a`. The release commit adds only the documents, the version number, the mutation catalog and tightened test and CI checks; no source file changes, so the GPU proofs of `058745a` stand for it. 1.1.0 adds the FP32 build to
-1.0.1 (its FP64 device code changes only in MYNN's `sm_120` comparison, below, and a host check that the CAM kernel's
-arrays are device-visible before its launch, `9b7ab59`): `cppmpas_fp32` (real = float) and, on CUDA, `cppmpas_fp32_gpu`, bit-identical to
+Verified code `058745a`. 1.1.0 differs from `058745a` only in the documents, `CONSTITUTION.md`, the version number, `tests/` and `ci/`; `src/` is the same, so the GPU proofs of `058745a` stand for it. 1.1.0 adds the FP32 build to
+1.0.1 (the FP32 work also touched source shared with FP64, and the FP64 GPU suite ran again at `058745a`; the intended
+FP64 changes are MYNN's `sm_120` comparison, below, and a host check that the CAM kernel's arrays are device-visible
+before its launch, `9b7ab59`): `cppmpas_fp32` (real = float) and, on CUDA, `cppmpas_fp32_gpu`, bit-identical to
 MPAS-Atmosphere 8.4.2 `PRECISION=single` at tolerance 0 on one rank, in every verified configuration. [Verification results](docs/VERIFICATION.md)
 
 Limits, before the features: FP32 runs on one rank only; FP32 refuses variable-resolution meshes, a physics suite on
@@ -15,15 +16,15 @@ sandboxed container runtime such as gVisor, set `CPPMPAS_RRTMG_CHUNK=1024` (resu
 stream that names one of MPAS's internal `diag` / `tend` / `tend_physics` fields can write zeros or a variable MPAS
 leaves out, and an FP32 Noah-MP restart cannot read an FP64 checkpoint; neither is refused yet. [Known gaps](docs/VERIFICATION.md#known-gaps)
 
-- **Release proof.** At `058745a`, the CPU workflow passed all 5,307 CPU tests, FP64 and FP32 (runs 47775619863
-  and 47775638822, a plan of 315 jobs, split into two runs of 171 and 168 jobs). On one A100 (`sm_80`), all 2,500 one-rank FP64 GPU tests,
+- **Release proof.** The full CPU workflow passed every CPU test, FP64 and FP32, at `058745a` and at `0616516`
+  (counts and runs: [CPU](docs/VERIFICATION.md#cpu)). At `058745a`, on one A100 (`sm_80`), all 2,500 one-rank FP64 GPU tests,
   1,867 delayed-launch checks, 604 column-budget checks and 70 MPI with CUDA tests (42 also with delayed launches)
   passed, and 76 of the 77 live FP64 GPU mutants were killed (35 is caught by its fixture). On one L4 (`sm_89`), all
   409 FP32 GPU tests passed, and the GPU mutants 100, 102, 103 and 104 were killed. On `sm_120`, all 409 FP32 GPU
   tests passed, the checks for float and FP64 `min` / `max` instructions passed, and all 96 MYNN GPU tests (52 FP64, 44 FP32).
 - **FP32 on the CPU.** MW, JW, SC, the LES models, RG, RGR, RG24, RGCP, RGCP24, RGCPR and the single changes, option
   sets and MYNN sets of both suites listed in the [case catalog](docs/STATUS.md), each with its `mpas842-sgl-*`
-  reference; the Thompson, MYNN and CAM column checks in FP32. Other configurations are refused in the FP32 build
+  reference; the Thompson, MYNN and CAM column checks and GF's `satvap` check in FP32. Other configurations are refused in the FP32 build
   (the `err_fp32_*` tests), except those accepted without a run of exactly that configuration, as in FP64
   ([STATUS](docs/STATUS.md)).
 - **FP32 on CUDA.** A GPU twin of every real-data and LES FP32 test, the MW, JW and SC GPU tests, and the checks
@@ -39,7 +40,7 @@ leaves out, and an FP32 Noah-MP restart cannot read an FP64 checkpoint; neither 
 - **Mutation tests.** Every stale CPU and GPU mutant was retargeted to its statement or retired; the full CPU sweep
   killed 1,263 of 1,268; the five survivors were then triaged: 601, 751, 1266 and 1269 are killed by new tests and the
   unreachable 1289 is retired, so every live CPU mutant is killed. Of the 22 retargeted GPU
-  mutants, run on an L4, 21 are killed and 48 is equivalent (reason in the known gaps).
+  mutants (35 included), run on an L4, 21 are killed and 48 is equivalent (reason in the known gaps).
 - **Tests.** Checks that could pass on a missing, empty or partial result now fail, and every planned CI job must
   report each of its tests; an empty test selection fails.
 - **CI.** `tools/ci/ci_submit.sh` splits a plan of more than 256 test jobs (GitHub's matrix limit) into runs of at most
