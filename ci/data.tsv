@@ -184,3 +184,7 @@ mpas842-sgl-rgcpys-002	mpas842-sgl-rgcpys-002.tar.zst	d9e3c2fcbb35f18cbac421093f
 mpas842-sgl-rgmynn-002	mpas842-sgl-rgmynn-002.tar.zst	9549029a38fc299624cd8661ca02a5a1b02e23e40fbebbae517388e6446e6da0	1452054949	parts:mpas842-sgl-rgmynn-002
 mpas842-sgl-rgv48-002	mpas842-sgl-rgv48-002.tar.zst	c7b5ea24e1c4012279627e21cbc908bad0c269537b5917c024424d65a256affa	2355397898	parts:mpas842-sgl-rgv48-002
 mpas842-sgl-rgv48l-002	mpas842-sgl-rgv48l-002.tar.zst	f4250f511c6e5b9709f038042f3218aa5946f5dadfaa465272cf8d9ff05236be	1812930246	parts:mpas842-sgl-rgv48l-002
+# the single-precision multi-rank references (MPAS PRECISION=single on 2 and 4 ranks; tests/fp32_mpi.cmake)
+mpas842-sgl-mwp-001	mpas842-sgl-mwp-001.tar.zst	e548d398ab90a851b17ba70cfd21265f2855ce30f3ce9ac0c2893bdc080ad2bb	38993429	parts:mpas842-sgl-mwp-001
+mpas842-sgl-rgp4-001	mpas842-sgl-rgp4-001.tar.zst	cefce1992da938e09a61a9c3b9a3e8d3284ed117fecc0072d58bf84044352832	911715766	parts:mpas842-sgl-rgp4-001
+mpas842-sgl-rgcpp4-001	mpas842-sgl-rgcpp4-001.tar.zst	f02eca3b6dac8d6cfe49d8e8fa02fdda1e63f2f5c7ea3467d31af7fd6177dc17	1155171235	parts:mpas842-sgl-rgcpp4-001
