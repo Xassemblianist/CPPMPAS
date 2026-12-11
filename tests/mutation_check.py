@@ -4302,7 +4302,7 @@ MUTATIONS += [
     ("src/core_atmosphere/atm_dycore.cpp",
      "    if (suite && ((tail != 1 && tail != 2 && !(several_ranks && tail == 0)) || m.nVertLevels != 55))",
      "    if (suite && ((tail != 1 && tail != 2) || m.nVertLevels != 55))",
-     ["fp32_mpi_dycore_RGP4_mpas_compare", "fp32_mpi_dycore_RGCPP4_mpas_compare"]),
+     ["fp32_mpi_tail0_accepted"]),  # its compares only go "not run": their fixture is refused
     ("src/core_atmosphere/atm_dycore.cpp",
      "    if (suite && ((tail != 1 && tail != 2 && !(several_ranks && tail == 0)) || m.nVertLevels != 55))",
      "    if (suite && ((tail != 1 && tail != 2 && !several_ranks) || m.nVertLevels != 55))",

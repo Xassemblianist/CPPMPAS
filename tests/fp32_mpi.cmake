@@ -173,6 +173,14 @@ add_test(NAME fp32_mpi_err_tail3 COMMAND ${CMAKE_COMMAND} -E env ${MPI_ENV} ${PY
   "rm -rf '${T3}' && mkdir -p '${T3}' && awk '$1 == 1 && n < 2 { print 0; n++; next } { print }' '${ref}/package/x1.10242.graph.info.part.2' > '${T3}/x1.10242.graph.info.part.2' && test \"$(grep -c '^0$' '${T3}/x1.10242.graph.info.part.2')\" = 5123 && ${MPIRUN} 2 '${MPI_EXE32}' run '${ref}/init/x1.10242.init.nc' '${T3}/out' --namelist '${ref}/steps/namelist.atmosphere' ${MPI_RG_ARGS} --steps 1 --partition '${T3}/x1.10242.graph.info.part.2' || exit 1")
 set_tests_properties(fp32_mpi_err_tail3 PROPERTIES LABELS mpi PROCESSORS 2 FIXTURES_REQUIRED work_dir TIMEOUT 600)
 
+# the converse: RGP4's partition gives owned-cell tails of 0 on two ranks (2561, 2561, 2560, 2560), which several ranks
+# accept (the 4-rank references run them): one step runs (a test of its own, not a fixture, so a refusal fails it)
+set(ref ${CPPMPAS_REFS_DIR}/mpas842-sgl-rgp4-001/RGP4)
+set(T0 ${W}/fp32_mpi_tail0_accepted)
+add_test(NAME fp32_mpi_tail0_accepted COMMAND ${CMAKE_COMMAND} -E env ${MPI_ENV} sh -c
+  "rm -rf '${T0}' && mkdir -p '${T0}' && ${MPIRUN} 4 '${MPI_EXE32}' run '${ref}/init/x1.10242.init.nc' '${T0}/out' --namelist '${ref}/steps/namelist.atmosphere' ${MPI_RG_ARGS} --steps 1 --every 0 --partition '${ref}/package/x1.10242.graph.info.part.4'")
+set_tests_properties(fp32_mpi_tail0_accepted PROPERTIES LABELS mpi PROCESSORS 4 FIXTURES_REQUIRED work_dir TIMEOUT 900)
+
 # The other cases MPAS's FP64 runs verify on 4 ranks (tests/mpi.cmake phases 3 and 4) whose FP32 one-rank runs are
 # verified (tests/fp32.cmake), each against MPAS single's own 4-rank run (mpas842-sgl-<case>p4-001), on the CPU:
 # RGCP24 / RGCPR, RGL / RGLR, RGCAM, RGOML, RGIAU, the single scheme changes, config_microp_re and the override sets.
