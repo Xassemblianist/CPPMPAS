@@ -709,3 +709,8 @@ GPU_TARGETS = {35: ["gpu_dycore_run_RG"]}
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+# 1.1.0 (L4, 058745a): mutant 48 survives and is EQUIVALENT: the stored kupper of interp_tofixed_pressure is only the
+# start of the next output level's scan and the ku of a column without a match; output levels increase in pressure and
+# each column's input pressures increase with kk, so no match moves to a lower kk, and an unmatched column takes the
+# above-top / below-ground branch, which does not read ku. Kept (positional); a mutant on the interpolation is planned.
