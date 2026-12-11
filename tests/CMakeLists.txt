@@ -2350,7 +2350,7 @@ if(CPPMPAS_ENABLE_CUDA)
   # gets after CUDA_FLAGS) holds a flag of the top-level refused-flag pattern (_cppmpas_fp_bad), anywhere on the line
   # (tests/check_cuda_flags.py)
   set(_flags_files)
-  foreach(_t cppmpas_cuda cppmpas_fp32_cuda cppmpas_gpu cppmpas_fp32_gpu cppmpas_mpi_gpu)
+  foreach(_t cppmpas_cuda cppmpas_fp32_cuda cppmpas_gpu cppmpas_fp32_gpu cppmpas_mpi_gpu cppmpas_fp32_mpi_gpu)
     if(TARGET ${_t})
       list(APPEND _flags_files ${CMAKE_BINARY_DIR}/CMakeFiles/${_t}.dir/flags.make)
     endif()
@@ -3990,5 +3990,8 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/fp32.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/mpi.cmake)
 # the same runs on the GPU (cppmpas_mpi_gpu: CPPMPAS_MPI with CPPMPAS_ENABLE_CUDA)
 include(${CMAKE_CURRENT_SOURCE_DIR}/mpi_gpu.cmake)
+# the FP32 build on several ranks (cppmpas_fp32_mpi, cppmpas_fp32_mpi_gpu: CPPMPAS_FP32 with CPPMPAS_MPI) against MPAS
+# single's own N-rank runs
+include(${CMAKE_CURRENT_SOURCE_DIR}/fp32_mpi.cmake)
 # the column work budget: the buffer storage of the kernels with large frames, chunked launches (core/column_work.hpp)
 include(${CMAKE_CURRENT_SOURCE_DIR}/column_budget.cmake)
