@@ -86,3 +86,19 @@ add_test(NAME gpu_err_RGCPTHAG COMMAND ${PY} ${T}/gpu_test.py ${GEXE} -- ${PY} $
   --scalars qv,qc,qr,qi,qs,qg,ni,nr,nc,nifa,nwfa --tables ${CPPMPAS_MPAS_TABLES} --rrtmg ${CPPMPAS_CPPWRF_RRTMG}
   --thompson ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgcpthag-001/RGCPTHAG/tables)
 cppmpas_gpu_props(gpu_err_RGCPTHAG FIXTURES_REQUIRED inputs)
+
+# The attributes of a field read from the input or restart file (io/mpas_writer.cpp field_atts): MPAS writes the
+# field's Registry attribute list, in Registry order, with the values the file has (mpas_io_streams.F:4315-4363); the
+# file's own order and its other attributes are not written. The checkpoint's field with its attributes reversed, each
+# text value changed and an extra attribute (tests/field_atts.py), restarted with no step and written at 0: MW's u (a
+# state field) and RGR's skintemp (a physics field of the pools); an attribute that is a number where the Registry's
+# is text is refused
+set(FATTS ${Python3_EXECUTABLE} -I ${T}/field_atts.py)
+string(REPLACE ";" " " FATTS_S "${FATTS}")
+add_test(NAME dycore_MW_field_atts COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "set -e; d='${W}/dycore_MW_field_atts'; rm -rf \"$d\"; mkdir -p \"$d/out\"; ${FATTS_S} edit '${RST_MW}' \"$d/restart.0000-01-01_00.30.06.nc\" u && '${EXE}' run \"$d/restart.0000-01-01_00.30.06.nc\" \"$d/out\" --namelist '${NML_RST_MW}' --steps 0 --every 0 --write-at 0 --write-fields u && ${FATTS_S} check \"$d/restart.0000-01-01_00.30.06.nc\" \"$d/out/state.0000-01-01_00.30.06.nc\" u units,long_name")
+add_test(NAME dycore_RGR_field_atts COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "set -e; d='${W}/dycore_RGR_field_atts'; rm -rf \"$d\"; mkdir -p \"$d/out\"; ${FATTS_S} edit '${REF_RGR}/forecast/restart.2026-10-12_01.10.00.nc' \"$d/restart.2026-10-12_01.10.00.nc\" skintemp && '${EXE}' run \"$d/restart.2026-10-12_01.10.00.nc\" \"$d/out\" --namelist '${REF_RGR}/restart/namelist.atmosphere' ${RG_ARGS} --steps 0 --every 0 --write-at 0 --write-fields skintemp && ${FATTS_S} check \"$d/restart.2026-10-12_01.10.00.nc\" \"$d/out/state.2026-10-12_01.10.00.nc\" skintemp units,long_name")
+cppmpas_refusal(field_atts_numeric
+  "${FATTS_S} numeric '${RST_MW}' \"$d/restart.0000-01-01_00.30.06.nc\" u units && ${EXPECT_S} \"attribute u:units of the input file is not text (the Registry's is): no verified port\" '${EXE}' run \"$d/restart.0000-01-01_00.30.06.nc\" \"$d/out\" --namelist '${NML_RST_MW}' --steps 0 --every 0 --write-at 0 --write-fields u")
+set_tests_properties(dycore_MW_field_atts dycore_RGR_field_atts PROPERTIES FIXTURES_REQUIRED work_dir TIMEOUT 1800)

@@ -3469,6 +3469,13 @@ MUTATIONS += [
     ("src/physics/bl_mynn.hpp", "    if (kpbl + 4 > kte) kernel_fail(", "    if (false) kernel_fail(", ["hardening_mynntd"]),
     (_CP, "      if (!(j_first >= d_first) || !(j_last < d_last))\n", "      if (!(j_first >= d_first))\n",
      ["err_ngw_days_after"]),
+    # the attributes of a field read from the input or restart file (io/mpas_writer.cpp field_atts)
+    ("src/io/mpas_writer.cpp", "        if (file_att->type != NC_CHAR) refuse(", "        if (false) refuse(",
+     ["err_field_atts_numeric"]),
+    ("src/io/mpas_writer.cpp", "        a.text = trimmed(t);\n", "        (void)t;\n",
+     ["dycore_MW_field_atts", "dycore_RGR_field_atts"]),
+    ("src/io/mpas_writer.cpp", "          a.r = static_cast<real>(d);\n", "          (void)d;\n",
+     ["dycore_RGNMP_restart_fillvalue"]),
 ]
 
 def ctest(build, regex):
@@ -4241,6 +4248,9 @@ RETIRED[1289] = ("unreachable: fp32_single_change's last 'return false' (core_at
                  "cloud fraction, longwave, microphysics or land surface; cu_kain_fritsch, cu_tiedtke, bl_ugwp_gwdo, "
                  "sf_noahmp, cld_fraction_thompson, mp_thompson_aerosols, sf_monin_obukhov, cam_lw, cam_sw, bl_mynn) "
                  "returns at an earlier line of the lambda (survived, run 48323616668)")
+# 601's line is gone: the writer no longer copies a pool field's file attributes; field_atts writes the Registry's
+# list with the file's values (its _FillValue: mutant 1339, the same test)
+RETIRED[601] = "the pool fields' attribute copy is gone (io/mpas_writer.cpp field_atts); the _FillValue read is mutant 1339"
 
 if __name__ == "__main__":
     raise SystemExit(main())

@@ -234,6 +234,88 @@ int cmode_of(int format) {
 
 std::string yes_no(bool b) { return b ? "YES" : "NO"; }
 
+// MPAS_io_put_att_text (mpas_io.F:6036-6045, 6208-6210): trim, cut at StrKIND, trim; SMIOL then writes
+// strlen of the C string (smiol.c:1731), which ends at the first NUL
+std::string trimmed(std::string s) {
+  while (!s.empty() && s.back() == ' ') s.pop_back();
+  s = s.substr(0, 512);
+  while (!s.empty() && s.back() == ' ') s.pop_back();
+  return s.substr(0, s.find('\0'));
+}
+
+// One attribute of a field as an output stream writes it: text, an int or a real (RKIND)
+struct FieldAtt {
+  std::string name;
+  char kind = 't';
+  std::string text;
+  int i = 0;
+  real r = 0;
+};
+
+// The attributes MPAS writes for field n: its Registry attribute list (gen_inc.c, in Registry order; missing_value
+// becomes _FillValue, a number of the field's type, gen_inc.c:39-41, 55-58). For a field the input stream read (the
+// mesh and state fields, and the physics fields read into the pools) put_get_field_atts (mpas_io_streams.F:4315-4363)
+// replaced the value of each attribute of the list that the input file has by the file's (x1.10242.init.nc's dvEdge
+// has units '-'; the restart of mpas842-dbl-rg-004 holds init_atmosphere's 'dominate soil category' for isltyp; a
+// restart's _FillValue, read by MPAS_io_get_att_real0d, mpas_io.F:4653-4841, as a float or a double converted to
+// RKIND): an attribute of the file outside the list is not written, one the file lacks keeps the Registry's value.
+// A file attribute of another kind than the Registry's (a number for a text attribute; text, an integer or several
+// values for a real _FillValue), or text MPAS would cut (a NUL, more than StrKIND characters), has no verified port.
+std::vector<FieldAtt> field_atts(const MpasInput& in, const std::string& n, const RegistryVar& rv) {
+  const auto& vr = in.source.vars_read;
+  const auto va = in.source.var_atts.find(n);
+  const bool read_in = std::find(vr.begin(), vr.end(), n) != vr.end() && va != in.source.var_atts.end();
+  std::vector<FieldAtt> out;
+  for (const auto& [k, v0] : rv.attrs) {
+    const RawAttribute* file_att = nullptr;
+    if (read_in)
+      for (const auto& fa : va->second)
+        if (fa.name == k) file_att = &fa;
+    auto refuse = [&](const std::string& why) {
+      throw Error("history: attribute " + n + ":" + k + " of the input file " + why + ": no verified port");
+    };
+    FieldAtt a;
+    a.name = k;
+    if (k != "_FillValue") {
+      // MPAS trims these too (mpas_io_streams.F:4341); no Registry attribute ends in a blank
+      a.text = v0;
+      if (file_att) {
+        if (file_att->type != NC_CHAR) refuse("is not text (the Registry's is)");
+        const std::string t = file_att->text();
+        if (t.find('\0') != std::string::npos || t.size() > 512) refuse("holds a NUL or more than 512 characters");
+        a.text = trimmed(t);
+      }
+    } else if (rv.type == "integer") {
+      a.kind = 'i';
+      a.i = std::stoi(v0);
+      if (file_att) {
+        if (file_att->type != NC_INT || file_att->len != 1 || file_att->bytes.size() != sizeof(int))
+          refuse("is not one int");
+        std::memcpy(&a.i, file_att->bytes.data(), sizeof(int));
+      }
+    } else {
+      a.kind = 'r';
+      a.r = c_strtoreal(v0);
+      if (file_att) {  // mpas_io.F:4812-4841: a float or a double, converted to RKIND
+        if (file_att->len != 1) refuse("has other than one value");
+        if (file_att->type == NC_DOUBLE && file_att->bytes.size() == sizeof(double)) {
+          double d;
+          std::memcpy(&d, file_att->bytes.data(), sizeof(double));
+          a.r = static_cast<real>(d);
+        } else if (file_att->type == NC_FLOAT && file_att->bytes.size() == sizeof(float)) {
+          float g;
+          std::memcpy(&g, file_att->bytes.data(), sizeof(float));
+          a.r = static_cast<real>(g);
+        } else {
+          refuse("is not a float or a double");
+        }
+      }
+    }
+    out.push_back(a);
+  }
+  return out;
+}
+
 }  // namespace
 
 void write_round_trip(MpasInput& in, const std::string& path, std::vector<std::string> fields) {
@@ -268,14 +350,6 @@ void write_history(MpasInput& in, const std::string& path, const std::vector<std
   const Mesh& m = in.mesh;
   // every field is checked before the file is created: no partial file is left behind, and a file already at path
   // is not lost to a refused request
-  // MPAS_io_put_att_text (mpas_io.F:6036-6045, 6208-6210): trim, cut at StrKIND, trim; SMIOL then writes
-  // strlen of the C string (smiol.c:1731), which ends at the first NUL
-  auto trimmed = [](std::string s) {
-    while (!s.empty() && s.back() == ' ') s.pop_back();
-    s = s.substr(0, 512);
-    while (!s.empty() && s.back() == ' ') s.pop_back();
-    return s.substr(0, s.find('\0'));
-  };
   // mpas_atm_core.F:271-274: Time's units are 'seconds since ' // initial_time with '_' -> ' ' (written trimmed)
   std::string time_units;
   if (std::find(fields.begin(), fields.end(), "Time") != fields.end()) {
@@ -299,6 +373,7 @@ void write_history(MpasInput& in, const std::string& path, const std::vector<std
     for (const auto& kv : rv.attrs)
       if (kv.first == "_FillValue" && rv.type != "real" && rv.type != "integer")
         throw Error("history: a _FillValue of a " + rv.type + " field is not handled (" + n + ")");
+    (void)field_atts(in, n, rv);  // an input attribute without a verified port: refused before the file exists
   }
   if (opt.nprocs < 1 || opt.nprocs > 9) throw Error("history: nprocs outside 1..9 is not handled");
   if (opt.nprocs != par::size())
@@ -317,35 +392,13 @@ void write_history(MpasInput& in, const std::string& path, const std::vector<std
       define_dims(f, dims, defined,
                   [&](const std::string& d) { return d == "Time" ? NC_UNLIMITED : file_dim(m, d); });
       f.def_var(n, nc_type_of(rv), dims);
-      // a field MPAS read from the input stream keeps the input file's attributes (the restart of mpas842-dbl-rg-004
-      // holds init_atmosphere's 'dominate soil category' for isltyp): the physics fields read into the pools
-      const auto& rd = in.pools.read_from_input;
-      if (std::find(rd.begin(), rd.end(), n) != rd.end()) {
-        for (const auto& a : in.source.var_atts.at(n)) f.put_att(n, a);
-        continue;
-      }
-      // a field the input stream read: put_get_field_atts (mpas_io_streams.F:4315-4360) replaced the value of each
-      // of its Registry attributes by the input file's (x1.10242.init.nc's dvEdge has units '-'), and the output
-      // stream writes those values
-      const auto& vr = in.source.vars_read;
-      const bool read_in = std::find(vr.begin(), vr.end(), n) != vr.end() && in.source.var_atts.count(n);
-      // MPAS trims these too (mpas_io_streams.F:4341); no attribute of a field CPPMPAS writes ends in a blank
-      for (const auto& [k, v0] : rv.attrs) {
-        std::string v = v0;
-        if (read_in)
-          for (const auto& fa : in.source.var_atts.at(n))
-            if (fa.name == k && fa.type == NC_CHAR) v = trimmed(fa.text());
+      // the field's attributes (field_atts, checked above)
+      for (const FieldAtt& fa : field_atts(in, n, rv)) {
         // mpas_atm_core.F:271-274: Time's units are 'seconds since ' // initial_time with '_' -> ' ' (written trimmed)
-        if (n == "Time" && k == "units") {
-          f.put_att_text(n, k, time_units);
-        } else if (k == "_FillValue") {
-          // gen_inc.c:39-41, 55-58: missing_value becomes _FillValue, written as a number of the field's type
-          // (the Noah-MP fields: -9999 / -9999.)
-          if (rv.type == "integer") f.put_att_int(n, k, std::stoi(v));
-          else f.put_att_real(n, k, c_strtoreal(v));
-        } else {
-          f.put_att_text(n, k, v);
-        }
+        if (n == "Time" && fa.name == "units") f.put_att_text(n, fa.name, time_units);
+        else if (fa.kind == 'i') f.put_att_int(n, fa.name, fa.i);
+        else if (fa.kind == 'r') f.put_att_real(n, fa.name, fa.r);
+        else f.put_att_text(n, fa.name, fa.text);
       }
     }
     // mpas_subdriver.F:497-530 (character values are written trimmed, mpas_io.F:6036, 6208-6210)
