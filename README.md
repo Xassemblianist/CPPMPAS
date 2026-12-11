@@ -62,8 +62,8 @@ Because the bits are equal, the port's results for exactly the verified configur
   tolerance 0, on one rank, for MW, JW, SC, the LES models, RG and RGCP with their restarts, and the single changes,
   option sets and MYNN sets of both suites listed under FP32 results. At `058745a`, all 409 FP32 GPU tests passed on one NVIDIA L4 (`sm_89`) and on one RTX PRO 6000 Blackwell (`sm_120`).
   Earlier commits passed on a Tesla T4 (`sm_75`). [FP32 results](docs/VERIFICATION.md#fp32)
-- **Mutation tests.** The full CPU sweep of 1,268 live mutants on the 1.1.0 code killed 1,263. Five survive (601, 751,
-  1266, 1269 and the unreachable 1289); 44 are retired. No CPU or GPU mutant is stale. 21 retargeted GPU mutants and
+- **Mutation tests.** The full CPU sweep on the 1.1.0 code killed every live mutant (1,267; four of
+  them by tests added after the sweep), and 45 are retired. No CPU or GPU mutant is stale. 21 retargeted GPU mutants and
   mutant 35 have not yet run on a GPU.
   [Mutation results and known gaps](docs/VERIFICATION.md#mutation-tests)
 

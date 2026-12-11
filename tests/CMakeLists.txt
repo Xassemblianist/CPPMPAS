@@ -1532,6 +1532,16 @@ set_tests_properties(dycore_RGKFSND_soundings PROPERTIES FIXTURES_REQUIRED dycor
 # RGNMP (mpas842-dbl-rgnmp-001, cppmpas-data ci/rgnmp): mesoscale_reference with config_lsm_scheme = 'sf_noahmp' (the
 # Registry defaults of the config_noahmp_iopt_* options) on RGOV's set-up (physics/mpas_atmphys_driver_lsm_noahmp.hpp)
 cppmpas_rg_override(RGNMP mpas842-dbl-rgnmp-001 2198 1193)
+# the attributes of a pool field a restart run reads: MPAS reads the values of the field's Registry attributes from
+# the file (mpas_io_streams.F:4346-4360; a real one, _FillValue, with mpas_io.F:4653-4800) and writes them back
+# (:4329-4344). RGNMP's restart run from 12:00 for two steps (24 min, the checkpoint at 12:24) on a copy of the 12:00
+# checkpoint whose tvxy has the _FillValue -9998 (the Registry's -9999, Registry_noahmp.xml:224): the 12:24
+# checkpoint's tvxy has the copy's attributes (tests/pool_atts.py)
+set(_d ${W}/dycore_RGNMP_restart_fillvalue)
+set(_r ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgnmp-001/RGNMP)
+add_test(NAME dycore_RGNMP_restart_fillvalue COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${_d}' && mkdir -p '${_d}/out' && { cp '${_r}/restart/'stream_list.* '${_d}/' 2> /dev/null || true; } && sed '/name=\"restart\"/,/>/s/output_interval=\"[^\"]*\"/output_interval=\"00:24:00\"/' '${_r}/restart/streams.atmosphere' > '${_d}/streams.atmosphere' && grep -q 'output_interval=\"00:24:00\"' '${_d}/streams.atmosphere' && sed \"s/config_run_duration = .*/config_run_duration = '0_00:24:00'/\" '${_r}/restart/namelist.atmosphere' > '${_d}/namelist.atmosphere' && grep -q \"config_run_duration = '0_00:24:00'\" '${_d}/namelist.atmosphere' && ${Python3_EXECUTABLE} -I '${T}/pool_atts.py' edit '${_r}/forecast/restart.2026-10-12_12.00.00.nc' '${_d}/restart.2026-10-12_12.00.00.nc' tvxy _FillValue -9998 && '${EXE}' run '${_d}/restart.2026-10-12_12.00.00.nc' '${_d}/out' --namelist '${_d}/namelist.atmosphere' --streams '${_d}/streams.atmosphere' --every 0 --scalars qv,qc,qr,qi,qs,qg --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' && ${Python3_EXECUTABLE} -I '${T}/pool_atts.py' check '${_d}/restart.2026-10-12_12.00.00.nc' '${_d}/out/restart.2026-10-12_12.24.00.nc' tvxy")
+set_tests_properties(dycore_RGNMP_restart_fillvalue PROPERTIES FIXTURES_REQUIRED work_dir TIMEOUT 1800)
 # RGURB (mpas842-dbl-rgurb-001, cppmpas-data ci/rgurb): RGNMP's change with config_urban_physics = true on x1.40962
 # (RGDEF's package, RG120's init; six urban cells): Noah-MP's urban cells with NATURAL's vegetation tables and the
 # vegetated initial state (physics/mpas_atmphys_driver_lsm_noahmp.hpp); steps 0-10, the 24 h forecast and the restart

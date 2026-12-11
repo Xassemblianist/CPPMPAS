@@ -37,6 +37,11 @@ nCells = nCellsSolve + 2 (two halo cells: their tendencies are read by tend_toEd
     and -0.0 mixing ratios from the transport, |w| > 1 m/s in the PBL (Psig_w < 1, fltv2 = -fltv at Psig_w = 0)
   6 sea, stratocumulus: cloud water at the top of a well-mixed layer, ust < 0.001 in the first step
   7 land, weak heating (fltv near DMP_mf's 0.002 threshold), small wind
+Seeds 50 and 51 (restarts): the wind 5 times and qke in the PBL 1e4 times as large, so that the dissipative heating
+(BM:972-979) near its limit 0.002 K/s moves the rounding of thl's right-hand side (BS:3282, 3291) at some levels and
+the solver (tridiag2) does not absorb it at a few: there the libmvec lanes of that loop (_ZGVbN4v_expf /
+_ZGVbN4vv_powf in single) and the scalar functions give different rthblten (MPAS's own code built both ways, 512
+cells, 6 steps: 6 and 7 values of one cell).
 Temperatures, pressures and densities are hydrostatic and consistent; amplitudes are perturbed per cell.
 """
 import os
@@ -260,6 +265,8 @@ def make(path, nC, nV, nsteps, seed, restart, dacyc, cu, radt, scaleaware, dheat
         f["pressure_p"][i] = p - pb
         spd = {0: 3.0, 1: 1.0, 2: 11.0 if i % 16 < 8 else 24.0, 3: 14.0, 4: 6.0, 5: 4.0, 6: 7.0, 7: 1.5}[reg]
         spd = spd * rng.uniform(0.7, 1.3)
+        if seed in (50, 51):  # the wind 5 times stronger (and qke 1e4 times larger, below)
+            spd = 5.0 * spd
         prof = np.log(1.0 + z / 0.1) / np.log(1.0 + 1000.0 / 0.1)
         dirn = rng.uniform(0, 2 * np.pi) + 0.3 * z / 5000.0
         f["uReconstructZonal"][i] = spd * np.minimum(prof, 1.5 + z / 10000.0) * np.cos(dirn)
@@ -295,7 +302,7 @@ def make(path, nC, nV, nsteps, seed, restart, dacyc, cu, radt, scaleaware, dheat
         # the MYNN state a previous step leaves (restart) or anything (overwritten at initflag = 1)
         inpbl = z < max(zi, 100.0)
         q2 = np.where(inpbl, (2.0 * ust ** 2 + 0.5 * uns) * (1.0 - z / max(zi, 100.0)) + 0.02, 1e-4)
-        st["qke"][i] = q2 * rng.uniform(0.8, 1.2, nV)
+        st["qke"][i] = (1e4 if seed in (50, 51) else 1.0) * q2 * rng.uniform(0.8, 1.2, nV)
         st["qke_adv"][i] = st["qke"][i] * rng.uniform(0.9, 1.1, nV)
         st["tke_pbl"][i] = 0.5 * st["qke"][i]
         st["el_pbl"][i] = np.where(inpbl, 0.4 * z / (1 + 0.4 * z / 80.0), 10.0) * rng.uniform(0.9, 1.1, nV)
