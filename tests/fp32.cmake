@@ -508,18 +508,10 @@ fp32_add_test(NAME fp32_initdump_RGV48_all COMMAND ${PY} ${T}/compare_arrays.py 
   ${W}/fp32_initdump_RGV48.nc ${INITDUMP_LIST})
 fp32_set_props(fp32_initdump_RGV48_all PROPERTIES FIXTURES_REQUIRED fp32_initdump_RGV48)
 fp32_gpu_initdump_vs_cpu(RGV48)
-# RGV48's restart run: the forecast's 01:04 checkpoint (config_do_restart = true, config_start_time 01:04 in the
-# forecast namelist) run 14 steps to 02:00, the history fields (relhum aside: the WSM6 driver computes it when the
-# diagnostics alarm rings, which a run without streams never does) against the forecast's 02:00 history file
-string(REPLACE ";" "," DYCORE_RG_HISTORY_LIST "${DYCORE_RG_HISTORY_FIELDS}")
-set(_n ${W}/fp32_dycore_RGV48_restart.nml)
-fp32_add_test(NAME fp32_dycore_run_RGV48_restart COMMAND ${CMAKE_COMMAND} -E env sh -c
-  "rm -rf '${W}/fp32_dycore_RGV48_restart' && mkdir -p '${W}/fp32_dycore_RGV48_restart' && ${EDIT_NML_S} '${REF32_RGV48}/forecast/namelist.atmosphere' '${_n}.1' nhyd_model config_start_time "'2026-10-12_01:04:00'" && ${EDIT_NML_S} '${_n}.1' '${_n}' restart config_do_restart true && grep -q "config_start_time = '2026-10-12_01:04:00'" '${_n}' && grep -q 'config_do_restart = true' '${_n}' && '${EXE32}' run '${REF32_RGV48}/forecast/restart.2026-10-12_01.04.00.nc' '${W}/fp32_dycore_RGV48_restart' --namelist '${_n}' --scalars ${_s} --steps 14 --every 0 --write-at 14 --write-fields ${DYCORE_RG_HISTORY_LIST} --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
-fp32_set_props(fp32_dycore_run_RGV48_restart PROPERTIES FIXTURES_SETUP fp32_dycore_RGV48_restart TIMEOUT 3600)
-fp32_add_test(NAME fp32_dycore_RGV48_restart_history02 COMMAND ${PY} ${T}/compare_arrays.py
-  ${REF32_RGV48}/forecast/history.2026-10-12_02.00.00.nc ${W}/fp32_dycore_RGV48_restart/state.2026-10-12_02.00.00.nc
-  ${DYCORE_RG_HISTORY_LIST})
-fp32_set_props(fp32_dycore_RGV48_restart_history02 PROPERTIES FIXTURES_REQUIRED fp32_dycore_RGV48_restart)
+# no restart run: a restart run starts its physics alarms at the restart time (mpas_atmphys_manager.F:457-476, the
+# radiation from 01:04), so the forecast's later files are not what MPAS's restart run from RGV48's 01:04 (or
+# RGV48L's 06:04) checkpoint writes (the FP32 run from 01:04 differs from the 02:00 history in 46 of 59 fields); a
+# variable-resolution restart run needs a reference with a restart phase (as RGR's)
 # RGV48L (mpas842-sgl-rgv48l-002, Intel, label long): the 12 h forecast as the reference made it (history and diag
 # every 3 h, the restart at 06:04: every file of its forecast directory, every variable and attribute)
 cppmpas_fp32_rg_case(RGV48L mpas842-sgl-rgv48l-002 ${_s} 0 11 1336 "" 0 0 14400 NOSTEPS)
