@@ -8,7 +8,10 @@ attributes MPAS writes (every XML attribute except those in ATTRS_TO_IGNORE, gen
 renamed 'long_name' and 'missing_value' renamed '_FillValue' (written as a number, gen_inc.c:39-41, 55-58),
 in XML order. It also lists the variables of the atmosphere 'input' stream
 (Registry.xml:602-648) and of its 'restart' stream (Registry.xml:650-925), each with the nested
-'invariant' stream, Registry.xml:499-600, expanded.
+'invariant' stream, Registry.xml:499-600, expanded; the variables of the default 'output', 'diagnostics' and 'diag_ugwp'
+streams (Registry.xml:927-1158, 1316-1346: the stream_list.atmosphere.* files MPAS's build writes); and the
+variables with persistence="scratch" (gen_inc.c:1751-1758: not persistent, so MPAS_streamAddField leaves them out of
+every stream, mpas_io_streams.F:1044-1046).
 
 The registry is preprocessed as MPAS's build does for the atmosphere core: DO_PHYSICS defined
 (core_atmosphere/Makefile:9-10), MPAS_CAM_DYCORE and MPAS_USE_MUSICA undefined.
@@ -89,6 +92,7 @@ def main():
     reg_path = sys.argv[1]
     root = ET.fromstring(preprocess(reg_path))
     rows = []
+    scratch = []
     for vs in root.iter("var_struct"):
         sname = vs.get("name")
         tl = vs.get("time_levs", "1")
@@ -99,8 +103,12 @@ def main():
             if child.tag == "var":
                 rows.append((child.get("name"), sname, child.get("type"), child.get("dimensions", ""), "",
                              default_of(child), child.get("packages", spk), tl, attrs_of(child)))
+                if child.get("persistence") == "scratch":
+                    scratch.append(child.get("name"))
             elif child.tag == "var_array":
                 apk = child.get("packages", spk)
+                if child.get("persistence") == "scratch":
+                    scratch.extend(c.get("name") for c in child.findall("var"))
                 for c in child.findall("var"):
                     rows.append((c.get("name"), sname, child.get("type"), child.get("dimensions", ""),
                                  child.get("name"), default_of(child),
@@ -142,6 +150,15 @@ def main():
     print("#ifdef CPPMPAS_RESTART_STREAM_VAR")
     for n in expand("restart"):
         print(f"CPPMPAS_RESTART_STREAM_VAR({cstr(n)})")
+    print("#endif")
+    print("#ifdef CPPMPAS_OUTPUT_STREAM_VAR")
+    for sname in ("output", "diagnostics", "diag_ugwp"):
+        for n in expand(sname):
+            print(f"CPPMPAS_OUTPUT_STREAM_VAR({cstr(n)})")
+    print("#endif")
+    print("#ifdef CPPMPAS_SCRATCH_VAR")
+    for n in scratch:
+        print(f"CPPMPAS_SCRATCH_VAR({cstr(n)})")
     print("#endif")
 
 

@@ -58,6 +58,16 @@ RestartInput read_mpas_restart(const std::string& path, const std::vector<std::s
   RestartInput r;
   // Time is in both streams (Registry.xml:615, 668): a restart file without it is refused as the restart stream
   if (!NcFile::open_read(path).has_var("Time")) throw Error(path + ": variable Time of the restart stream is missing");
+#if defined(CPPMPAS_SINGLE_PRECISION)
+  // the FP32 build (MPAS PRECISION=single) restarts from the single-precision checkpoints its references wrote; MPAS
+  // single would round an FP64 checkpoint's doubles to real(4) on reading (mpas_io.F), a restart no reference runs
+  {
+    const NcFile g = NcFile::open_read(path);
+    if (g.has_var("u") && g.var("u").type == NC_DOUBLE)
+      throw Error(path + ": an FP64 (double-precision) checkpoint has no verified port as the restart file of the FP32 "
+                  "build (MPAS PRECISION=single)");
+  }
+#endif
   // the mesh (invariant stream, Registry.xml:657) and the restart-stream fields the input stream has as well:
   // initial_time, xtime, Time, u_init, v_init, t_init, u, w, rho, theta, rho_base, theta_base, surface_pressure,
   // scalars

@@ -1238,6 +1238,21 @@ void check_physics_on_mesh(const PhysicsConfig& c, bool variable_resolution, rea
   if (c.config_convection_scheme == "cu_ntiedtke" && min_dx < 15000.0 * (1.0 + 1.e-9))
     no("config_convection_scheme = 'cu_ntiedtke' with a cell whose dx (config_len_disp / meshDensity**0.25) is below "
        "15 km (the dxref branch of cu_ntiedtke.F90:232-234)");
+  // the other schemes' fine-grid branches, which no reference reaches (its finest physics cell is 48 km): the
+  // surface layers' subgrid wind vsgd = 0.32 * max(dx / 5000 - 1, 0)**0.33 (MM5, revised MM5 and MYNN surface layers;
+  // physics/sf_sfclay.hpp, sf_sfclayrev.hpp, sf_mynn.hpp) is 0 from 5 km down; Grell-Freitas caps the plume's area
+  // fraction frh = 3.14 * radius**2 / dx**2 at 0.7 below about 6.05 km (GF:752-768, physics/cu_gf.hpp); MYNN's
+  // mass flux scales its pressure term by dxsa below 12 km (BS:5130) and caps the plume width at dx * 1.2 below 833 m
+  // (BS:4963). The margins keep a dx within rounding of a threshold out as well
+  if (c.config_sfclayer_scheme != "off" && min_dx <= 5000.0 * (1.0 + 1.e-9))
+    no("config_sfclayer_scheme = '" + c.config_sfclayer_scheme + "' with a cell whose dx (config_len_disp / "
+       "meshDensity**0.25) is 5 km or below (the subgrid wind's max(dx / 5000 - 1, 0))");
+  if (c.config_convection_scheme == "cu_grell_freitas" && min_dx < 6100.0)
+    no("config_convection_scheme = 'cu_grell_freitas' with a cell whose dx (config_len_disp / meshDensity**0.25) is "
+       "below 6.1 km (the plume's area fraction cap, GF:752-768)");
+  if (c.config_pbl_scheme == "bl_mynn" && min_dx < 12000.0 * (1.0 + 1.e-9))
+    no("config_pbl_scheme = 'bl_mynn' with a cell whose dx (config_len_disp / meshDensity**0.25) is below 12 km (the "
+       "scale-aware mass flux's dxsa, BS:5130)");
 }
 
 }  // namespace cppmpas::phys

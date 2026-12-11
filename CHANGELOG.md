@@ -2,6 +2,21 @@
 
 The dates below are milestone commit dates.
 
+## Unreleased (1.2)
+
+- **Refusals of the accepted-path review.** Configurations that no reference runs and that 1.1.0 accepted are now
+  refused before a run writes anything: custom output fields of the physics pools outside MPAS's default streams
+  that no port holds, `persistence="scratch"` variables, l_diags diagnostics at a `--write-at` step without
+  `--streams`, `--write-at` with `--streams`, a physics suite on a planar mesh, the GOCART aerosols in the FP32 build
+  (and RGCPTHAG in the GPU build), non-positive `meshDensity`, the mesh scaling of a variable-resolution mesh without
+  physics or with the lateral boundaries, physics dates from December 14 to January 17, a non-stationary drag date
+  outside its table, fine grids below the surface-layer, Grell-Freitas and MYNN thresholds, Thompson with the
+  microphysics top below the model top, a land-use dataset other than MODIFIED_IGBP_MODIS_NOAH, `bdyMaskCell`
+  outside 0 .. 7, physics on a rank with fewer than 18 cells, the FP32 `init` scaling of a variable-resolution mesh
+  and a `config_len_disp` beyond the float range. MYNN's surface-layer lookup refuses a z/L that `int()` cannot
+  convert, and `topdown_cloudrad` a PBL top within 3 (with a cloud 4) levels of the model top. No computed value of a
+  verified case changes.
+
 ## 1.1.0 (2026-12-11)
 
 Verified code `058745a`. 1.1.0 differs from `058745a` only in the documents, `CONSTITUTION.md`, the version number, `tests/` and `ci/`; `src/` is the same, so the GPU proofs of `058745a` stand for it. 1.1.0 adds the FP32 build to

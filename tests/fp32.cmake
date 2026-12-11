@@ -453,10 +453,10 @@ add_test(NAME err_fp32_mynn COMMAND ${ERR32}
 add_test(NAME err_fp32_physics_suite COMMAND ${ERR32}
   "mkdir -p '${W}' && ${EDIT_NML_S} '${REF32_RGCP}/steps/namelist.atmosphere' '${W}/err_fp32_physics_suite.nml' physics config_lsm_scheme \"'off'\" && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"a scheme other than 'suite' with config_physics_suite = 'convection_permitting' has no verified port in the FP32 build\" '${EXE32}' run '${REF32_RGCP}/init/x1.10242.init.nc' '${W}/err_fp32_physics_suite' --namelist '${W}/err_fp32_physics_suite.nml' ${RGCP32_ARGS} --steps 1")
 # meshes: RGCP's init with one cell of meshDensity 0.5; with 54 levels; MW's mesh (1600 cells) cut to 55 levels with
-# RGCP's namelist
+# RGCP's namelist (on_a_sphere set to YES: a physics suite on MW's planar mesh is refused before)
 foreach(spec "mesh_density|density|${REF32_RGCP}/init/x1.10242.init.nc|a variable-resolution mesh (meshDensity other than 1) has no verified port in the FP32 build"
              "mesh_levels|levels 54|${REF32_RGCP}/init/x1.10242.init.nc|a physics suite on a mesh other than RG's (nCells 10242, nVertLevels 54"
-             "mesh_cells|levels 55|${INIT32_MW}|a physics suite on a mesh other than RG's (nCells 1600, nVertLevels 55")
+             "mesh_cells|levels 55 sphere|${INIT32_MW}|a physics suite on a mesh other than RG's (nCells 1600, nVertLevels 55")
   string(REPLACE "|" ";" f "${spec}")
   list(GET f 0 name)
   list(GET f 1 mode)
@@ -465,6 +465,25 @@ foreach(spec "mesh_density|density|${REF32_RGCP}/init/x1.10242.init.nc|a variabl
   add_test(NAME err_fp32_${name} COMMAND ${ERR32}
     "mkdir -p '${W}' && rm -f '${W}/err_fp32_${name}.nc' && '${Python3_EXECUTABLE}' -I '${T}/fp32_edit_init.py' '${init}' '${W}/err_fp32_${name}.nc' ${mode} && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"${msg}\" '${EXE32}' run '${W}/err_fp32_${name}.nc' '${W}/err_fp32_${name}' --namelist '${REF32_RGCP}/steps/namelist.atmosphere' ${RGCP32_ARGS} --steps 1")
 endforeach()
+# the init block's mesh scaling of a variable-resolution mesh (MW's init with meshDensity 0.5 in one cell, its namelist
+# with config_h_ScaleWithMesh = true): the FP64 build writes meshScaling* (RGV48 verifies them, init_scaled_mesh), the
+# FP32 build only with --unverified (atm_init.cpp mesh_scaling_unverified)
+add_test(NAME err_fp32_init_scaled COMMAND ${ERR32}
+  "mkdir -p '${W}' && rm -f '${W}/err_fp32_init_scaled.nc' && '${Python3_EXECUTABLE}' -I '${T}/fp32_edit_init.py' '${INIT32_MW}' '${W}/err_fp32_init_scaled.nc' density && ${EDIT_NML_S} '${REF32_MW}/steps/namelist.atmosphere' '${W}/err_fp32_init_scaled.nml' nhyd_model config_h_ScaleWithMesh true && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"field meshScalingDel2 is computed by a port not yet verified against MPAS output\" '${EXE32}' init '${W}/err_fp32_init_scaled.nc' '${W}/err_fp32_init_scaled.out.nc' --namelist '${W}/err_fp32_init_scaled.nml' --scalars qv --fields meshScalingDel2")
+# config_len_disp beyond FLT_MAX (an infinity as the FP32 build's real; MPAS single's real(4) cannot read it)
+add_test(NAME err_fp32_len_disp COMMAND ${ERR32}
+  "mkdir -p '${W}' && ${EDIT_NML_S} '${REF32_MW}/steps/namelist.atmosphere' '${W}/err_fp32_len_disp.nml' nhyd_model config_len_disp 1.0e40 && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"namelist option config_len_disp = 1.0e40 has no verified port: not finite\" '${EXE32}' run '${INIT32_MW}' '${W}/err_fp32_len_disp' --namelist '${W}/err_fp32_len_disp.nml' --steps 1 --every 0")
+# the GOCART aerosols (RGTHAG's FP64 init, nwfa / nifa not zero) with RGTHA's single-precision namelist and tables: no
+# single-precision reference has them (tools/cppmpas.cpp run, after physics_core_init)
+add_test(NAME err_fp32_gocart COMMAND ${ERR32}
+  "mkdir -p '${W}' && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"mp_thompson_aerosols with the init's GOCART aerosols (nwfa or nifa not zero) has no verified port in the FP32 build\" '${EXE32}' run '${CPPMPAS_REFS_DIR}/mpas842-dbl-rgthag-001/RGTHAG/init/x1.10242.init.nc' '${W}/err_fp32_gocart' --namelist '${CPPMPAS_REFS_DIR}/mpas842-sgl-rgtha-002/RGTHA/steps/namelist.atmosphere' --scalars qv,qc,qr,qi,qs,qg,ni,nr,nc,nifa,nwfa --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' --thompson '${CPPMPAS_REFS_DIR}/mpas842-sgl-rgtha-002/RGTHA/tables' --steps 1 --every 0")
+# a restart from an FP64 checkpoint (MW's): MPAS single would round its doubles on reading; no reference runs that
+add_test(NAME err_fp32_restart_fp64 COMMAND ${PY} ${T}/expect_error.py
+  "an FP64 (double-precision) checkpoint has no verified port as the restart file of the FP32 build"
+  ${EXE32} run ${REF_MW}/forecast/restart.0000-01-01_00.30.06.nc ${W}/err_fp32_restart_fp64 --namelist
+  ${CMAKE_SOURCE_DIR}/tests/namelists/MW_restart/namelist.atmosphere --steps 1 --every 0)
+set_tests_properties(err_fp32_init_scaled err_fp32_len_disp err_fp32_gocart err_fp32_restart_fp64 PROPERTIES
+  FIXTURES_REQUIRED inputs)
 # The option sets on the same package: config_microp_re (RGRE), the buckets and the convection / PBL / radiation
 # intervals (RGOV), the convection, GWDO and cloud fraction 'off' with the albedo options off and config_ysu_pblmix
 # (RGOFF), and the SST / skin / deep-soil updates (RGSST: 48 h with the surface stream of the reference's sfc/

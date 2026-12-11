@@ -388,6 +388,12 @@ void physics_core_init(PhysicsRun& r, const Mesh& m, State& s, Diag& d, Registry
       mminlu = "USGS";
       mminlu.resize(64, ' ');
     }
+    // every reference's land use is MODIFIED_IGBP_MODIS_NOAH: another dataset (USGS, a blank one taken as USGS, ...)
+    // selects other LANDUSE.TBL / VEGPARM.TBL / SOILPARM.TBL sections and category numbers no run has read
+    std::string lu = mminlu;
+    while (!lu.empty() && (lu.back() == ' ' || lu.back() == '\0')) lu.pop_back();
+    if (lu != "MODIFIED_IGBP_MODIS_NOAH")
+      throw Error("physics: the land-use dataset mminlu = '" + lu + "' (not MODIFIED_IGBP_MODIS_NOAH) has no verified port");
   }
   // CT:393-440 physics_tables_init: its test (/= mp_thompson .or. /= mp_thompson_aerosols) returns at once
   // CT:335-390 physics_registry_init

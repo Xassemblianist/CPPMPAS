@@ -246,6 +246,13 @@ cppmpas_mpi_error_test(streams_dycore "only the physics suite's runs have a veri
   ${MPI_REF_MWP2}/init/mtn_wave_init.nc ${W}/x_dir --namelist ${MPI_REF_MWP2}/forecast/namelist.atmosphere --streams
   ${MPI_REF_MWP2}/forecast/streams.atmosphere --partition ${MPI_REF_MWP2}/package/mtn_wave.graph.info.part.2)
 
+# a rank with fewer than 18 owned cells and the physics suite (tools/cppmpas.cpp run): RG's init on 2 ranks with a
+# partition file that gives rank 0 the first 10 cells and rank 1 the others
+add_test(NAME mpi_err_tiny_rank COMMAND ${CMAKE_COMMAND} -E env ${MPI_ENV} ${PY} ${T}/expect_error.py
+  "a rank with fewer than 18 owned cells has no verified port with the physics suite" sh -c
+  "d='${W}/mpi_err_tiny_rank' && rm -rf \"$d\" && mkdir -p \"$d/out\" && awk 'BEGIN { for (i = 1; i <= 10242; ++i) print (i <= 10 ? 0 : 1) }' > \"$d/x1.10242.graph.info.part.2\" && ${MPIRUN} 2 '${MPI_EXE}' run '${MPI_REF_RGP2}/init/x1.10242.init.nc' \"$d/out\" --namelist '${MPI_REF_RGP2}/steps/namelist.atmosphere' ${MPI_RG_ARGS} --steps 1 --every 0 --partition \"$d/x1.10242.graph.info.part.2\" || exit 1")
+set_tests_properties(mpi_err_tiny_rank PROPERTIES LABELS mpi PROCESSORS 2 FIXTURES_REQUIRED work_dir)
+
 # physics_compatibility_check on several ranks (mpas_atmphys_control.F:459-533): var2d's maximum over the ranks
 # (mpas_dmpar_max_real, :498). RG's init with var2d = 0 on the cells of block 1 (tests/mpi_var2d.py): MPAS runs it, as
 # block 0 holds var2d > 0; the start (no step) must pass on both ranks.

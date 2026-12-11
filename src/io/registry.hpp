@@ -26,5 +26,12 @@ const std::vector<RegistryVar>& registry_vars();
 const std::vector<std::string>& input_stream_vars();
 // variables of the atmosphere "restart" stream (Registry.xml:650-925, nested "invariant" stream expanded)
 const std::vector<std::string>& restart_stream_vars();
+// variables of MPAS's default "output", "diagnostics" and "diag_ugwp" streams (Registry.xml:927-1158, 1316-1346: the
+// stream_list.atmosphere.* files of MPAS's build)
+const std::vector<std::string>& default_output_stream_vars();
+// persistence="scratch" (Registry.xml: tend_ru_physics, tend_rtheta_physics, tend_rho_physics, tend_uzonal,
+// tend_umerid, scale): not persistent fields (gen_inc.c:1751-1758), which MPAS_streamAddField leaves out of every
+// stream (mpas_io_streams.F:1044-1046)
+bool is_scratch_var(const std::string& name);
 
 }  // namespace cppmpas

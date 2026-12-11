@@ -93,6 +93,7 @@
 #include <limits>
 #include <map>
 #include <optional>
+#include <set>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -452,6 +453,20 @@ int run(int argc, char** argv) {
     phys::PhysicsRun pr;
     pr.cfg = phys::read_physics_config(a.namelist, cfg, log);
     const bool physics = pr.cfg.config_physics_suite != "none";
+    // a planar mesh (on_a_sphere = NO): the dycore takes its planar branches (the deformation weights, the vector
+    // operators), while the physics reads latCell / lonCell as a sphere's (init_dirs_forphys, the radiation's
+    // latitudes, the soundings' nearest cell). Every physics reference runs on a sphere; MW and SC verify the planar
+    // dycore without physics
+    if (physics && !in.mesh.on_a_sphere)
+      throw Error("run: config_physics_suite = '" + pr.cfg.config_physics_suite +
+                  "' on a planar mesh (on_a_sphere = NO) has no verified port");
+    // a rank with fewer than 18 owned cells: the physics' column loops over its..ite take other vectorisation
+    // branches there (MPAS_to_physics' ni_p takes the scalar maxsd tail only from 18 cells, physics/
+    // mpas_atmphys_interface.cpp; a rank of one cell runs no libmvec pair). MPAS's N-rank references own hundreds
+    // of cells on every rank (rg_partition's sectors, the limited-area mesh's)
+    if (physics && par::size() > 1 && par::comm().min_int(in.mesh.nCellsSolve()) < 18)
+      throw Error("run on " + std::to_string(par::size()) + " ranks: a rank with fewer than 18 owned cells has no " +
+                  "verified port with the physics suite");
     // the soundings (mpas_soundings.F) run in the diagnostics manager, which this driver calls with the physics suite
     // only; on a limited-area mesh the nearest-cell search meets the cells' missing neighbours (SD:393), a branch no
     // reference has taken
@@ -627,6 +642,7 @@ int run(int argc, char** argv) {
     // the dycore's refusals before atm_core_init runs its geometry on the mesh (a vertexDegree, an nVertLevels or a
     // dycore option set they refuse must not reach atm_init's code first); again below with config_len_disp as
     // atm_core_init leaves it (the check reads it only for being finite)
+    check_mesh_density_supported(read_dycore_config(a.namelist, cfg), in.mesh);
     check_dycore_supported(read_dycore_config(a.namelist, cfg), in.mesh, in.state);
     atm_core_init(in.mesh, in.state, in.diag, cfg, log);
     if (cfg.config_apply_lbcs)
@@ -694,7 +710,27 @@ int run(int argc, char** argv) {
     // each also restarted from its own checkpoint. A restart run cannot tell the GOCART aerosols from MPAS's profiles
     // (init_thompson_aerosols_forMPAS returns before its test, mpas_atmphys_init_microphysics.F:140-142), so the
     // configurations a restart accepts are those of both. On 2 ranks, on another rank count and with
-    // convection_permitting on several ranks mp_thompson_aerosols is refused before (check_physics_supported_on_ranks)
+    // convection_permitting on several ranks mp_thompson_aerosols is refused before (check_physics_supported_on_ranks).
+    // The FP32 build has no single-precision reference with the GOCART aerosols (only RGTHA / RGCPTHA's profiles,
+    // mpas842-sgl-rgtha-002, rgcpcfttha-002), and the GPU build no GPU run of RGCPTHAG
+    if (physics && pr.gocart_aerosols) {
+#if defined(CPPMPAS_SINGLE_PRECISION)
+      throw Error("run: mp_thompson_aerosols with the init's GOCART aerosols (nwfa or nifa not zero) has no verified "
+                  "port in the FP32 build (MPAS PRECISION=single)");
+#endif
+      if (kGpuBuild && pr.cfg.config_physics_suite == "convection_permitting")
+        throw Error("run: mp_thompson_aerosols with the init's GOCART aerosols and convection_permitting (RGCPTHAG) has "
+                    "no verified port in the GPU build (no GPU run)");
+    }
+    // the microphysics top below the model top (mp_top_level < nVertLevels, physics_init IN:202-212: a model top
+    // above config_microphysics_top): the Thompson drivers' levels above mp_top_level (PI:938-946, 1000-1014,
+    // 1089-1101; mpas_atmphys_microphysics_thompson.cpp) have no run; RGMPT verifies the branch with WSM6 only
+    if (physics &&
+        (pr.cfg.config_microp_scheme == "mp_thompson" || pr.cfg.config_microp_scheme == "mp_thompson_aerosols") &&
+        pr.mp_top_level < in.mesh.nVertLevels)
+      throw Error("run: " + pr.cfg.config_microp_scheme + " with mp_top_level " + std::to_string(pr.mp_top_level) +
+                  " below nVertLevels " + std::to_string(in.mesh.nVertLevels) +
+                  " (config_microphysics_top below the model top) has no verified port");
     std::vector<std::string> fields = {"xtime", "Time", "u", "w", "rho_zz", "theta_m", "rho", "theta", "pressure_p"};
     for (const auto& sn : in.state.scalar_names) fields.push_back(sn);
     if (a.write_at.empty() != a.write_fields.empty()) throw Error("--write-at and --write-fields go together");
@@ -708,6 +744,23 @@ int run(int argc, char** argv) {
     // --streams: MPAS's output streams (io/mpas_streams.hpp) written as atm_core_run writes them
     // (mpas_atm_core.F:625-919), with the namelist options as global attributes (mpas_subdriver.F:532-557)
     const bool streams_mode = !a.streams.empty();
+    // a --write-at file stands for an output stream that rings when no --streams run writes (the diagnostics manager
+    // below asks --write-fields alone); with --streams the diagnostics would be computed for the streams' fields only
+    if (streams_mode && !a.write_at.empty())
+      throw Error("run: --write-at with --streams has no verified port (the diagnostics are computed for the streams' "
+                  "fields only)");
+    // without --streams no diagnostics alarm is defined (physics_run_init's, from the output and diagnostics streams'
+    // intervals, MG:615-645), so l_diags never rings: the WSM6 / Thompson drivers' compute_relhum and radar
+    // reflectivity (DRV:467-482) never run, and relhum, relhum_*hPa (interpolated from it) and refl10cm* would be
+    // written as the input's or as zeros after the start. MPAS computes them before every diagnostics write
+    if (physics && !streams_mode)
+      for (long n : a.write_at)
+        if (n > 0)
+          for (const auto& w : a.write_fields)
+            if (w == "relhum" || w.rfind("relhum_", 0) == 0 || w.rfind("refl10cm", 0) == 0)
+              throw Error("run: --write-fields " + w + " at --write-at " + std::to_string(n) +
+                          " (after the start) without --streams has no verified port (it is computed when the "
+                          "diagnostics alarm rings, l_diags, which only a --streams run defines)");
     StreamManager sm;
     // every stream MPAS writes, the reference's step ("bisection") stream included, carries the namelist options as
     // global attributes after mesh_spec (add_stream_attributes, mpas_subdriver.F:532-557)
@@ -789,10 +842,16 @@ int run(int argc, char** argv) {
       {
         std::vector<OutputStream> sim = sm.outputs;
         std::map<std::string, std::string> given;  // file name -> the stream that writes it first
+        std::set<std::string> checked;              // the streams whose fields were checked
         for (long long n = 0; n <= a.steps; ++n) {
           const long long c = n * dts;
           for (const auto& o : sim) {
             if (!o.ringing(c)) continue;
+            // the fields of a stream that writes in this run: a field without a port, a pool field outside MPAS's
+            // default streams that no port holds, a persistence="scratch" field (io/mpas_reader.hpp
+            // check_field_writable)
+            if (checked.insert(o.spec.name).second)
+              for (const auto& f : o.fields) check_field_writable(in, f);
             const std::string name =
                 expand_filename(o.spec.filename_template, add_seconds(start, c / o.interval * o.interval));
             if (const auto [it, fresh] = given.emplace(name, o.spec.name); !fresh)
@@ -813,6 +872,45 @@ int run(int argc, char** argv) {
         (a.steps - 1) * static_cast<long long>(dcfg.config_dt) >= 86400)
       throw Error("run: the CAM radiation with a step one day or more after the start (xtime_s modulo one day: "
                   "abstot / absnxt / emstot zeroed again) has no verified port");
+    // the calendar's year end: the monthly climatologies interpolate between December and January from the middle of
+    // December to the middle of January (monthly_interp_to_date's months 12 and 1, DT:152-225; the ozone climatology's
+    // np1 = 1, OZ:279-312 with getfactors CS:2528-2611), and the deep-soil temperature update takes its end-of-year
+    // branch on December 31 (US:554-561, ndays_accum 0 on a cold start). The physics references run in October and
+    // from February 28 to March 1, so no run takes these branches: a physics run whose times (the start to the last
+    // step's end, sampled daily) reach December 14 .. January 17 is refused
+    if (physics) {
+      const long long last = std::max<long long>(a.steps, 0) * static_cast<long long>(dcfg.config_dt);
+      for (long long t = 0;; t = std::min(t + 86400, last)) {
+        const std::string ts = add_seconds(start, t);
+        const int month = std::stoi(ts.substr(5, 2)), day = std::stoi(ts.substr(8, 2));
+        if ((month == 12 && day >= 14) || (month == 1 && day <= 17))
+          throw Error("run: a physics run that reaches " + ts +
+                      " (December 14 .. January 17: the monthly climatologies' December-January interpolation, the "
+                      "ozone climatology's year wrap, the deep-soil temperature's end of year) has no verified port");
+        if (t == last) break;
+      }
+    }
+    // the non-stationary gravity-wave drag's day of year (tau_amf_interp, CT:81-101): the julian day of every physics
+    // step (physics_timetracker, MG:205-212) must lie in DAYS(1) .. DAYS(ndays) of ugwp_limb_tau.nc (before DAYS(1)
+    // MPAS divides 0 by 0, after the last DAYS it leaves it2 undefined). Within one year (refused above otherwise)
+    // the julian day grows with the step: the first and the last physics step decide
+    if (physics && pr.cfg.config_gwdo_scheme == "bl_ugwp_gwdo" && pr.cfg.config_ngw_scheme && a.steps >= 1) {
+      const auto it = in.pools.r.find("DAYS");
+      const int ndays = in.pools.dim("days", false);
+      if (it == in.pools.r.end() || ndays < 1 || it->second.size() < static_cast<std::size_t>(ndays))
+        throw Error("run: ugwp_ngw_in's DAYS was not read");
+      const real d_first = it->second.data()[0], d_last = it->second.data()[ndays - 1];
+      auto julday = [](const std::string& ts) {  // MG:205-212 with s_n / s_d = 0 (whole-second dt)
+        const real utc_h = real(std::stoi(ts.substr(11, 2))) + real(std::stoi(ts.substr(14, 2))) / real(60.0) +
+                           real(std::stoi(ts.substr(17, 2))) / real(3600.0);
+        return real(day_of_year(ts) - 1) + utc_h / real(24.0);
+      };
+      const real j_first = julday(start);
+      const real j_last = julday(add_seconds(start, (a.steps - 1) * static_cast<long long>(dcfg.config_dt)));
+      if (!(j_first >= d_first) || !(j_last < d_last))
+        throw Error("run: config_ngw_scheme = true with a julian day outside DAYS(1) .. DAYS(ndays) of the ugwp_ngw_in "
+                    "file (tau_amf_interp, CT:81-101) has no verified port");
+    }
     // the diagnostics manager (core_atmosphere/diagnostics/mpas_atm_diagnostics.hpp). Without --streams a --write-at
     // file stands for an output stream whose alarm rings, its --write-fields for the stream's fields.
     diag::DiagnosticsContext dc;

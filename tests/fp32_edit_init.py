@@ -1,11 +1,19 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Copy an MPAS init file (dimensions, global attributes, variables with their attributes and values, the same NetCDF
-format) with one change, for the FP32 refusal tests of tests/fp32.cmake:
+format) with one change, for the refusal tests of tests/fp32.cmake and tests/refusals.cmake:
 
   fp32_edit_init.py <in.nc> <out.nc> density        meshDensity of the first cell 0.5 (a variable-resolution mesh)
   fp32_edit_init.py <in.nc> <out.nc> levels <N>     nVertLevels = N (nVertLevelsP1 = N + 1): every variable on those
                                                     dimensions keeps its first N (N + 1) levels; N <= the file's
+  fp32_edit_init.py <in.nc> <out.nc> levels <N> sphere   the same with the global attribute on_a_sphere = 'YES' (a
+                                                    planar mesh read as a sphere's, for a refusal reached after the
+                                                    planar-mesh one)
+  fp32_edit_init.py <in.nc> <out.nc> set <var> <v>  the first value of the numeric variable var set to v
+  fp32_edit_init.py <in.nc> <out.nc> scale <var> <f>  every value of the numeric variable var times f
+  fp32_edit_init.py <in.nc> <out.nc> add <var> <v>  v added to every value of the numeric variable var
+  fp32_edit_init.py <in.nc> <out.nc> text <var> <s>  every record of the character variable var set to s (blank
+                                                    padded)
 """
 import sys
 
@@ -15,8 +23,15 @@ import netCDF4 as nc
 def main():
     src, dst, mode = sys.argv[1:4]
     nlev = int(sys.argv[4]) if mode == "levels" else None
-    if mode not in ("density", "levels"):
+    if mode not in ("density", "levels", "set", "scale", "add", "text"):
         print(f"unknown mode {mode}")
+        return 2
+    sphere = mode == "levels" and len(sys.argv) == 6 and sys.argv[5] == "sphere"
+    if mode == "levels" and len(sys.argv) != 5 and not sphere:
+        print("levels: needs N [sphere]")
+        return 2
+    if mode in ("set", "scale", "add", "text") and len(sys.argv) != 6:
+        print(f"{mode}: needs a variable and a value")
         return 2
     with nc.Dataset(src) as a, nc.Dataset(dst, "w", format=a.data_model) as b:
         a.set_auto_maskandscale(False)
@@ -26,6 +41,8 @@ def main():
             return 1
         new = {"nVertLevels": nlev, "nVertLevelsP1": None if nlev is None else nlev + 1}
         b.setncatts({k: a.getncattr(k) for k in a.ncattrs()})
+        if sphere:
+            b.setncattr("on_a_sphere", "YES")
         for name, dim in a.dimensions.items():
             n = new.get(name) if mode == "levels" and name in new else len(dim)
             b.createDimension(name, None if dim.isunlimited() else n)
@@ -39,6 +56,38 @@ def main():
             out[...] = var[idx] if var.dimensions else var[...]
         if mode == "density":
             b.variables["meshDensity"][0] = 0.5
+        if mode in ("set", "scale", "add", "text"):
+            name, val = sys.argv[4], sys.argv[5]
+            if name not in b.variables:
+                print(f"{src}: no variable {name}")
+                return 1
+            v = b.variables[name]
+            if mode == "text":
+                if v.dtype.kind != "S" or not v.dimensions:
+                    print(f"{src}: {name} is not a character variable")
+                    return 1
+                n = v.shape[-1]
+                if len(val) > n:
+                    print(f"{src}: '{val}' is longer than {name}'s {n} characters")
+                    return 1
+                row = [c.encode() for c in val.ljust(n)]
+                if len(v.dimensions) == 1:
+                    v[:] = row
+                else:
+                    for r in range(v.shape[0]):
+                        v[r, :] = row
+            else:
+                if v.dtype.kind not in "fiu":
+                    print(f"{src}: {name} is not numeric")
+                    return 1
+                x = v[...]
+                if mode == "set":
+                    x.flat[0] = float(val)
+                elif mode == "scale":
+                    x = x * float(val)
+                else:
+                    x = x + float(val)
+                v[...] = x.astype(v.dtype)
     return 0
 
 

@@ -141,6 +141,9 @@ void allocate_dycore_fields(const Mesh& mesh, const State& state, DycoreFields& 
 
 // Refuses (Error naming the option or the property) every configuration whose code path is not ported and verified.
 void check_dycore_supported(const DycoreConfig& cfg, const Mesh& mesh, const State& state);
+// meshDensity: positive and finite; with config_h_ScaleWithMesh and meshDensity other than 1 (a variable-resolution
+// mesh) only a physics suite without lateral boundaries (RGV48). Once before a run, before check_dycore_supported
+void check_mesh_density_supported(const DycoreConfig& cfg, const Mesh& mesh);
 // A block of a multi-rank run (nCellsOwned >= 0) on a variable-resolution mesh (a meshDensity other than 1 among its
 // cells): refused. Every N-rank reference (MW, JW, SC, RG, RGL) has meshDensity = 1 everywhere; on several ranks the
 // libmvec pairs over a rank's own cells (meshScalingRegionalCell over 1..nCells, mpas_atm_core.F:1170-1172; the

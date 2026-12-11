@@ -2407,6 +2407,10 @@ CPPMPAS_HD inline void topdown_cloudrad(const Const& C, int kte, const real* dz1
   int kminrad = kpbl;
   real zminrad = PBLH;
   for (int k = kts; k <= kte; ++k) TKEprodTD[k] = real(0.0);  // BS:6480
+  // BS:6484-6550 read sqc, sqi, cldfra_bl1D, rthraten, dz1 at up to kpbl + 3 (and write TKEprodTD there), and in the
+  // cloud branch thl / th1 / sqw / p1 at up to kpbl + 4: past kte when the PBL top is that high (get_pblh allows
+  // kte - 2), which MPAS's kts:kte arrays leave undefined. Refused (as get_pblh's own bounds are)
+  if (kpbl + 3 > kte) kernel_fail("bl_mynn: topdown_cloudrad reads past kte (kpbl + 3 > kte; undefined in MPAS)");
   for (int kk = (1 > kpbl - 2 ? 1 : kpbl - 2); kk <= kpbl + 3; ++kk) {  // BS:6484
     if (sqc[kk] > real(1.e-6) || sqi[kk] > real(1.e-6) || cldfra_bl1D[kk] > real(0.5)) cloudflg = true;
     if (rthraten[kk] < minrad) {
@@ -2417,6 +2421,7 @@ CPPMPAS_HD inline void topdown_cloudrad(const Const& C, int kte, const real* dz1
   }
   if ((kminrad > kpbl ? kminrad : kpbl) < 2) cloudflg = false;  // BS:6496
   if (cloudflg) {
+    if (kpbl + 4 > kte) kernel_fail("bl_mynn: topdown_cloudrad reads past kte (kpbl + 4 > kte; undefined in MPAS)");
     const real zl1 = dz1[kts];  // BS:6498
     const int k = (kpbl - 1 > kminrad - 1 ? kpbl - 1 : kminrad - 1);
     const real templ = thl[k] * ex1[k];

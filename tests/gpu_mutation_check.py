@@ -540,11 +540,24 @@ CAM_VISIBLE_GPU_MUTATIONS = [
 ]
 
 
+# The refusals of the accepted-path review of 1.1.0 that the GPU build adds or runs on the device: RGCPTHAG refused in
+# the GPU build (tools/cppmpas.cpp, gpu_err_RGCPTHAG), sf_mynn's z/L conversion and topdown_cloudrad's level bounds
+# in device code (gpu_hardening_sfmynn / mynntd: CUDA's cvt.rzi saturates where x86 gives -2^31). Appended last
+REFUSAL_GPU_MUTATIONS = [
+    ("tools/cppmpas.cpp", "      if (kGpuBuild && pr.cfg.config_physics_suite == \"convection_permitting\")\n",
+     "      if (false)\n", ["gpu_err_RGCPTHAG"]),
+    ("src/physics/sf_mynn.hpp", "  if (!(s > real(-2147483648.) && s < real(2147483647.)))\n", "  if (false)\n",
+     ["gpu_hardening_sfmynn"]),
+    ("src/physics/bl_mynn.hpp", "  if (kpbl + 3 > kte) kernel_fail(", "  if (false) kernel_fail(", ["gpu_hardening_mynntd"]),
+]
+
+
 def mutants():
     ms = ([m for m in GPU_MUTATIONS] + [cpu_mutant(p) + (t,) for p, t in CPU_MUTANTS] + PHYSICS_MUTATIONS +
           HARDENING_MUTATIONS + [cpu_mutant(p) + (t,) for p, t in RESTART_MUTANTS] + CP_GPU_MUTATIONS +
           PERF_GPU_MUTATIONS + ASYNC_GPU_MUTATIONS + ASYNC2_GPU_MUTATIONS + THA_GPU_MUTATIONS + CAM_GPU_MUTATIONS +
-          MPI_GPU_MUTATIONS + BUDGET_GPU_MUTATIONS + FP32_GPU_MUTATIONS + CAM_VISIBLE_GPU_MUTATIONS)
+          MPI_GPU_MUTATIONS + BUDGET_GPU_MUTATIONS + FP32_GPU_MUTATIONS + CAM_VISIBLE_GPU_MUTATIONS +
+          REFUSAL_GPU_MUTATIONS)
     for i, m in GPU_RETARGETED.items():
         ms[i] = m
     for i, ts in GPU_TARGETS.items():
