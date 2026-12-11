@@ -42,6 +42,11 @@ cppmpas_refusal(write_fields_l_diags
 # dycore's) and a persistence=\"scratch\" field (tend_ru_physics): io/mpas_reader.cpp field_ref
 cppmpas_refusal(write_fields_unheld
   "${EXPECT_S} \"variable 'mp_top_level' (var_struct tend_physics) is in none of MPAS's default streams and no port holds it\" '${EXE}' run '${REF_RG}/init/x1.10242.init.nc' \"$d/out\" --namelist '${REF_RG}/steps/namelist.atmosphere' ${RG_ARGS} --steps 0 --every 0 --write-at 0 --write-fields u,mp_top_level")
+# the converse: a pool field outside the default streams that a physics port keeps in the pools (MYNN's TKE budget
+# dqke with RGCP's convection_permitting, which the RGMY* streams write) is written, not refused
+add_test(NAME write_fields_port_pool COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "set -e; d='${W}/write_fields_port_pool'; rm -rf \"$d\"; mkdir -p \"$d/out\"; '${EXE}' run '${REF_RGCP}/init/x1.10242.init.nc' \"$d/out\" --namelist '${REF_RGCP}/steps/namelist.atmosphere' ${RGCP_ARGS} --steps 0 --every 0 --write-at 0 --write-fields u,dqke")
+set_tests_properties(write_fields_port_pool PROPERTIES FIXTURES_REQUIRED inputs)
 cppmpas_refusal(write_fields_scratch
   "${EXPECT_S} \"variable 'tend_ru_physics' has persistence=\\\"scratch\\\"\" '${EXE}' run '${REF_RG}/init/x1.10242.init.nc' \"$d/out\" --namelist '${REF_RG}/steps/namelist.atmosphere' ${RG_ARGS} --steps 0 --every 0 --write-at 0 --write-fields tend_ru_physics")
 # a stream added to the forecast's streams.atmosphere that names cqu: refused before any file is written

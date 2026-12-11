@@ -4292,7 +4292,7 @@ MUTATIONS[1312] = ("src/io/mpas_reader.cpp", "      if (!in_default_streams(name
                    "      if (false)\n", MUTATIONS[1312][3])
 MUTATIONS += [
     ("src/io/mpas_reader.cpp", "      if (!in_default_streams(name) && !port_pool_field(name))\n",
-     "      if (!in_default_streams(name))\n", ["dycore_run_long_RGMYM_forecast"]),
+     "      if (!in_default_streams(name))\n", ["write_fields_port_pool"]),
 ]
 
 if __name__ == "__main__":
