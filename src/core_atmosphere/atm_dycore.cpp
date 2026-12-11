@@ -33,6 +33,7 @@
 #include "core/timers.hpp"
 #include "core_atmosphere/atm_advance_scalars.hpp"
 #include "core_atmosphere/atm_dissipation.hpp"
+#include "core_atmosphere/atm_init.hpp"
 #include "core_atmosphere/atm_iau.hpp"
 #include "core_atmosphere/atm_views.hpp"
 #include "operators/vector_reconstruct.hpp"
@@ -378,27 +379,46 @@ void check_dycore_supported(const DycoreConfig& c, const Mesh& m, const State& s
   // the mesh scaling of a variable-resolution mesh (config_h_ScaleWithMesh = true with meshDensity other than 1,
   // mpas_atm_core.F:1124-1181) is verified by RGV48 / RGV48L (mpas842-dbl-rgv48-001, rgv48l-001: x5.30210, an even
   // nCells); an odd nCells takes scalar pow@plt for the last cell of meshScalingRegionalCell (atm_init.hpp
-  // mesh_scaling_unverified), which no reference has
-  if (c.config_h_ScaleWithMesh && m.nCells % 2 != 0 && m.meshDensity(m.nCells) != real(1.0))
+  // mesh_scaling_unverified), which no reference has. The single build: the third scalar tail cell (nCells % 4 = 3)
+  // and nCells < 4 (atm_init.hpp mesh_scaling_tail_unverified)
+  if (c.config_h_ScaleWithMesh && mesh_scaling_tail_unverified(m))
+#if defined(CPPMPAS_SINGLE_PRECISION)
+    no("config_h_ScaleWithMesh = true with nCells % 4 = 3 or nCells < 4 and meshDensity other than 1 in a scalar tail "
+       "cell of meshScalingRegionalCell in the FP32 build");
+#else
     no("config_h_ScaleWithMesh = true with an odd nCells and meshDensity(nCells) other than 1");
+#endif
 #if defined(CPPMPAS_SINGLE_PRECISION)
   {
     auto no32m = [](const std::string& what) {
       throw Error("dycore: " + what + " has no verified port in the FP32 build (MPAS PRECISION=single)");
     };
-    // every single-precision reference has meshDensity = 1 everywhere: the meshDensity pows (mesh scaling, the dx of
-    // the convection, PBL and GWDO drivers) are pow(1, x) = 1 there, so neither their lane rules nor their values are
-    // verified for another density
+    // a variable-resolution mesh: RGV48's single references (mpas842-sgl-rgv48-001 AMD, -002 Intel, rgv48l-002:
+    // x5.30210, 27095 distinct meshDensity values, mesoscale_reference with RG's dycore set) verify the meshDensity
+    // pows of that run: the mesh scaling (atm_compute_mesh_scaling: the edge loops' powf, meshScalingRegionalCell's
+    // _ZGVbN4vv_powf lanes and two scalar tail cells), and the dx_p of New Tiedtke (_ZGVbN4vv_powf lanes), the cloud
+    // fraction (the same), YSU-GWDO and the revised MM5 surface layer (powf). Without that suite no single reference
+    // runs a density other than 1 (the dycore sets of MW, JW, SC, the other suite: phys::check_physics_on_mesh)
+    bool varres = false;
     for (int iCell = 1; iCell <= m.nCells; ++iCell)
-      if (m.meshDensity(iCell) != real(1.0)) no32m("a variable-resolution mesh (meshDensity other than 1)");
-    // the physics suites' 4-lane loops over levels and cells take libm::mvec_lane (vectorised for n >= 4) as read for
-    // RG / RGCP's sizes only (x1.10242: nCells = 10242, nVertLevels = 55); a loop with another vectorisation
-    // threshold (e.g. atm_init_coupled_diagnostics' nVertLevels >= 33) would differ for other sizes
-    // (and x1.40962's, nCells = 40962: RGDT, mpas842-sgl-rgdt-002; the limited-area mesh of RGL / RGLR, nCells =
-    // 3621: mpas842-sgl-rgl-002, rglr-002)
-    if (suite && ((m.nCells != 10242 && m.nCells != 40962 && m.nCells != 3621) || m.nVertLevels != 55))
-      no32m("a physics suite on a mesh other than RG's (nCells " + std::to_string(m.nCells) + ", nVertLevels " +
-            std::to_string(m.nVertLevels) + "; the references: 10242, 40962 or 3621, 55)");
+      if (m.meshDensity(iCell) != real(1.0)) varres = true;
+    if (varres && c.config_physics_suite != "mesoscale_reference")
+      no32m("a variable-resolution mesh (meshDensity other than 1) without config_physics_suite = "
+            "'mesoscale_reference'");
+    // the relaxation zones divide by meshScalingRegionalCell / Edge (TI:7971-8198, 8305-8416): RGL runs them with 1
+    if (varres && c.config_apply_lbcs)
+      no32m("config_apply_lbcs = true on a variable-resolution mesh (meshDensity other than 1)");
+    // the physics suites' 4-lane loops over the cells take libm::mvec_lane: every one the single executable has over
+    // the cells (or its ite - its + 1 columns) is vectorised for n >= 4 (cmp $0x2 on n - 1, no peeling: the
+    // call-site table of docs/FP32_PLAN.md), its lanes the cells 1 .. 4*(n/4) and its scalar tail the last n % 4.
+    // So a cell's lane depends on nCells % 4 and its position only, and the references run nCells % 4 = 2 (x1.10242
+    // RG / RGCP, x1.40962 RGDEF / RGDT, x5.30210 RGV48) and 1 (the 3621 cells of RGL / RGCPL), both with both suites;
+    // a tail of 0 or 3 cells no reference runs. Over the levels the thresholds differ (e.g. atm_init_coupled_
+    // diagnostics' nVertLevels >= 33) and every physics reference has 55 levels
+    if (suite && ((m.nCells % 4 != 1 && m.nCells % 4 != 2) || m.nVertLevels != 55))
+      no32m("a physics suite on a mesh without a single reference's nCells % 4, nVertLevels (nCells " +
+            std::to_string(m.nCells) + ", nVertLevels " + std::to_string(m.nVertLevels) +
+            "; the references: nCells % 4 = 1 or 2, 55 levels)");
   }
 #endif
   // the dycore options as a whole set of one reference (kDycoreSets): RG's with a physics suite; without it MW's or

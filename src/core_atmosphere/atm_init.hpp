@@ -66,6 +66,10 @@ std::vector<std::string> init_block_verified_fields(int nVertLevels, bool scaled
 // meshScalingRegionalCell loop (mpas_atm_core.F:1176-1178) goes through scalar pow@plt, which no reference has. The
 // scaling of a variable-resolution mesh with an even nCells is verified by RGV48 (x5.30210).
 bool mesh_scaling_unverified(const Mesh& mesh, const InitConfig& cfg);
+// The cells after the libmvec lanes of that loop whose scalar pow no reference runs, with a meshDensity other than 1:
+// the double build's last cell of an odd nCells; the single build's third tail cell (nCells % 4 = 3) or any cell of
+// nCells < 4 (RGV48's single reference runs the first two tail cells). config_h_ScaleWithMesh is the caller's test.
+bool mesh_scaling_tail_unverified(const Mesh& mesh);
 // Every array atm_core_init sets (or overwrites).
 const std::vector<std::string>& init_block_computed_fields();
 

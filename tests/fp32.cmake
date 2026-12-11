@@ -80,6 +80,11 @@ endfunction()
 # port (core/glibc_mathf_host.cpp, core/libmvec_f4.hpp), whatever the host's libm is
 # (tests/check_host_libm.py: a missing or empty executable, or an nm that fails, is a failure, not "no import")
 add_test(NAME unit_fp32_host_libm COMMAND ${PY} ${T}/check_host_libm.py ${EXE32})
+# the single build's scalar tail cells of meshScalingRegionalCell (four lanes: the third of nCells % 4 = 3, every cell of
+# nCells < 4) that no single reference runs
+add_executable(test_mesh_scaling_tail_fp32 test_mesh_scaling_tail.cpp)
+target_link_libraries(test_mesh_scaling_tail_fp32 PRIVATE cppmpas_fp32)
+add_test(NAME unit_fp32_mesh_scaling_tail COMMAND test_mesh_scaling_tail_fp32)
 # decimal literals whose double is a float rounding midpoint: real(c) of one would round twice (CPPWRF 492d33c9
 # tools/fp32_double_rounding.py, src mode over src/ and tools/)
 add_test(NAME unit_fp32_double_rounding COMMAND ${PY} ${CMAKE_SOURCE_DIR}/tools/fp32_double_rounding.py
@@ -287,6 +292,8 @@ function(cppmpas_fp32_rg_case case tag scalars nsteps nfc_files nfc_vars rst nrs
     set(init "${ref}/init/x1.40962.init.nc")
   elseif(case MATCHES "^RG(CP)?LR?$")
     set(init "${ref}/init/rgl.init.nc")
+  elseif(case MATCHES "^RGV48L?$")
+    set(init "${ref}/init/x5.30210.init.nc")
   endif()
   set(args "--scalars ${scalars} --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' ${O_ARGS}")
   if(NOT O_NOSTEPS)
@@ -443,11 +450,11 @@ add_test(NAME err_fp32_mynn COMMAND ${ERR32}
 # config_lsm_scheme = 'off', RGCPXLSM's change): refused before the run (atm_dycore.cpp fp32_single_change)
 add_test(NAME err_fp32_physics_suite COMMAND ${ERR32}
   "mkdir -p '${W}' && ${EDIT_NML_S} '${REF32_RGCP}/steps/namelist.atmosphere' '${W}/err_fp32_physics_suite.nml' physics config_lsm_scheme \"'off'\" && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"a scheme other than 'suite' with config_physics_suite = 'convection_permitting' has no verified port in the FP32 build\" '${EXE32}' run '${REF32_RGCP}/init/x1.10242.init.nc' '${W}/err_fp32_physics_suite' --namelist '${W}/err_fp32_physics_suite.nml' ${RGCP32_ARGS} --steps 1")
-# meshes: RGCP's init with one cell of meshDensity 0.5; with 54 levels; MW's mesh (1600 cells) cut to 55 levels with
-# RGCP's namelist
-foreach(spec "mesh_density|density|${REF32_RGCP}/init/x1.10242.init.nc|a variable-resolution mesh (meshDensity other than 1) has no verified port in the FP32 build"
-             "mesh_levels|levels 54|${REF32_RGCP}/init/x1.10242.init.nc|a physics suite on a mesh other than RG's (nCells 10242, nVertLevels 54"
-             "mesh_cells|levels 55|${INIT32_MW}|a physics suite on a mesh other than RG's (nCells 1600, nVertLevels 55")
+# meshes: RGCP's init with one cell of meshDensity 0.5 (a variable-resolution mesh with convection_permitting); with 54
+# levels; MW's mesh (1600 cells, nCells % 4 = 0) cut to 55 levels with RGCP's namelist
+foreach(spec "mesh_density|density|${REF32_RGCP}/init/x1.10242.init.nc|a variable-resolution mesh (meshDensity other than 1) without config_physics_suite = 'mesoscale_reference' has no verified port in the FP32 build"
+             "mesh_levels|levels 54|${REF32_RGCP}/init/x1.10242.init.nc|a physics suite on a mesh without a single reference's nCells % 4, nVertLevels (nCells 10242, nVertLevels 54"
+             "mesh_cells|levels 55|${INIT32_MW}|a physics suite on a mesh without a single reference's nCells % 4, nVertLevels (nCells 1600, nVertLevels 55")
   string(REPLACE "|" ";" f "${spec}")
   list(GET f 0 name)
   list(GET f 1 mode)
@@ -456,6 +463,11 @@ foreach(spec "mesh_density|density|${REF32_RGCP}/init/x1.10242.init.nc|a variabl
   add_test(NAME err_fp32_${name} COMMAND ${ERR32}
     "mkdir -p '${W}' && rm -f '${W}/err_fp32_${name}.nc' && '${Python3_EXECUTABLE}' -I '${T}/fp32_edit_init.py' '${init}' '${W}/err_fp32_${name}.nc' ${mode} && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"${msg}\" '${EXE32}' run '${W}/err_fp32_${name}.nc' '${W}/err_fp32_${name}' --namelist '${REF32_RGCP}/steps/namelist.atmosphere' ${RGCP32_ARGS} --steps 1")
 endforeach()
+# a variable-resolution limited-area run: RGL's init with one cell of meshDensity 0.5 and RGL's steps namelist
+# (mesoscale_reference, config_apply_lbcs = true): the relaxation zones with meshScalingRegional* other than 1
+set(REF32_RGL ${CPPMPAS_REFS_DIR}/mpas842-sgl-rgl-002/RGL)
+add_test(NAME err_fp32_mesh_density_lbc COMMAND ${ERR32}
+  "mkdir -p '${W}' && rm -f '${W}/err_fp32_mesh_density_lbc.nc' && '${Python3_EXECUTABLE}' -I '${T}/fp32_edit_init.py' '${REF32_RGL}/init/rgl.init.nc' '${W}/err_fp32_mesh_density_lbc.nc' density && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"config_apply_lbcs = true on a variable-resolution mesh (meshDensity other than 1) has no verified port in the FP32 build\" '${EXE32}' run '${W}/err_fp32_mesh_density_lbc.nc' '${W}/err_fp32_mesh_density_lbc' --namelist '${REF32_RGL}/steps/namelist.atmosphere' ${RG32_ARGS} --lbc-dir '${REF32_RGL}/lbc' --lbc-streams '${REF32_RGL}/steps/streams.atmosphere'")
 # The option sets on the same package: config_microp_re (RGRE), the buckets and the convection / PBL / radiation
 # intervals (RGOV), the convection, GWDO and cloud fraction 'off' with the albedo options off and config_ysu_pblmix
 # (RGOFF), and the SST / skin / deep-soil updates (RGSST: 48 h with the surface stream of the reference's sfc/
@@ -479,6 +491,38 @@ foreach(_p ab cd ef gh)
 endforeach()
 # RGDEF: MPAS's default configuration on x1.40962 (24 h, the forecast's every stream file; no restart run)
 cppmpas_fp32_rg_case(RGDEF mpas842-sgl-rgdef-002 ${_s} 165 15 1772 "" 0 0 14400)
+# RGV48 and RGV48L (cppmpas-data ci/rgv48): RG's recipe on the 240-48 km variable-resolution mesh x5.30210 (30210
+# cells, 27095 distinct meshDensity values, config_len_disp = 48000 m, dt = 240 s), mesoscale_reference with every
+# scheme 'suite'. The single references verify the meshDensity pows (atm_compute_mesh_scaling: the _ZGVbN4vv_powf
+# lanes of meshScalingRegionalCell for cells 1-30208 and the scalar powf of 30209-30210; the dx_p of New Tiedtke and
+# the cloud fraction, 4-lane, and of YSU-GWDO and the surface layer, scalar) and a physics suite on nCells % 4 = 2
+# beside x1.10242. RGV48 (mpas842-sgl-rgv48-002, Intel; -001 AMD identical through refcompare): steps 0-10, the init
+# block against initdump.nc (the four meshScaling* arrays among its fields), the 2 h forecast (diag 00:00, history
+# 00 / 01 / 02 h, the restart at 01:04)
+cppmpas_fp32_rg_case(RGV48 mpas842-sgl-rgv48-002 ${_s} 165 5 702 "" 0 0 3600)
+set(REF32_RGV48 ${CPPMPAS_REFS_DIR}/mpas842-sgl-rgv48-002/RGV48)
+fp32_add_test(NAME fp32_initdump_run_RGV48 COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "mkdir -p '${W}' && rm -f '${W}/fp32_initdump_RGV48.nc' && '${EXE32}' init '${REF32_RGV48}/init/x5.30210.init.nc' '${W}/fp32_initdump_RGV48.nc' --namelist '${REF32_RGV48}/steps/namelist.atmosphere' --scalars qv,qc,qr,qi,qs,qg --fields ${INITDUMP_LIST} --unverified")
+fp32_set_props(fp32_initdump_run_RGV48 PROPERTIES FIXTURES_SETUP fp32_initdump_RGV48)
+fp32_add_test(NAME fp32_initdump_RGV48_all COMMAND ${PY} ${T}/compare_arrays.py ${REF32_RGV48}/steps/initdump.nc
+  ${W}/fp32_initdump_RGV48.nc ${INITDUMP_LIST})
+fp32_set_props(fp32_initdump_RGV48_all PROPERTIES FIXTURES_REQUIRED fp32_initdump_RGV48)
+fp32_gpu_initdump_vs_cpu(RGV48)
+# RGV48's restart run: the forecast's 01:04 checkpoint (config_do_restart = true, config_start_time 01:04 in the
+# forecast namelist) run 14 steps to 02:00, the history fields (relhum aside: the WSM6 driver computes it when the
+# diagnostics alarm rings, which a run without streams never does) against the forecast's 02:00 history file
+string(REPLACE ";" "," DYCORE_RG_HISTORY_LIST "${DYCORE_RG_HISTORY_FIELDS}")
+set(_n ${W}/fp32_dycore_RGV48_restart.nml)
+fp32_add_test(NAME fp32_dycore_run_RGV48_restart COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/fp32_dycore_RGV48_restart' && mkdir -p '${W}/fp32_dycore_RGV48_restart' && ${EDIT_NML_S} '${REF32_RGV48}/forecast/namelist.atmosphere' '${_n}.1' nhyd_model config_start_time "'2026-10-12_01:04:00'" && ${EDIT_NML_S} '${_n}.1' '${_n}' restart config_do_restart true && grep -q "config_start_time = '2026-10-12_01:04:00'" '${_n}' && grep -q 'config_do_restart = true' '${_n}' && '${EXE32}' run '${REF32_RGV48}/forecast/restart.2026-10-12_01.04.00.nc' '${W}/fp32_dycore_RGV48_restart' --namelist '${_n}' --scalars ${_s} --steps 14 --every 0 --write-at 14 --write-fields ${DYCORE_RG_HISTORY_LIST} --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
+fp32_set_props(fp32_dycore_run_RGV48_restart PROPERTIES FIXTURES_SETUP fp32_dycore_RGV48_restart TIMEOUT 3600)
+fp32_add_test(NAME fp32_dycore_RGV48_restart_history02 COMMAND ${PY} ${T}/compare_arrays.py
+  ${REF32_RGV48}/forecast/history.2026-10-12_02.00.00.nc ${W}/fp32_dycore_RGV48_restart/state.2026-10-12_02.00.00.nc
+  ${DYCORE_RG_HISTORY_LIST})
+fp32_set_props(fp32_dycore_RGV48_restart_history02 PROPERTIES FIXTURES_REQUIRED fp32_dycore_RGV48_restart)
+# RGV48L (mpas842-sgl-rgv48l-002, Intel, label long): the 12 h forecast as the reference made it (history and diag
+# every 3 h, the restart at 06:04: every file of its forecast directory, every variable and attribute)
+cppmpas_fp32_rg_case(RGV48L mpas842-sgl-rgv48l-002 ${_s} 0 11 1336 "" 0 0 14400 NOSTEPS)
 # The limited-area mesh with lateral boundaries: RGL (steps with the lbc_in stream of the steps run, the 24 h forecast)
 # and RGLR (its 24 h forecast and the restart run from 09:00)
 cppmpas_fp32_rg_case(RGL mpas842-sgl-rgl-002 ${_s} 165 15 1772 "" 0 0 7200

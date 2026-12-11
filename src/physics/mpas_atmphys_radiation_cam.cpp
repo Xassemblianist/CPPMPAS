@@ -121,6 +121,12 @@ struct CamColumnKernel {
 #endif
     const int ii = i - its + 1;
     col.lv = lane(ii - 1, ncol);
+    // camrad's own pressure loops (RC:592-600, RC:627-638) log pint / pmid in r8, but p8w and p_phy are REAL: in the
+    // single build (PRECISION=single) gfortran vectorises them four columns at a time (movups of four REAL, cvtps2pd,
+    // two _ZGVbN2v_log per four columns; camrad +0x2f60 cmpl $0x2 on ite-its, +0x3b79) and the last ncol % 4 columns
+    // call log@plt, while the r8 routines radctl calls keep the pairs of col.lv. libm::mvec_lane is that rule (and the
+    // pairs of lane() in the double build)
+    const bool plv = libm::mvec_lane(ii - 1, ncol);
     // RC:496-508: xlat_p / xlong_p (RL:518-519 / RS:419-420) and camrad's XT24, TLOCTM, HRANG, XXLAT are REAL
     // (RC:353), so coszrs is computed in REAL and stored in r8
     {
@@ -191,7 +197,7 @@ struct CamColumnKernel {
       const int kk = kte - k + kts + 1;
       col.pint(kk) = pres2_hyd_p(i, k);
       if (k == kts) col.ps = col.pint(kk);
-      col.lnpint(kk) = cam::detail::vlog(col.lv, col.pint(kk));
+      col.lnpint(kk) = cam::detail::vlog(plv, col.pint(kk));
     }
     // the column's abstot_3d / absnxt_3d / emstot_3d (RC:603-626 copies them in, RC:683-704 out)
     col.abstot = cam::A2{abstot + nabs * (ii - 1), 1, pverp, 1};
@@ -200,8 +206,8 @@ struct CamColumnKernel {
     for (int k = kts; k <= kte; ++k) {  // RC:627-638
       const int kk = kte - k + kts;
       col.pmid(kk) = pres_hyd_p(i, k);
-      col.lnpmid(kk) = cam::detail::vlog(col.lv, col.pmid(kk));
-      col.lnpint(kk) = cam::detail::vlog(col.lv, col.pint(kk));
+      col.lnpmid(kk) = cam::detail::vlog(plv, col.pmid(kk));
+      col.lnpint(kk) = cam::detail::vlog(plv, col.pint(kk));
       col.pdel(kk) = col.pint(kk + 1) - col.pint(kk);
       col.t(kk) = t_p(i, k);
       col.zm(kk) = zmid_p(i, k);

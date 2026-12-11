@@ -274,6 +274,11 @@ set_tests_properties(init_scaled_mesh PROPERTIES FIXTURES_REQUIRED inputs)
 add_executable(test_init_guards test_init_guards.cpp)
 target_link_libraries(test_init_guards PRIVATE cppmpas)
 add_test(NAME unit_init_guards COMMAND test_init_guards ${INIT_MW} ${REF_MW}/steps/namelist.atmosphere)
+# the scalar tail cells of meshScalingRegionalCell's vectorised loop that no reference runs (synthetic meshes; the FP32
+# twin unit_fp32_mesh_scaling_tail in fp32.cmake)
+add_executable(test_mesh_scaling_tail test_mesh_scaling_tail.cpp)
+target_link_libraries(test_mesh_scaling_tail PRIVATE cppmpas)
+add_test(NAME unit_mesh_scaling_tail COMMAND test_mesh_scaling_tail)
 # the lbc_in stream's reference time, input alarm and record times, the limited-area restart's acceptance and refusals
 # (core_atmosphere/atm_boundaries.hpp)
 add_executable(test_lbc test_lbc.cpp)

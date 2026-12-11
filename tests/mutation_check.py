@@ -4179,5 +4179,31 @@ RETIRED[831] = ("equivalent: evapo's nroot < 1 (sf_noah.hpp:530) is reached by n
 MUTATIONS[527] = MUTATIONS[527][:3] + (MUTATIONS[527][3] + ["dycore_SC_restart_exner"],)
 MUTATIONS[530] = MUTATIONS[530][:3] + (MUTATIONS[530][3] + ["dycore_SC_restart_rtheta_p"],)
 
+# FP32 on variable-resolution meshes and other mesh sizes: meshScalingRegionalCell's lanes (libm::mvec_lane: the single
+# build's four, the double build's pairs), the FP32 mesh refusals, the scalar tail cells no reference runs. Stale
+# fragments of this change (the old lines): 152, 428, 875, 1272, 1273, 1274, 1292
+MUTATIONS += [
+    ("src/core_atmosphere/atm_init.cpp", "      const real p = libm::mvec_lane(iCell - 1, nCells) ? libm::mvec_pow(",
+     "      const real p = false ? libm::mvec_pow(", ["initdump_RGV48_meshScalingRegionalCell", "fp32_initdump_RGV48_all"]),
+    ("src/core_atmosphere/atm_init.cpp", "      const real p = libm::mvec_lane(iCell - 1, nCells) ? libm::mvec_pow(",
+     "      const real p = iCell - 1 < 2 * (nCells / 2) ? libm::mvec_pow(", ["fp32_initdump_RGV48_all"]),
+    ("src/core_atmosphere/atm_dycore.cpp", '    if (varres && c.config_physics_suite != "mesoscale_reference")',
+     "    if (false)", ["err_fp32_mesh_density"]),
+    ("src/core_atmosphere/atm_dycore.cpp", "    if (varres && c.config_apply_lbcs)", "    if (false)",
+     ["err_fp32_mesh_density_lbc"]),
+    ("src/core_atmosphere/atm_dycore.cpp", "    if (suite && ((m.nCells % 4 != 1 && m.nCells % 4 != 2) || m.nVertLevels != 55))",
+     "    if (suite && (m.nVertLevels != 55))", ["err_fp32_mesh_cells"]),
+    ("src/core_atmosphere/atm_dycore.cpp", "    if (suite && ((m.nCells % 4 != 1 && m.nCells % 4 != 2) || m.nVertLevels != 55))",
+     "    if (suite && ((m.nCells % 4 != 1 && m.nCells % 4 != 2)))", ["err_fp32_mesh_levels"]),
+    ("src/core_atmosphere/atm_init.cpp", "  const int verified = m.nCells >= libm::kLanes ? 2 : 0;",
+     "  const int verified = m.nCells >= libm::kLanes ? 3 : 0;", ["unit_fp32_mesh_scaling_tail"]),
+    ("src/core_atmosphere/atm_init.cpp", "  const int verified = m.nCells >= libm::kLanes ? 2 : 0;",
+     "  const int verified = 2;", ["unit_fp32_mesh_scaling_tail"]),
+    ("src/core_atmosphere/atm_init.cpp", "  const int first = libm::kLanes * (m.nCells / libm::kLanes) + 1;",
+     "  const int first = libm::kLanes * (m.nCells / libm::kLanes) + 2;", ["unit_mesh_scaling_tail"]),
+    ("src/core_atmosphere/atm_dycore.cpp", "  if (c.config_h_ScaleWithMesh && mesh_scaling_tail_unverified(m))\n#if",
+     "  if (false)\n#if", ["unit_dycore"]),
+]
+
 if __name__ == "__main__":
     raise SystemExit(main())
