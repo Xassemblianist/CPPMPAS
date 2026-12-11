@@ -495,6 +495,22 @@ bool in_default_streams(const std::string& name) {
   return s.count(name) != 0;
 }
 
+// the fields of the physics pools outside those streams that a physics port keeps in the pools themselves (the names
+// of the pool accessors p.v / p.vi / p.R / p.I / p.C in src/physics, the CPPMPAS_P / CPPMPAS_C / CPPMPAS_X lists of
+// mpas_atmphys_driver.cpp included, less the default streams' variables). A port allocates them at its first call,
+// after the run's pre-run check, so the pools do not hold them yet when a custom stream names them (the MYNN cases'
+// TKE budget: dqke, qbuoy, qdiss, qshear, qwt). With their package active they are held as MPAS holds them
+bool port_pool_field(const std::string& name) {
+  static const std::set<std::string> s = {
+    "cldfrac", "conls", "conss", "coszr", "dqke", "dtheta_dt_mp", "exch_h", "kzh", "kzm", "kzq", "lwcf", "lwdnb",
+    "lwdnbc", "lwdnt", "lwdntc", "lwupb", "lwupbc", "lwupt", "lwuptc", "m_hybi", "m_ps", "oa1ls", "oa1ss", "oa2ls",
+    "oa2ss", "oa3ls", "oa3ss", "oa4ls", "oa4ss", "ol1ls", "ol1ss", "ol2ls", "ol2ss", "ol3ls", "ol3ss", "ol4ls",
+    "ol4ss", "plrad", "q2mxy", "qbuoy", "qdiss", "qshear", "qwt", "refl10cm", "rre_cloud", "rre_ice", "rre_snow",
+    "rublten_Edge", "rucuten_Edge", "swcf", "swddif", "swddir", "swddni", "swdnb", "swdnbc", "swdnt", "swdntc",
+    "swupb", "swupbc", "swupt", "swuptc", "t2mxy", "taod5502d", "taod5503d", "tend_u_phys", "var2dls", "var2dss"};
+  return s.count(name) != 0;
+}
+
 // field_ref; allocate = false: the same lookup and refusals, without allocating a pool field with its Registry
 // default (an empty FieldRef then)
 FieldRef field_ref_impl(MpasInput& in, const std::string& name, bool allocate) {
@@ -580,7 +596,7 @@ FieldRef field_ref_impl(MpasInput& in, const std::string& name, bool allocate) {
       if (is_scratch_var(name))
         throw Error("variable '" + name + "' has persistence=\"scratch\" (MPAS leaves it out of every stream, "
                     "mpas_io_streams.F:1044-1046): writing it has no verified port");
-      if (!in_default_streams(name))
+      if (!in_default_streams(name) && !port_pool_field(name))
         throw Error("variable '" + name + "' (var_struct " + rv->var_struct +
                     ") is in none of MPAS's default streams and no port holds it: writing it has no verified port");
       if (!allocate) return r;

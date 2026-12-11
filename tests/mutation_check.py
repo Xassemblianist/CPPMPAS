@@ -4286,5 +4286,14 @@ MUTATIONS += [
 # tests of the rule check in both builds
 MUTATIONS[1331] = MUTATIONS[1331][:3] + (["unit_mesh_scaling_tail", "unit_fp32_mesh_scaling_tail", "unit_init_guards"],)
 
+# the pre-run check of a stream's pool fields accepts the fields a physics port keeps in the pools (io/mpas_reader.cpp
+# port_pool_field: the MYNN cases' TKE budget, written by RGMY*'s streams): 1312's line now has that clause
+MUTATIONS[1312] = ("src/io/mpas_reader.cpp", "      if (!in_default_streams(name) && !port_pool_field(name))\n",
+                   "      if (false)\n", MUTATIONS[1312][3])
+MUTATIONS += [
+    ("src/io/mpas_reader.cpp", "      if (!in_default_streams(name) && !port_pool_field(name))\n",
+     "      if (!in_default_streams(name))\n", ["dycore_run_long_RGMYM_forecast"]),
+]
+
 if __name__ == "__main__":
     raise SystemExit(main())
