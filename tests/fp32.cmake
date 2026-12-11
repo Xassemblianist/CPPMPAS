@@ -394,6 +394,15 @@ add_test(NAME fp32_mynn_column COMMAND ${CMAKE_COMMAND} -E env CPPMPAS_COLUMN_FP
   $<TARGET_FILE:test_mynn_column_fp32>)
 set_tests_properties(fp32_mynn_column PROPERTIES FIXTURES_REQUIRED work_dir)
 
+# Grell-Freitas's satvap in FP32 (tests/gf_column/satvap_check.sh): MPAS's own function (module_cu_gf.mpas.F built
+# with MPAS single's flags) against test_gf_satvap built on cppmpas_fp32, bit for bit, on the binary32 temperatures
+# around its ice / water switch (temp2 - 273.155 < -20 in binary32, GF:4130-4131) and every 1/16 K from 180 to 330 K
+add_executable(test_gf_satvap_fp32 gf_column/test_gf_satvap.cpp)
+target_link_libraries(test_gf_satvap_fp32 PRIVATE cppmpas_fp32)
+add_test(NAME fp32_gf_satvap COMMAND ${T}/gf_column/satvap_check.sh ${CPPMPAS_MPAS_SRC} ${W}/fp32_gf_satvap
+  $<TARGET_FILE:test_gf_satvap_fp32>)
+set_tests_properties(fp32_gf_satvap PROPERTIES FIXTURES_REQUIRED work_dir)
+
 # The CAM radiation column check in FP32 (tests/cam_column/run_check.sh with CPPMPAS_COLUMN_FP32=1): MPAS's own
 # camradinit, cloudiness and CAM LW / SW drivers with camrad built with MPAS single's flags (radiation_column/
 # build_ref.sh single), against test_cam_column built on cppmpas_fp32: the r8 tables camradinit leaves (binary64) and
