@@ -1,6 +1,6 @@
 # Verification at `058745a`
 
-`058745a` is the verified code of the 1.1.0 release. The release adds only the documents and the version number. The
+`058745a` is the verified code of the 1.1.0 release. The release commit adds only documents, the version number, the mutation catalog and tightened test and CI checks; no source file changes. The
 results below are for this sha, in FP64 and in FP32, unless a row names another commit. The results of the FP64 1.0
 release (`01e9511`) are under [Earlier GPU runs](#earlier-gpu-runs).
 
@@ -66,11 +66,11 @@ every set. Its executables were the same after every mutant batch.
 
 Mutant 35 skips the Noah land-surface kernel on the device. Its fixture, `gpu_dycore_run_RG`, failed under it
 ("z/L outside the psim / psih lookup"), so its target tests did not run. The bug is caught, but by the fixture, so it
-is not counted as killed. 21 of the mutants 0-97 are stale (see [Known gaps](#known-gaps)).
+is not counted as killed. 21 of the mutants 0-97 were stale in that run; they have been retargeted since (see [Known gaps](#known-gaps)).
 Under every budget run, every column call ran in chunks.
 
 The device checks include `gpu_no_fp_minmax`: the device code holds no FP64 `min` / `max` instruction.
-RGXT, RGCPTHAG and RGTHAGP4 have no GPU test.
+On one rank, RGXT and RGCPTHAG have no GPU test. On several ranks, only the cases under MPI with CUDA scope have one.
 
 **Other GPUs.** On one NVIDIA L4 (`sm_89`), 757 of 837 selected FP64 GPU tests ran at `058745a` and passed: the
 checks, CAM, every MYNN set (52 of 52), RGCP, RGCPR, RGCP24 and eight other RGCP* cases. The other 80 (twelve RGCP*
@@ -136,19 +136,20 @@ instruction) and `gpu_host_libm_fp32` (the host code imports no float libm funct
 | NVIDIA L4 (`sm_89`), Colab, driver 580.82.07, nvcc 13.0.88 | `058745a` | All 409 FP32 GPU tests | **409 / 409**, no bit difference; GPU mutants 100, 102, 103, 104 killed |
 | Tesla T4 (`sm_75`), Colab, driver 580.82.07, nvcc 13.0.88 | `be287fd`, `3a8c0b2` (before the merge) | MW, JW, SC (39 GPU tests: 5 checks, 34 case tests); MW, JW, SC with RG, RGR, RG24, RGCP, RGCP24, RGCPR, the `mesoscale_reference` single changes of that commit (not RGCAM, then refused, nor RGMYNN, added later), its option sets, RGDT, RGDEF, RGURB, RGL, RGLR and the LES models SCLES, SCTKE (257 GPU tests: 5 checks, 34 MW / JW / SC tests, 218 twins; with 6 CPU fixtures 263 ctest entries) | 39 / 39 and 257 / 257, no bit difference |
 | RTX PRO 6000 Blackwell (`sm_120`), driver 620.70.06, nvcc 13.0.88 | `058745a` | `gpu_no_fp_minmax_fp32`, `gpu_no_fp_minmax`, `gpu_cmp32_fp32`; GPU mutant 102; the MYNN GPU tests (44 FP32, 52 FP64) | 3 / 3 passed (0 float and 0 FP64 `min` / `max` instructions); mutant 102 killed; **96 / 96** MYNN GPU tests, no bit difference (`CPPMPAS_RRTMG_CHUNK=1024`, below) |
+| RTX PRO 6000 Blackwell Server Edition (`sm_120`), sandboxed container, driver 620.70.06, nvcc 13.0.88, `CPPMPAS_RRTMG_CHUNK=1024` | `058745a` | 409 FP32 GPU tests (63 CPU fixtures) | 409 / 409, no bit difference |
 | RTX PRO 6000 Blackwell (`sm_120`), Colab G4, driver 580.82.07, nvcc 13.0.88 | `f9646d6` (before the fixes) | 408 FP32 GPU tests | 393 / 408, no bit difference; two defects, fixed in `058745a` (below) |
 
 The two defects at `f9646d6`: ptxas folded plain float clamps into float `min` / `max` instructions (389 `FMNMX` on
-`sm_120`), and the FP32 CAM kernel read two double arrays from host memory on the device. `058745a` makes the FP32 device
+`sm_120`), and the FP32 CAM kernel read two double arrays from host memory on the device. `058745a` makes those FP32 device
 comparisons in the integer domain and keeps those arrays in managed memory. The same clamps gave 381 `FMNMX` for `sm_80`,
 `sm_89` and `sm_90`; `sm_75` keeps a compare and a select. With the fix (`b3bf6a3`, in `058745a`) the FP32 device
 code has 0 float `min` / `max` instructions on `sm_75`, `sm_80`, `sm_89`, `sm_90` and `sm_120` (per-file compile
 scan, nvcc 13.1.115).
 
-The `sm_120` MYNN runs at `058745a` ran in a sandboxed container (gVisor). There one `cudaMallocManaged` of 2 GiB or
+The `sm_120` runs at `058745a` (the MYNN set and then the full FP32 set) ran in a sandboxed container (gVisor). There one `cudaMallocManaged` of 2 GiB or
 more did not return, and RRTMG's chunk buffers are that large on this GPU. The runs set `CPPMPAS_RRTMG_CHUNK=1024`.
-The chunk only groups columns into launches; the bits do not depend on it (`gpu_radiation_RG_*_chunk7`). The other
-FP32 GPU tests have not run on `sm_120` at `058745a`.
+The chunk only groups columns into launches; the bits do not depend on it (`gpu_radiation_RG_*_chunk7`). All 409 FP32 GPU tests passed
+there at `058745a`.
 
 **Refused in FP32.** The `err_fp32_*` tests cover the refusals; `tests/fp32.cmake` names the few that no input reaches
 alone, and CMake refuses an FP32 MPI build.
@@ -243,9 +244,8 @@ was taken at `058745a`, and the FP32 build has no timing.
 | Gap | Detail |
 | --- | --- |
 | Sandboxed container runtimes | Under a sandboxed runtime such as gVisor, one `cudaMallocManaged` of 2 GiB or more can hang. RRTMG's chunk buffers reach that size on a GPU with about 20 GB or more free. Set `CPPMPAS_RRTMG_CHUNK=1024`; the results are unchanged. The code does not cap the allocation itself. |
-| FP32 on `sm_120` | At `058745a` only the instruction checks and the MYNN GPU tests (96 / 96) ran on `sm_120`. The full FP32 GPU set ran there at `f9646d6`, before the two fixes (393 / 408). |
 | FP64 MYNN in 1.0.x on `sm_120` | One `max.f64` instruction in the MYNN device code (above). Fixed in 1.1.0. The A100 proofs of 1.0.x are not affected. |
-| GPU mutant 35 | Caught only by its fixture's failure, not by a target test, so not counted as killed. Its target list lacks the fixture `gpu_dycore_run_RG`. |
+| GPU mutant 35 | At `058745a` caught only by its fixture's failure, not by a target test, so not counted as killed. Its target list then lacked the fixture `gpu_dycore_run_RG` (added since, below). |
 | Retargeted GPU mutants | 3, 11, 13-15, 18, 19, 22, 23, 37, 38, 40, 43-45, 48-50, 53, 63 and 70 were retargeted and compile, but have not run on a GPU since. Mutant 35's target list now names `gpu_dycore_run_RG`; not yet run. |
 | New CPU survivors | 1266 (FP32 MYNN lane rule) and 1269 (an FP32 GF constant) survive the FP32 RGCP checks; they were killed on their branch. Not yet explained. Mutant 1289 matches but is unreachable. |
 | CPU survivors | 601 and 751 survive and are not proven equivalent. |
@@ -254,16 +254,17 @@ was taken at `058745a`, and the FP32 build has no timing.
 | Constitution rule 4 (from 1.2) | From 1.2 a value counts as verified only if a case runs it where it changes the compared output and a mutant of it makes that case fail. 1.1.0 is not yet audited value by value against this rule. Unproven under it: a verified change on another quasi-uniform mesh size, the free clock and time-step options, the paths of the accepted-path review below, and any accepted option value whose case has no mutant that fails on it. |
 | Accepted-path review | A review at `058745a` lists configurations the startup checks accept without a run of exactly that configuration, beyond the two documented kinds: among them planar meshes with physics, GPU builds accepting some configurations verified only on the CPU, the FP32 `init` path, some calendar edge cases of the surface updates and non-stationary drag, and a few debug-output and restart-attribute paths. They are being checked, and each will be verified or refused in a later release. |
 | GPU code without a mutant | The UGWP device code and the device code added for RGCPTHA and the MYNN options have no GPU mutant. Their comparisons with the references and the CPU build cover them. |
-| GPU stack check | `stack_fits` refuses a stack reservation larger than a rank's share of the device. It is unit-tested, but no GPU run reaches its call. The managed cache's per-rank limit is unit-tested only. |
+| GPU memory on shared or partitioned GPUs | A review lists robustness gaps in the GPU memory handling, not in the results: the RRTMG chunk buffer can exceed 2 GiB in one allocation, the per-rank share assumes ranks map to devices by local rank (MIG or per-rank `CUDA_VISIBLE_DEVICES` can break it), the managed cache is not released before some device allocations, and UGWP / NGW reserve a large CUDA stack. These can stop a run with an out-of-memory error; they do not change bits. |
+| GPU stack check | `stack_fits` refuses a stack reservation larger than a rank's share of the device. It is unit-tested, but no GPU run reaches its refusal. The managed cache's per-rank limit is unit-tested only. |
 | A 4-rank report check | `mpi_gpu_dycore_RGP4_budget` can fail its report check while its outputs are identical: the 4 ranks' report lines are not single atomic writes, so in the shared log one line can land inside another and the check misses that rank. The GPU runner reruns that test alone once. |
 | FP32 scope | One rank only. The FP32 refusals are listed under [FP32](#fp32). |
-| MPI rank counts | Only 2 and 4 ranks are verified and accepted, each on the partition its reference names. On 2 ranks only MW, JW, SC, RG, RG24 and RGR24 are verified. |
+| MPI rank counts | Only 2 and 4 ranks are accepted; each is verified on the partition its reference names. On 2 ranks only MW, JW, SC, RG, RG24 and RGR24 are verified. |
 | MPI with CUDA scope | MW, JW and SC without restart, RG, RG24 and RGR24 (`mesoscale_reference` with its own schemes) on 2 and 4 ranks, RGCP on 4 ranks. All ranks shared one GPU. No run used several GPUs. |
 | Mesh sizes | Verified meshes: x1.10242 (10,242 cells, 240 km), x1.40962 (40,962 cells, 120 km), x5.30210 (30,210 cells, 240-48 km), a 3,621-cell regional mesh, and the idealized mountain-wave and supercell meshes. No larger mesh is in the suite. |
 | Variable resolution | x5.30210 is verified in FP64 with `mesoscale_reference` on one rank only. |
 | Forecast length | The longest verified forecasts are 48 h (RGSST, RGCPSST and their 4-rank runs, RG120L). |
-| Cases without GPU tests | RGXT, RGCPTHAG, RGTHAGP4. |
-| Combinations | Scheme and option changes are verified one at a time. Other combinations are refused. |
+| Cases without GPU tests | One rank: RGXT, RGCPTHAG. Several ranks: every case not under MPI with CUDA scope, RGTHAGP4 among them. |
+| Combinations | Scheme and option changes are verified one at a time. Other combinations are refused, except the two documented kinds and the paths of the accepted-path review above. |
 
 See the case catalog for the options and limits of each case. [Case catalog](STATUS.md) ·
 [Reference releases](REFERENCES.md)

@@ -17,9 +17,7 @@ CDF-2 and CDF-5 inputs and writes history, diagnostics and restart streams in CD
 writes `restart_timestamp`.
 
 CPPMPAS follows the same statement-by-statement method as its sister project, CPPWRF, a port of WRF-ARW v4.8.0.
-The full CPU CI of the CPPWRF v1.8.1 release commit passed 1,037 suite checks (1,035 of them against WRF at
-tolerance 0). Its GPU proof of v1.8.0 on a Colab A100 passed 695 of 695 CUDA FP64 and 248 of 248 CUDA FP32 identity
-checks. [CPPWRF v1.8.1 release notes](https://github.com/Xassemblianist/CPPWRF/releases/tag/v1.8.1)
+[CPPWRF v1.8.1 release notes](https://github.com/Xassemblianist/CPPWRF/releases/tag/v1.8.1)
 
 ## What is claimed
 
@@ -55,14 +53,14 @@ Because the bits are equal, the port's results for exactly the verified configur
   [Verification results](docs/VERIFICATION.md) · [Reference releases](docs/REFERENCES.md)
 - **MPI.** `cppmpas_mpi` runs the CPU build on several ranks. The verified runs use 2 and 4 ranks and match MPAS's
   own runs on the same number of ranks at tolerance 0. Only 2 and 4 ranks are accepted, and on 2 ranks only the
-  configurations the 2-rank references run. The 5,307 CPU tests include these.
+  configurations the 2-rank references run, apart from the exceptions under [Limits](#limits). The 5,307 CPU tests include these.
 - **CUDA.** At `058745a`, all 2,500 one-rank FP64 GPU tests passed on one NVIDIA A100-SXM4-40GB (`sm_80`), and 76
   of the 77 live FP64 GPU mutants were killed. [Verification results](docs/VERIFICATION.md)
 - **MPI with CUDA.** `cppmpas_mpi_gpu` runs MW, JW and SC (without restart) and RG, RG24 and RGR24 (`mesoscale_reference`
   with its own schemes) on 2 and 4 ranks and RGCP on 4 ranks, with every rank on one GPU. At `058745a`, all 70 tests passed on one A100-SXM4-40GB.
 - **FP32.** `cppmpas_fp32` and `cppmpas_fp32_gpu` are bit-identical to MPAS 8.4.2 `PRECISION=single` at
   tolerance 0, on one rank, for MW, JW, SC, the LES models, RG and RGCP with their restarts, and the single changes,
-  option sets and MYNN sets of both suites. At `058745a`, all 409 FP32 GPU tests passed on one NVIDIA L4 (`sm_89`).
+  option sets and MYNN sets of both suites listed under FP32 results. At `058745a`, all 409 FP32 GPU tests passed on one NVIDIA L4 (`sm_89`) and on one RTX PRO 6000 Blackwell (`sm_120`).
   Earlier commits passed on a Tesla T4 (`sm_75`). [FP32 results](docs/VERIFICATION.md#fp32)
 - **Mutation tests.** The full CPU sweep of 1,268 live mutants on the 1.1.0 code killed 1,263. Five survive (601, 751,
   1266, 1269 and the unreachable 1289); 44 are retired. No CPU or GPU mutant is stale. 21 retargeted GPU mutants and
@@ -115,7 +113,7 @@ Run a published MPAS case and compare the output at tolerance 0. [Quick start](d
 
 The table gives representative verification cases. Release tags point to the [reference catalog](docs/REFERENCES.md).
 The table is the FP64 build. At `058745a`, the CPU build matches every case in the table (runs 47775619863 and
-47775638822). The CUDA build has GPU tests for every row except RGXT, RGCPTHAG and the 4-rank RGTHAGP4, and at
+47775638822). The CUDA build has GPU tests for every one-rank case in the table except RGXT and RGCPTHAG, and at
 `058745a` it matches every case it tests. The MPI row is the CPU build, and the MPI with CUDA row lists what
 `cppmpas_mpi_gpu` runs. The FP32 cases are listed under [FP32 results](docs/VERIFICATION.md#fp32).
 
@@ -173,7 +171,7 @@ The table is the FP64 build. At `058745a`, the CPU build matches every case in t
 | LES models | `config_les_model = '3d_smagorinsky'`, and `'prognostic_1.5_order'` with the `tke` scalar, specified surface fluxes and `config_mix_scalars`, on the supercell; restart from the 00:30:03 checkpoint | SCLES (`mpas842-dbl-scles-001`), SCTKE (`mpas842-dbl-sctke-001`) |
 | Soundings | `config_sounding_interval` with the stations of `sounding_locations.txt`, text files byte for byte, with `mesoscale_reference` (its own schemes or Kain-Fritsch) and `convection_permitting` and the other options at their defaults | RGSND (`mpas842-dbl-rgsnd-001`), RGKFSND (`mpas842-dbl-rgkfsnd-001`), RGCPSND (`mpas842-dbl-rgcpsnd-001`) |
 | Several MPI ranks | `cppmpas_mpi` on 4 ranks: MW, JW and SC, and MW's restart; RG with `mesoscale_reference`, its restart and the single scheme changes not verified on one rank only; the override sets with either suite; RGCP with `convection_permitting` and its restart; RGL and RGLR; CAM, OML, IAU, the soundings of RGSND and RGCPSND; RGTHAG's GOCART init. On 2 ranks only what the 2-rank references run (MW, JW, SC, RG, RG24, RGR24). CPU build | RGP2, RGP4 (`mpas842-dbl-rgp{2,4}-001`), RGR24P4 (`mpas842-dbl-rgr24p4-001`), RGCPRP4 (`mpas842-dbl-rgcprp4-001`), RGLRP4 (`mpas842-dbl-rglrp4-001`) and the other `*p2` / `*p4` releases |
-| MPI with CUDA | `cppmpas_mpi_gpu` on 2 or 4 ranks that share one GPU: MW, JW and SC without restart; RG, RG24 and RGR24; RGCP on 4 ranks. Every other several-rank configuration is refused there | RGP2, RGP4 (`mpas842-dbl-rgp{2,4}-001`), RGR24P2, RGR24P4 (`mpas842-dbl-rgr24p{2,4}-001`), RGCPP4 (`mpas842-dbl-rgcpp4-001`) |
+| MPI with CUDA | `cppmpas_mpi_gpu` on 2 or 4 ranks that share one GPU: MW, JW and SC without restart; RG, RG24 and RGR24; RGCP on 4 ranks. Every other several-rank configuration is refused there, except the open items of the [accepted-path review](docs/VERIFICATION.md#known-gaps) | RGP2, RGP4 (`mpas842-dbl-rgp{2,4}-001`), RGR24P2, RGR24P4 (`mpas842-dbl-rgr24p{2,4}-001`), RGCPP4 (`mpas842-dbl-rgcpp4-001`) |
 | GPU suite | One NVIDIA GPU. The suite includes steps, forecasts and restarts, and a sweep with delayed kernel launches | RGTHA (`mpas842-dbl-rgtha-001`), RG24 (`mpas842-dbl-rg24-001`), RGR24 (`mpas842-dbl-rgr24-001`) |
 
 The single-scheme overrides are verified one at a time with `mesoscale_reference`. RGSST, RGOV and RGOFF each
@@ -206,8 +204,8 @@ uses MPAS wrappers and the pinned MMM-physics versions. Shared CPPWRF kernels ta
 including gravity of 9.80616 m s⁻². [Shared code ledger](SHARED_WITH_CPPWRF.md)
 
 CPU and CUDA builds use strict floating-point settings. CUDA uses device ports of the reference’s glibc math, in
-double and in float, and preserves the reference’s min/max operand order. The FP32 device code makes its float
-comparisons in the integer domain, so that no compiler folds them into a float `min` / `max` instruction. The dycore, physics, radiation and diagnostics kernels run on
+double and in float, and preserves the reference’s min/max operand order. The FP32 device code makes the float
+comparisons that ptxas folded in the integer domain, and `gpu_no_fp_minmax_fp32` checks that no float `min` / `max` instruction is left. The dycore, physics, radiation and diagnostics kernels run on
 the GPU. Physics initialization, scalar setup and stream I/O run on the host. CUDA pools managed allocations
 and uses a chunked device buffer for column work. Ranks that share a GPU each keep to their share of its memory.
 Where the device supports concurrent managed access, `AsyncRegion` queues kernels on one stream and waits at the

@@ -7,7 +7,7 @@ The dates below are milestone commit dates.
 Verified code `058745a`. The release commit adds only the documents, the version number, the mutation catalog and tightened test and CI checks; no source file changes, so the GPU proofs of `058745a` stand for it. 1.1.0 adds the FP32 build to
 1.0.1 (its FP64 device code changes only in MYNN's `sm_120` comparison, below, and a host check that the CAM kernel's
 arrays are device-visible before its launch, `9b7ab59`): `cppmpas_fp32` (real = float) and, on CUDA, `cppmpas_fp32_gpu`, bit-identical to
-MPAS-Atmosphere 8.4.2 `PRECISION=single` at tolerance 0 on one rank. [Verification results](docs/VERIFICATION.md)
+MPAS-Atmosphere 8.4.2 `PRECISION=single` at tolerance 0 on one rank, in every verified configuration. [Verification results](docs/VERIFICATION.md)
 
 Limits, before the features: FP32 runs on one rank only; FP32 refuses variable-resolution meshes, a physics suite on
 another mesh size than x1.10242, x1.40962 or RGL's limited area, and the scheme-off cases RGXLW .. RGCPXLSM. Under a
@@ -19,8 +19,8 @@ leaves out, and an FP32 Noah-MP restart cannot read an FP64 checkpoint; neither 
   and 47775638822, a plan of 315 jobs, split into two runs of 171 and 168 jobs). On one A100 (`sm_80`), all 2,500 one-rank FP64 GPU tests,
   1,867 delayed-launch checks, 604 column-budget checks and 70 MPI with CUDA tests (42 also with delayed launches)
   passed, and 76 of the 77 live FP64 GPU mutants were killed (35 is caught by its fixture). On one L4 (`sm_89`), all
-  409 FP32 GPU tests passed, and the GPU mutants 100, 102, 103 and 104 were killed. On `sm_120`, the checks for
-  float and FP64 `min` / `max` instructions and `gpu_cmp32_fp32` passed, and all 96 MYNN GPU tests (52 FP64, 44 FP32).
+  409 FP32 GPU tests passed, and the GPU mutants 100, 102, 103 and 104 were killed. On `sm_120`, all 409 FP32 GPU
+  tests passed, the checks for float and FP64 `min` / `max` instructions passed, and all 96 MYNN GPU tests (52 FP64, 44 FP32).
 - **FP32 on the CPU.** MW, JW, SC, the LES models, RG, RGR, RG24, RGCP, RGCP24, RGCPR and the single changes, option
   sets and MYNN sets of both suites listed in the [case catalog](docs/STATUS.md), each with its `mpas842-sgl-*`
   reference; the Thompson, MYNN and CAM column checks in FP32. Other configurations are refused in the FP32 build
@@ -28,8 +28,8 @@ leaves out, and an FP32 Noah-MP restart cannot read an FP64 checkpoint; neither 
   ([STATUS](docs/STATUS.md)).
 - **FP32 on CUDA.** A GPU twin of every real-data and LES FP32 test, the MW, JW and SC GPU tests, and the checks
   `gpu_device_fp32`, `gpu_libm_fp32`, `gpu_cmp32_fp32`, `gpu_no_fp_minmax_fp32`, `gpu_no_approx_fp32` and
-  `gpu_host_libm_fp32`. The float comparisons of the FP32 device code are made in the integer
-  domain (`b3bf6a3`): ptxas had folded plain float clamps into `FMNMX` on `sm_80` and later. FP32 CAM keeps its two
+  `gpu_host_libm_fp32`. The float comparisons of the FP32 device code that ptxas had folded into `FMNMX` on `sm_80`
+  and later are made in the integer domain (`b3bf6a3`). FP32 CAM keeps its two
   double arrays in managed memory (`9b7ab59`).
 - **FP64 on `sm_120`.** MYNN's `sqc > 0 || sqi > 0` test compiled to one `max.f64` instruction for `sm_120` in 1.0.x.
   It now uses order-preserving comparisons (`b3bf6a3`). The A100 proofs of 1.0.x are not affected. The fix
