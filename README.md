@@ -80,8 +80,9 @@ Because the bits are equal, the port's results for exactly the verified configur
   size, and the free clock and time-step options with a verified change. A review at `058745a` lists further accepted
   but unverified paths; they are open items in the [known gaps](docs/VERIFICATION.md#known-gaps). From 1.2, a value
   counts as verified only with a case where it changes the output and a mutant of it that fails (constitution rule 4). [Case catalog and configuration limits](docs/STATUS.md)
-- **FP32.** One rank only. A variable-resolution mesh with mesoscale_reference only; a physics suite only on meshes
-  with nCells % 4 = 1 or 2 and 55 levels; and no `off` scheme other than the convection, the GWDO and the cloud fraction.
+- **FP32.** 1, 2 or 4 ranks (`cppmpas_fp32_mpi`, the cases MPAS single ran on those ranks). A variable-resolution mesh
+  with mesoscale_reference on one rank only; a physics suite only with each rank's owned cells % 4 = 1 or 2 (0 on
+  several ranks) and 55 levels; and no `off` scheme other than the convection, the GWDO and the cloud fraction.
   [FP32 refusals](docs/VERIFICATION.md#fp32)
 - **Sandboxed runtimes.** Under a sandboxed container runtime such as gVisor, one managed allocation of 2 GiB or more
   can hang. Set `CPPMPAS_RRTMG_CHUNK=1024` there; the results are unchanged. [Known gaps](docs/VERIFICATION.md#known-gaps)

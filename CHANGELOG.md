@@ -23,6 +23,10 @@ The dates below are milestone commit dates.
   lanes with a scalar tail of nCells % 4 cells, and camrad's pressure logs (`lnpint`, `lnpmid`) in four lanes. Still
   refused in FP32: a variable-resolution mesh without `mesoscale_reference` or with lateral boundaries, a physics suite
   with nCells % 4 = 0 or 3 or another level count, and the mesh scaling's third tail cell. FP64 is unchanged.
+- **FP32 on several ranks.** `cppmpas_fp32_mpi` (and `cppmpas_fp32_mpi_gpu` on CUDA) runs the 2- and 4-rank cases of
+  MPAS `PRECISION=single`'s own N-rank references (`mpas842-sgl-*p2` / `*p4`: MW, JW, SC, RG, RG24, RGR24, RGCP and
+  22 4-rank cases), bit-identical on the CPU. The physics' 4-lane tail rule takes each rank's owned cells: tails 1
+  and 2, and 0 on several ranks; 3 is refused. The GPU twins have not run yet.
 
 ## 1.1.0 (2026-12-11)
 

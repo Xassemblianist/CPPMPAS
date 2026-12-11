@@ -161,7 +161,7 @@ alone, and CMake refuses an FP32 MPI build.
 
 | Refused | Why |
 | --- | --- |
-| More than one MPI rank | No single-precision multi-rank reference. CMake refuses an FP32 MPI build. |
+| A case on several ranks without a single-precision N-rank reference | Since 1.2 `cppmpas_fp32_mpi` runs the 2- and 4-rank cases of the `mpas842-sgl-*p2` / `*p4` references; a physics suite with an owned-cell tail of 3 is refused on any rank count. |
 | A variable-resolution mesh (meshDensity other than 1) without mesoscale_reference, or with lateral boundaries | The single references RGV48 / RGV48L run mesoscale_reference on x5.30210 without boundaries. |
 | A physics suite on a mesh with nCells % 4 = 0 or 3, or not 55 levels | The physics' 4-lane loops over the cells leave nCells % 4 scalar cells; the references run tails of 1 and 2 cells, and 55 levels. |
 | The longwave radiation, the microphysics or the land surface `off` (RGXLW .. RGCPXLSM) | FP64 references only. |

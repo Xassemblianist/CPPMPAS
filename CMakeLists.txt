@@ -116,7 +116,7 @@ option(CPPMPAS_OPENMP "CPU kernels run with OpenMP (src/core/backend.hpp paralle
 # (mpiexec -n N cppmpas_mpi run ... --partition FILE). The library and the other executables hold no MPI and are
 # unchanged. With CPPMPAS_ENABLE_CUDA too: cppmpas_mpi_gpu, the same on the CUDA backend (each rank's kernels on a
 # device of its node; ranks may share one).
-option(CPPMPAS_MPI "Also build cppmpas_mpi (MPI, CPU backend; and cppmpas_mpi_gpu with the CUDA backend)" OFF)
+option(CPPMPAS_MPI "Also build cppmpas_mpi (MPI, CPU backend; cppmpas_mpi_gpu with the CUDA backend; with CPPMPAS_FP32 also cppmpas_fp32_mpi and cppmpas_fp32_mpi_gpu)" OFF)
 
 # Strict IEEE, as CPPWRF (CMakeLists.txt of CPPWRF 7fac5bf): no FMA contraction (the gfortran reference on x86-64
 # without -march emits none), no fast-math. Release keeps CMake's -O3 -DNDEBUG, without -march: the reference is
@@ -268,15 +268,23 @@ if(CPPMPAS_MPI)
   target_compile_definitions(cppmpas_mpi PRIVATE CPPMPAS_WITH_MPI)
   target_link_libraries(cppmpas_mpi PRIVATE cppmpas MPI::MPI_CXX)
   target_compile_options(cppmpas_mpi PRIVATE -Wall -Wextra)
+  if(CPPMPAS_SINGLE_PRECISION)
+    target_sources(cppmpas_mpi PRIVATE src/core/glibc_mathf_host.cpp)  # as cppmpas_cli's
+  endif()
+  if(CPPMPAS_FP32)
+    # FP32 on several ranks (MPAS PRECISION=single run by mpiexec): cppmpas_fp32's library with MPI_COMM_WORLD, the
+    # C library's float functions glibc 2.41's ports as in cppmpas_fp32. tools/par_mpi.cpp has no real: the halo
+    # messages carry each float widened to double (exact), the reductions are minima and maxima (exact in double)
+    add_executable(cppmpas_fp32_mpi tools/cppmpas.cpp tools/par_mpi.cpp src/core/glibc_mathf_host.cpp)
+    target_compile_definitions(cppmpas_fp32_mpi PRIVATE CPPMPAS_WITH_MPI)
+    target_link_libraries(cppmpas_fp32_mpi PRIVATE cppmpas_fp32 MPI::MPI_CXX)
+    target_compile_options(cppmpas_fp32_mpi PRIVATE -Wall -Wextra)
+  endif()
 endif()
 
 # The CUDA build of the same sources: each source is compiled by nvcc through a one-line .cu that includes it
 # (a source file has one language per directory in CMake, and the CPU library keeps g++). Separable compilation:
 # kernels call the HD functions of other sources (geometry, libm wrappers) as in the CPU build.
-# no single-precision reference runs on several ranks (no mpas842-sgl-*P2 / P4): the FP32 build has no MPI executable
-if(CPPMPAS_MPI AND CPPMPAS_SINGLE_PRECISION)
-  message(FATAL_ERROR "CPPMPAS_SINGLE_PRECISION: no MPI build (no single-precision multi-rank reference, docs/FP32_PLAN.md)")
-endif()
 if(CPPMPAS_ENABLE_CUDA)
   set(_cuda_srcs src/core/backend_cuda.cu)
   foreach(_s IN LISTS CPPMPAS_SOURCES ITEMS tools/cppmpas.cpp)
@@ -325,6 +333,16 @@ if(CPPMPAS_ENABLE_CUDA)
     target_compile_definitions(cppmpas_mpi_gpu PRIVATE CPPMPAS_WITH_MPI)
     target_link_libraries(cppmpas_mpi_gpu PRIVATE cppmpas_cuda $<LINK_ONLY:MPI::MPI_CXX>)
     set_target_properties(cppmpas_mpi_gpu PROPERTIES CUDA_SEPARABLE_COMPILATION ON CUDA_RESOLVE_DEVICE_SYMBOLS ON)
+    if(CPPMPAS_SINGLE_PRECISION)
+      target_sources(cppmpas_mpi_gpu PRIVATE src/core/glibc_mathf_host.cpp)  # as cppmpas_gpu's
+    endif()
+    if(CPPMPAS_FP32 AND CPPMPAS_FP32_GPU)
+      # FP32 on CUDA on several ranks: cppmpas_fp32_gpu's sources with par_mpi.cpp (no real in it, as above)
+      add_executable(cppmpas_fp32_mpi_gpu ${_cli_cu} $<TARGET_OBJECTS:cppmpas_par_mpi> src/core/glibc_mathf_host.cpp)
+      target_compile_definitions(cppmpas_fp32_mpi_gpu PRIVATE CPPMPAS_WITH_MPI)
+      target_link_libraries(cppmpas_fp32_mpi_gpu PRIVATE cppmpas_fp32_cuda $<LINK_ONLY:MPI::MPI_CXX>)
+      set_target_properties(cppmpas_fp32_mpi_gpu PROPERTIES CUDA_SEPARABLE_COMPILATION ON CUDA_RESOLVE_DEVICE_SYMBOLS ON)
+    endif()
   endif()
 endif()
 

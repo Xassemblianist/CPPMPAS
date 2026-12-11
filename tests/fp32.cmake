@@ -462,8 +462,8 @@ add_test(NAME err_fp32_physics_suite COMMAND ${ERR32}
 # meshes: RGCP's init with one cell of meshDensity 0.5 (a variable-resolution mesh with convection_permitting); with 54
 # levels; MW's mesh (1600 cells, nCells % 4 = 0) cut to 55 levels with RGCP's namelist
 foreach(spec "mesh_density|density|${REF32_RGCP}/init/x1.10242.init.nc|a variable-resolution mesh (meshDensity other than 1) without config_physics_suite = 'mesoscale_reference' has no verified port in the FP32 build"
-             "mesh_levels|levels 54|${REF32_RGCP}/init/x1.10242.init.nc|a physics suite on a mesh without a single reference's nCells % 4, nVertLevels (nCells 10242, nVertLevels 54"
-             "mesh_cells|levels 55 sphere|${INIT32_MW}|a physics suite on a mesh without a single reference's nCells % 4, nVertLevels (nCells 1600, nVertLevels 55")
+             "mesh_levels|levels 54|${REF32_RGCP}/init/x1.10242.init.nc|a physics suite on a mesh without a single reference's owned cells % 4, nVertLevels (nCellsSolve 10242, nVertLevels 54"
+             "mesh_cells|levels 55 sphere|${INIT32_MW}|a physics suite on a mesh without a single reference's owned cells % 4, nVertLevels (nCellsSolve 1600, nVertLevels 55")
   string(REPLACE "|" ";" f "${spec}")
   list(GET f 0 name)
   list(GET f 1 mode)

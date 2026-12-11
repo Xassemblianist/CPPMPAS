@@ -4295,5 +4295,19 @@ MUTATIONS += [
      "      if (!in_default_streams(name))\n", ["write_fields_port_pool"]),
 ]
 
+# FP32 on several ranks: the physics' scalar cell tail of each rank's owned cells (atm_dycore.cpp
+# check_dycore_supported: nCellsSolve % 4 = 1 or 2, also 0 on several ranks; 3 refused). Stale fragments of this change
+# (the old line): the two nCells % 4 mutants of the FP32 mesh refusals above (1345, 1346 since the merge into 1.2)
+MUTATIONS += [
+    ("src/core_atmosphere/atm_dycore.cpp",
+     "    if (suite && ((tail != 1 && tail != 2 && !(several_ranks && tail == 0)) || m.nVertLevels != 55))",
+     "    if (suite && ((tail != 1 && tail != 2) || m.nVertLevels != 55))",
+     ["fp32_mpi_dycore_RGP4_mpas_compare", "fp32_mpi_dycore_RGCPP4_mpas_compare"]),
+    ("src/core_atmosphere/atm_dycore.cpp",
+     "    if (suite && ((tail != 1 && tail != 2 && !(several_ranks && tail == 0)) || m.nVertLevels != 55))",
+     "    if (suite && ((tail != 1 && tail != 2 && !several_ranks) || m.nVertLevels != 55))",
+     ["fp32_mpi_err_tail3"]),
+]
+
 if __name__ == "__main__":
     raise SystemExit(main())

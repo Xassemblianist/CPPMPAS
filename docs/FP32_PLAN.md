@@ -69,9 +69,11 @@ FP64 build does for PRECISION=double (CONSTITUTION.md). This file is the plan an
     (config_radt_cld_dcorrlen is refused there too but never reaches it alone; config_oml1d, config_urban_physics and
     the LES models are verified by RGOML, RGURB, SCLES and SCTKE); a variable-resolution mesh (meshDensity other than 1)
     without mesoscale_reference or with lateral boundaries (RGV48 / RGV48L run mesoscale_reference on x5.30210); a
-    physics suite on a mesh whose nCells % 4 is 0 or 3 or whose nVertLevels is not 55 (the physics' 4-lane loops over
-    the cells are vectorised for n >= 4 with a tail of n % 4 scalar cells; the references run tails of 1 (RGL, RGCPL)
-    and 2 (RG, RGCP, RGDEF, RGDT, RGV48)); config_h_ScaleWithMesh with meshDensity other than 1 in the third scalar
+    physics suite on a mesh whose owned cells per rank (nCellsSolve; nCells on one rank) % 4 is 3, or 0 on one rank, or
+    whose nVertLevels is not 55 (the physics' 4-lane loops over a rank's owned cells are vectorised for n >= 4 with a
+    tail of n % 4 scalar cells; the references run tails of 1 (RGL, RGCPL, RGP2, ranks 0 and 1 of the x1.10242 4-rank
+    runs), 2 (RG, RGCP, RGDEF, RGDT, RGV48, rank 0 of RGLP4) and, on several ranks only, 0 (ranks 2 and 3 of the
+    x1.10242 4-rank runs); fp32_mpi_err_tail3); config_h_ScaleWithMesh with meshDensity other than 1 in the third scalar
     tail cell of meshScalingRegionalCell (nCells % 4 = 3) or with nCells < 4 (mesh_scaling_tail_unverified).
   - check_physics_supported (mpas_atmphys_control.cpp): the physics options off RG's value that no option set
     verifies (the soundings, the ozone climatology off; config_frac_seaice and config_do_DAcycling are refused by the
@@ -80,7 +82,8 @@ FP64 build does for PRECISION=double (CONSTITUTION.md). This file is the plan an
     config_mynn_* value off MPAS's default that is not one whole option set of RGMYL .. RGMYT or RGMY2 (each set verified by its single reference; a set's value alone stays refused, as in the FP64 build).
   - (the lateral boundaries and the IAU are verified by RGL, RGLR and RGIAU: the run command's early refusals are
     gone)
-  - CMake: no FP32 MPI build (CPPMPAS_SINGLE_PRECISION with CPPMPAS_MPI).
+  - several ranks: the FP64 build's N-rank checks (check_physics_supported_on_ranks, the 2 and 4 rank counts, the GPU
+    build's narrower set) on top of the FP32 refusals above; see "Several ranks" below.
   The cases of the State section below are verified; the other physics code compiles in FP32 but is unverified.
 - atm_compute_mesh_scaling's cell loop: _ZGVbN4vv_powf for cells 1 .. 4*(nCells/4), powf for the rest (nCells >= 4;
   all powf below); the pair rule it had before failed RGV48's single initdump in cell 30209. camrad's lnpint / lnpmid
@@ -132,6 +135,37 @@ steps and init blocks are compared with the CPU FP32 run's (`gpu_fp32_dycore_<ca
 their lane rules take MPAS's chunk (`its`, `ite`) on both sides, and a launch split by the column budget changes only
 the storage.
 
+## Several ranks
+
+`cppmpas_fp32_mpi` (CMake `CPPMPAS_FP32` with `CPPMPAS_MPI`) is `cppmpas_fp32` on MPI_COMM_WORLD, and
+`cppmpas_fp32_mpi_gpu` (with the CUDA backend) `cppmpas_fp32_gpu`'s. The decomposition, the halo exchanges, the gather
+to the writing rank and the reductions are the FP64 build's (tests/mpi.cmake): the halo messages carry each float
+widened to double and back (exact), and the reductions MPAS single makes on the run's path (the Thompson aerosols'
+mpas_dmpar_min_real / max_real, physics_compatibility_check's max_real, CAM's and the LBC mask's max_int) are minima
+and maxima, exact in either precision; no floating-point mpas_dmpar_sum_real is on the path. What depends on the rank
+count in MPAS single, read from the reference executable (the per-line maps of the `-g` single build, checked against
+the source): the physics' vectorised loops over a rank's owned cells (its..ite = cellSolveThreadStart..End,
+mpas_atmphys_driver.F:272-273): the four-lane calls take the cells 1 .. 4*(n/4) of that rank and its last n % 4 cells
+the scalar functions (mpas_to_physics' top-of-model pressure, mpas_atmphys_interface.F:496-505; camrad's lnpint / lnpmid
+and coszrs over ncol; the 2-lane r8 loops of CAM over ncol). The port's lane rules already take `i - its` and the
+chunk's length, so they follow each rank's count. meshScalingRegionalCell runs over the block's nCells (owned and
+halo, mpas_atm_core.F:1176-1178) and is 1 on every uniform mesh; a variable-resolution mesh on several ranks stays
+refused (check_mesh_density_on_ranks). The dynamics has no horizontal vectorised loop (time_integration's k loops are
+innermost).
+
+MPAS single's own N-rank runs (cppmpas-data PARALLEL_CASES with flavour single: rg_partition's sectors, NCAR's
+graph.info.part.N for MW, JW, SC; the init and the lbc, iau, sfc and tables phases on one rank) differ from its
+one-rank runs where a rank's tail changes a libmvec call: RGP4 from step 2 (qi; refcompare 48823095409), as MPAS FP64
+does. Verified at tolerance 0 (tests/fp32_mpi.cmake, `fp32_mpi_*`): MW, JW, SC on 2 and 4 ranks (steps, forecast
+restart and history fields; MW's restart run from the N-rank checkpoint), RG on 2 and 4 (steps, 2 h forecast), RG24
+and RGR24 on 2 and 4 (24 h forecast, restart run from 12:10), RGCP on 4 (steps, forecast), and on 4 ranks RGCP24 /
+RGCPR, RGL, RGLR, RGCAM, RGOML, RGIAU, RGKF, RGNMP, RGCFT, RGSFC, RGTDK, RGTHA, RGTHAG, RGRE, RGCPRE, RGCPRRE, RGSST,
+RGCPSST, RGOV, RGOFF, RGCPOV, RGCPOFF (steps, forecast and restart run as their FP64 4-rank tests). The tails these runs
+take: 1 (RGP2: 5121 cells per rank), 1, 1, 0, 0 (x1.10242 on 4 ranks), 2, 1, 1, 1 (RGL's 3621 cells). The GPU twins
+(`gpu_fp32_mpi_*`: MW, JW, SC, RG, RG24, RGR24 on 2 and 4 ranks, RGCP on 4, and their steps against the CPU's) are
+defined; `cppmpas_fp32_mpi_gpu` has not run on a GPU yet. Not on several ranks in FP32: what the FP64 build refuses
+there, and the soundings (refused in FP32 on any rank count).
+
 ## Order of cases and effort (one worker; honest estimates)
 
 | Phase | Content | Effort | State at 1.1.0 (`058745a`) |
@@ -160,7 +194,6 @@ constants); the remaining compile-only physics paths. FP32 breadth equal to FP64
 | Remaining | Detail |
 | --- | --- |
 | Other FP32 GPU tests on `sm_120` | Not run at `058745a` (the full set ran at `f9646d6`, before the two fixes). |
-| Several ranks | No single-precision multi-rank reference; CMake refuses an FP32 MPI build. |
 | Variable resolution | mesoscale_reference on one rank (RGV48, RGV48L: x5.30210). Refused: other suites or none, lateral boundaries. No restart-run reference (MPAS's restart run starts the physics alarms at the restart time, so the forecast is no reference for it). |
 | Other mesh sizes with physics | Accepted for nCells % 4 = 1 or 2 with 55 levels (the cell tails the references run); refused for nCells % 4 = 0 or 3 and other level counts. |
 | Scheme-off cases | RGXLW .. RGCPXLSM have FP64 references only. |

@@ -411,14 +411,22 @@ void check_dycore_supported(const DycoreConfig& c, const Mesh& m, const State& s
     // the physics suites' 4-lane loops over the cells take libm::mvec_lane: every one the single executable has over
     // the cells (or its ite - its + 1 columns) is vectorised for n >= 4 (cmp $0x2 on n - 1, no peeling: the
     // call-site table of docs/FP32_PLAN.md), its lanes the cells 1 .. 4*(n/4) and its scalar tail the last n % 4.
-    // So a cell's lane depends on nCells % 4 and its position only, and the references run nCells % 4 = 2 (x1.10242
-    // RG / RGCP, x1.40962 RGDEF / RGDT, x5.30210 RGV48) and 1 (the 3621 cells of RGL / RGCPL), both with both suites;
-    // a tail of 0 or 3 cells no reference runs. Over the levels the thresholds differ (e.g. atm_init_coupled_
+    // So a cell's lane depends on n % 4 and its position only, and the references run n % 4 = 2 (x1.10242
+    // RG / RGCP, x1.40962 RGDEF / RGDT, x5.30210 RGV48) and 1 (the 3621 cells of RGL / RGCPL), both with both suites.
+    // On several ranks n is each rank's owned cells, nCellsSolve (its..ite = cellSolveThreadStart..End,
+    // mpas_atmphys_driver.F:272-273; the top-of-model pressure loop of mpas_to_physics, mpas_atmphys_interface.F:
+    // 496-505, and CAM's ncol columns too): MPAS's own N-rank runs with rg_partition's sectors (mpas842-sgl-rgp2-001:
+    // 5121 + 5121 cells, rgp4-001 and the other x1.10242 4-rank references: 2561, 2561, 2560, 2560, rglp4: 906, 905,
+    // 905, 905) run the tails 1, 2 and 0 (ranks 2 and 3 of four: every cell in a vector lane). A tail of 3 cells no
+    // reference runs, nor a tail of 0 on one rank. Over the levels the thresholds differ (e.g. atm_init_coupled_
     // diagnostics' nVertLevels >= 33) and every physics reference has 55 levels
-    if (suite && ((m.nCells % 4 != 1 && m.nCells % 4 != 2) || m.nVertLevels != 55))
-      no32m("a physics suite on a mesh without a single reference's nCells % 4, nVertLevels (nCells " +
-            std::to_string(m.nCells) + ", nVertLevels " + std::to_string(m.nVertLevels) +
-            "; the references: nCells % 4 = 1 or 2, 55 levels)");
+    const int n_solve = m.nCellsSolve();
+    const int tail = n_solve % 4;
+    const bool several_ranks = m.nCellsOwned >= 0;
+    if (suite && ((tail != 1 && tail != 2 && !(several_ranks && tail == 0)) || m.nVertLevels != 55))
+      no32m("a physics suite on a mesh without a single reference's owned cells % 4, nVertLevels (nCellsSolve " +
+            std::to_string(n_solve) + ", nVertLevels " + std::to_string(m.nVertLevels) +
+            "; the references: nCellsSolve % 4 = 1 or 2, also 0 on several ranks, 55 levels)");
   }
 #endif
   // the dycore options as a whole set of one reference (kDycoreSets): RG's with a physics suite; without it MW's or
