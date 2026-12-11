@@ -37,13 +37,21 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   RGCPCAM, RGCPYSU, RGCPYSO, RGCPOV, RGCPOFF, RGCPSST, RGCPRE, RGCPRRE, RGCPL, RGCPLR, RGMYL, RGMYP, RGMYM, RGMYB,
   RGMYC, RGMYT, RGMY2). On CUDA, every one of these cases: all 409 FP32 GPU tests passed at `058745a` on one NVIDIA
   L4 (`sm_89`); earlier commits passed on a Tesla T4 (`sm_75`). On `sm_120` the instruction checks and all 96
-  MYNN GPU tests (44 FP32, 52 FP64) passed at `058745a`. Refused in the FP32 build (the `err_fp32_*` tests): more than one
-  rank, a variable-resolution mesh without mesoscale_reference or with lateral boundaries, a physics suite on a mesh
-  with nCells % 4 = 0 or 3 or other than 55 levels, the scheme-off cases RGXLW .. RGCPXLSM, and the options without a single-precision reference. Accepted without
+  MYNN GPU tests (44 FP32, 52 FP64) passed at `058745a`. Refused in the FP32 build (the `err_fp32_*` tests): a
+  variable-resolution mesh without mesoscale_reference or with lateral boundaries, a physics suite on a mesh whose
+  owned cells per rank % 4 are 3 (or 0 on one rank) or with other than 55 levels, the scheme-off cases RGXLW .. RGCPXLSM, and the options without a single-precision reference. Accepted without
   a single-precision run of exactly that configuration, as in FP64: a verified suite or change on another accepted
   mesh (RGCP on x1.40962), the free clock and time-step options (RGLY, RGXT) and an init file with the GOCART
   aerosols (RGTHAG, RGCPTHAG). See
   [FP32 verification](VERIFICATION.md#fp32) and the [FP32 plan](FP32_PLAN.md).
+- **FP32 on several ranks (after 1.1.0).** `cppmpas_fp32_mpi` (CMake `CPPMPAS_FP32` with `CPPMPAS_MPI`) against MPAS
+  `PRECISION=single` run by MPAS itself on as many ranks (`mpas842-sgl-*p2` / `*p4`, the same partitions as the FP64
+  N-rank references), at tolerance 0 (tests/fp32_mpi.cmake): MW, JW, SC, RG, RG24 and RGR24 on 2 and 4 ranks; RGCP,
+  RGCP24 / RGCPR, RGL, RGLR, RGCAM, RGOML, RGIAU, RGKF, RGNMP, RGCFT, RGSFC, RGTDK, RGTHA, RGTHAG, RGRE, RGCPRE,
+  RGCPRRE, RGSST, RGCPSST, RGOV, RGOFF, RGCPOV and RGCPOFF on 4. MPAS single's 4-rank RG differs from its one-rank run
+  from step 2 (the scalar tail of a rank's owned cells); the port follows the N-rank runs. `cppmpas_fp32_mpi_gpu` and
+  its tests (`gpu_fp32_mpi_*`) are defined and compile; they have not run on a GPU. See the
+  [FP32 plan](FP32_PLAN.md#several-ranks).
 - **RG.** Both builds match `mpas842-dbl-rg-004` for the checked fields at steps 0 through 10 and all
   702 variables in the 5 forecast stream files.
 - **RGCP, RGCP24.** RG and RG24 with the `convection_permitting` suite (Thompson, Grell-Freitas, MYNN
@@ -480,5 +488,5 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   and 47775638822, one plan in two parts) passed all 5,307 CPU tests (3,009 short, 2,298 long), FP64 and FP32, the
   several-rank tests included.
 
-Open work includes the other FP32 GPU tests on `sm_120` at the release commit, FP32 beyond one rank, larger meshes, more MPI ranks, runs on
+Open work includes the other FP32 GPU tests on `sm_120` at the release commit, FP32 on several ranks on the GPU, larger meshes, more MPI ranks, runs on
 several GPUs and performance work. See the [known gaps](VERIFICATION.md#known-gaps).
