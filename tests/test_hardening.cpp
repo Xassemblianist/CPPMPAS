@@ -7,6 +7,11 @@
 //   sfclayrev   the revised surface layer's psim / psih lookups: a z/L whose table index MPAS's int() leaves out of
 //               the tables (s = 100 z/L <= -1, >= 2^31 - 1, NaN) is refused; the edges of the defined range run, the
 //               kernel's results the host's bits
+//   sfmynn      the MYNN surface layer's psim / psih lookups: a z/L whose s = 100 z/L MPAS's int() cannot convert
+//               (NaN, beyond the int range) is refused before the conversion (x86 and CUDA convert it differently);
+//               the edges of the int range and ordinary values run, the kernel's results the host's bits
+//   mynntd      MYNN's topdown_cloudrad (bl_mynn_topdown) with the PBL top within 3 levels of kte (within 4 with a
+//               cloud): it would read and write past kte (undefined in MPAS), refused; a column with room runs
 //   ntclamp     New Tiedtke's MIN / MAX as minsd / maxsd: cuadjtqn (kcall 2) on a -0.0 humidity at 8 K, where qsat
 //               underflows to 0 and zcond = min(-0.0, 0.) is +0.0: pq stays -0.0 (CUDA's min.f64 gave -0.0 and pq
 //               +0.0 before), and the clamp helpers on +-0 and NaN, kernel against host
@@ -39,6 +44,7 @@
 #include "core_atmosphere/atm_microphysics.hpp"
 #include "operators/vector_operations.hpp"
 #include "physics/bl_gwdo.hpp"
+#include "physics/bl_mynn.hpp"
 #include "physics/bl_ysu.hpp"
 #include "physics/cu_ntiedtke.hpp"
 #include "physics/module_mp_wsm6.hpp"
@@ -55,6 +61,7 @@
 #include "physics/rrtmg/rrtmg_lw_stages.hpp"
 #include "physics/rrtmg/rrtmg_sw_cldprmc.hpp"
 #include "physics/rrtmg/rrtmg_sw_stages.hpp"
+#include "physics/sf_mynn.hpp"
 #include "physics/sf_noah.hpp"
 #include "physics/sf_sfclayrev.hpp"
 #if defined(CPPMPAS_USE_CUDA)
@@ -179,6 +186,95 @@ void check_sfclayrev() {
             std::string("sfclayrev: ") + fn[f] + "(" + std::to_string(z) + ") runs, the kernel's value the host's (" +
                 kBuild + ")" + (e.empty() ? "" : ": " + e));
     }
+}
+
+// ---- the MYNN surface layer's lookups (sf_mynn.hpp zol_index) ----
+CPPMPAS_HD real sfm_lookup(int f, real z, const phys::sfmynn::PsiTables& t) {
+  namespace s = phys::sfmynn;
+  return f == 0 ? s::psim_stable(z, t) : f == 1 ? s::psih_stable(z, t) : f == 2 ? s::psim_unstable(z, t)
+                                                                                 : s::psih_unstable(z, t);
+}
+void check_sfmynn() {
+  auto tbl = std::make_unique<phys::sfmynn::PsiTables>();
+  phys::sfmynn::init_sfmynn_tables(*tbl);
+  phys::KernelCopy<phys::sfmynn::PsiTables> keep;
+  const phys::sfmynn::PsiTables* tp = phys::kernel_ptr(*tbl, keep);
+  const char* fn[4] = {"psim_stable", "psih_stable", "psim_unstable", "psih_unstable"};
+  const real nan = std::numeric_limits<real>::quiet_NaN();
+  // refused before the conversion: NaN, and s = 100 z/L (stable; -100 z/L unstable) at or beyond the int range
+  struct Bad {
+    int f;
+    real z;
+  };
+  const Bad bad[] = {{0, nan}, {1, nan}, {2, nan}, {3, nan}, {0, 2.2e7}, {1, 1e300}, {2, -2.2e7}, {3, -1e300}};
+  for (const Bad& b : bad) {
+    const int f = b.f;
+    const real z = b.z;
+    const std::string e = error_of([&] {
+      parallel_for(1, 1, [=] CPPMPAS_LAMBDA(int) {
+        const real r = sfm_lookup(f, z, *tp);
+        (void)r;
+      });
+    });
+    expect_error(e, "sf_mynn: z/L outside the int range of the psim / psih lookup",
+                 std::string("sfmynn: ") + fn[f] + "(" + std::to_string(z) + ") refused (" + kBuild + ")");
+  }
+  // run: the table range, the full functions beyond it (s up to 2.1e9, inside the int range)
+  const real good[] = {0.0, 0.0567, 9.98, 10.5, 2.1e7};
+  constexpr int ng = sizeof(good) / sizeof(good[0]);
+  FArray<real> out({4 * ng}, 0.0);
+  for (int n = 0; n < ng; ++n)
+    for (int f = 0; f < 4; ++f) {
+      const real z = (f >= 2 ? -1.0 : 1.0) * good[n];
+      const int slot = 4 * n + f + 1;
+      const std::string e = error_of([&] {
+        parallel_for(1, 1, [=, o = out.view()] CPPMPAS_LAMBDA(int) { o(slot) = sfm_lookup(f, z, *tp); });
+      });
+      const real host = sfm_lookup(f, z, *tbl);
+      check(e.empty() && bits(out(slot)) == bits(host) && std::isfinite(host),
+            std::string("sfmynn: ") + fn[f] + "(" + std::to_string(z) + ") runs, the kernel's value the host's (" +
+                kBuild + ")" + (e.empty() ? "" : ": " + e));
+    }
+}
+
+// ---- MYNN's topdown_cloudrad near the column top (bl_mynn.hpp) ----
+void check_mynntd() {
+  namespace my = phys::mynn;
+  // zero columns (no cloud: the cloud branch is not taken) of KM levels; kpbl = kte - 2 (get_pblh's largest) reads
+  // and writes levels up to kpbl + 3 = kte + 1
+  // with a cloud (sqc 1e-5 at every level) the cloud branch reads up to kpbl + 4
+  struct Case {
+    int kte, kpbl;
+    bool cloud, refused;
+  };
+  const Case cs[] = {{10, 8, false, true}, {10, 7, true, true}, {10, 7, false, false}, {10, 3, false, false}};
+  for (const Case& c : cs) {
+    FArray<real> out({1}, 0.0);
+    const int kte = c.kte, kpbl = c.kpbl;
+    const bool cloud = c.cloud;
+    const std::string e = error_of([&] {
+      parallel_for(1, 1, [=, o = out.view()] CPPMPAS_LAMBDA(int) {
+        real a[my::KM + 2] = {};
+        real q[my::KM + 2] = {};
+        real td[my::KM + 2] = {};
+        if (cloud)
+          for (int k = 0; k < my::KM + 2; ++k) q[k] = real(1.e-5);
+        my::Const C{};
+        my::topdown_cloudrad(C, kte, a, a, real(0.), real(1.), kpbl, real(500.), q, a, a, a, a, a, a, a, a, a, a, td);
+        real sum = real(0.);
+        for (int k = 1; k <= kte; ++k) sum = sum + td[k];
+        o(1) = sum;
+      });
+    });
+    if (c.refused)
+      expect_error(e, c.cloud ? "bl_mynn: topdown_cloudrad reads past kte (kpbl + 4 > kte"
+                              : "bl_mynn: topdown_cloudrad reads past kte (kpbl + 3 > kte",
+                   "mynntd: kte " + std::to_string(kte) + ", kpbl " + std::to_string(kpbl) +
+                       (c.cloud ? " with a cloud" : "") + " refused (" + kBuild + ")");
+    else
+      check(e.empty() && out(1) == real(0.), "mynntd: kte " + std::to_string(kte) + ", kpbl " + std::to_string(kpbl) +
+                                                  " runs (" + kBuild + ")" + (e.empty() ? "" : ": " + e));
+  }
 }
 
 // ---- G2: New Tiedtke's clamps ----
@@ -491,12 +587,15 @@ int main(int argc, char** argv) {
     std::fprintf(stderr, "usage: test_hardening <check>... | all\n");
     return 2;
   }
-  const char* all[] = {"views", "sfclayrev", "ntclamp", "raw", "thin", "seaice", "capacity", "radius", "prep"};
+  const char* all[] = {"views",    "sfclayrev", "sfmynn", "mynntd", "ntclamp", "raw",
+                       "thin",     "seaice",    "capacity", "radius", "prep"};
   std::vector<std::string> run(argv + 1, argv + argc);
   if (run.size() == 1 && run[0] == "all") run.assign(std::begin(all), std::end(all));
   for (const std::string& r : run) {
     if (r == "views") check_views();
     else if (r == "sfclayrev") check_sfclayrev();
+    else if (r == "sfmynn") check_sfmynn();
+    else if (r == "mynntd") check_mynntd();
     else if (r == "ntclamp") check_ntclamp();
     else if (r == "raw") check_raw();
     else if (r == "thin") check_thin();

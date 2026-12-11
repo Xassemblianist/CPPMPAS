@@ -70,8 +70,17 @@ using PsiTables = sfclayrev::SFClayRevTables<real>;  // psim_stab, psim_unstab, 
 inline void init_sfmynn_tables(PsiTables& t) { sfclayrev::init_sfclayrev_tables_o3(t); }
 
 // SM:2135-2232 (psi_opt = 0): the tables for nzol + 1 <= 1000, the full functions beyond
+// nzol = int(s), s = zolf*100. (stable) or -zolf*100. (unstable): MPAS's int() is a 32-bit cvttsd2si, which gives
+// -2^31 for a NaN or an s outside the int range, an index below the tables (undefined in MPAS); a C++ conversion
+// out of range is undefined too (x86 gives -2^31, CUDA's cvt.rzi saturates). Refused before the conversion on both
+// builds; s >= 2^31 - 1 would also overflow nzol + 1. Every other s converts as MPAS's int()
+CPPMPAS_HD inline int zol_index(real s) {
+  if (!(s > real(-2147483648.) && s < real(2147483647.)))
+    kernel_fail("sf_mynn: z/L outside the int range of the psim / psih lookup (MPAS indexes its tables out of bounds)");
+  return static_cast<int>(s);
+}
 CPPMPAS_HD inline real psim_stable(real zolf, const PsiTables& t) {
-  const int nzol = static_cast<int>(zolf * real(100.));
+  const int nzol = zol_index(zolf * real(100.));
   const real rzol = zolf * real(100.) - static_cast<real>(nzol);
   if (nzol + 1 <= 1000) {
     if (nzol < 0) kernel_fail("sf_mynn: psim_stable reads psim_stab below 0 (undefined in MPAS)");
@@ -80,7 +89,7 @@ CPPMPAS_HD inline real psim_stable(real zolf, const PsiTables& t) {
   return sfclayrev::psim_stable_full(zolf);
 }
 CPPMPAS_HD inline real psih_stable(real zolf, const PsiTables& t) {
-  const int nzol = static_cast<int>(zolf * real(100.));
+  const int nzol = zol_index(zolf * real(100.));
   const real rzol = zolf * real(100.) - static_cast<real>(nzol);
   if (nzol + 1 <= 1000) {
     if (nzol < 0) kernel_fail("sf_mynn: psih_stable reads psih_stab below 0 (undefined in MPAS)");
@@ -89,7 +98,7 @@ CPPMPAS_HD inline real psih_stable(real zolf, const PsiTables& t) {
   return sfclayrev::psih_stable_full(zolf);
 }
 CPPMPAS_HD inline real psim_unstable(real zolf, const PsiTables& t) {
-  const int nzol = static_cast<int>(-zolf * real(100.));
+  const int nzol = zol_index(-zolf * real(100.));
   const real rzol = -zolf * real(100.) - static_cast<real>(nzol);
   if (nzol + 1 <= 1000) {
     if (nzol < 0) kernel_fail("sf_mynn: psim_unstable reads psim_unstab below 0 (undefined in MPAS)");
@@ -98,7 +107,7 @@ CPPMPAS_HD inline real psim_unstable(real zolf, const PsiTables& t) {
   return sfclayrev::psim_unstable_full(zolf);
 }
 CPPMPAS_HD inline real psih_unstable(real zolf, const PsiTables& t) {
-  const int nzol = static_cast<int>(-zolf * real(100.));
+  const int nzol = zol_index(-zolf * real(100.));
   const real rzol = -zolf * real(100.) - static_cast<real>(nzol);
   if (nzol + 1 <= 1000) {
     if (nzol < 0) kernel_fail("sf_mynn: psih_unstable reads psih_unstab below 0 (undefined in MPAS)");

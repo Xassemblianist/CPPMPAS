@@ -159,7 +159,9 @@ std::string free_option_error(const NmlOption& o, const std::string& v) {
   if (name == "config_len_disp") {
     // any real: > 0 is the length scale, otherwise the input file's nominalMinDc (mpas_atm_core.F:170-199,
     // atm_init.cpp atm_core_init_len_disp)
-    if (!std::isfinite(c_strtod(v))) return "not finite";
+    // finite as the build's real: a value beyond FLT_MAX reads as an infinity in the FP32 build (strtof), as MPAS
+    // single's real(4) cannot hold it
+    if (!std::isfinite(c_strtod(v)) || !std::isfinite(c_strtoreal(v))) return "not finite";
     return "";
   }
   if (name == "config_start_time") {

@@ -396,8 +396,15 @@ void read_mesh(const NcFile& f, MpasInput& in, bool init) {
   const std::vector<int> cellsOnVertex = raw_int(f, m, "cellsOnVertex");
   // a limited-area mesh: bdyMaskCell (Registry.xml:1643, input stream) has a nonzero entry
   bool limited_area = false;
+  // the limited-area masks: 0 (interior), 1 .. nRelaxZone (5) and nRelaxZone + 1 .. nRelaxZone + nSpecZone (7)
+  // (mpas_atm_boundaries.F:36-37); a negative value would pass mpas_atm_run_compatibility's maxval tests both ways
+  // (atm_init.cpp) and no reference has one outside 0 .. 7
   if (f.has_var("bdyMaskCell"))
-    for (const int v : raw_int(f, m, "bdyMaskCell")) limited_area |= v != 0;
+    for (const int v : raw_int(f, m, "bdyMaskCell")) {
+      if (v < 0 || v > 7)
+        throw Error(f.path() + ": bdyMaskCell = " + std::to_string(v) + " outside 0 .. 7 has no verified port");
+      limited_area |= v != 0;
+    }
   {
     const std::vector<int> nEdgesOnEdge = raw_int(f, m, "nEdgesOnEdge");
     check_count(f, "nEdgesOnCell", nEdgesOnCell, 1, m.maxEdges, "maxEdges");
@@ -475,7 +482,22 @@ std::vector<std::string> handled_init_fields() {
   return v;
 }
 
-FieldRef field_ref(MpasInput& in, const std::string& name) {
+namespace {
+
+// a variable of MPAS's default input, restart, output or diagnostics stream (io/registry.hpp)
+bool in_default_streams(const std::string& name) {
+  static const std::set<std::string> s = [] {
+    std::set<std::string> x;
+    for (const auto* v : {&input_stream_vars(), &restart_stream_vars(), &default_output_stream_vars()})
+      x.insert(v->begin(), v->end());
+    return x;
+  }();
+  return s.count(name) != 0;
+}
+
+// field_ref; allocate = false: the same lookup and refusals, without allocating a pool field with its Registry
+// default (an empty FieldRef then)
+FieldRef field_ref_impl(MpasInput& in, const std::string& name, bool allocate) {
   Mesh& m = in.mesh;
   State& s = in.state;
   FieldRef r;
@@ -549,6 +571,19 @@ FieldRef field_ref(MpasInput& in, const std::string& name) {
     const bool mesh_default = rv && rv->name == "qv_init";
     if (rv && (kPoolStructs.count(rv->var_struct) || mesh_default) && in.pools.packages.active(*rv) &&
         rv->array.empty()) {
+      // only the fields of MPAS's default streams (input, restart, output, diagnostics), which the verified stream
+      // runs compare variable by variable both ways (tools/mpas_compare.py): there MPAS's value is its Registry
+      // default unless a port computed it into the pools. Another field of these var_structs may be one MPAS
+      // computes and the port keeps elsewhere (the dycore's diag / tend arrays such as ruAvg, cqu, tend_u;
+      // mp_top_level; CAM's abstot): a run would write zeros for it. A persistence="scratch" field MPAS leaves out of
+      // every stream (mpas_io_streams.F:1044-1046) instead of writing it
+      if (is_scratch_var(name))
+        throw Error("variable '" + name + "' has persistence=\"scratch\" (MPAS leaves it out of every stream, "
+                    "mpas_io_streams.F:1044-1046): writing it has no verified port");
+      if (!in_default_streams(name))
+        throw Error("variable '" + name + "' (var_struct " + rv->var_struct +
+                    ") is in none of MPAS's default streams and no port holds it: writing it has no verified port");
+      if (!allocate) return r;
       if (rv->type == "real") r.r = &in.pools.R(name);
       else if (rv->type == "integer") r.i = &in.pools.I(name);
       else r.c = &in.pools.C(name);
@@ -558,6 +593,12 @@ FieldRef field_ref(MpasInput& in, const std::string& name) {
   if (!find_registry_var(name)) throw Error("variable '" + name + "' is not defined in MPAS-Atmosphere's Registry");
   throw Error("variable '" + name + "' has no CPPMPAS port (not read or written)");
 }
+
+}  // namespace
+
+FieldRef field_ref(MpasInput& in, const std::string& name) { return field_ref_impl(in, name, true); }
+
+void check_field_writable(MpasInput& in, const std::string& name) { (void)field_ref_impl(in, name, false); }
 
 void read_registry_field(const NcFile& f, const Mesh& m, const std::string& name, FArray<real>& a) {
   read_into(f, m, registry_var(name), a);

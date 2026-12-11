@@ -418,6 +418,31 @@ void check_dycore_supported(const DycoreConfig& c, const Mesh& m, const State& s
   check_mesh_density_on_ranks(m);
 }
 
+// Run once before a run (tools/cppmpas.cpp), not per step as check_dycore_supported: a loop over the cells
+void check_mesh_density_supported(const DycoreConfig& c, const Mesh& m) {
+  auto no = [](const std::string& what) { throw Error("dycore: " + what + " has no verified port"); };
+  if (!m.meshDensity.allocated() || m.meshDensity.extent(0) < m.nCells)
+    throw Error("check_mesh_density_supported: meshDensity was not read");
+  const bool suite = c.config_physics_suite == "mesoscale_reference" || c.config_physics_suite == "convection_permitting";
+  // meshDensity enters as pow(meshDensity, 0.25 / 0.75) and dx = len_disp / meshDensity**0.25: a density that is not
+  // positive and finite gives no length scale (and a NaN dx passes every dx test)
+  bool varres = false;
+  for (int iCell = 1; iCell <= m.nCells; ++iCell) {
+    if (!(m.meshDensity(iCell) > real(0.0)) || !std::isfinite(m.meshDensity(iCell)))
+      no("meshDensity that is not positive and finite");
+    if (m.meshDensity(iCell) != real(1.0)) varres = true;
+  }
+  // the mesh scaling with meshDensity other than 1 (config_h_ScaleWithMesh, mpas_atm_core.F:1124-1181) is verified
+  // with RG's dycore set and a physics suite (RGV48) only: JW's Smagorinsky and del4 scaling (meshScalingDel2 / Del4,
+  // the dycore without physics) and the relaxation zones of a limited-area run, which divide by
+  // meshScalingRegionalCell / Edge (atm_bdy_adjust_dynamics_relaxzone_tend TI:7971-8198, atm_bdy_adjust_scalars_work
+  // TI:8305-8416), have run with meshDensity 1 only
+  if (varres && c.config_h_ScaleWithMesh && !suite)
+    no("config_h_ScaleWithMesh = true on a variable-resolution mesh (meshDensity other than 1) without a physics suite");
+  if (varres && c.config_h_ScaleWithMesh && c.config_apply_lbcs)
+    no("config_apply_lbcs = true with config_h_ScaleWithMesh on a variable-resolution mesh (meshDensity other than 1)");
+}
+
 void check_mesh_density_on_ranks(const Mesh& m) {
   if (m.nCellsOwned < 0) return;  // one rank
   if (!m.meshDensity.allocated() || m.meshDensity.extent(0) < m.nCells)

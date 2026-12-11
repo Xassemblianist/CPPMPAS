@@ -816,6 +816,12 @@ bool mesh_scaling_unverified(const Mesh& m, const InitConfig& cfg) {
   // a variable-resolution mesh: the pow@plt of the edge loops and the _ZGVbN2vv_pow lanes of meshScalingRegionalCell
   // (initdump_RGV48_meshScaling*, dycore_RGV48_*). An odd nCells sends the last cell of that loop through scalar
   // pow@plt (atm_compute_mesh_scaling), which no reference has: unverified unless its meshDensity is 1 (pow = 1).
+#if defined(CPPMPAS_SINGLE_PRECISION)
+  // FP32 (MPAS PRECISION=single): no single-precision reference has meshDensity other than 1 (the loop's lanes are
+  // _ZGVbN4vv_powf there, its tail cells scalar powf): any other density is unverified
+  for (int iCell = 1; iCell <= m.nCells; ++iCell)
+    if (m.meshDensity(iCell) != real(1.0)) return true;
+#endif
   return m.nCells % 2 != 0 && m.meshDensity(m.nCells) != real(1.0);
 }
 

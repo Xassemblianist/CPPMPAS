@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "io/registry.hpp"
 
+#include <algorithm>
 #include <map>
 #include <sstream>
 
@@ -62,6 +63,22 @@ std::vector<std::string> build_restart() {
   return v;
 }
 
+std::vector<std::string> build_output() {
+  std::vector<std::string> v;
+#define CPPMPAS_OUTPUT_STREAM_VAR(n) v.emplace_back(n);
+#include "io/registry_atm_table.inc"
+#undef CPPMPAS_OUTPUT_STREAM_VAR
+  return v;
+}
+
+std::vector<std::string> build_scratch() {
+  std::vector<std::string> v;
+#define CPPMPAS_SCRATCH_VAR(n) v.emplace_back(n);
+#include "io/registry_atm_table.inc"
+#undef CPPMPAS_SCRATCH_VAR
+  return v;
+}
+
 const std::map<std::string, std::size_t>& index() {
   static const std::map<std::string, std::size_t> idx = [] {
     std::map<std::string, std::size_t> m;
@@ -93,6 +110,16 @@ const std::vector<std::string>& input_stream_vars() {
 const std::vector<std::string>& restart_stream_vars() {
   static const std::vector<std::string> v = build_restart();
   return v;
+}
+
+const std::vector<std::string>& default_output_stream_vars() {
+  static const std::vector<std::string> v = build_output();
+  return v;
+}
+
+bool is_scratch_var(const std::string& name) {
+  static const std::vector<std::string> v = build_scratch();
+  return std::find(v.begin(), v.end(), name) != v.end();
 }
 
 const RegistryVar* find_registry_var(const std::string& name) {

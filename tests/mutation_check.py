@@ -3425,6 +3425,52 @@ MUTATIONS += [
      '    if (x == &c.config_pbl_scheme) return false;  // RGMYNN', ["fp32_dycore_run_RGMYNN"]),
 ]
 
+# the refusals of the accepted-path review of 1.1.0 (tests/refusals.cmake, fp32.cmake err_fp32_init_scaled /
+# len_disp / gocart, mpi.cmake mpi_err_tiny_rank, hardening_sfmynn / mynntd)
+_CP, _DYC, _INI = "tools/cppmpas.cpp", "src/core_atmosphere/atm_dycore.cpp", "src/core_atmosphere/atm_init.cpp"
+_PHC, _DRV = "src/physics/mpas_atmphys_control.cpp", "src/physics/mpas_atmphys_driver.cpp"
+MUTATIONS += [
+    ("src/io/mpas_reader.cpp", "      if (!in_default_streams(name))\n", "      if (false)\n",
+     ["err_write_fields_unheld", "err_stream_field_unheld"]),
+    ("src/io/mpas_reader.cpp", "      if (is_scratch_var(name))\n", "      if (false)\n", ["err_write_fields_scratch"]),
+    ("src/io/mpas_reader.cpp", "      if (v < 0 || v > 7)\n", "      if (v > 7)\n", ["err_bdymask_range"]),
+    (_CP, "              for (const auto& f : o.fields) check_field_writable(in, f);",
+     "              for (const auto& f : o.fields) (void)f;", ["err_stream_field_unheld"]),
+    (_CP, "    if (streams_mode && !a.write_at.empty())\n", "    if (false)\n", ["err_write_at_streams"]),
+    (_CP, "      for (long n : a.write_at)\n        if (n > 0)\n", "      for (long n : a.write_at)\n        if (n > 1)\n",
+     ["err_write_fields_l_diags"]),
+    (_CP, "    if (physics && !in.mesh.on_a_sphere)\n", "    if (false)\n", ["err_planar_physics"]),
+    (_CP, "par::comm().min_int(in.mesh.nCellsSolve()) < 18)", "par::comm().min_int(in.mesh.nCellsSolve()) < 1)",
+     ["mpi_err_tiny_rank"]),
+    (_CP, "    if (physics && pr.gocart_aerosols) {\n", "    if (false) {\n", ["err_fp32_gocart"]),
+    (_CP, "        pr.mp_top_level < in.mesh.nVertLevels)\n", "        pr.mp_top_level < 0)\n", ["err_thompson_mp_top"]),
+    (_CP, "        if ((month == 12 && day >= 14) || (month == 1 && day <= 17))\n", "        if (false)\n",
+     ["err_physics_year_end"]),
+    (_CP, "      if (!(j_first >= d_first) || !(j_last < d_last))\n", "      if (!(j_last < d_last))\n", ["err_ngw_days"]),
+    (_DYC, "    if (!(m.meshDensity(iCell) > real(0.0)) || !std::isfinite(m.meshDensity(iCell)))\n",
+     "    if (!std::isfinite(m.meshDensity(iCell)))\n", ["err_mesh_density_zero"]),
+    (_DYC, "  if (varres && c.config_h_ScaleWithMesh && !suite)\n", "  if (false)\n", ["err_varres_scaled_no_physics"]),
+    (_DYC, "  if (varres && c.config_h_ScaleWithMesh && c.config_apply_lbcs)\n", "  if (false)\n",
+     ["err_varres_scaled_lbcs"]),
+    (_PHC, "  if (c.config_sfclayer_scheme != \"off\" && min_dx <= 5000.0 * (1.0 + 1.e-9))\n",
+     "  if (c.config_sfclayer_scheme != \"off\" && min_dx <= 0.0)\n", ["err_fine_dx_5000"]),
+    (_PHC, "  if (c.config_convection_scheme == \"cu_grell_freitas\" && min_dx < 6100.0)\n",
+     "  if (c.config_convection_scheme == \"cu_grell_freitas\" && min_dx < 0.0)\n", ["err_fine_dx_6000"]),
+    (_PHC, "  if (c.config_pbl_scheme == \"bl_mynn\" && min_dx < 12000.0 * (1.0 + 1.e-9))\n",
+     "  if (c.config_pbl_scheme == \"bl_mynn\" && min_dx < 0.0)\n", ["err_fine_dx_10000"]),
+    (_DRV, "    if (lu != \"MODIFIED_IGBP_MODIS_NOAH\")\n", "    if (false)\n", ["err_mminlu_usgs"]),
+    (_INI, "    if (m.meshDensity(iCell) != real(1.0)) return true;\n", "    if (false) return true;\n",
+     ["err_fp32_init_scaled"]),
+    ("src/core/namelist.cpp", "    if (!std::isfinite(c_strtod(v)) || !std::isfinite(c_strtoreal(v))) return \"not finite\";",
+     "    if (!std::isfinite(c_strtod(v))) return \"not finite\";", ["err_fp32_len_disp"]),
+    ("src/physics/sf_mynn.hpp", "  if (!(s > real(-2147483648.) && s < real(2147483647.)))\n", "  if (false)\n",
+     ["hardening_sfmynn"]),
+    ("src/physics/bl_mynn.hpp", "  if (kpbl + 3 > kte) kernel_fail(", "  if (false) kernel_fail(", ["hardening_mynntd"]),
+    ("src/physics/bl_mynn.hpp", "    if (kpbl + 4 > kte) kernel_fail(", "    if (false) kernel_fail(", ["hardening_mynntd"]),
+    (_CP, "      if (!(j_first >= d_first) || !(j_last < d_last))\n", "      if (!(j_first >= d_first))\n",
+     ["err_ngw_days_after"]),
+]
+
 def ctest(build, regex):
     """CTest on the tests the regex selects, one at a time (-j 1 overrides CTEST_PARALLEL_LEVEL)"""
     # without CTEST_OUTPUT_ON_FAILURE: a failing test's own output could hold a line that reads as another test's status
