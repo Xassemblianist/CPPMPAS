@@ -477,7 +477,13 @@ add_test(NAME err_fp32_len_disp COMMAND ${ERR32}
 # single-precision reference has them (tools/cppmpas.cpp run, after physics_core_init)
 add_test(NAME err_fp32_gocart COMMAND ${ERR32}
   "mkdir -p '${W}' && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"mp_thompson_aerosols with the init's GOCART aerosols (nwfa or nifa not zero) has no verified port in the FP32 build\" '${EXE32}' run '${CPPMPAS_REFS_DIR}/mpas842-dbl-rgthag-001/RGTHAG/init/x1.10242.init.nc' '${W}/err_fp32_gocart' --namelist '${CPPMPAS_REFS_DIR}/mpas842-sgl-rgtha-002/RGTHA/steps/namelist.atmosphere' --scalars qv,qc,qr,qi,qs,qg,ni,nr,nc,nifa,nwfa --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' --thompson '${CPPMPAS_REFS_DIR}/mpas842-sgl-rgtha-002/RGTHA/tables' --steps 1 --every 0")
-set_tests_properties(err_fp32_init_scaled err_fp32_len_disp err_fp32_gocart PROPERTIES FIXTURES_REQUIRED inputs)
+# a restart from an FP64 checkpoint (MW's): MPAS single would round its doubles on reading; no reference runs that
+add_test(NAME err_fp32_restart_fp64 COMMAND ${PY} ${T}/expect_error.py
+  "an FP64 (double-precision) checkpoint has no verified port as the restart file of the FP32 build"
+  ${EXE32} run ${REF_MW}/forecast/restart.0000-01-01_00.30.06.nc ${W}/err_fp32_restart_fp64 --namelist
+  ${CMAKE_SOURCE_DIR}/tests/namelists/MW_restart/namelist.atmosphere --steps 1 --every 0)
+set_tests_properties(err_fp32_init_scaled err_fp32_len_disp err_fp32_gocart err_fp32_restart_fp64 PROPERTIES
+  FIXTURES_REQUIRED inputs)
 # The option sets on the same package: config_microp_re (RGRE), the buckets and the convection / PBL / radiation
 # intervals (RGOV), the convection, GWDO and cloud fraction 'off' with the albedo options off and config_ysu_pblmix
 # (RGOFF), and the SST / skin / deep-soil updates (RGSST: 48 h with the surface stream of the reference's sfc/

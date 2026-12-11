@@ -3476,6 +3476,8 @@ MUTATIONS += [
      ["dycore_MW_field_atts", "dycore_RGR_field_atts"]),
     ("src/io/mpas_writer.cpp", "          a.r = static_cast<real>(d);\n", "          (void)d;\n",
      ["dycore_RGNMP_restart_fillvalue"]),
+    ("src/io/mpas_restart.cpp", "    if (g.has_var(\"u\") && g.var(\"u\").type == NC_DOUBLE)\n", "    if (false)\n",
+     ["err_fp32_restart_fp64"]),
 ]
 
 def ctest(build, regex):
