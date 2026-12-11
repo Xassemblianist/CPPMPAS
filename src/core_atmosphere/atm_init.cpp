@@ -386,8 +386,10 @@ void atm_couple_coef_3rd_order(Mesh& m, const InitConfig& cfg) {
 }
 
 // mpas_atm_core.F:1124-1181. (a+b)/2.0 is (a+b)*0.5 in the reference (exact). The edge loops call pow@plt; the
-// meshScalingRegionalCell loop is vectorised: cells (1,2), (3,4), ... call _ZGVbN2vv_pow (one lane each), an odd
-// last cell pow@plt (reference executable, atm_compute_mesh_scaling +0x8e0 ... +0x9ad).
+// meshScalingRegionalCell loop is vectorised (libm::mvec_lane): in the double build cells (1,2), (3,4), ... call
+// _ZGVbN2vv_pow, an odd last cell pow@plt (reference executable, atm_compute_mesh_scaling +0x8e0 ... +0x9ad); in the
+// single build (MPAS PRECISION=single) the loop runs for nCells >= 4 (+0x7d4 cmp $0x2 on nCells-1), four cells per
+// _ZGVbN4vv_powf call for cells 1 .. 4*(nCells/4) (+0x917) and scalar powf@plt for the last nCells % 4 (+0x9ca ...)
 void atm_compute_mesh_scaling(Mesh& m, const InitConfig& cfg) {
   const int nEdges = m.nEdges, nCells = m.nCells;
   fill_all(m.meshScalingDel2, real(1.0));  // :1153-1154
@@ -408,17 +410,12 @@ void atm_compute_mesh_scaling(Mesh& m, const InitConfig& cfg) {
       const int cell2 = m.cellsOnEdge(2, iEdge);
       m.meshScalingRegionalEdge(iEdge) = real(1.0) / libm::pow((m.meshDensity(cell1) + m.meshDensity(cell2)) / real(2.0), real(0.25));
     });
-    // :1176-1178, one thread per pair of cells (the two lanes), then the odd last cell
-    parallel_for(1, nCells / 2, [=, m = view(m)] CPPMPAS_LAMBDA(int pair) {
-      const int iCell = 2 * pair - 1;
-      m.meshScalingRegionalCell(iCell) = real(1.0) / libm::mvec_pow(m.meshDensity(iCell), real(0.25));
-      m.meshScalingRegionalCell(iCell + 1) = real(1.0) / libm::mvec_pow(m.meshDensity(iCell + 1), real(0.25));
+    // :1176-1178: the libmvec lanes for cells 1 .. kLanes*(nCells/kLanes), the scalar pow for the rest
+    parallel_for(1, nCells, [=, m = view(m)] CPPMPAS_LAMBDA(int iCell) {
+      const real p = libm::mvec_lane(iCell - 1, nCells) ? libm::mvec_pow(m.meshDensity(iCell), real(0.25))
+                                                         : libm::pow(m.meshDensity(iCell), real(0.25));
+      m.meshScalingRegionalCell(iCell) = real(1.0) / p;
     });
-    const int iCell = nCells / 2 * 2 + 1;
-    if (iCell <= nCells)
-      serial([=, m = view(m)] CPPMPAS_LAMBDA() {
-        m.meshScalingRegionalCell(iCell) = real(1.0) / libm::pow(m.meshDensity(iCell), real(0.25));
-      });
   }
 }
 
@@ -816,13 +813,27 @@ bool mesh_scaling_unverified(const Mesh& m, const InitConfig& cfg) {
   // a variable-resolution mesh: the pow@plt of the edge loops and the _ZGVbN2vv_pow lanes of meshScalingRegionalCell
   // (initdump_RGV48_meshScaling*, dycore_RGV48_*). An odd nCells sends the last cell of that loop through scalar
   // pow@plt (atm_compute_mesh_scaling), which no reference has: unverified unless its meshDensity is 1 (pow = 1).
+  return mesh_scaling_tail_unverified(m);
+}
+
+bool mesh_scaling_tail_unverified(const Mesh& m) {
+  // the scalar cells of meshScalingRegionalCell's vectorised loop (atm_compute_mesh_scaling): kLanes*(nCells/kLanes)+1
+  // .. nCells. Double build: the last cell of an odd nCells, which no reference has (RGV48: 30210 cells). Single build
+  // (PRECISION=single): the nCells % 4 cells after the _ZGVbN4vv_powf lanes, three unrolled powf@plt calls, or every
+  // cell through the loop's scalar copy when nCells < 4 (+0x7d7 jbe); RGV48's single reference (mpas842-sgl-rgv48-002,
+  // 30210 % 4 = 2) runs the first two of those calls on cells 30209-30210, the third (nCells % 4 = 3) and the scalar
+  // copy no reference runs. A tail cell whose pow is unverified counts only with meshDensity other than 1 (pow = 1).
+  if (!(m.meshDensity.allocated() && m.meshDensity.extent(0) >= m.nCells))
+    throw Error("mesh_scaling_tail_unverified: meshDensity was not read");
+  const int first = libm::kLanes * (m.nCells / libm::kLanes) + 1;
 #if defined(CPPMPAS_SINGLE_PRECISION)
-  // FP32 (MPAS PRECISION=single): no single-precision reference has meshDensity other than 1 (the loop's lanes are
-  // _ZGVbN4vv_powf there, its tail cells scalar powf): any other density is unverified
-  for (int iCell = 1; iCell <= m.nCells; ++iCell)
-    if (m.meshDensity(iCell) != real(1.0)) return true;
+  const int verified = m.nCells >= libm::kLanes ? 2 : 0;
+#else
+  const int verified = 0;
 #endif
-  return m.nCells % 2 != 0 && m.meshDensity(m.nCells) != real(1.0);
+  for (int iCell = first + verified; iCell <= m.nCells; ++iCell)
+    if (m.meshDensity(iCell) != real(1.0)) return true;
+  return false;
 }
 
 std::vector<std::string> init_block_verified_fields(int nVertLevels, bool scaled_mesh) {

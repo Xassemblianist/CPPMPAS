@@ -38,8 +38,8 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   RGMYC, RGMYT, RGMY2). On CUDA, every one of these cases: all 409 FP32 GPU tests passed at `058745a` on one NVIDIA
   L4 (`sm_89`); earlier commits passed on a Tesla T4 (`sm_75`). On `sm_120` the instruction checks and all 96
   MYNN GPU tests (44 FP32, 52 FP64) passed at `058745a`. Refused in the FP32 build (the `err_fp32_*` tests): more than one
-  rank, a variable-resolution mesh, a physics suite on another mesh size than x1.10242, x1.40962 or RGL's limited
-  area, the scheme-off cases RGXLW .. RGCPXLSM, and the options without a single-precision reference. Accepted without
+  rank, a variable-resolution mesh without mesoscale_reference or with lateral boundaries, a physics suite on a mesh
+  with nCells % 4 = 0 or 3 or other than 55 levels, the scheme-off cases RGXLW .. RGCPXLSM, and the options without a single-precision reference. Accepted without
   a single-precision run of exactly that configuration, as in FP64: a verified suite or change on another accepted
   mesh (RGCP on x1.40962), the free clock and time-step options (RGLY, RGXT) and an init file with the GOCART
   aerosols (RGTHAG, RGCPTHAG). See

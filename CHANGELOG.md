@@ -12,10 +12,17 @@ The dates below are milestone commit dates.
   physics or with the lateral boundaries, physics dates from December 14 to January 17, a non-stationary drag date
   outside its table, fine grids below the surface-layer, Grell-Freitas and MYNN thresholds, Thompson with the
   microphysics top below the model top, a land-use dataset other than MODIFIED_IGBP_MODIS_NOAH, `bdyMaskCell`
-  outside 0 .. 7, physics on a rank with fewer than 18 cells, the FP32 `init` scaling of a variable-resolution mesh
-  and a `config_len_disp` beyond the float range. MYNN's surface-layer lookup refuses a z/L that `int()` cannot
+  outside 0 .. 7, physics on a rank with fewer than 18 cells and, in the FP32 build, a `config_len_disp` beyond the
+  float range and a restart from an FP64 checkpoint. MYNN's surface-layer lookup refuses a z/L that `int()` cannot
   convert, and `topdown_cloudrad` a PBL top within 3 (with a cloud 4) levels of the model top. No computed value of a
   verified case changes.
+- **FP32 on variable-resolution meshes and other mesh sizes.** `cppmpas_fp32` runs a variable-resolution mesh with
+  `mesoscale_reference` on one rank, bit-identical to the single-precision references RGV48 and RGV48L
+  (`mpas842-sgl-rgv48-002`, `mpas842-sgl-rgv48l-002`, x5.30210), and a physics suite on any mesh with nCells % 4 = 1 or
+  2 and 55 levels. Two FP32 lane rules read from the single executable: `meshScalingRegionalCell`'s `_ZGVbN4vv_powf`
+  lanes with a scalar tail of nCells % 4 cells, and camrad's pressure logs (`lnpint`, `lnpmid`) in four lanes. Still
+  refused in FP32: a variable-resolution mesh without `mesoscale_reference` or with lateral boundaries, a physics suite
+  with nCells % 4 = 0 or 3 or another level count, and the mesh scaling's third tail cell. FP64 is unchanged.
 
 ## 1.1.0 (2026-12-11)
 

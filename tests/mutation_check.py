@@ -3425,8 +3425,9 @@ MUTATIONS += [
      '    if (x == &c.config_pbl_scheme) return false;  // RGMYNN', ["fp32_dycore_run_RGMYNN"]),
 ]
 
-# the refusals of the accepted-path review of 1.1.0 (tests/refusals.cmake, fp32.cmake err_fp32_init_scaled /
-# len_disp / gocart, mpi.cmake mpi_err_tiny_rank, hardening_sfmynn / mynntd)
+# the refusals of the accepted-path review of 1.1.0 (tests/refusals.cmake, fp32.cmake err_fp32_len_disp / gocart
+# (err_fp32_init_scaled retired at the merge with the FP32 variable-resolution work: 1331 below), mpi.cmake
+# mpi_err_tiny_rank, hardening_sfmynn / mynntd)
 _CP, _DYC, _INI = "tools/cppmpas.cpp", "src/core_atmosphere/atm_dycore.cpp", "src/core_atmosphere/atm_init.cpp"
 _PHC, _DRV = "src/physics/mpas_atmphys_control.cpp", "src/physics/mpas_atmphys_driver.cpp"
 MUTATIONS += [
@@ -4253,6 +4254,37 @@ RETIRED[1289] = ("unreachable: fp32_single_change's last 'return false' (core_at
 # 601's line is gone: the writer no longer copies a pool field's file attributes; field_atts writes the Registry's
 # list with the file's values (its _FillValue: mutant 1339, the same test)
 RETIRED[601] = "the pool fields' attribute copy is gone (io/mpas_writer.cpp field_atts); the _FillValue read is mutant 1339"
+# FP32 on variable-resolution meshes and other mesh sizes: meshScalingRegionalCell's lanes (libm::mvec_lane: the single
+# build's four, the double build's pairs), the FP32 mesh refusals, the scalar tail cells no reference runs. Stale
+# fragments of this change (the old lines): 152, 428, 875, 1272, 1273, 1274, 1292
+MUTATIONS += [
+    ("src/core_atmosphere/atm_init.cpp", "      const real p = libm::mvec_lane(iCell - 1, nCells) ? libm::mvec_pow(",
+     "      const real p = false ? libm::mvec_pow(", ["initdump_RGV48_meshScalingRegionalCell", "fp32_initdump_RGV48_all"]),
+    ("src/core_atmosphere/atm_init.cpp", "      const real p = libm::mvec_lane(iCell - 1, nCells) ? libm::mvec_pow(",
+     "      const real p = iCell - 1 < 2 * (nCells / 2) ? libm::mvec_pow(", ["fp32_initdump_RGV48_all"]),
+    ("src/core_atmosphere/atm_dycore.cpp", '    if (varres && c.config_physics_suite != "mesoscale_reference")',
+     "    if (false)", ["err_fp32_mesh_density"]),
+    ("src/core_atmosphere/atm_dycore.cpp", "    if (varres && c.config_apply_lbcs)", "    if (false)",
+     ["err_fp32_mesh_density_lbc"]),
+    ("src/core_atmosphere/atm_dycore.cpp", "    if (suite && ((m.nCells % 4 != 1 && m.nCells % 4 != 2) || m.nVertLevels != 55))",
+     "    if (suite && (m.nVertLevels != 55))", ["err_fp32_mesh_cells"]),
+    ("src/core_atmosphere/atm_dycore.cpp", "    if (suite && ((m.nCells % 4 != 1 && m.nCells % 4 != 2) || m.nVertLevels != 55))",
+     "    if (suite && ((m.nCells % 4 != 1 && m.nCells % 4 != 2)))", ["err_fp32_mesh_levels"]),
+    ("src/core_atmosphere/atm_init.cpp", "  const int verified = m.nCells >= libm::kLanes ? 2 : 0;",
+     "  const int verified = m.nCells >= libm::kLanes ? 3 : 0;", ["unit_fp32_mesh_scaling_tail"]),
+    ("src/core_atmosphere/atm_init.cpp", "  const int verified = m.nCells >= libm::kLanes ? 2 : 0;",
+     "  const int verified = 2;", ["unit_fp32_mesh_scaling_tail"]),
+    ("src/core_atmosphere/atm_init.cpp", "  const int first = libm::kLanes * (m.nCells / libm::kLanes) + 1;",
+     "  const int first = libm::kLanes * (m.nCells / libm::kLanes) + 2;", ["unit_mesh_scaling_tail"]),
+    ("src/core_atmosphere/atm_dycore.cpp", "  if (c.config_h_ScaleWithMesh && mesh_scaling_tail_unverified(m))\n#if",
+     "  if (false)\n#if", ["unit_dycore"]),
+]
+
+# the merge of the two 1.2 branches: the FP32 init's refusal of every variable-resolution mesh (1331's check) gave way
+# to the single build's lane rule (mesh_scaling_tail_unverified: RGV48's single references run the _ZGVbN4vv_powf lanes
+# and two scalar tail cells); 1331's fragment is now that rule's loop over the unverified tail cells, which the unit
+# tests of the rule check in both builds
+MUTATIONS[1331] = MUTATIONS[1331][:3] + (["unit_mesh_scaling_tail", "unit_fp32_mesh_scaling_tail", "unit_init_guards"],)
 
 if __name__ == "__main__":
     raise SystemExit(main())
