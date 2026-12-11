@@ -17,7 +17,7 @@ aers: 1 for mp_thompson_aerosols (the scalars nc, nifa, nwfa after nr, indices 9
 Both files are native-endian streams of records: name (32 bytes, blank padded), int32 kind (0 float64, 1 int32),
 int32 ndim, int32 dims[4], then the data in Fortran order. in.bin starts with the records "hdr" (int32: nCellsSolve,
 nCells, nEdgesSolve, nEdges, nVertLevels, nsteps, restart, dacycling, cu, radt, scaleaware, dheat_opt, then the
-MYNN_INT options in that order) and "dtl" (float64: dt = 600 s, 3600 s with seed 50, config_len_disp, config_mynn_closure), then the pool arrays (their Registry names; the harnesses register each in its
+MYNN_INT options in that order) and "dtl" (float64: dt = 600 s, config_len_disp, config_mynn_closure), then the pool arrays (their Registry names; the harnesses register each in its
 pool). The outputs are, per step, the snapshots "A" (after MPAS_to_physics: every pool array and the mpas_atmphys_vars
 arrays, names starting with "@"), "C" (after driver_pbl: the plume diagnostics kbl_plume_p, maxwidthbl_p, maxmfbl_p,
 zbl_plume_p, then every pool array), "D" (after physics_get_tend with rk_step = 1, dynamics_substep = 1) and "E"
@@ -37,10 +37,11 @@ nCells = nCellsSolve + 2 (two halo cells: their tendencies are read by tend_toEd
     and -0.0 mixing ratios from the transport, |w| > 1 m/s in the PBL (Psig_w < 1, fltv2 = -fltv at Psig_w = 0)
   6 sea, stratocumulus: cloud water at the top of a well-mixed layer, ust < 0.001 in the first step
   7 land, weak heating (fltv near DMP_mf's 0.002 threshold), small wind
-Seed 50 (a restart): the wind 5 times, qke in the PBL 1e4 times as large and dt 3600 s, so that the dissipative
-heating (BM:972-979, near its limit 0.002 K/s) times dt moves thl's rounding in the solver (BS:3282, 3291) at some
-levels: the libmvec lanes of that loop (_ZGVbN4v_expf / _ZGVbN4vv_powf in single, pairs in double) against the
-scalar functions decide those levels.
+Seeds 50 and 51 (restarts): the wind 5 times and qke in the PBL 1e4 times as large, so that the dissipative heating
+(BM:972-979) near its limit 0.002 K/s moves the rounding of thl's right-hand side (BS:3282, 3291) at some levels and
+the solver (tridiag2) does not absorb it at a few: there the libmvec lanes of that loop (_ZGVbN4v_expf /
+_ZGVbN4vv_powf in single) and the scalar functions give different rthblten (MPAS's own code built both ways, 512
+cells, 6 steps: 6 and 7 values of one cell).
 Temperatures, pressures and densities are hydrostatic and consistent; amplitudes are perturbed per cell.
 """
 import os
@@ -264,7 +265,7 @@ def make(path, nC, nV, nsteps, seed, restart, dacyc, cu, radt, scaleaware, dheat
         f["pressure_p"][i] = p - pb
         spd = {0: 3.0, 1: 1.0, 2: 11.0 if i % 16 < 8 else 24.0, 3: 14.0, 4: 6.0, 5: 4.0, 6: 7.0, 7: 1.5}[reg]
         spd = spd * rng.uniform(0.7, 1.3)
-        if seed == 50:  # the wind 5 times stronger (with qke 1e4 times larger and dt 3600 s, below)
+        if seed in (50, 51):  # the wind 5 times stronger (and qke 1e4 times larger, below)
             spd = 5.0 * spd
         prof = np.log(1.0 + z / 0.1) / np.log(1.0 + 1000.0 / 0.1)
         dirn = rng.uniform(0, 2 * np.pi) + 0.3 * z / 5000.0
@@ -301,7 +302,7 @@ def make(path, nC, nV, nsteps, seed, restart, dacyc, cu, radt, scaleaware, dheat
         # the MYNN state a previous step leaves (restart) or anything (overwritten at initflag = 1)
         inpbl = z < max(zi, 100.0)
         q2 = np.where(inpbl, (2.0 * ust ** 2 + 0.5 * uns) * (1.0 - z / max(zi, 100.0)) + 0.02, 1e-4)
-        st["qke"][i] = (1e4 if seed == 50 else 1.0) * q2 * rng.uniform(0.8, 1.2, nV)
+        st["qke"][i] = (1e4 if seed in (50, 51) else 1.0) * q2 * rng.uniform(0.8, 1.2, nV)
         st["qke_adv"][i] = st["qke"][i] * rng.uniform(0.9, 1.1, nV)
         st["tke_pbl"][i] = 0.5 * st["qke"][i]
         st["el_pbl"][i] = np.where(inpbl, 0.4 * z / (1 + 0.4 * z / 80.0), 10.0) * rng.uniform(0.9, 1.1, nV)
@@ -333,7 +334,7 @@ def make(path, nC, nV, nsteps, seed, restart, dacyc, cu, radt, scaleaware, dheat
     with open(path, "wb") as o:
         put(o, "hdr", np.array([nC, nCt, nEs, nE, nV, nsteps, restart, dacyc, cu, radt, scaleaware, dheat] + mynn_ints,
                                dtype=np.int32), kind=1)
-        put(o, "dtl", np.array([3600.0 if seed == 50 else 600.0, float(len_disp), closure]))
+        put(o, "dtl", np.array([600.0, float(len_disp), closure]))
         if aers:
             put(o, "aers", np.array([1], dtype=np.int32), kind=1)
         # mesh
