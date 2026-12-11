@@ -192,16 +192,17 @@ A test counts only if a deliberate one-line bug makes it fail. A mutant is such 
 
 | Set | Mutants | Result | State |
 | --- | ---: | --- | --- |
-| CPU 0-1311, full sweep on the 1.1.0 code (source = `058745a`) | 1,312 | 1,263 killed, 5 survive, 44 retired | 1,268 live; 0 stale; one GitHub run per mutant |
+| CPU 0-1311, full sweep on the 1.1.0 code (source = `058745a`) | 1,312 | 1,263 killed in the sweep; the 5 survivors then triaged: 601, 751, 1266 and 1269 killed by new tests, 1289 retired as unreachable | 1,267 live, all killed; 45 retired; 0 stale; one GitHub run per mutant |
 | GPU 0-97 (FP64) at `058745a` | 98 | 76 killed, 1 caught by its fixture (35) | 21 stale at the run; retargeted since (compile-checked), not yet run on a GPU |
 | GPU 98-104 (FP32 and the managed copies) | 7 | 98, 99, 101 killed at `f9646d6` (`sm_120`); 100, 102, 103, 104 killed at `058745a` (`sm_89`); 102 also killed on `sm_120` | All 7 killed |
 
-- **Survivors.** Mutant 601 turns off the writer's branch for the pool fields' input attributes. The fallback writes
-  the same values unless an input file's attributes are not the Registry's keys in order. Mutant 751 lowers MYNN's
-  unstable `psih` cap from 0.9 to 0.8. No tested column reaches the cap. Neither is proven equivalent. Mutants 1266
-  (FP32 MYNN lane rule) and 1269 (an FP32 GF constant) survive the FP32 RGCP checks at 1.1.0; mutant 1289 is
-  unreachable.
-- **Retired.** 44 in all: mutants whose code was removed or whose refusal no longer exists, duplicates, and 6
+- **Survivors.** None. The sweep left five; each was then killed by a new test or retired: 601 (the writer's
+  branch for the pool fields' input attributes) by `dycore_RGNMP_restart_fillvalue`, 751 (MYNN's unstable `psih` cap)
+  by a new `sfmynn_column` case that reaches the cap, 1266 (FP32 MYNN dissipative heating without the vector lanes) by
+  two new `fp32_mynn_column` cases, and 1269 (an FP32 GF constant as double) by `fp32_gf_satvap`; 1289 is unreachable
+  (the namelist lets only verified selectors through) and is retired. 1266 and 1269 were killed on their branch but
+  are rarely observable in the RGCP runs, so they now have column tests.
+- **Retired.** 45 in all: mutants whose code was removed or whose refusal no longer exists, duplicates, and 6
   proven equivalent (67, 249, 250, 389, 559, 831). The indices are kept.
 - **Stale.** None: every CPU and GPU fragment matches exactly one source line. 248 CPU mutants made stale by the FP32
   literal rewrites (`0.5 *` became `real(0.5) *`) and by code moves were retargeted to the same statement or retired,
@@ -247,8 +248,6 @@ was taken at `058745a`, and the FP32 build has no timing.
 | FP64 MYNN in 1.0.x on `sm_120` | One `max.f64` instruction in the MYNN device code (above). Fixed in 1.1.0. The A100 proofs of 1.0.x are not affected. |
 | GPU mutant 35 | At `058745a` caught only by its fixture's failure, not by a target test, so not counted as killed. Its target list then lacked the fixture `gpu_dycore_run_RG` (added since, below). |
 | Retargeted GPU mutants | 3, 11, 13-15, 18, 19, 22, 23, 37, 38, 40, 43-45, 48-50, 53, 63 and 70 were retargeted and compile, but have not run on a GPU since. Mutant 35's target list now names `gpu_dycore_run_RG`; not yet run. |
-| New CPU survivors | 1266 (FP32 MYNN lane rule) and 1269 (an FP32 GF constant) survive the FP32 RGCP checks; they were killed on their branch. Not yet explained. Mutant 1289 matches but is unreachable. |
-| CPU survivors | 601 and 751 survive and are not proven equivalent. |
 | Internal fields in custom output | MPAS's default streams are verified. A stream added to `streams.atmosphere` (or `--write-fields`) that names an internal field of the `diag`, `tend` or `tend_physics` pools that the port keeps elsewhere (for example `mp_top_level`, `tend_u`, `ruAvg`, `cqu`) writes zeros there instead of MPAS's values, and one that names one of MPAS's `persistence="scratch"` variables (`tend_ru_physics`, `tend_rtheta_physics`, `tend_rho_physics`, `tend_uzonal`, `tend_umerid`) writes a variable MPAS leaves out. These fields are not refused yet; do not rely on them. |
 | FP32 Noah-MP restart from an FP64 checkpoint | `cppmpas_fp32` stops with a NetCDF type error when a Noah-MP restart reads a checkpoint written by an FP64 run. Restart FP32 runs from FP32 checkpoints. |
 | Constitution rule 4 (from 1.2) | From 1.2 a value counts as verified only if a case runs it where it changes the compared output and a mutant of it makes that case fail. 1.1.0 is not yet audited value by value against this rule. Unproven under it: a verified change on another quasi-uniform mesh size, the free clock and time-step options, the paths of the accepted-path review below, and any accepted option value whose case has no mutant that fails on it. |

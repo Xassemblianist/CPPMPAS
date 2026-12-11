@@ -37,7 +37,8 @@ leaves out, and an FP32 Noah-MP restart cannot read an FP64 checkpoint; neither 
 - **Fixes in the FP32 merge.** Two option checks of 1.0 compared a float with a double literal and refused the FP32
   runs without a physics suite (`40ef8f8`, `ad8698b`; FP64 unchanged).
 - **Mutation tests.** Every stale CPU and GPU mutant was retargeted to its statement or retired; the full CPU sweep
-  of the 1,268 live mutants killed 1,263 (601, 751, 1266, 1269 and the unreachable 1289 survive). The retargeted GPU
+  killed 1,263 of 1,268; the five survivors were then triaged: 601, 751, 1266 and 1269 are killed by new tests and the
+  unreachable 1289 is retired, so every live CPU mutant is killed. The retargeted GPU
   mutants compile and have not yet run on a GPU.
 - **Tests.** Checks that could pass on a missing, empty or partial result now fail, and every planned CI job must
   report each of its tests; an empty test selection fails.
