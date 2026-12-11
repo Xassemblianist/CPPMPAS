@@ -4184,6 +4184,10 @@ MUTATIONS[530] = MUTATIONS[530][:3] + (MUTATIONS[530][3] + ["dycore_SC_restart_r
 # binary32 temperature 273.155 - 20, where a double subtraction moves the ice / water switch (GF:4130-4131)
 MUTATIONS[601] = MUTATIONS[601][:3] + (["dycore_RGNMP_restart_fillvalue"],)
 MUTATIONS[1269] = MUTATIONS[1269][:3] + (["fp32_gf_satvap"],)
+# 1266: the dissipative heating's lanes reach rthblten in the MYNN column cases of seeds 50 and 51 (run 48707067457);
+# the 24 h FP32 forecast and restart run see them too (fp32_dycore_RGCP24_all, fp32_dycore_RGCPR_restart_all, label
+# long, run 48704182292), steps 0-10 and the 2 h forecast do not
+MUTATIONS[1266] = MUTATIONS[1266][:3] + (["fp32_mynn_column"],)
 RETIRED[1289] = ("unreachable: fp32_single_change's last 'return false' (core_atmosphere/atm_dycore.cpp, mesoscale_reference) "
                  "is reached by no namelist: read_dycore_config takes the scheme selectors from effective_namelist, whose "
                  "canonical_physics (core/namelist.cpp:393-591) accepts only the verified selector sets, and for "
