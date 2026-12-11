@@ -453,10 +453,10 @@ add_test(NAME err_fp32_mynn COMMAND ${ERR32}
 add_test(NAME err_fp32_physics_suite COMMAND ${ERR32}
   "mkdir -p '${W}' && ${EDIT_NML_S} '${REF32_RGCP}/steps/namelist.atmosphere' '${W}/err_fp32_physics_suite.nml' physics config_lsm_scheme \"'off'\" && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"a scheme other than 'suite' with config_physics_suite = 'convection_permitting' has no verified port in the FP32 build\" '${EXE32}' run '${REF32_RGCP}/init/x1.10242.init.nc' '${W}/err_fp32_physics_suite' --namelist '${W}/err_fp32_physics_suite.nml' ${RGCP32_ARGS} --steps 1")
 # meshes: RGCP's init with one cell of meshDensity 0.5; with 54 levels; MW's mesh (1600 cells) cut to 55 levels with
-# RGCP's namelist
+# RGCP's namelist (on_a_sphere set to YES: a physics suite on MW's planar mesh is refused before)
 foreach(spec "mesh_density|density|${REF32_RGCP}/init/x1.10242.init.nc|a variable-resolution mesh (meshDensity other than 1) has no verified port in the FP32 build"
              "mesh_levels|levels 54|${REF32_RGCP}/init/x1.10242.init.nc|a physics suite on a mesh other than RG's (nCells 10242, nVertLevels 54"
-             "mesh_cells|levels 55|${INIT32_MW}|a physics suite on a mesh other than RG's (nCells 1600, nVertLevels 55")
+             "mesh_cells|levels 55 sphere|${INIT32_MW}|a physics suite on a mesh other than RG's (nCells 1600, nVertLevels 55")
   string(REPLACE "|" ";" f "${spec}")
   list(GET f 0 name)
   list(GET f 1 mode)

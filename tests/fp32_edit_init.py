@@ -6,6 +6,9 @@ format) with one change, for the refusal tests of tests/fp32.cmake and tests/ref
   fp32_edit_init.py <in.nc> <out.nc> density        meshDensity of the first cell 0.5 (a variable-resolution mesh)
   fp32_edit_init.py <in.nc> <out.nc> levels <N>     nVertLevels = N (nVertLevelsP1 = N + 1): every variable on those
                                                     dimensions keeps its first N (N + 1) levels; N <= the file's
+  fp32_edit_init.py <in.nc> <out.nc> levels <N> sphere   the same with the global attribute on_a_sphere = 'YES' (a
+                                                    planar mesh read as a sphere's, for a refusal reached after the
+                                                    planar-mesh one)
   fp32_edit_init.py <in.nc> <out.nc> set <var> <v>  the first value of the numeric variable var set to v
   fp32_edit_init.py <in.nc> <out.nc> scale <var> <f>  every value of the numeric variable var times f
   fp32_edit_init.py <in.nc> <out.nc> add <var> <v>  v added to every value of the numeric variable var
@@ -23,6 +26,10 @@ def main():
     if mode not in ("density", "levels", "set", "scale", "add", "text"):
         print(f"unknown mode {mode}")
         return 2
+    sphere = mode == "levels" and len(sys.argv) == 6 and sys.argv[5] == "sphere"
+    if mode == "levels" and len(sys.argv) != 5 and not sphere:
+        print("levels: needs N [sphere]")
+        return 2
     if mode in ("set", "scale", "add", "text") and len(sys.argv) != 6:
         print(f"{mode}: needs a variable and a value")
         return 2
@@ -34,6 +41,8 @@ def main():
             return 1
         new = {"nVertLevels": nlev, "nVertLevelsP1": None if nlev is None else nlev + 1}
         b.setncatts({k: a.getncattr(k) for k in a.ncattrs()})
+        if sphere:
+            b.setncattr("on_a_sphere", "YES")
         for name, dim in a.dimensions.items():
             n = new.get(name) if mode == "levels" and name in new else len(dim)
             b.createDimension(name, None if dim.isunlimited() else n)

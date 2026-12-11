@@ -69,10 +69,10 @@ foreach(spec "5000|config_sfclayer_scheme = 'sf_mynn' with a cell whose dx" "600
   cppmpas_refusal(fine_dx_${len}
     "${EDIT_NML_RS} '${REF_RGCP}/steps/namelist.atmosphere' \"$d/nml\" nhyd_model config_len_disp ${len}.0 && ${EXPECT_S} \"${msg}\" '${EXE}' run '${REF_RGCP}/init/x1.10242.init.nc' \"$d/out\" --namelist \"$d/nml\" ${RGCP_ARGS} --steps 1 --every 0")
 endforeach()
-# Thompson's microphysics top below the model top: RGCP's init with its layers twice as thick (rdzw halved, dzu
-# doubled: a 60 km top for physics_init's mp_top_level)
+# Thompson's microphysics top below the model top: RGCP's init with its layers 1.6 times as thick (rdzw / 1.6, dzu
+# * 1.6: the 30 km top at 48 km for physics_init's mp_top_level, below the 50 km atm_compute_damping_coefs refuses)
 cppmpas_refusal(thompson_mp_top
-  "${EDIT_INIT_S} '${REF_RGCP}/init/x1.10242.init.nc' \"$d/a.nc\" scale rdzw 0.5 && ${EDIT_INIT_S} \"$d/a.nc\" \"$d/init.nc\" scale dzu 2 && ${EXPECT_S} \"run: mp_thompson with mp_top_level\" '${EXE}' run \"$d/init.nc\" \"$d/out\" --namelist '${REF_RGCP}/steps/namelist.atmosphere' ${RGCP_ARGS} --steps 1 --every 0")
+  "${EDIT_INIT_S} '${REF_RGCP}/init/x1.10242.init.nc' \"$d/a.nc\" scale rdzw 0.625 && ${EDIT_INIT_S} \"$d/a.nc\" \"$d/init.nc\" scale dzu 1.6 && ${EXPECT_S} \"run: mp_thompson with mp_top_level\" '${EXE}' run \"$d/init.nc\" \"$d/out\" --namelist '${REF_RGCP}/steps/namelist.atmosphere' ${RGCP_ARGS} --steps 1 --every 0")
 # the land-use dataset USGS (RG's init with mminlu = 'USGS'): physics_core_init
 cppmpas_refusal(mminlu_usgs
   "${EDIT_INIT_S} '${REF_RG}/init/x1.10242.init.nc' \"$d/init.nc\" text mminlu USGS && ${EXPECT_S} \"the land-use dataset mminlu = 'USGS' (not MODIFIED_IGBP_MODIS_NOAH) has no verified port\" '${EXE}' run \"$d/init.nc\" \"$d/out\" --namelist '${REF_RG}/steps/namelist.atmosphere' ${RG_ARGS} --steps 1 --every 0")
