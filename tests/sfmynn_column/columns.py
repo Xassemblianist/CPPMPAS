@@ -16,7 +16,8 @@ nCells = nCellsSolve + 2 (two halo cells MPAS_to_physics and the driver never to
 (i - 1) % 10:
   0 land, daytime convective (hot ground, light wind; qsfc = 0 for every third cell: the water formula); by
     (i - 1) // 10 % 3: pblh near 3 km (wstar's 4000 m cap), snowh 0.09 (just below the snow threshold), or a thin
-    (za = 3 m), very rough (z0 ~ 2 m), calm, strongly heated layer (the 2 m theta fallback)
+    (za = 3 m), very rough (z0 ~ 2 m), calm, strongly heated layer (the 2 m theta fallback; with seed 102 za = 1 m,
+    z0 ~ 4.5 m: psih near the limit 0.9 gz1ozt, SM:717)
   1 land, stable night, calm (wind down to 0.02 m/s: wspd = wmin with len_disp 3 km; ust = max(ust, 0.005))
   2 sea, unstable (warm sea, moist): charnock_1955 and fairall_etal_2003 (restar <= 2 and > 2)
   3 sea, stable, strong wind (wsp10m > 18: the Charnock coefficient at its cap)
@@ -138,8 +139,12 @@ def make(path, nC, nV, nsteps, seed, seaice, restart, len_disp):
         dz1, dz2 = [(40.0, 45.0), (20.0, 25.0), (10.0, 5.0), (6.0, 30.0)][(7 * i + seed) % 4]
         dz1 *= rng.uniform(0.98, 1.02)
         thin = reg == 0 and (i // 10) % 3 == 2  # thin first layer, very rough, calm, strongly heated
+        # seed 102: that layer thinner (za = 1 m) under rougher ground (z0 4..5 m) and hotter: in the first step (br
+        # at its limit -2, ust 0.01: z_t near 0.75 z0) psih is 0.82 gz1ozt, within the 0.9 gz1ozt limit of SM:717
+        # but above a lower one
+        deep = thin and seed == 102
         if thin:
-            dz1, dz2 = 6.0, 30.0
+            dz1, dz2 = (2.0, 34.0) if deep else (6.0, 30.0)
         if reg == 8 and (i // 10) % 2 == 0:  # za = 20.01 + 2 z0: with z/L at its cap 20, (10 + z0)/L is 9.995
             dz1, dz2 = 40.02 + 4.0 * znt8, 45.0
         z2 = dz1 + dz2
@@ -213,7 +218,7 @@ def make(path, nC, nV, nsteps, seed, seaice, restart, len_disp):
         # surface: the ground, sea or ice temperature relative to the air
         dT = {0: 8.0, 1: -6.0, 2: 1.5, 3: -2.5, 4: -3.0, 5: -2.0, 6: -4.0, 7: 15.0, 8: -14.0, 9: 0.8}[reg]
         if thin:
-            dT = 25.0
+            dT = 50.0 if deep else 25.0
         sfc["skintemp"][i] = T[0] + 0.0098 * z[0] + dT * rng.uniform(0.6, 1.4)
         sfc["xland"][i] = 1.0 if land else 2.0
         sfc["sst"][i] = sfc["skintemp"][i] if not land else 285.0
@@ -246,7 +251,7 @@ def make(path, nC, nV, nsteps, seed, seaice, restart, len_disp):
             reg, rng.uniform(0.05, 0.8) if land else rng.uniform(1e-4, 5e-4))
         d1["ust"][i] = {5: rng.uniform(1.2, 2.0), 6: rng.uniform(0.03, 0.08), 9: 0.0005}.get(reg, rng.uniform(0.1, 0.6))
         if thin:
-            d1["znt"][i] = 2.0 + 0.5 * np.sin(i)
+            d1["znt"][i] = (4.5 if deep else 2.0) + 0.5 * np.sin(i)
             d1["ust"][i] = 0.01
         d1["ustm"][i] = d1["ust"][i] * rng.uniform(0.9, 1.1)
         d1["mol"][i] = -rng.uniform(0.05, 0.5) if uns else rng.uniform(0.01, 0.2)

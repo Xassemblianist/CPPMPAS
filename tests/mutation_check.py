@@ -4179,5 +4179,18 @@ RETIRED[831] = ("equivalent: evapo's nroot < 1 (sf_noah.hpp:530) is reached by n
 MUTATIONS[527] = MUTATIONS[527][:3] + (MUTATIONS[527][3] + ["dycore_SC_restart_exner"],)
 MUTATIONS[530] = MUTATIONS[530][:3] + (MUTATIONS[530][3] + ["dycore_SC_restart_rtheta_p"],)
 
+# the survivors of the 1.1.0 sweep. 601: a restart file's tvxy with another _FillValue than the Registry's (MPAS
+# writes the value the file has, mpas_io_streams.F:4346-4360; the fallback writes the Registry's). 1269: satvap at the
+# binary32 temperature 273.155 - 20, where a double subtraction moves the ice / water switch (GF:4130-4131)
+MUTATIONS[601] = MUTATIONS[601][:3] + (["dycore_RGNMP_restart_fillvalue"],)
+MUTATIONS[1269] = MUTATIONS[1269][:3] + (["fp32_gf_satvap"],)
+RETIRED[1289] = ("unreachable: fp32_single_change's last 'return false' (core_atmosphere/atm_dycore.cpp, mesoscale_reference) "
+                 "is reached by no namelist: read_dycore_config takes the scheme selectors from effective_namelist, whose "
+                 "canonical_physics (core/namelist.cpp:393-591) accepts only the verified selector sets, and for "
+                 "mesoscale_reference every value other than 'suite' in those sets ('off' for the convection, GWDO, "
+                 "cloud fraction, longwave, microphysics or land surface; cu_kain_fritsch, cu_tiedtke, bl_ugwp_gwdo, "
+                 "sf_noahmp, cld_fraction_thompson, mp_thompson_aerosols, sf_monin_obukhov, cam_lw, cam_sw, bl_mynn) "
+                 "returns at an earlier line of the lambda (survived, run 48323616668)")
+
 if __name__ == "__main__":
     raise SystemExit(main())
