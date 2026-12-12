@@ -269,6 +269,13 @@ fp32_mpi_case(RGSFC 2068 1128)
 fp32_mpi_case(RGTDK 2068 1128)
 fp32_mpi_case(RGTHA 2121 1162 THOMPSON SCALARS ${MPI_THA_SCALARS} STEPVARS 220)
 fp32_mpi_case(RGTHAG 2121 1162 THOMPSON SCALARS ${MPI_THA_SCALARS} STEPVARS 220)
+# the GOCART aerosols in FP32 are accepted on several ranks only (tools/cppmpas.cpp; err_fp32_gocart on one rank): one
+# step of RGTHAGP4 as a test of its own (a refusal fails it, not only its compares)
+set(ref ${CPPMPAS_REFS_DIR}/mpas842-sgl-rgthagp4-001/RGTHAGP4)
+set(TG ${W}/fp32_mpi_gocart_accepted)
+add_test(NAME fp32_mpi_gocart_accepted COMMAND ${CMAKE_COMMAND} -E env ${MPI_ENV} sh -c
+  "rm -rf '${TG}' && mkdir -p '${TG}' && ${MPIRUN} 4 '${MPI_EXE32}' run '${ref}/init/${MPI_RG_INIT}' '${TG}/out' --namelist '${ref}/steps/namelist.atmosphere' --scalars ${MPI_THA_SCALARS} --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' --thompson '${ref}/tables' --steps 1 --every 0 --partition '${ref}/${MPI_RG_PART}'")
+set_tests_properties(fp32_mpi_gocart_accepted PROPERTIES LABELS mpi PROCESSORS 4 FIXTURES_REQUIRED work_dir TIMEOUT 900)
 fp32_mpi_case(RGRE 2068 1128)
 fp32_mpi_case(RGOV 2068 1128)
 fp32_mpi_case(RGOFF 2022 1101)

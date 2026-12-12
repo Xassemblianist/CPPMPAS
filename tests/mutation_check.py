@@ -4309,5 +4309,13 @@ MUTATIONS += [
      ["fp32_mpi_err_tail3"]),
 ]
 
+# the FP32 GOCART refusal on one rank only (tools/cppmpas.cpp): the 4-rank single reference RGTHAGP4 runs them
+MUTATIONS += [
+    ("tools/cppmpas.cpp", "      if (par::size() == 1)\n        throw Error(\"run: mp_thompson_aerosols with the init's GOCART",
+     "      if (true)\n        throw Error(\"run: mp_thompson_aerosols with the init's GOCART", ["fp32_mpi_gocart_accepted"]),
+    ("tools/cppmpas.cpp", "      if (par::size() == 1)\n        throw Error(\"run: mp_thompson_aerosols with the init's GOCART",
+     "      if (false)\n        throw Error(\"run: mp_thompson_aerosols with the init's GOCART", ["err_fp32_gocart"]),
+]
+
 if __name__ == "__main__":
     raise SystemExit(main())

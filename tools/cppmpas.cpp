@@ -711,12 +711,14 @@ int run(int argc, char** argv) {
     // (init_thompson_aerosols_forMPAS returns before its test, mpas_atmphys_init_microphysics.F:140-142), so the
     // configurations a restart accepts are those of both. On 2 ranks, on another rank count and with
     // convection_permitting on several ranks mp_thompson_aerosols is refused before (check_physics_supported_on_ranks).
-    // The FP32 build has no single-precision reference with the GOCART aerosols (only RGTHA / RGCPTHA's profiles,
-    // mpas842-sgl-rgtha-002, rgcpcfttha-002), and the GPU build no GPU run of RGCPTHAG
+    // The FP32 build has a single-precision reference with the GOCART aerosols on 4 ranks only (RGTHAGP4,
+    // mpas842-sgl-rgthagp4-001; on one rank only RGTHA / RGCPTHA's profiles, mpas842-sgl-rgtha-002, rgcpcfttha-002):
+    // on one rank they are refused. The GPU build has no GPU run of RGCPTHAG
     if (physics && pr.gocart_aerosols) {
 #if defined(CPPMPAS_SINGLE_PRECISION)
-      throw Error("run: mp_thompson_aerosols with the init's GOCART aerosols (nwfa or nifa not zero) has no verified "
-                  "port in the FP32 build (MPAS PRECISION=single)");
+      if (par::size() == 1)
+        throw Error("run: mp_thompson_aerosols with the init's GOCART aerosols (nwfa or nifa not zero) on one rank has "
+                    "no verified port in the FP32 build (MPAS PRECISION=single)");
 #endif
       if (kGpuBuild && pr.cfg.config_physics_suite == "convection_permitting")
         throw Error("run: mp_thompson_aerosols with the init's GOCART aerosols and convection_permitting (RGCPTHAG) has "

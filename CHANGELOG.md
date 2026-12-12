@@ -7,7 +7,7 @@ The dates below are milestone commit dates.
 - **Refusals of the accepted-path review.** Configurations that no reference runs and that 1.1.0 accepted are now
   refused before a run writes anything: custom output fields of the physics pools outside MPAS's default streams
   that no port holds, `persistence="scratch"` variables, l_diags diagnostics at a `--write-at` step without
-  `--streams`, `--write-at` with `--streams`, a physics suite on a planar mesh, the GOCART aerosols in the FP32 build
+  `--streams`, `--write-at` with `--streams`, a physics suite on a planar mesh, the GOCART aerosols in the FP32 build on one rank
   (and RGCPTHAG in the GPU build), non-positive `meshDensity`, the mesh scaling of a variable-resolution mesh without
   physics or with the lateral boundaries, physics dates from December 14 to January 17, a non-stationary drag date
   outside its table, fine grids below the surface-layer, Grell-Freitas and MYNN thresholds, Thompson with the
