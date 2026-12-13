@@ -195,7 +195,7 @@ set(ref ${CPPMPAS_REFS_DIR}/mpas842-sgl-scp-001/SCP2)
 set(TK ${W}/fp32_mpi_err_kessler_tail)
 add_test(NAME fp32_mpi_err_kessler_tail COMMAND ${CMAKE_COMMAND} -E env ${MPI_ENV} ${PY} ${T}/expect_error.py
   "Kessler (config_microp_scheme = 'mp_kessler') on a mesh without SC's owned cells % 4, nVertLevels (nCellsSolve 1404" sh -c
-  "rm -rf '${TK}' && mkdir -p '${TK}' && awk '$1 == 1 && n < 1 { print 0; n++; next } { print }' '${ref}/package/${MPI_PART_SC}2' > '${TK}/${MPI_PART_SC}2' && test \"$(grep -c '^0$' '${TK}/${MPI_PART_SC}2')\" = 14041 && ${MPIRUN} 2 '${MPI_EXE32}' run '${ref}/init/${MPI_INIT_SC}' '${TK}/out' --namelist '${ref}/steps/namelist.atmosphere' --scalars ${SCAL_SC} --steps 1 --partition '${TK}/${MPI_PART_SC}2' || exit 1")
+  "rm -rf '${TK}' && mkdir -p '${TK}' && awk '$1 == 1 && n < 1 { print 0; n++; next } { print $1 }' '${ref}/package/${MPI_PART_SC}2' > '${TK}/${MPI_PART_SC}2' && test \"$(grep -c '^0$' '${TK}/${MPI_PART_SC}2')\" = 14041 && ${MPIRUN} 2 '${MPI_EXE32}' run '${ref}/init/${MPI_INIT_SC}' '${TK}/out' --namelist '${ref}/steps/namelist.atmosphere' --scalars ${SCAL_SC} --steps 1 --partition '${TK}/${MPI_PART_SC}2' || exit 1")
 set_tests_properties(fp32_mpi_err_kessler_tail PROPERTIES LABELS mpi PROCESSORS 2 FIXTURES_REQUIRED work_dir TIMEOUT 600)
 
 # The other cases MPAS's FP64 runs verify on 4 ranks (tests/mpi.cmake phases 3 and 4) whose FP32 one-rank runs are
