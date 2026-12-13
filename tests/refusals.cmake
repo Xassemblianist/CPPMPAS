@@ -71,9 +71,10 @@ cppmpas_refusal(stream_field_unheld
 cppmpas_refusal(physics_year_end
   "${EDIT_INIT_S} '${REF_RG}/init/x1.10242.init.nc' \"$d/init.nc\" text xtime 2026-12-20_00:00:00 && sed 's/2026-10-12_00:00:00/2026-12-20_00:00:00/' '${REF_RG}/steps/namelist.atmosphere' > \"$d/nml\" && grep -q 2026-12-20 \"$d/nml\" && ${EXPECT_S} \"a physics run that reaches 2026-12-20_00:00:00 (December 14 .. January 17\" '${EXE}' run \"$d/init.nc\" \"$d/out\" --namelist \"$d/nml\" ${RG_ARGS} --steps 1 --every 0")
 # the window counts the times physics reads the date (the start, each step's start), not the last step's end: RG's
-# init and steps namelist moved to December 13 23:48, one step (physics at 23:48; the run ends on December 14 00:00)
+# init and steps namelist moved to December 13 23:50, one step of its 600 s (physics at 23:50; the run ends on December
+# 14 00:00)
 add_test(NAME physics_year_end_last_step COMMAND ${CMAKE_COMMAND} -E env sh -c
-  "set -e; d='${W}/physics_year_end_last_step'; rm -rf \"$d\"; mkdir -p \"$d/out\"; ${EDIT_INIT_S} '${REF_RG}/init/x1.10242.init.nc' \"$d/init.nc\" text xtime 2026-12-13_23:48:00 && sed 's/2026-10-12_00:00:00/2026-12-13_23:48:00/' '${REF_RG}/steps/namelist.atmosphere' > \"$d/nml\" && grep -q 2026-12-13_23:48:00 \"$d/nml\" && '${EXE}' run \"$d/init.nc\" \"$d/out\" --namelist \"$d/nml\" ${RG_ARGS} --steps 1 --every 1 && ls \"$d/out\" && test $(ls \"$d/out\" | grep -c '^step[.].*[.]nc$') -eq 2")
+  "set -e; d='${W}/physics_year_end_last_step'; rm -rf \"$d\"; mkdir -p \"$d/out\"; ${EDIT_INIT_S} '${REF_RG}/init/x1.10242.init.nc' \"$d/init.nc\" text xtime 2026-12-13_23:50:00 && sed 's/2026-10-12_00:00:00/2026-12-13_23:50:00/' '${REF_RG}/steps/namelist.atmosphere' > \"$d/nml\" && grep -q 2026-12-13_23:50:00 \"$d/nml\" && '${EXE}' run \"$d/init.nc\" \"$d/out\" --namelist \"$d/nml\" ${RG_ARGS} --steps 1 --every 1 && ls \"$d/out\" && test -s \"$d/out/step.2026-12-14_00.00.00.nc\"")
 set_tests_properties(physics_year_end_last_step PROPERTIES FIXTURES_REQUIRED inputs)
 # the non-stationary drag's day table (RGNGW): ugwp_limb_tau.nc with DAYS + 300 (October 12 lies before DAYS(1)) and
 # with DAYS - 300 (after the last DAYS)
