@@ -179,7 +179,7 @@ set_tests_properties(fp32_mpi_err_tail3 PROPERTIES LABELS mpi PROCESSORS 2 FIXTU
 set(ref ${CPPMPAS_REFS_DIR}/mpas842-sgl-rgp4-001/RGP4)
 set(T0 ${W}/fp32_mpi_tail0_accepted)
 add_test(NAME fp32_mpi_tail0_accepted COMMAND ${CMAKE_COMMAND} -E env ${MPI_ENV} sh -c
-  "set -e; rm -rf '${T0}' && mkdir -p '${T0}' && ${MPIRUN} 4 '${MPI_EXE32}' run '${ref}/init/x1.10242.init.nc' '${T0}/out' --namelist '${ref}/steps/namelist.atmosphere' ${MPI_RG_ARGS} --steps 1 --partition '${ref}/package/x1.10242.graph.info.part.4' && ${Python3_EXECUTABLE} -I '${T}/dycore_compare.py' '${CPPMPAS_MPAS_COMPARE}' '${ref}/steps' '${T0}/out' '${T0}/compare.json' 30 --first 2")
+  "set -e; rm -rf '${T0}' && mkdir -p '${T0}/out' && ${MPIRUN} 4 '${MPI_EXE32}' run '${ref}/init/x1.10242.init.nc' '${T0}/out' --namelist '${ref}/steps/namelist.atmosphere' ${MPI_RG_ARGS} --steps 1 --partition '${ref}/package/x1.10242.graph.info.part.4' && ${Python3_EXECUTABLE} -I '${T}/dycore_compare.py' '${CPPMPAS_MPAS_COMPARE}' '${ref}/steps' '${T0}/out' '${T0}/compare.json' 30 --first 2")
 set_tests_properties(fp32_mpi_tail0_accepted PROPERTIES LABELS mpi PROCESSORS 4 FIXTURES_REQUIRED work_dir TIMEOUT 900)
 # a rank with an owned-cell tail of 2 on 4 ranks, which no 4-rank single reference runs without the lateral boundaries
 # (only RGL's 906, 905, 905, 905 with them): RGP4's partition with one cell of block 1 moved to block 0 (2562, 2560,
@@ -293,7 +293,7 @@ fp32_mpi_case(RGTHAG 2121 1162 THOMPSON SCALARS ${MPI_THA_SCALARS} STEPVARS 220)
 set(ref ${CPPMPAS_REFS_DIR}/mpas842-sgl-rgthagp4-001/RGTHAGP4)
 set(TG ${W}/fp32_mpi_gocart_accepted)
 add_test(NAME fp32_mpi_gocart_accepted COMMAND ${CMAKE_COMMAND} -E env ${MPI_ENV} sh -c
-  "set -e; rm -rf '${TG}' && mkdir -p '${TG}' && { ${MPIRUN} 4 '${MPI_EXE32}' run '${ref}/init/${MPI_RG_INIT}' '${TG}/out' --namelist '${ref}/steps/namelist.atmosphere' --scalars ${MPI_THA_SCALARS} --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' --thompson '${ref}/tables' --steps 1 --partition '${ref}/${MPI_RG_PART}' > '${TG}/run.log' 2>&1 || { tail -40 '${TG}/run.log'; exit 1; }; } && ${Python3_EXECUTABLE} -I '${T}/mpi_aerosols.py' check '${TG}/run.log' 4 && ${Python3_EXECUTABLE} -I '${T}/dycore_compare.py' '${CPPMPAS_MPAS_COMPARE}' '${ref}/steps' '${TG}/out' '${TG}/compare.json' 40 --first 2")
+  "set -e; rm -rf '${TG}' && mkdir -p '${TG}/out' && { ${MPIRUN} 4 '${MPI_EXE32}' run '${ref}/init/${MPI_RG_INIT}' '${TG}/out' --namelist '${ref}/steps/namelist.atmosphere' --scalars ${MPI_THA_SCALARS} --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' --thompson '${ref}/tables' --steps 1 --partition '${ref}/${MPI_RG_PART}' > '${TG}/run.log' 2>&1 || { tail -40 '${TG}/run.log'; exit 1; }; } && ${Python3_EXECUTABLE} -I '${T}/mpi_aerosols.py' check '${TG}/run.log' 4 && ${Python3_EXECUTABLE} -I '${T}/dycore_compare.py' '${CPPMPAS_MPAS_COMPARE}' '${ref}/steps' '${TG}/out' '${TG}/compare.json' 40 --first 2")
 set_tests_properties(fp32_mpi_gocart_accepted PROPERTIES LABELS mpi PROCESSORS 4 FIXTURES_REQUIRED work_dir TIMEOUT 900)
 fp32_mpi_case(RGRE 2068 1128)
 fp32_mpi_case(RGOV 2068 1128)
