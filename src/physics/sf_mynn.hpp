@@ -41,7 +41,7 @@
 //  * powers: x**2 and x**2. are products (rib**2, alfa**2, beta**2, log(ren2)**2, psix2**2, zolf**2, ym**2.); every
 //    other real power is a pow call, (1.-16.*zolf)**.5 included (scalar: pow, not sqrt).
 //  * MAX / MIN are maxsd / minsd; no ±0 can reach them with equal operands on this path (c_max / c_min). On a NaN
-//    the source operand wins: the operands are in the object's order (SM:758 and SM:1168 the variable's).
+//    the source operand wins: the operands are in the object's order (SM:758, SM:810 and SM:1168 the variable's).
 //  * x/8. and x/2. are multiplications by 0.125 and 0.5 (exact).
 // Untyped literals are REAL(8) (-fdefault-real-8), so every constant is the double of its decimal text; the local
 // parameters g = 9.81 of charnock_1955 and 9.8 of andreas_2002 are not MPAS's gravity.
@@ -453,7 +453,8 @@ CPPMPAS_HD inline void sf_mynn_column(const SfMynnColumnIn& in, SfMynnColumnInOu
   const real psit = c_max(gz1ozt - o.psih, real(1.0));
   const real psit2 = c_max(gz2ozt - psih2, real(1.0));
   const real psiq = c_max(libm::log((za + z_q) / z_q) - o.psih, real(1.0));
-  const real psiq2 = c_max(libm::log((real(2.0) + z_q) / z_q) - psih2, real(1.0));
+  // SM:810 psiq2: in the isfflx = 1 copy of the loop (MPAS's) `maxsd x, 1.` on %xmm6 = 1. (x wins on a NaN)
+  const real psiq2 = c_max(real(1.0), libm::log((real(2.0) + z_q) / z_q) - psih2);
   const real psiq10 = c_max(libm::log((real(10.0) + z_q) / z_q) - psih10, real(1.0));
   // isfflx = 1 (:831-887)
   o.flqc = rho1d * mavail * o.ust * karman / psiq;

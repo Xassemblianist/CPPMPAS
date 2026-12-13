@@ -394,6 +394,14 @@ set_tests_properties(fp32_thompson_column PROPERTIES FIXTURES_REQUIRED work_dir)
 # The MYNN column check in FP32 (tests/mynn_column/run_check.sh with CPPMPAS_COLUMN_FP32=1): MPAS's own MYNN PBL with
 # its driver, the physics interface and tendencies built with MPAS single's flags (build_ref.sh single), against
 # test_mynn_column built on cppmpas_fp32, every case of the FP64 check in binary32
+# unit_mynn_dst_order in float (tests/CMakeLists.txt), both assembler dialects
+add_executable(test_mynn_dst_fp32 test_mynn_dst.cpp)
+target_link_libraries(test_mynn_dst_fp32 PRIVATE cppmpas_fp32)
+add_test(NAME unit_fp32_mynn_dst_order COMMAND test_mynn_dst_fp32)
+add_executable(test_mynn_dst_fp32_intel test_mynn_dst.cpp)
+target_link_libraries(test_mynn_dst_fp32_intel PRIVATE cppmpas_fp32)
+target_compile_options(test_mynn_dst_fp32_intel PRIVATE -masm=intel)
+add_test(NAME unit_fp32_mynn_dst_order_intel COMMAND test_mynn_dst_fp32_intel)
 add_executable(test_mynn_column_fp32 mynn_column/test_mynn_column.cpp)
 target_link_libraries(test_mynn_column_fp32 PRIVATE cppmpas_fp32)
 add_test(NAME fp32_mynn_column COMMAND ${CMAKE_COMMAND} -E env CPPMPAS_COLUMN_FP32=1

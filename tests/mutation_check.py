@@ -4335,5 +4335,28 @@ MUTATIONS += [
      "    rmol1 = -c.karman * c.gtr * fltv / fmx(ust1 * ust1 * ust1, real(1.0e-6));", MC2),
 ]
 
+# OPM127 review fixes. The lines 761, 768, 771 and 782 mutated were rewritten by this branch: their mutants retargeted
+# to the new lines (same bugs). New: the assembler dialects of mul_dst / add_dst, the configure-time refusal of a
+# flag variable set by the project, and check_cmake_flag_vars.py's reading of quoted names.
+MUTATIONS[761] = (BLM, "        const real ea = ln ? -real(10000.) / fmx(p1[k], real(1.)) : -(real(10000.) / fmx(real(1.), p1[k]));",
+                  "        const real ea = ln ? -real(11000.) / fmx(p1[k], real(1.)) : -(real(11000.) / fmx(real(1.), p1[k]));",
+                  ["mynn_column"])
+MUTATIONS[768] = (BLM, "fmx(real(1.e-4), x[k]) : fmx(x[k], real(1.e-4));", "fmx(real(1.e-4), x[k]) : fmx(x[k], real(1.e-3));",
+                  ["mynn_column"])
+MUTATIONS[771] = (BLM, "      rh_hack = fmn(rhcrit + wt2 * real(0.08) * (real(6.0) + libm::log10(qc[k])), rhmax);",
+                  "      rh_hack = fmn(rhcrit + wt2 * real(0.09) * (real(6.0) + libm::log10(qc[k])), rhmax);", ["mynn_column"])
+MUTATIONS[782] = (BLM, "    rmol1 = -(c.karman * c.gtr * fltv / fmx(ust1 * ust1 * ust1, real(1.0e-6)));",
+                  "    rmol1 = -(c.karman * c.gtr * flt / fmx(ust1 * ust1 * ust1, real(1.0e-6)));", ["mynn_column"])
+MUTATIONS += [
+    (BLM, 'asm("{mulsd %1, %0|mulsd %0, %1}" : "+x"(a) : "x"(b));', 'asm("mulsd %1, %0" : "+x"(a) : "x"(b));',
+     ["unit_mynn_dst_order_intel"]),
+    (BLM, 'asm("{mulss %1, %0|mulss %0, %1}" : "+x"(a) : "x"(b));', 'asm("mulss %1, %0" : "+x"(a) : "x"(b));',
+     ["unit_fp32_mynn_dst_order_intel"]),
+    ("CMakeLists.txt", '      if(DEFINED CACHE{${_v}} AND NOT "${${_v}}" STREQUAL "$CACHE{${_v}}")',
+     '      if(FALSE)', ["cmake_flag_vars_shadow"]),
+    ("tests/check_cmake_flag_vars.py", "        if c == '\"' and not cur:\n            s, i = quoted(text, i)",
+     "        if False:\n            s, i = quoted(text, i)", ["unit_cmake_flag_vars_selftest"]),
+]
+
 if __name__ == "__main__":
     raise SystemExit(main())

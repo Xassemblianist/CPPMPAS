@@ -30,6 +30,13 @@ function(cppmpas_check_fp_variables)
   foreach(_v IN LISTS _vars)
     if(_v MATCHES "^CMAKE_[A-Za-z]+_FLAGS(_[A-Za-z0-9_]+)?$" OR _v MATCHES "^CMAKE_[A-Z]+_LINKER_FLAGS(_[A-Za-z0-9_]+)?$")
       cppmpas_check_fp_flags("${_v}" "${${_v}}")
+      # the flag variables are the user's and CMake's (cache entries): a value in this scope that differs from the
+      # cache entry was set by a CMake file of the project (in any spelling: a quoted or computed name, a wrapper),
+      # which would replace them (CMake's -DNDEBUG of Release, the user's flags) without a refused flag to see
+      if(DEFINED CACHE{${_v}} AND NOT "${${_v}}" STREQUAL "$CACHE{${_v}}")
+        message(FATAL_ERROR "CPPMPAS: ${_v} is '${${_v}}' here but '$CACHE{${_v}}' in the cache: a CMake file of the "
+          "project set it; the project's flags are compile options (add_compile_options, target_compile_options)")
+      endif()
     endif()
   endforeach()
   foreach(_e IN ITEMS CXXFLAGS CFLAGS CUDAFLAGS FFLAGS LDFLAGS NVCC_PREPEND_FLAGS NVCC_APPEND_FLAGS)

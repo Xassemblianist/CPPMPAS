@@ -70,7 +70,7 @@ int main(void) {
     put("psig_shcu", i, sh);
   }
   // get_pblh: the profile as it is, qke1D(kts) = +-NaN (BS:4560), NaN at level 1 of thetav1D, qke1D and dz1D
-  // together, and dz1D(7) = +-NaN (the theta-based zi NaN at k = 8, BS:4591), over land and water
+  // together, and dz1D(7) = +-NaN (the theta-based zi NaN at k = 8, whose sign reaches zi), over land and water
   for (int i = 0; i < 14; ++i) {
     R thv[KTE], qke[KTE], dz[KTE], zw[KTE + 1], zi, ls = (R)(i % 2 ? 2.0 : 1.0);
     for (int k = 0; k < KTE; ++k) {

@@ -21,7 +21,9 @@
 # and T (a restart): the code of these combinations against MPAS's (the model refuses them: no reference run).
 # 512:55:6:50 and :51: 512 cells, 6 steps with a strong wind and qke (columns.py, seeds 50, 51): the dissipative
 # heating's libmvec lanes change rthblten at a few levels.
-# :N0, :N5, :N11 and :Z0: a quiet NaN (both signs) or a -0.0 in one input of each cell (columns.py inject): the NaN's
+# :N0, :N5, :N11, :Z0 and the TKE budget cases (tkebudget=1 :N3, set B :Z5: bl_mynn_tkebudget's copy of mym_turbulence's loop in the
+# object): a quiet NaN (both signs) or a -0.0 in one input of each cell (columns.py inject; restarts, so that the
+# MYNN state's injections are read, but :N11): the NaN's
 # way through each MIN / MAX (the compiled MPAS returns the source operand of minsd / maxsd) and each negation.
 # Before the cases, `test_mynn_column nanpoints` against nan_points.c (MPAS's own phim, phih, scale_aware, get_pblh
 # from the reference objects) on NaN inputs.
@@ -31,7 +33,7 @@ mpas=$1; mmm=$2; work=$3; cpp=$4; shift 4
 [ -f "$mpas/src/core_atmosphere/physics/mpas_atmphys_driver_pbl.F" ] || { echo "FAIL: no MPAS v8.4.2 source tree at '$mpas' (CPPMPAS_MPAS_SRC)"; exit 1; }
 [ -f "$mmm/bl_mynn.F90" ] || { echo "FAIL: no MMM-physics a4baf7f tree at '$mmm' (CPPMPAS_MMM_PHYSICS)"; exit 1; }
 here=$(dirname "$(realpath "$0")")
-cases=${*:-"1:55:3:1:0:0:1:1:1:1:240000 2:55:3:2:0:0:1:1:1:1:240000 3:55:3:3:0:0:0:0:1:1:240000 7:55:3:4:0:0:1:1:1:1:240000 64:55:3:5:0:0:1:1:1:1:240000 64:41:3:6:0:0:2:1:1:1:240000 63:56:3:7:0:0:1:0:1:1:240000 9:55:2:8:1:0:1:1:1:1:240000 16:55:2:9:0:1:1:1:1:1:240000 24:55:3:10:0:0:1:1:1:1:3000 8:41:2:11:0:0:0:1:0:0:240000 33:56:2:12:1:0:1:1:1:1:12000 24:55:2:13:0:0:1:1:1:1:500 16:100:2:14:0:0:1:1:1:1:240000 16:55:3:15:0:0:1:1:1:1:240000:L 16:55:3:16:0:0:1:1:1:1:240000:P 16:55:3:17:0:0:1:1:1:1:3000:M 16:55:3:18:0:0:1:1:1:1:12000:B 16:55:3:19:0:0:1:1:1:1:3000:C 5:55:3:20:0:0:1:1:1:1:240000:D 9:55:2:21:1:0:1:1:1:1:240000:T 1:55:3:31:0:0:1:1:1:1:240000:0:1 7:55:3:32:0:0:1:1:1:1:240000:0:1 19:55:3:33:0:0:1:1:1:1:240000:0:1 64:56:3:34:0:0:1:0:1:1:3000:0:1 9:55:2:35:1:0:1:1:1:1:240000:0:1 24:55:2:36:0:0:0:1:1:1:12000:0:1 16:55:3:37:0:0:1:1:1:1:240000:L:1 16:55:3:38:0:0:1:1:1:1:240000:P:1 16:55:3:39:0:0:1:1:1:1:3000:M:1 16:55:3:40:0:0:1:1:1:1:12000:B:1 16:55:3:41:0:0:1:1:1:1:3000:C:1 9:55:2:42:1:0:1:1:1:1:240000:T:1 512:55:6:50:1:0:1:1:1:1:240000 512:55:6:51:1:0:1:1:1:1:240000 40:55:3:60:0:0:1:1:1:1:240000:0:0:N0 33:56:2:61:1:0:1:1:1:1:12000:0:0:N5 21:55:3:62:0:0:0:1:1:1:3000:0:0:N11 24:55:3:63:0:0:1:1:1:1:240000:0:0:Z0"}
+cases=${*:-"1:55:3:1:0:0:1:1:1:1:240000 2:55:3:2:0:0:1:1:1:1:240000 3:55:3:3:0:0:0:0:1:1:240000 7:55:3:4:0:0:1:1:1:1:240000 64:55:3:5:0:0:1:1:1:1:240000 64:41:3:6:0:0:2:1:1:1:240000 63:56:3:7:0:0:1:0:1:1:240000 9:55:2:8:1:0:1:1:1:1:240000 16:55:2:9:0:1:1:1:1:1:240000 24:55:3:10:0:0:1:1:1:1:3000 8:41:2:11:0:0:0:1:0:0:240000 33:56:2:12:1:0:1:1:1:1:12000 24:55:2:13:0:0:1:1:1:1:500 16:100:2:14:0:0:1:1:1:1:240000 16:55:3:15:0:0:1:1:1:1:240000:L 16:55:3:16:0:0:1:1:1:1:240000:P 16:55:3:17:0:0:1:1:1:1:3000:M 16:55:3:18:0:0:1:1:1:1:12000:B 16:55:3:19:0:0:1:1:1:1:3000:C 5:55:3:20:0:0:1:1:1:1:240000:D 9:55:2:21:1:0:1:1:1:1:240000:T 1:55:3:31:0:0:1:1:1:1:240000:0:1 7:55:3:32:0:0:1:1:1:1:240000:0:1 19:55:3:33:0:0:1:1:1:1:240000:0:1 64:56:3:34:0:0:1:0:1:1:3000:0:1 9:55:2:35:1:0:1:1:1:1:240000:0:1 24:55:2:36:0:0:0:1:1:1:12000:0:1 16:55:3:37:0:0:1:1:1:1:240000:L:1 16:55:3:38:0:0:1:1:1:1:240000:P:1 16:55:3:39:0:0:1:1:1:1:3000:M:1 16:55:3:40:0:0:1:1:1:1:12000:B:1 16:55:3:41:0:0:1:1:1:1:3000:C:1 9:55:2:42:1:0:1:1:1:1:240000:T:1 512:55:6:50:1:0:1:1:1:1:240000 512:55:6:51:1:0:1:1:1:1:240000 40:55:3:60:1:0:1:1:1:1:240000:0:0:N0 33:56:2:61:1:0:1:1:1:1:12000:0:0:N5 21:55:3:62:0:0:0:1:1:1:3000:0:0:N11 24:55:3:63:1:0:1:1:1:1:240000:0:0:Z0 48:55:3:64:1:0:1:1:1:1:240000:tkebudget=1:0:N3 40:55:3:66:1:0:1:1:1:1:12000:B:0:Z5"}
 mkdir -p "$work"
 # CPPMPAS_COLUMN_FP32=1: the FP32 check (MPAS PRECISION=single: build_ref.sh single, binary32 in.bin / out.bin,
 # test_mynn_column of cppmpas_fp32)
@@ -48,7 +50,9 @@ rm -f "$work/nan_points_ref" "$work/np_ref.txt" "$work/np_cpp.txt"
 if ${CC:-cc} -O1 $np_def -o "$work/nan_points_ref" "$here/nan_points.c" "$work/ref/bl_mynn_subroutines.o" \
     "$work/ref/mynn_shared.o" "$work/ref/ccpp_kind_types.o" -lgfortran -lm > "$work/nan_points_build.log" 2>&1 &&
    "$work/nan_points_ref" > "$work/np_ref.txt" && "$cpp" nanpoints > "$work/np_cpp.txt" && [ -s "$work/np_ref.txt" ]; then
-  if cmp -s "$work/np_ref.txt" "$work/np_cpp.txt"; then
+  if [ "$(wc -l < "$work/np_ref.txt")" -ne 44 ]; then
+    echo "FAIL: nan points: $(wc -l < "$work/np_ref.txt") lines, 44 expected"; rc=1
+  elif cmp -s "$work/np_ref.txt" "$work/np_cpp.txt"; then
     echo "nan points: $(wc -l < "$work/np_ref.txt") values IDENTICAL"
   else
     diff "$work/np_ref.txt" "$work/np_cpp.txt" | head -20; echo "FAIL: nan points differ"; rc=1

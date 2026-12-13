@@ -10,7 +10,11 @@ only between separators and a path such as -I/x/Ofast_y is not one). Each CUDA_F
 '--fmad=false --ftz=false --prec-div=true --prec-sqrt=true -Xcompiler=-ffp-contract=off', after '-O3 -DNDEBUG'
 when the line has them. A missing or empty file, or a file with no CUDA_FLAGS line, is a failure.
 
-usage: check_cuda_flags.py <REGEX> <flags.make>...
+With --release-flags=F (the build's cached CMAKE_CUDA_FLAGS_RELEASE in a Release build), each CUDA_FLAGS line must
+also hold F, before the strict flags: a project line that replaced the Release flags (dropping CMake's -DNDEBUG or
+the user's) leaves no refused flag behind, but not F.
+
+usage: check_cuda_flags.py <REGEX> [--release-flags=F] <flags.make>...
 """
 import re
 import sys
@@ -29,8 +33,14 @@ def main():
     except re.error as exc:
         print(f"FAIL the refused-flag pattern does not compile: {exc}")
         return 2
+    files, release = sys.argv[2:], None
+    if files and files[0].startswith("--release-flags="):
+        release = files.pop(0)[len("--release-flags="):].strip() or None
+    if not files:
+        print("FAIL no flags.make given")
+        return 2
     bad = 0
-    for f in map(Path, sys.argv[2:]):
+    for f in map(Path, files):
         if not f.is_file() or f.stat().st_size == 0:
             print(f"FAIL {f}: missing or empty")
             bad += 1
@@ -53,6 +63,9 @@ def main():
                     bad += 1
                 elif "-O3 -DNDEBUG" in rhs and rhs.find("-O3 -DNDEBUG") > i:
                     print(f"FAIL {f}:{no}: the strict flags come before -O3 -DNDEBUG")
+                    bad += 1
+                elif release and (f" {release} " not in f" {rhs} " or f" {rhs} ".find(f" {release} ") > i + 1):
+                    print(f"FAIL {f}:{no}: CUDA_FLAGS lacks the Release flags '{release}' before the strict flags")
                     bad += 1
         if ncuda == 0:
             print(f"FAIL {f}: no CUDA_FLAGS line")

@@ -81,7 +81,9 @@ GPU_MUTATIONS = [
     # the Release CUDA flags overwritten (the user's CMAKE_CUDA_FLAGS_RELEASE and CMake's -DNDEBUG dropped): no refused
     # flag appears and the strict flags stay last, so cmake_cuda_strict_flags_last passes it (the 1.2 GPU proof);
     # unit_cmake_flag_vars refuses any write of a CMAKE_<LANG>_FLAGS variable in the project's CMake files, in every
-    # build (tests/check_cmake_flag_vars.py; also mutant 1356 of tests/mutation_check.py, on the CPU CI)
+    # build (tests/check_cmake_flag_vars.py; also mutant 1356 of tests/mutation_check.py, on the CPU CI). Since the
+    # OPM127 review a CUDA configure refuses it too (cppmpas_check_fp_variables: the variable differs from its cache
+    # entry), and cmake_cuda_strict_flags_last checks the cached Release flags: here it does not configure.
     (CM, "  enable_language(CUDA)\n", "  enable_language(CUDA)\n  set(CMAKE_CUDA_FLAGS_RELEASE \"-O3\")\n",
      ["unit_cmake_flag_vars"]),
     # host fast-math through -Xcompiler not refused

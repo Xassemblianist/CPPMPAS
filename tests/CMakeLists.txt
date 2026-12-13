@@ -51,6 +51,21 @@ endforeach()
 # compile options after them): a set(CMAKE_CUDA_FLAGS_RELEASE ...) in the CUDA branch holds no refused flag for the
 # checks of the values to see, and runs only in a CUDA build; this scan of the source runs in every build
 add_test(NAME unit_cmake_flag_vars COMMAND ${PY} ${T}/check_cmake_flag_vars.py ${CMAKE_SOURCE_DIR})
+add_test(NAME unit_cmake_flag_vars_selftest COMMAND ${PY} ${T}/check_cmake_flag_vars.py --selftest)
+# and at configure time (top-level CMakeLists.txt cppmpas_check_fp_variables): a flag variable whose value in the
+# project's scope differs from its cache entry is refused, whatever wrote it (here a CMAKE_PROJECT_INCLUDE file)
+add_test(NAME cmake_flag_vars_shadow COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/cmake_shadow'; mkdir -p '${W}/cmake_shadow' && echo 'set(CMAKE_CXX_FLAGS_RELEASE \"-O2\")' > '${W}/cmake_shadow/inc.cmake' && out=$(${CMAKE_COMMAND} -S '${CMAKE_SOURCE_DIR}' -B '${W}/cmake_shadow/b' -DCMAKE_BUILD_TYPE=Release '-DCMAKE_PROJECT_INCLUDE=${W}/cmake_shadow/inc.cmake' 2>&1); rc=$?; rm -rf '${W}/cmake_shadow'; echo \"$out\" | tail -5; [ $rc -ne 0 ] && echo \"$out\" | tr -s '\\n ' '  ' | grep -q 'CMAKE_CXX_FLAGS_RELEASE is .-O2. here but'")
+set_tests_properties(cmake_flag_vars_shadow PROPERTIES FIXTURES_REQUIRED work_dir)
+# MYNN's destination-ordered mul_dst / add_dst (physics/bl_mynn.hpp): a * b and a + b on finite operands, the first
+# operand's NaN of two, phim / phih's NaN as MPAS's, in GCC's AT&T and Intel assembler dialects (tests/test_mynn_dst.cpp)
+add_executable(test_mynn_dst test_mynn_dst.cpp)
+target_link_libraries(test_mynn_dst PRIVATE cppmpas)
+add_test(NAME unit_mynn_dst_order COMMAND test_mynn_dst)
+add_executable(test_mynn_dst_intel test_mynn_dst.cpp)
+target_link_libraries(test_mynn_dst_intel PRIVATE cppmpas)
+target_compile_options(test_mynn_dst_intel PRIVATE -masm=intel)
+add_test(NAME unit_mynn_dst_order_intel COMMAND test_mynn_dst_intel)
 # every flag that changes results, in every place a flag comes from (CMAKE_<LANG>_FLAGS of every configuration, the
 # CUDA flags without a CUDA build, the linker flags, the environment, a directory, a target, a source file), each
 # refused with its name, and look-alike flags (-fno-fast-math, --fmad=false, ...) accepted (tests/check_fp_flags.py)
@@ -2369,7 +2384,14 @@ if(CPPMPAS_ENABLE_CUDA)
       list(APPEND _flags_files ${CMAKE_BINARY_DIR}/CMakeFiles/${_t}.dir/flags.make)
     endif()
   endforeach()
-  add_test(NAME cmake_cuda_strict_flags_last COMMAND ${PY} ${T}/check_cuda_flags.py "${_cppmpas_fp_bad}" ${_flags_files})
+  # with the Release flags the cache holds (CMake's -O3 -DNDEBUG or the user's): every CUDA_FLAGS line must carry
+  # them, so a project line that replaced them (a set(CMAKE_CUDA_FLAGS_RELEASE ..)) fails here too
+  set(_rel "")
+  if(CMAKE_BUILD_TYPE STREQUAL "Release")
+    set(_rel "$CACHE{CMAKE_CUDA_FLAGS_RELEASE}")
+  endif()
+  add_test(NAME cmake_cuda_strict_flags_last COMMAND ${PY} ${T}/check_cuda_flags.py "${_cppmpas_fp_bad}"
+    "--release-flags=${_rel}" ${_flags_files})
   set_tests_properties(cmake_cuda_strict_flags_last PROPERTIES LABELS gpu)
 else()
   add_test(NAME gpu_backend COMMAND ${GPU} device)
@@ -4015,3 +4037,6 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/mpi_gpu.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/fp32_mpi.cmake)
 # the column work budget: the buffer storage of the kernels with large frames, chunked launches (core/column_work.hpp)
 include(${CMAKE_CURRENT_SOURCE_DIR}/column_budget.cmake)
+
+# the flag variables of this directory's scope (cppmpas_check_fp_variables: also none set here)
+cppmpas_check_fp_variables()

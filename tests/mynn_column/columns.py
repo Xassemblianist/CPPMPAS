@@ -332,7 +332,7 @@ def make(path, nC, nV, nsteps, seed, restart, dacyc, cu, radt, scaleaware, dheat
     north = rng.normal(size=(nCt + 1, 3))
     north -= (north * east).sum(1, keepdims=True) * east
     north /= np.linalg.norm(north, axis=1, keepdims=True)
-    inject(inj, nC, nV, f, sc, d1, st)
+    inject(inj, nC, nV, f, sc, d1, st, restart)
     with open(path, "wb") as o:
         put(o, "hdr", np.array([nC, nCt, nEs, nE, nV, nsteps, restart, dacyc, cu, radt, scaleaware, dheat] + mynn_ints,
                                dtype=np.int32), kind=1)
@@ -394,7 +394,7 @@ def make(path, nC, nV, nsteps, seed, restart, dacyc, cu, radt, scaleaware, dheat
 
 
 # NaN and signed-zero inputs (the case field inj): N<k> puts a quiet NaN, Z<k> a -0.0, into one input of each cell:
-# field INJ_FIELDS[(c + k) % len] of cell c, at level (7 c + 3 k) % nV for a level field. The NaN's sign alternates with
+# field INJ_FIELDS[(c + k) % len] of cell c (the MYNN state fields only with a restart), at level (13 c + 3 k) % nV. The NaN's sign alternates with
 # the cell (0x7ff8... on even cells, 0xfff8... on odd ones; 0x7fc0... / 0xffc0... in binary32). From the input on,
 # both programs carry it: each MIN / MAX on its way returns the operand the compiled MPAS returns (minsd / maxsd give
 # the second, source operand on a NaN or a +-0 tie), and -(a*b) and (-a)*b give NaNs of opposite signs, so the
@@ -402,22 +402,28 @@ def make(path, nC, nV, nsteps, seed, restart, dacyc, cu, radt, scaleaware, dheat
 # of each negation the NaN or the -0.0 reaches.
 INJ_FIELDS = [("st", "qke"), ("sc", 0), ("d1", "hfx"), ("st", "tsq"), ("d1", "ust"), ("st", "qsq"), ("sc", 1),
               ("st", "cov"), ("d1", "rmol"), ("st", "el_pbl"), ("d1", "wspd"), ("f", "pressure_p"), ("d1", "znt"),
-              ("st", "cldfrac_bl"), ("d1", "hpbl"), ("st", "qc_bl")]
-# Not in the list, the NaN of these still differs somewhere (open): theta_m (tsq's NaN sign at a few levels and qc_bl
-# NaN against 0.: mym_condensation's k loop has two copies in the object whose MIN / MAX orders differ, BS:2923),
-# qfx (the sign of rqcblten / rqiblten's NaN at k = 1: an addition or product of two NaNs) and, in MPAS single,
-# uReconstructZonal / Meridional (sm3d: mym_turbulence's copies of BS:1781 / 1797 / 1951-1963).
+              ("st", "cldfrac_bl"), ("d1", "hpbl"), ("st", "qc_bl"), ("f", "uReconstructZonal"),
+              ("f", "uReconstructMeridional")]
+# Not in the list, the NaN of these still differs somewhere (open): theta_m (the sign of cov's NaN at a few levels)
+# and qfx (the sign of rqcblten / rqiblten's NaN at k = 1); both are a NaN's sign through operations whose operand
+# order the object decides, not yet located.
 
 
-def inject(inj, nC, nV, f, sc, d1, st):
+def inject(inj, nC, nV, f, sc, d1, st, restart=0):
     if inj in ("0", ""):
         return
     kind, k = inj[0], int(inj[1:] or 0)
     if kind not in "NZ":
         raise SystemExit(f"FAIL: inj '{inj}' (N<k> or Z<k>)")
+    # without a restart the first step is initflag = 1, where bl_mynn zeroes the MYNN state (BM:709-721) before
+    # anything reads it: an injection there would be lost, so such a case injects into the other inputs only
+    fields = INJ_FIELDS if restart else [x for x in INJ_FIELDS if x[0] != "st"]
+    if FP32:  # open: in MPAS single the NaN of a u / v cell reaches tend_u_phys / rublten_Edge (physics_get_tend's
+        # tend_toEdges) with another sign at some edges; MYNN's own outputs agree (sm3d: BS:1781 / 1797 / 1854)
+        fields = [x for x in fields if not str(x[1]).startswith("uReconstruct")]
     for c in range(nC):
-        grp, name = INJ_FIELDS[(c + k) % len(INJ_FIELDS)]
-        lev = (7 * c + 3 * k) % nV
+        grp, name = fields[(c + k) % len(fields)]
+        lev = (13 * c + 3 * k) % nV  # 13: prime to every nVertLevels of the cases (41, 55, 56, 100), no level aliasing
         if kind == "Z":
             v = -0.0
         else:
