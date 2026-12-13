@@ -13,8 +13,10 @@ namespace cppmpas::phys {
 
 namespace {
 CPPMPAS_HD inline real fmax0(real x) { return sel_gt(x, real(0.0)); }  // max(real(0.), x): maxsd with x as the destination
-// max(0., x) as maxsd with +0.0 as the destination and x as the (memory) source: -0.0 and NaN are kept
-CPPMPAS_HD inline real fmax0_src(real x) { return real(0.0) > x ? real(0.0) : x; }
+// max(0., x) as maxsd with +0.0 as the destination and x as the (memory) source: -0.0 and NaN are kept. Through
+// sel_gt as fmax0: the plain conditional `0 > x ? 0 : x` is what nvcc / ptxas fold into max.f64 / FMNMX on the device
+// (core/minmax.hpp), which return +0.0 for -0.0 and 0 for a NaN
+CPPMPAS_HD inline real fmax0_src(real x) { return sel_gt(real(0.0), x); }
 // CPPWRF's lane rule (CPPWRF 7fac5bf src/core/backend.hpp:197): libmvec for the pairs of i from its, the scalar
 // libm for an odd last i and a 1-trip loop
 // In the FP32 build (MPAS PRECISION=single) the same loops call libmvec's 4-lane float functions for

@@ -69,11 +69,14 @@ FP64 build does for PRECISION=double (CONSTITUTION.md). This file is the plan an
     (config_radt_cld_dcorrlen is refused there too but never reaches it alone; config_oml1d, config_urban_physics and
     the LES models are verified by RGOML, RGURB, SCLES and SCTKE); a variable-resolution mesh (meshDensity other than 1)
     without mesoscale_reference or with lateral boundaries (RGV48 / RGV48L run mesoscale_reference on x5.30210); a
-    physics suite on a mesh whose owned cells per rank (nCellsSolve; nCells on one rank) % 4 is 3, or 0 on one rank, or
-    whose nVertLevels is not 55 (the physics' 4-lane loops over a rank's owned cells are vectorised for n >= 4 with a
-    tail of n % 4 scalar cells; the references run tails of 1 (RGL, RGCPL, RGP2, ranks 0 and 1 of the x1.10242 4-rank
-    runs), 2 (RG, RGCP, RGDEF, RGDT, RGV48, rank 0 of RGLP4) and, on several ranks only, 0 (ranks 2 and 3 of the
-    x1.10242 4-rank runs); fp32_mpi_err_tail3); config_h_ScaleWithMesh with meshDensity other than 1 in the third scalar
+    physics suite on a mesh whose owned cells per rank (nCellsSolve; nCells on one rank) % 4 is not a tail a reference
+    runs with that rank count and lateral-boundary setting, or fewer than 18, or whose nVertLevels is not 55 (the
+    physics' 4-lane loops over a rank's owned cells are vectorised for n >= 4 with a tail of n % 4 scalar cells; the
+    references run: one rank 2 (RG, RGCP, RGDEF, RGDT, RGV48) and 1 with the lateral boundaries (RGL, RGCPL); 2 ranks
+    1 (RGP2, RG24P2, RGR24P2); 4 ranks 1 and 0 (the x1.10242 4-rank runs) and 2 and 1 with the lateral boundaries
+    (RGLP4, RGLRP4); atm_dycore.hpp fp32_suite_owned_cells_verified, unit_fp32_owned_cells, fp32_mpi_err_tail3,
+    fp32_mpi_err_tail2); Kessler on a mesh other than SC's owned cells % 4 = 0 with 40 levels (SC, SCP2, SCP4;
+    fp32_kessler_mesh_verified, err_fp32_kessler_levels, fp32_mpi_err_kessler_tail); config_h_ScaleWithMesh with meshDensity other than 1 in the third scalar
     tail cell of meshScalingRegionalCell (nCells % 4 = 3) or with nCells < 4 (mesh_scaling_tail_unverified).
   - check_physics_supported (mpas_atmphys_control.cpp): the physics options off RG's value that no option set
     verifies (the soundings, the ozone climatology off; config_frac_seaice and config_do_DAcycling are refused by the
@@ -195,7 +198,7 @@ constants); the remaining compile-only physics paths. FP32 breadth equal to FP64
 | --- | --- |
 | Other FP32 GPU tests on `sm_120` | Not run at `058745a` (the full set ran at `f9646d6`, before the two fixes). |
 | Variable resolution | mesoscale_reference on one rank (RGV48, RGV48L: x5.30210). Refused: other suites or none, lateral boundaries. No restart-run reference (MPAS's restart run starts the physics alarms at the restart time, so the forecast is no reference for it). |
-| Other mesh sizes with physics | Accepted for nCells % 4 = 1 or 2 with 55 levels (the cell tails the references run); refused for nCells % 4 = 0 or 3 and other level counts. |
+| Other mesh sizes with physics | Accepted per rank only for the owned-cell tails (nCellsSolve % 4) the references run with that rank count: 2 on one rank (1 with the lateral boundaries), 1 on 2 ranks, 0 or 1 on 4 ranks (1 or 2 with the lateral boundaries), at least 18 cells, 55 levels; Kessler only with tail 0 and 40 levels (SC's mesh). Everything else is refused. |
 | Scheme-off cases | RGXLW .. RGCPXLSM have FP64 references only. |
 | Options without a single reference | Refused: the soundings, the ozone climatology off, the cloud overlap, greenness, microphysics-top and `config_n_microp` options (RGOVL*, RGGRN, RGMPT, RGNMIC); RGV48 and RGV48L are in the variable-resolution row. Accepted with FP64 references only (as in FP64): RG120, RG120L, RGCP120, RGLY, RGXT, RGTHAG, RGCPTHAG. |
 | Open libmvec sites | The sites marked "open" in the table below (BEP / BEM, `init_nazdir_`, `mpas_reconstruct_1d`, the UGWP init routines): no lane rule was read for them from the single executable. |

@@ -8,9 +8,10 @@ physics options MPAS writes (input_soil_data, ..., camdim1) included; only file_
 not compared (its NetCDF type is, as tools/mpas_compare.py does). Only the reference's step.*.nc files are compared (a reference steps/ directory may also hold other
 files, such as initdump.nc). Attribute values are compared as the raw header bytes with their NetCDF type (so -0.0
 differs from +0.0, NC_FLOAT from NC_DOUBLE, and NUL bytes count). A report file left by an earlier run is deleted
-first.
+first. --first K: only the reference's first K step files (in name order: the start and the first K - 1 steps), for a
+run of K - 1 steps; N counts the variables of those files.
 
-usage: dycore_compare.py <mpas_compare.py> <reference dir> <candidate dir> <report.json> <N>
+usage: dycore_compare.py <mpas_compare.py> <reference dir> <candidate dir> <report.json> <N> [--first K]
 """
 import json
 import subprocess
@@ -22,9 +23,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import mpas_compare  # noqa: E402  (its raw header reader)
 
 
-def global_attribute_problems(ref_dir, cand_dir):
-    out = []
+def step_files(ref_dir, first=None):
     names = sorted(p.name for p in Path(ref_dir).glob("step.*.nc"))
+    return names if first is None else names[:first]
+
+
+def global_attribute_problems(ref_dir, cand_dir, first=None):
+    out = []
+    names = step_files(ref_dir, first)
     if not names:
         return ["no reference files"]
     for n in names:
@@ -62,11 +68,26 @@ def global_attribute_problems(ref_dir, cand_dir):
 
 
 def main():
-    tool, ref, cand, report, n = sys.argv[1:6]
+    args = sys.argv[1:]
+    first = None
+    if len(args) == 7 and args[5] == "--first":
+        first = int(args[6])
+        if first < 1:
+            print("--first: at least 1")
+            return 2
+        args = args[:5]
+    if len(args) != 5:
+        print(__doc__)
+        return 2
+    tool, ref, cand, report, n = args
+    names = step_files(ref, first)
+    if first is not None and len(names) != first:
+        print(f"--first {first}: the reference has {len(names)} step files")
+        return 1
     Path(report).unlink(missing_ok=True)
     with tempfile.TemporaryDirectory(dir=Path(report).parent) as steps:  # the reference's step files only
-        for f in sorted(Path(ref).glob("step.*.nc")):
-            (Path(steps) / f.name).symlink_to(f.resolve())
+        for name in names:
+            (Path(steps) / name).symlink_to((Path(ref) / name).resolve())
         r = subprocess.run([sys.executable, "-I", tool, steps, cand, "--json", report], capture_output=True, text=True)
     print(r.stdout[-4000:], r.stderr[-2000:])
     if r.returncode not in (0, 1):
@@ -80,7 +101,7 @@ def main():
     if d["compared_variables"] != int(n):
         print(f"compared {d['compared_variables']} variables, expected {n}")
         return 1
-    atts = global_attribute_problems(ref, cand)
+    atts = global_attribute_problems(ref, cand, first)
     for x in atts:
         print("GLOBAL", x)
     return 1 if other or atts else 0

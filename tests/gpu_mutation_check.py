@@ -552,12 +552,34 @@ REFUSAL_GPU_MUTATIONS = [
 ]
 
 
+# FP32 on several ranks on the GPU (tests/fp32_mpi.cmake), the review of cb9f792: 4 ranks sharing the device (the float
+# InBuffer instantiations), the device budget, the delayed halo exchange, cppmpas_fp32_mpi_gpu's host libm imports,
+# and mpas_to_physics' ni_p tail selection through sel_gt (the plain conditional on the device: FMNMX where ptxas folds
+# it, sm_120; sm_75 / sm_80 keep the setp + selp, so there it is not killed). Build with GPU_MUT_TARGETS="cppmpas_fp32_cli
+# cppmpas_fp32_gpu cppmpas_fp32_mpi cppmpas_fp32_mpi_gpu"
+FP32_MPI_DELAY = ["gpu_fp32_mpi_dycore_MWP2_async_delay", "gpu_fp32_mpi_dycore_RGP4_async_delay"]
+FP32_MPI_GPU_MUTATIONS = [
+    (BC, "  g_ranks = ranks_on_device(par::comm().local_size(), n, dev);", "  g_ranks = 1;",
+     ["gpu_fp32_mpi_dycore_RGP4_report"]),
+    (BC, "    forced = column_budget_bytes();\n    if (g_ranks > 1) share", "    forced = 0;\n    if (g_ranks > 1) share",
+     ["gpu_fp32_mpi_dycore_RGP4_budget", "gpu_fp32_dycore_RG_budget"]),
+    (HALO, '  gpu::synchronize("halo_exchange");\n', "", FP32_MPI_DELAY),
+    (CM, "      add_executable(cppmpas_fp32_mpi_gpu ${_cli_cu} $<TARGET_OBJECTS:cppmpas_par_mpi> src/core/glibc_mathf_host.cpp)",
+     "      add_executable(cppmpas_fp32_mpi_gpu ${_cli_cu} $<TARGET_OBJECTS:cppmpas_par_mpi>)", ["gpu_host_libm_fp32_mpi"]),
+    ("src/physics/mpas_atmphys_interface.cpp",
+     "CPPMPAS_HD inline real fmax0_src(real x) { return sel_gt(real(0.0), x); }",
+     dev("CPPMPAS_HD inline real fmax0_src(real x) { return sel_gt(real(0.0), x); }",
+         "CPPMPAS_HD inline real fmax0_src(real x) { return real(0.0) > x ? real(0.0) : x; }"),
+     ["gpu_no_fp_minmax_fp32"]),
+]
+
+
 def mutants():
     ms = ([m for m in GPU_MUTATIONS] + [cpu_mutant(p) + (t,) for p, t in CPU_MUTANTS] + PHYSICS_MUTATIONS +
           HARDENING_MUTATIONS + [cpu_mutant(p) + (t,) for p, t in RESTART_MUTANTS] + CP_GPU_MUTATIONS +
           PERF_GPU_MUTATIONS + ASYNC_GPU_MUTATIONS + ASYNC2_GPU_MUTATIONS + THA_GPU_MUTATIONS + CAM_GPU_MUTATIONS +
           MPI_GPU_MUTATIONS + BUDGET_GPU_MUTATIONS + FP32_GPU_MUTATIONS + CAM_VISIBLE_GPU_MUTATIONS +
-          REFUSAL_GPU_MUTATIONS)
+          REFUSAL_GPU_MUTATIONS + FP32_MPI_GPU_MUTATIONS)
     for i, m in GPU_RETARGETED.items():
         ms[i] = m
     for i, ts in GPU_TARGETS.items():
