@@ -742,7 +742,7 @@ int run(int argc, char** argv) {
     in.held = {{"ru_p", &f.ru_p}, {"rw_p", &f.rw_p}, {"rt_diabatic_tend", &f.rt_diabatic_tend},
                {"rthdynten", &f.rthdynten}, {"rtheta_pp", &f.rtheta_pp}, {"rho_pp", &f.rho_pp}};
     if (!physics && f.mp.active) in.held["rainnc"] = &f.mp.rainnc;  // Kessler's (atm_microphysics.hpp)
-    for (const auto& w : a.write_fields) (void)field_ref(in, w);  // a field without a port: refused before the run
+    for (const auto& w : a.write_fields) check_field_writable(in, w);  // a field without a port: refused before the run
     // --streams: MPAS's output streams (io/mpas_streams.hpp) written as atm_core_run writes them
     // (mpas_atm_core.F:625-919), with the namelist options as global attributes (mpas_subdriver.F:532-557)
     const bool streams_mode = !a.streams.empty();
@@ -874,14 +874,26 @@ int run(int argc, char** argv) {
         (a.steps - 1) * static_cast<long long>(dcfg.config_dt) >= 86400)
       throw Error("run: the CAM radiation with a step one day or more after the start (xtime_s modulo one day: "
                   "abstot / absnxt / emstot zeroed again) has no verified port");
-    // the calendar's year end: the monthly climatologies interpolate between December and January from the middle of
-    // December to the middle of January (monthly_interp_to_date's months 12 and 1, DT:152-225; the ozone climatology's
-    // np1 = 1, OZ:279-312 with getfactors CS:2528-2611), and the deep-soil temperature update takes its end-of-year
-    // branch on December 31 (US:554-561, ndays_accum 0 on a cold start). The physics references run in October and
-    // from February 28 to March 1, so no run takes these branches: a physics run whose times (the start to the last
-    // step's end, sampled daily) reach December 14 .. January 17 is refused
+    // the calendar's year end. No physics reference reaches it (they run in October, and from February 28 to March 1),
+    // so none takes MPAS's December-January branches, which the port has statement by statement:
+    //  - monthly_interp_to_date (DT:152-225; at every green alarm, the first at the start, MG:550-552) interpolates
+    //    between months 12 and 1 for a date after middle(12) or not after middle(1): December 16 .. January 15;
+    //  - the RRTMG ozone climatology (OZ:279-312 with getfactors CS:2528-2611) and CAM's (RC:937-974) take np1 = 1
+    //    for intjulian = julday + 1 below 16 or from 350: December 16 (December 15 in a leap year, whose December 31
+    //    wraps to day 1 by mod(ijul, 365)) .. January 15 23:59:59;
+    //  - CAM's aerosols (get_aerosol, RC:1043-1103: Mid(1) = 16.5, Mid(12) = 350.5): December 16 12:00 (December 15
+    //    12:00 in a leap year) .. January 16 11:59:59;
+    //  - the deep-soil temperature (config_deepsoiltemp_update, US:533-562) takes its end-of-year branch only at an
+    //    end-of-day step that lies in the last dt / 2 of December 31 (yrday - julian <= 1 there and nowhere else; a
+    //    step at 24:00 is January 1's 00:00, which takes the other branch), and a cold start dividing by ndays_accum
+    //    = 0 there gives NaN (IN:383-389): a run whose steps are whole multiples of a dt dividing a day from 00:00
+    //    never reaches it.
+    // The union is December 15 00:00 .. January 16 11:59:59; the refused window, December 14 .. January 17, keeps a
+    // day on each side. Physics reads the date at physics_core_init (the start) and at each step's
+    // physics_timetracker (the step's start, (n - 1) dt); the last step's end is only written. A physics run whose
+    // physics times (the start, then every day up to the last step's start) reach the window is refused
     if (physics) {
-      const long long last = std::max<long long>(a.steps, 0) * static_cast<long long>(dcfg.config_dt);
+      const long long last = std::max<long long>(a.steps - 1, 0) * static_cast<long long>(dcfg.config_dt);
       for (long long t = 0;; t = std::min(t + 86400, last)) {
         const std::string ts = add_seconds(start, t);
         const int month = std::stoi(ts.substr(5, 2)), day = std::stoi(ts.substr(8, 2));

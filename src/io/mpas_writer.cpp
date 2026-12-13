@@ -25,7 +25,10 @@ Element element_of(const std::string& d) {
   return Element::Vertex;
 }
 
-std::size_t file_dim(const Mesh& m, const std::string& d) {
+constexpr std::size_t kUnhandledDim = static_cast<std::size_t>(-1);
+
+// the length of a dimension in the written file; kUnhandledDim: a dimension the writer does not handle
+std::size_t file_dim_or_unhandled(const Mesh& m, const std::string& d) {
   if (d == "nCells") return m.nCellsFile();
   if (d == "nEdges") return m.nEdgesFile();
   if (d == "nVertices") return m.nVerticesFile();
@@ -42,7 +45,13 @@ std::size_t file_dim(const Mesh& m, const std::string& d) {
   if (d == "THREE") return 3;
   if (d == "TWENTYONE") return 21;
   if (const auto it = m.extra_dims.find(d); it != m.extra_dims.end()) return it->second;
-  throw Error("dimension '" + d + "' is not handled by CPPMPAS");
+  return kUnhandledDim;
+}
+
+std::size_t file_dim(const Mesh& m, const std::string& d) {
+  const std::size_t n = file_dim_or_unhandled(m, d);
+  if (n == kUnhandledDim) throw Error("dimension '" + d + "' is not handled by CPPMPAS");
+  return n;
 }
 
 std::vector<std::string> file_dims(const RegistryVar& rv) {
@@ -317,6 +326,8 @@ std::vector<FieldAtt> field_atts(const MpasInput& in, const std::string& n, cons
 }
 
 }  // namespace
+
+bool writer_handles_dim(const Mesh& m, const std::string& d) { return file_dim_or_unhandled(m, d) != kUnhandledDim; }
 
 void write_round_trip(MpasInput& in, const std::string& path, std::vector<std::string> fields) {
   if (par::size() > 1) throw Error("round trip: a multi-rank run writes history streams only (not ported)");

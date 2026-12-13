@@ -65,8 +65,9 @@ struct FieldRef {
   int scalar_slot = 0;  // > 0: constituent of State::scalars
 };
 FieldRef field_ref(MpasInput& in, const std::string& name);  // throws Error for a field CPPMPAS does not handle
-// The refusals of field_ref (a field without a port, a pool field outside MPAS's default streams that no port holds,
-// a persistence="scratch" field) without allocating anything: for the field lists of a run before it starts
+// The refusals of field_ref (a field without a port, a pool field outside MPAS's default streams that no port of the
+// run allocated before it, a persistence="scratch" field, a diagnostic without a port) without allocating anything,
+// and a field with a dimension the writer does not define: for the field lists of a run before it starts
 void check_field_writable(MpasInput& in, const std::string& name);
 // Reads the Registry field `name` of a file opened by the reader into a with MPAS's memory extents and local order
 // (the Registry default in the garbage element), checking its type and dimensions; the record is the file's only one.

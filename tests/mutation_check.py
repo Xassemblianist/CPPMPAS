@@ -4317,5 +4317,34 @@ MUTATIONS += [
      "      if (false)\n        throw Error(\"run: mp_thompson_aerosols with the init's GOCART", ["err_fp32_gocart"]),
 ]
 
+# output fields (io/mpas_reader.cpp field_ref / check_field_writable): the pool fields a port holds are those the
+# run's ports allocate before the run (physics_register_pool_fields; port_pool_field's hand list is gone), the
+# diagnostics without a port are refused before the run (tend_u_phys and dtheta_dt_mp included), a dimension no file
+# has (LATS) is refused before the run, an input field the file lacks keeps its Registry default (soilcomp), a
+# var_array other than scalars is refused with its reason, and the year-end window ends at the last step's start.
+# Stale fragments of this change (their lines moved or changed): 475 (--write-fields check, now
+# check_field_writable), 856 (snowh, now in sfclayer_pool_views), 1312 and 1351 (port_pool_field), 1313 (the scratch
+# check, now before the pools); the first, third and fourth entries below take over 475, 1312 and 1313
+MUTATIONS += [
+    ("tools/cppmpas.cpp", "    for (const auto& w : a.write_fields) check_field_writable(in, w);", "",
+     ["err_write_fields_ngw_dims", "err_dycore_write_fields"]),
+    ("src/physics/mpas_atmphys_driver.cpp", '    q.snowh = cv(p.R("snowh"));', '    q.snowh = cv(p.R("snow"));',
+     ["dycore_RGCP_step1_qv"]),
+    ("src/io/mpas_reader.cpp", "      if (!in_default_streams(name))\n", "      if (false)\n",
+     ["err_write_fields_unheld", "err_stream_field_unheld"]),
+    ("src/io/mpas_reader.cpp", "  if (is_scratch_var(name))\n", "  if (false)\n", ["err_write_fields_scratch"]),
+    ("src/physics/mpas_atmphys_driver.cpp", "  physics_register_pool_fields(r, m, s, d, p);\n", "",
+     ["write_fields_port_pool"]),
+    ("src/io/mpas_reader.cpp", "  if (const char* why = diag::unported_diagnostic_field(name))\n",
+     "  if (const char* why = nullptr)\n", ["err_write_fields_pv_budget", "err_write_fields_tend_u_phys"]),
+    ("src/io/mpas_reader.cpp", "      if (!writer_handles_dim(in.mesh, d))\n", "      if (false)\n",
+     ["err_write_fields_ngw_dims"]),
+    ("src/io/mpas_reader.cpp", "      if (dims_known) {\n", "      if (false) {\n", ["dycore_RGNMP_soil_absent"]),
+    ("src/io/mpas_streams.cpp", "            if (v.array == f)\n", "            if (false)\n",
+     ["err_stream_var_array_aerosols"]),
+    ("tools/cppmpas.cpp", "std::max<long long>(a.steps - 1, 0)", "std::max<long long>(a.steps, 0)",
+     ["physics_year_end_last_step"]),
+]
+
 if __name__ == "__main__":
     raise SystemExit(main())

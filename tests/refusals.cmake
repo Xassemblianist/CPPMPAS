@@ -49,12 +49,32 @@ add_test(NAME write_fields_port_pool COMMAND ${CMAKE_COMMAND} -E env sh -c
 set_tests_properties(write_fields_port_pool PROPERTIES FIXTURES_REQUIRED inputs)
 cppmpas_refusal(write_fields_scratch
   "${EXPECT_S} \"variable 'tend_ru_physics' has persistence=\\\"scratch\\\"\" '${EXE}' run '${REF_RG}/init/x1.10242.init.nc' \"$d/out\" --namelist '${REF_RG}/steps/namelist.atmosphere' ${RG_ARGS} --steps 0 --every 0 --write-at 0 --write-fields tend_ru_physics")
+# the diagnostics without a port (core_atmosphere/diagnostics/mpas_atm_diagnostics.hpp unported_diagnostic_field),
+# refused before the run although a physics port keeps the field in the pools: dtheta_dt_mp, whose writing makes MPAS
+# run the PV budget (mpas_pv_diagnostics.F:123-125, 147-149), and tend_u_phys at a step after the start (the budget
+# changes it in place; no reference writes it), where the step file of step 0 would otherwise be written first
+cppmpas_refusal(write_fields_pv_budget
+  "${EXPECT_S} \"variable 'dtheta_dt_mp': writing it makes MPAS run pv_diagnostics_compute's\" '${EXE}' run '${REF_RG}/init/x1.10242.init.nc' \"$d/out\" --namelist '${REF_RG}/steps/namelist.atmosphere' ${RG_ARGS} --steps 0 --every 0 --write-at 0 --write-fields u,dtheta_dt_mp")
+cppmpas_refusal(write_fields_tend_u_phys
+  "${EXPECT_S} \"variable 'tend_u_phys': no reference writes it\" '${EXE}' run '${REF_RG}/init/x1.10242.init.nc' \"$d/out\" --namelist '${REF_RG}/steps/namelist.atmosphere' ${RG_ARGS} --steps 1 --every 1 --write-at 1 --write-fields u,tend_u_phys && entries=$(ls -A \"$d/out\") && test -z \"$entries\"")
+# a pool field with a dimension no written file has (RGNGW's LATS: ngw_input's lat, read from ugwp_limb_tau.nc by
+# ugwp_physics_init): refused before the run, not when its file is written (io/mpas_reader.hpp check_field_writable)
+cppmpas_refusal(write_fields_ngw_dims
+  "${EXPECT_S} \"variable 'LATS' has the dimension 'lat', which CPPMPAS writes in no file\" '${EXE}' run '${REF_RGNGW}/init/x1.10242.init.nc' \"$d/out\" --namelist '${REF_RGNGW}/steps/namelist.atmosphere' ${RG_ARGS} --steps 0 --every 0 --write-at 0 --write-fields u,LATS --ugwp-streams '${REF_RGNGW}/steps/streams.atmosphere' --ugwp-oro-dir '${REF_RGNGW}/init' --ugwp-ngw-dir '${REF_RGNGW}/package' && entries=$(ls -A \"$d/out\") && test -z \"$entries\"")
+# a var_array other than scalars in a stream (aerosols, Registry.xml:1752-1790): refused with its reason
+cppmpas_refusal(stream_var_array_aerosols
+  "cp '${REF_RG}/forecast/'stream_list.* \"$d/\" && sed 's|</streams>|<stream name=\"extra\" type=\"output\" filename_template=\"extra.$Y-$M-$D_$h.$m.$s.nc\" output_interval=\"0_00:10:00\"><var_array name=\"aerosols\"/></stream>\\n</streams>|' '${REF_RG}/forecast/streams.atmosphere' > \"$d/streams.atmosphere\" && grep -q 'name=\"aerosols\"' \"$d/streams.atmosphere\" && ${EDIT_NML_RS} '${REF_RG}/forecast/namelist.atmosphere' \"$d/namelist.atmosphere\" nhyd_model config_run_duration \"'0_00:10:00'\" && ${EXPECT_S} \"streams: the var_array 'aerosols' of stream 'extra' has no verified port\" '${EXE}' run '${REF_RG}/init/x1.10242.init.nc' \"$d/out\" --namelist \"$d/namelist.atmosphere\" --streams \"$d/streams.atmosphere\" ${RG_ARGS} --every 0 && entries=$(ls -A \"$d/out\") && test -z \"$entries\"")
 # a stream added to the forecast's streams.atmosphere that names cqu: refused before any file is written
 cppmpas_refusal(stream_field_unheld
   "cp '${REF_RG}/forecast/'stream_list.* \"$d/\" && sed 's|</streams>|<stream name=\"extra\" type=\"output\" filename_template=\"extra.$Y-$M-$D_$h.$m.$s.nc\" output_interval=\"0_00:10:00\"><var name=\"cqu\"/></stream>\\n</streams>|' '${REF_RG}/forecast/streams.atmosphere' > \"$d/streams.atmosphere\" && grep -q 'name=\"cqu\"' \"$d/streams.atmosphere\" && ${EDIT_NML_RS} '${REF_RG}/forecast/namelist.atmosphere' \"$d/namelist.atmosphere\" nhyd_model config_run_duration \"'0_00:10:00'\" && ${EXPECT_S} \"variable 'cqu' (var_struct diag) is in none of MPAS's default streams and no port holds it\" '${EXE}' run '${REF_RG}/init/x1.10242.init.nc' \"$d/out\" --namelist \"$d/namelist.atmosphere\" --streams \"$d/streams.atmosphere\" ${RG_ARGS} --every 0 && entries=$(ls -A \"$d/out\") && test -z \"$entries\"")
 # the calendar's year end: RG's init and steps namelist moved to December 20
 cppmpas_refusal(physics_year_end
   "${EDIT_INIT_S} '${REF_RG}/init/x1.10242.init.nc' \"$d/init.nc\" text xtime 2026-12-20_00:00:00 && sed 's/2026-10-12_00:00:00/2026-12-20_00:00:00/' '${REF_RG}/steps/namelist.atmosphere' > \"$d/nml\" && grep -q 2026-12-20 \"$d/nml\" && ${EXPECT_S} \"a physics run that reaches 2026-12-20_00:00:00 (December 14 .. January 17\" '${EXE}' run \"$d/init.nc\" \"$d/out\" --namelist \"$d/nml\" ${RG_ARGS} --steps 1 --every 0")
+# the window counts the times physics reads the date (the start, each step's start), not the last step's end: RG's
+# init and steps namelist moved to December 13 23:48, one step (physics at 23:48; the run ends on December 14 00:00)
+add_test(NAME physics_year_end_last_step COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "set -e; d='${W}/physics_year_end_last_step'; rm -rf \"$d\"; mkdir -p \"$d/out\"; ${EDIT_INIT_S} '${REF_RG}/init/x1.10242.init.nc' \"$d/init.nc\" text xtime 2026-12-13_23:48:00 && sed 's/2026-10-12_00:00:00/2026-12-13_23:48:00/' '${REF_RG}/steps/namelist.atmosphere' > \"$d/nml\" && grep -q 2026-12-13_23:48:00 \"$d/nml\" && '${EXE}' run \"$d/init.nc\" \"$d/out\" --namelist \"$d/nml\" ${RG_ARGS} --steps 1 --every 1 && test -s \"$d/out/step.2026-12-14_00.00.00.nc\"")
+set_tests_properties(physics_year_end_last_step PROPERTIES FIXTURES_REQUIRED inputs)
 # the non-stationary drag's day table (RGNGW): ugwp_limb_tau.nc with DAYS + 300 (October 12 lies before DAYS(1)) and
 # with DAYS - 300 (after the last DAYS)
 foreach(spec "ngw_days|300" "ngw_days_after|-300")
@@ -107,3 +127,15 @@ add_test(NAME dycore_RGR_field_atts COMMAND ${CMAKE_COMMAND} -E env sh -c
 cppmpas_refusal(field_atts_numeric
   "${FATTS_S} numeric '${RST_MW}' \"$d/restart.0000-01-01_00.30.06.nc\" u units && ${EXPECT_S} \"attribute u:units of the input file is not text (the Registry's is): no verified port\" '${EXE}' run \"$d/restart.0000-01-01_00.30.06.nc\" \"$d/out\" --namelist '${NML_RST_MW}' --steps 0 --every 0 --write-at 0 --write-fields u")
 set_tests_properties(dycore_MW_field_atts dycore_RGR_field_atts PROPERTIES FIXTURES_REQUIRED work_dir TIMEOUT 1800)
+
+# Noah-MP's soil composition absent from the init file (RGNMP's init without soilcomp and soilcl1-4, which
+# config_noahmp_iopt_soil = 1 reads nowhere, mpas_atmphys_lsm_noahmpinit.F:309-320): MPAS warns, keeps the fields its
+# sf_noahmp_in package allocated at their Registry default 0 and writes them in the restart stream. RGNMP's forecast
+# streams and namelist cut to two steps (24 min, the checkpoint at 00:24): the run is not refused and the checkpoint
+# holds +0 for the five fields (io/mpas_reader.cpp read_stream_pools)
+set(DROP ${Python3_EXECUTABLE} -I ${T}/drop_fields.py)
+string(REPLACE ";" " " DROP_S "${DROP}")
+set(_r ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgnmp-001/RGNMP)
+add_test(NAME dycore_RGNMP_soil_absent COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "set -e; d='${W}/dycore_RGNMP_soil_absent'; rm -rf \"$d\"; mkdir -p \"$d/out\"; { cp '${_r}/forecast/'stream_list.* \"$d/\" 2> /dev/null || true; }; sed '/name=\"restart\"/,/>/s/output_interval=\"[^\"]*\"/output_interval=\"00:24:00\"/' '${_r}/forecast/streams.atmosphere' > \"$d/streams.atmosphere\"; grep -q 'output_interval=\"00:24:00\"' \"$d/streams.atmosphere\"; sed \"s/config_run_duration = .*/config_run_duration = '0_00:24:00'/\" '${_r}/forecast/namelist.atmosphere' > \"$d/namelist.atmosphere\"; grep -q \"config_run_duration = '0_00:24:00'\" \"$d/namelist.atmosphere\"; ${DROP_S} drop '${_r}/init/x1.10242.init.nc' \"$d/x1.10242.init.nc\" soilcomp,soilcl1,soilcl2,soilcl3,soilcl4; '${EXE}' run \"$d/x1.10242.init.nc\" \"$d/out\" --namelist \"$d/namelist.atmosphere\" --streams \"$d/streams.atmosphere\" --every 0 --scalars qv,qc,qr,qi,qs,qg --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'; ${DROP_S} zero \"$d/out/restart.2026-10-12_00.24.00.nc\" soilcomp,soilcl1,soilcl2,soilcl3,soilcl4")
+set_tests_properties(dycore_RGNMP_soil_absent PROPERTIES FIXTURES_REQUIRED work_dir TIMEOUT 1800)

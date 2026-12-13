@@ -38,4 +38,8 @@ struct HistoryOptions {
 void write_history(MpasInput& in, const std::string& path, const std::vector<std::string>& fields,
                    const HistoryOptions& opt = {});
 
+// A dimension the writer defines in a file (the mesh's, the fixed ones and the input's extra dimensions): a field with
+// another one is refused before a run writes it (check_field_writable)
+bool writer_handles_dim(const Mesh& m, const std::string& d);
+
 }  // namespace cppmpas

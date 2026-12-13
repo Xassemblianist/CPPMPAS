@@ -247,6 +247,9 @@ int main(int argc, char** argv) {
     expect(throws_with([&] { (void)registry_var("notavar"); }, undefined), "registry_var of an undefined name");
     expect(throws_with([&] { (void)field_ref(in, "notavar"); }, undefined), "field_ref of an undefined name");
     expect(throws_with([&] { (void)field_ref(in, "relhum"); }, "has no CPPMPAS port"), "field_ref of an unported name");
+    // a mesh field no reader holds (east: the physics' Registry pools only) meets the last refusal
+    expect(throws_with([&] { (void)field_ref(in, "east"); }, "has no CPPMPAS port (not read or written)"),
+           "field_ref of an unread mesh field");
   }
 
   if (fails == 0) std::printf("OK io/core unit test\n");

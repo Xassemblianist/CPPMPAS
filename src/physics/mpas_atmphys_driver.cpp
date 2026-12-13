@@ -252,7 +252,7 @@ FView<const real> sv(const WorkArray& a) {
   return FView<const real>{a.data(), static_cast<int>(a.size()), 1, 1};
 }
 
-ConvectionPools convection_pools(PhysicsRun& r, const Mesh& m, RegistryPools& p, const DycorePhysicsArrays& a) {
+ConvectionPools convection_pools(PhysicsRun& r, const Mesh& m, RegistryPools& p) {
   ConvectionPools q;
   q.nVertLevels = m.nVertLevels;
   q.convection_scheme = r.cfg.config_convection_scheme;
@@ -271,7 +271,6 @@ ConvectionPools convection_pools(PhysicsRun& r, const Mesh& m, RegistryPools& p,
   // rqvdynten, rucuten, rvcuten: cu_grell_freitas_in / cu_ntiedtke_in (Registry.xml), not Kain-Fritsch's
   if (!kf) q.rqvdynten = cv(p.R("rqvdynten"));
   q.rqvblten = cv(p.R("rqvblten"));
-  q.rthdynten = cv(*a.rthdynten);
   q.rthblten = cv(p.R("rthblten"));
   q.rthratenlw = cv(p.R("rthratenlw"));
   q.rthratensw = cv(p.R("rthratensw"));
@@ -371,6 +370,205 @@ void update_radiation_diagnostics(RegistryPools& p, real bucket_radt, real dt_dy
     });
 }
 
+void to_physics_pool_views(RegistryPools& p, ToPhysicsPools& tp) { tp.plrad = p.v("plrad"); }
+
+void sfclayer_pool_views(const PhysicsConfig& c, RegistryPools& p, SfclayerPools& q) {
+  q.skintemp = cv(p.R("skintemp"));
+  q.xland = cv(p.R("xland"));
+  q.sst = cv(p.R("sst"));
+  q.xice = cv(p.R("xice"));
+  q.hpbl = cv(p.R("hpbl"));
+  q.mavail = cv(p.R("mavail"));
+#define CPPMPAS_P(x) q.x = p.v(#x);
+  CPPMPAS_P(br) CPPMPAS_P(cpm) CPPMPAS_P(chs) CPPMPAS_P(chs2) CPPMPAS_P(cqs2) CPPMPAS_P(flhc) CPPMPAS_P(flqc)
+  CPPMPAS_P(gz1oz0) CPPMPAS_P(hfx) CPPMPAS_P(qfx) CPPMPAS_P(qgh) CPPMPAS_P(qsfc) CPPMPAS_P(lh) CPPMPAS_P(mol)
+  CPPMPAS_P(psim) CPPMPAS_P(psih) CPPMPAS_P(regime) CPPMPAS_P(rmol) CPPMPAS_P(ust) CPPMPAS_P(ustm) CPPMPAS_P(wspd)
+  CPPMPAS_P(znt) CPPMPAS_P(zol) CPPMPAS_P(q2) CPPMPAS_P(t2m) CPPMPAS_P(th2m) CPPMPAS_P(u10) CPPMPAS_P(v10)
+  CPPMPAS_P(cd) CPPMPAS_P(cda) CPPMPAS_P(ck) CPPMPAS_P(cka) CPPMPAS_P(fh) CPPMPAS_P(fm)
+#undef CPPMPAS_P
+  if (c.config_sfclayer_scheme == "sf_mynn") {  // SL:568-587, 773-790
+    q.qcg = cv(p.R("qcg"));
+    q.snowh = cv(p.R("snowh"));
+    q.ch = p.v("ch");
+  }
+}
+
+void pbl_pool_views(const PhysicsConfig& c, RegistryPools& p, PblPools& q) {
+  q.xland = cv(p.R("xland"));
+#define CPPMPAS_C(x) q.x = cv(p.R(#x));
+#define CPPMPAS_P(x) q.x = p.v(#x);
+  CPPMPAS_C(hfx) CPPMPAS_C(qfx) CPPMPAS_C(ust) CPPMPAS_C(wspd) CPPMPAS_C(znt) CPPMPAS_C(br) CPPMPAS_C(fm)
+  CPPMPAS_C(fh) CPPMPAS_C(u10) CPPMPAS_C(v10)
+  CPPMPAS_P(hpbl) CPPMPAS_P(kzh) CPPMPAS_P(kzm) CPPMPAS_P(kzq)
+  if (c.config_pbl_scheme == "bl_ysu") {  // delta, wstar, exch_h: bl_ysu_in (Registry.xml), YSU's (PB:316-338)
+    CPPMPAS_P(delta) CPPMPAS_P(wstar) CPPMPAS_P(exch_h)
+  }
+  CPPMPAS_C(rthratenlw) CPPMPAS_C(rthratensw)
+  CPPMPAS_P(rublten) CPPMPAS_P(rvblten) CPPMPAS_P(rthblten) CPPMPAS_P(rqvblten) CPPMPAS_P(rqcblten)
+  CPPMPAS_P(rqiblten)
+  q.kpbl = p.vi("kpbl");
+  if (c.config_pbl_scheme == "bl_mynn") {  // PB:316-338, 423-506, 551-562, 627-706
+    CPPMPAS_C(skintemp) CPPMPAS_C(ch) CPPMPAS_C(qsfc) CPPMPAS_C(rmol)
+    CPPMPAS_P(el_pbl) CPPMPAS_P(cov) CPPMPAS_P(qke) CPPMPAS_P(qke_adv) CPPMPAS_P(qsq) CPPMPAS_P(tsq) CPPMPAS_P(tke_pbl)
+    CPPMPAS_P(sh3d) CPPMPAS_P(sm3d) CPPMPAS_P(cldfrac_bl) CPPMPAS_P(qc_bl) CPPMPAS_P(qi_bl) CPPMPAS_P(edmf_a)
+    CPPMPAS_P(edmf_ent) CPPMPAS_P(edmf_qc) CPPMPAS_P(edmf_qt) CPPMPAS_P(edmf_thl) CPPMPAS_P(edmf_w) CPPMPAS_P(sub_thl)
+    CPPMPAS_P(sub_qv) CPPMPAS_P(det_thl) CPPMPAS_P(det_qv) CPPMPAS_P(dqke) CPPMPAS_P(qbuoy) CPPMPAS_P(qdiss)
+    CPPMPAS_P(qshear) CPPMPAS_P(qwt) CPPMPAS_P(rqsblten) CPPMPAS_P(rniblten)
+    CPPMPAS_P(rncblten) CPPMPAS_P(rnifablten) CPPMPAS_P(rnwfablten)  // PB:705-718 (bl_mynn_in)
+  }
+#undef CPPMPAS_C
+#undef CPPMPAS_P
+}
+
+void gwdo_pool_views(const PhysicsConfig& c, RegistryPools& p, GwdoPools& q) {
+#define CPPMPAS_C(x) q.x = cv(p.R(#x));
+#define CPPMPAS_P(x) q.x = p.v(#x);
+  CPPMPAS_C(var2d) CPPMPAS_C(con) CPPMPAS_C(oa1) CPPMPAS_C(oa2) CPPMPAS_C(oa3) CPPMPAS_C(oa4) CPPMPAS_C(ol1)
+  CPPMPAS_C(ol2) CPPMPAS_C(ol3) CPPMPAS_C(ol4)
+  CPPMPAS_P(dusfcg) CPPMPAS_P(dvsfcg) CPPMPAS_P(dtaux3d) CPPMPAS_P(dtauy3d) CPPMPAS_P(rubldiff) CPPMPAS_P(rvbldiff)
+  CPPMPAS_P(rublten) CPPMPAS_P(rvblten) CPPMPAS_P(rthblten)
+  q.kpbl = cv(p.I("kpbl"));
+  if (c.config_gwdo_scheme == "bl_ugwp_gwdo") {
+    CPPMPAS_C(var2dls) CPPMPAS_C(conls) CPPMPAS_C(oa1ls) CPPMPAS_C(oa2ls) CPPMPAS_C(oa3ls) CPPMPAS_C(oa4ls)
+    CPPMPAS_C(ol1ls) CPPMPAS_C(ol2ls) CPPMPAS_C(ol3ls) CPPMPAS_C(ol4ls) CPPMPAS_C(var2dss) CPPMPAS_C(conss)
+    CPPMPAS_C(oa1ss) CPPMPAS_C(oa2ss) CPPMPAS_C(oa3ss) CPPMPAS_C(oa4ss) CPPMPAS_C(ol1ss) CPPMPAS_C(ol2ss)
+    CPPMPAS_C(ol3ss) CPPMPAS_C(ol4ss) CPPMPAS_C(xland) CPPMPAS_C(hpbl) CPPMPAS_C(br)
+    if (c.config_ugwp_diags) {
+      CPPMPAS_P(dusfc_ls) CPPMPAS_P(dvsfc_ls) CPPMPAS_P(dusfc_bl) CPPMPAS_P(dvsfc_bl) CPPMPAS_P(dusfc_ss)
+      CPPMPAS_P(dvsfc_ss) CPPMPAS_P(dusfc_fd) CPPMPAS_P(dvsfc_fd) CPPMPAS_P(dtaux3d_ls) CPPMPAS_P(dtauy3d_ls)
+      CPPMPAS_P(dtaux3d_bl) CPPMPAS_P(dtauy3d_bl) CPPMPAS_P(dtaux3d_ss) CPPMPAS_P(dtauy3d_ss)
+      CPPMPAS_P(dtaux3d_fd) CPPMPAS_P(dtauy3d_fd)
+    }
+    if (c.config_ngw_scheme) {
+      if (c.config_ugwp_diags) {
+        CPPMPAS_P(dudt_ngw) CPPMPAS_P(dvdt_ngw) CPPMPAS_P(dtdt_ngw)
+      }
+      if (c.config_convection_scheme != "off") CPPMPAS_C(raincv)
+      if (c.config_microp_scheme != "off") CPPMPAS_C(rainncv)
+      q.jindx1_tau = cv(p.I("jindx1_tau"));
+      q.jindx2_tau = cv(p.I("jindx2_tau"));
+      CPPMPAS_C(ddy_j1tau) CPPMPAS_C(ddy_j2tau)
+      q.days_limb = p.R("DAYS").data();  // GD:738-749
+      q.tau_limb = p.R("ABSMF").data();
+      q.ntau_d1y = p.dim("lat", false);
+      q.ntau_d2t = p.dim("days", false);
+    }
+  }
+#undef CPPMPAS_C
+#undef CPPMPAS_P
+}
+
+void get_tend_pool_views(const PhysicsConfig& c, RegistryPools& p, GetTendPools& q) {
+  q.east = cv(p.R("east"));
+  q.north = cv(p.R("north"));
+  q.tend_u_phys = p.v("tend_u_phys");
+  if (c.config_pbl_scheme != "off") {
+#define CPPMPAS_C(x) q.x = cv(p.R(#x));
+    CPPMPAS_C(rublten) CPPMPAS_C(rvblten) CPPMPAS_C(rthblten) CPPMPAS_C(rqvblten) CPPMPAS_C(rqcblten) CPPMPAS_C(rqiblten)
+    q.rublten_Edge = p.v("rublten_Edge");
+    if (c.config_pbl_scheme == "bl_mynn") {  // TD:405-412
+      CPPMPAS_C(rqsblten) CPPMPAS_C(rniblten)
+      if (c.config_microp_scheme == "mp_thompson_aerosols") {  // TD:414-422
+        CPPMPAS_C(rncblten) CPPMPAS_C(rnifablten) CPPMPAS_C(rnwfablten)
+      }
+    }
+  }
+  if (c.config_convection_scheme != "off") {
+    CPPMPAS_C(rthcuten) CPPMPAS_C(rqvcuten) CPPMPAS_C(rqccuten) CPPMPAS_C(rqicuten)
+    if (c.config_convection_scheme == "cu_kain_fritsch") {  // TD:441-447 (rucuten, rvcuten: not cu_kain_fritsch_in)
+      CPPMPAS_C(rqrcuten) CPPMPAS_C(rqscuten)
+    } else {
+      CPPMPAS_C(rucuten) CPPMPAS_C(rvcuten)
+      q.rucuten_Edge = p.v("rucuten_Edge");
+    }
+  }
+  if (c.config_radt_lw_scheme != "off") CPPMPAS_C(rthratenlw)
+  if (c.config_radt_sw_scheme != "off") CPPMPAS_C(rthratensw)
+#undef CPPMPAS_C
+}
+
+// microphysics_for_dynamics' pool fields; l_diags, l_acrain: the alarms' fields (relhum, refl10cm*; i_rainnc)
+void microphysics_pool_views(const PhysicsConfig& c, RegistryPools& p, MicrophysicsPools& q, bool l_diags,
+                             bool l_acrain) {
+  const bool aero = c.config_microp_scheme == "mp_thompson_aerosols";
+  const bool thompson = c.config_microp_scheme == "mp_thompson" || aero;
+  q.tend_sfc_pressure = p.v("tend_sfc_pressure");
+#define CPPMPAS_P(x) q.x = p.v(#x);
+  CPPMPAS_P(dtheta_dt_mp) CPPMPAS_P(precipw) CPPMPAS_P(rainnc) CPPMPAS_P(rainncv) CPPMPAS_P(snownc)
+  CPPMPAS_P(snowncv) CPPMPAS_P(graupelnc) CPPMPAS_P(graupelncv) CPPMPAS_P(sr) CPPMPAS_P(rainprod) CPPMPAS_P(evapprod)
+  CPPMPAS_P(re_cloud) CPPMPAS_P(re_ice) CPPMPAS_P(re_snow) CPPMPAS_P(rthmpten) CPPMPAS_P(rqvmpten) CPPMPAS_P(rqcmpten)
+  CPPMPAS_P(rqrmpten) CPPMPAS_P(rqimpten) CPPMPAS_P(rqsmpten) CPPMPAS_P(rqgmpten)
+#undef CPPMPAS_P
+  if (l_diags) {  // DRV:467-482
+    q.relhum = p.v("relhum");
+    q.refl10cm = p.v("refl10cm");
+    q.refl10cm_max = p.v("refl10cm_max");
+    q.refl10cm_1km = p.v("refl10cm_1km");
+    q.refl10cm_1km_max = p.v("refl10cm_1km_max");
+  }
+  if (l_acrain) q.i_rainnc = p.vi("i_rainnc");
+  if (thompson) {  // DRV:378-398
+    q.nt_c = cv(p.R("nt_c"));
+    q.mu_c = cv(p.R("mu_c"));
+    q.rnimpten = p.v("rnimpten");
+    q.rnrmpten = p.v("rnrmpten");
+    if (aero) {  // DRV:411-435
+      q.nifa2d = p.v("nifa2d");
+      q.nwfa2d = p.v("nwfa2d");
+      q.rncmpten = p.v("rncmpten");
+      q.rnifampten = p.v("rnifampten");
+      q.rnwfampten = p.v("rnwfampten");
+    }
+  }
+}
+
+// The pool fields of every routine the run calls at each step, allocated with their Registry defaults (as MPAS
+// allocates every field of an active package before the run, mpas_block_creator.F:1634-1680) by the same pool
+// accessors the routines use. After this the pools hold every field a physics port reads or writes, so the run's
+// pre-run check of the output fields (io/mpas_reader.hpp check_field_writable) asks the pools themselves which of the
+// fields outside MPAS's default streams a port holds. The conditions are those under which the routines below reach
+// their accessors (physics_driver: DR:170-176 and its scheme branches; physics_get_tend_for_dynamics;
+// microphysics_for_dynamics with the diagnostics and the accumulation alarms' fields)
+void physics_register_pool_fields(PhysicsRun& r, const Mesh& m, State& s, Diag& d, RegistryPools& p) {
+  const PhysicsConfig& c = r.cfg;
+  const bool driver = !(c.config_convection_scheme == "off" && c.config_lsm_scheme == "off" &&
+                        c.config_pbl_scheme == "off" && c.config_radt_lw_scheme == "off" &&
+                        c.config_radt_sw_scheme == "off" && c.config_sfclayer_scheme == "off");
+  if (driver) {
+    ToPhysicsPools tp;
+    to_physics_pool_views(p, tp);
+    if (c.config_radt_lw_scheme != "off" || c.config_radt_sw_scheme != "off") {
+      (void)radiation_pools(r, m, p);
+      if (c.config_radt_lw_scheme == "cam_lw" || c.config_radt_sw_scheme == "cam_sw") (void)cam_pools(r, d, p);
+    }
+    if (c.config_sfclayer_scheme != "off") {
+      SfclayerPools q;
+      sfclayer_pool_views(c, p, q);
+    }
+    if (c.config_oml1d) (void)oml_pools(p, d.uReconstructZonal, d.uReconstructMeridional, m.latCell);
+    if (c.config_lsm_scheme != "off") {
+      (void)lsm_pools(m, s, p, c.config_convection_scheme != "off", r.isice);
+      if (c.config_lsm_scheme == "sf_noahmp") (void)noahmp_pools(r, m, s, d, p);
+    }
+    if (c.config_pbl_scheme != "off" && c.config_sfclayer_scheme != "off") {
+      PblPools q;
+      pbl_pool_views(c, p, q);
+    }
+    if (c.config_gwdo_scheme != "off") {
+      GwdoPools q;
+      gwdo_pool_views(c, p, q);
+    }
+    if (c.config_convection_scheme != "off") (void)convection_pools(r, m, p);
+  }
+  {
+    GetTendPools q;
+    get_tend_pool_views(c, p, q);
+  }
+  if (c.config_microp_scheme != "off") {
+    MicrophysicsPools q;
+    microphysics_pool_views(c, p, q, true, true);
+  }
+}
 }  // namespace
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -667,6 +865,7 @@ void physics_core_init(PhysicsRun& r, const Mesh& m, State& s, Diag& d, Registry
   if (c.config_gwdo_scheme == "bl_ugwp_gwdo")
     ugwp_physics_init(c.config_ngw_scheme, c.config_knob_ugwp_tauamp, c.config_dt, r.ugwp_oro_file, r.ugwp_ngw_file,
                       m, p, r.ngw, log);
+  physics_register_pool_fields(r, m, s, d, p);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -796,7 +995,7 @@ void physics_driver(PhysicsRun& r, const Mesh& m, State& s, Diag& d, RegistryPoo
     tp.pressure_p = cv(d.pressure_p);
     tp.uReconstructZonal = cv(d.uReconstructZonal);
     tp.uReconstructMeridional = cv(d.uReconstructMeridional);
-    tp.plrad = p.v("plrad");
+    to_physics_pool_views(p, tp);
     MPAS_to_physics(tp, v, its, ite);
   }
   if (r.l_radtlw || r.l_radtsw) {  // DR:210-246
@@ -839,24 +1038,7 @@ void physics_driver(PhysicsRun& r, const Mesh& m, State& s, Diag& d, RegistryPoo
     q.config_len_disp = c.config_len_disp;
     q.meshDensity = cv(m.meshDensity);
     q.areaCell = cv(m.areaCell);
-    q.skintemp = cv(p.R("skintemp"));
-    q.xland = cv(p.R("xland"));
-    q.sst = cv(p.R("sst"));
-    q.xice = cv(p.R("xice"));
-    q.hpbl = cv(p.R("hpbl"));
-    q.mavail = cv(p.R("mavail"));
-#define CPPMPAS_P(x) q.x = p.v(#x);
-    CPPMPAS_P(br) CPPMPAS_P(cpm) CPPMPAS_P(chs) CPPMPAS_P(chs2) CPPMPAS_P(cqs2) CPPMPAS_P(flhc) CPPMPAS_P(flqc)
-    CPPMPAS_P(gz1oz0) CPPMPAS_P(hfx) CPPMPAS_P(qfx) CPPMPAS_P(qgh) CPPMPAS_P(qsfc) CPPMPAS_P(lh) CPPMPAS_P(mol)
-    CPPMPAS_P(psim) CPPMPAS_P(psih) CPPMPAS_P(regime) CPPMPAS_P(rmol) CPPMPAS_P(ust) CPPMPAS_P(ustm) CPPMPAS_P(wspd)
-    CPPMPAS_P(znt) CPPMPAS_P(zol) CPPMPAS_P(q2) CPPMPAS_P(t2m) CPPMPAS_P(th2m) CPPMPAS_P(u10) CPPMPAS_P(v10)
-    CPPMPAS_P(cd) CPPMPAS_P(cda) CPPMPAS_P(ck) CPPMPAS_P(cka) CPPMPAS_P(fh) CPPMPAS_P(fm)
-#undef CPPMPAS_P
-    if (c.config_sfclayer_scheme == "sf_mynn") {  // SL:568-587, 773-790
-      q.qcg = cv(p.R("qcg"));
-      q.snowh = cv(p.R("snowh"));
-      q.ch = p.v("ch");
-    }
+    sfclayer_pool_views(c, p, q);
     q.xice_threshold = r.xice_threshold;
     timers::Scope t_(c.config_sfclayer_scheme == "sf_mynn" ? "sf_mynn" : "sf_monin_obukhov_rev");
     driver_sfclayer(itimestep, r.sfclayrev_tables, q, v, its, ite, &sea);
@@ -911,21 +1093,7 @@ void physics_driver(PhysicsRun& r, const Mesh& m, State& s, Diag& d, RegistryPoo
     q.pbl_scheme = c.config_pbl_scheme;
     q.config_do_restart = c.config_do_restart;  // PB:814, 821, 935 (initflag and do_restart: MYNN's only)
     q.config_ysu_pblmix = c.config_ysu_pblmix;
-    q.xland = cv(p.R("xland"));
-#define CPPMPAS_C(x) q.x = cv(p.R(#x));
-#define CPPMPAS_P(x) q.x = p.v(#x);
-    CPPMPAS_C(hfx) CPPMPAS_C(qfx) CPPMPAS_C(ust) CPPMPAS_C(wspd) CPPMPAS_C(znt) CPPMPAS_C(br) CPPMPAS_C(fm)
-    CPPMPAS_C(fh) CPPMPAS_C(u10) CPPMPAS_C(v10)
-    CPPMPAS_P(hpbl) CPPMPAS_P(kzh) CPPMPAS_P(kzm) CPPMPAS_P(kzq)
-    if (c.config_pbl_scheme == "bl_ysu") {  // delta, wstar, exch_h: bl_ysu_in (Registry.xml), YSU's (PB:316-338)
-      CPPMPAS_P(delta) CPPMPAS_P(wstar) CPPMPAS_P(exch_h)
-    }
-    CPPMPAS_C(rthratenlw) CPPMPAS_C(rthratensw)
-    CPPMPAS_P(rublten) CPPMPAS_P(rvblten) CPPMPAS_P(rthblten) CPPMPAS_P(rqvblten) CPPMPAS_P(rqcblten)
-    CPPMPAS_P(rqiblten)
-#undef CPPMPAS_C
-#undef CPPMPAS_P
-    q.kpbl = p.vi("kpbl");
+    pbl_pool_views(c, p, q);
     q.dt_pbl = r.dt_pbl;
     q.f_qc = r.f_qc;
     q.f_qi = r.f_qi;
@@ -941,17 +1109,6 @@ void physics_driver(PhysicsRun& r, const Mesh& m, State& s, Diag& d, RegistryPoo
       q.f_nwfa = r.f_nwfa;
       q.f_nbca = false;  // IN:524: nbca is not in the Registry
       q.meshDensity = cv(m.meshDensity);
-#define CPPMPAS_C(x) q.x = cv(p.R(#x));
-#define CPPMPAS_P(x) q.x = p.v(#x);
-      CPPMPAS_C(skintemp) CPPMPAS_C(ch) CPPMPAS_C(qsfc) CPPMPAS_C(rmol)
-      CPPMPAS_P(el_pbl) CPPMPAS_P(cov) CPPMPAS_P(qke) CPPMPAS_P(qke_adv) CPPMPAS_P(qsq) CPPMPAS_P(tsq) CPPMPAS_P(tke_pbl)
-      CPPMPAS_P(sh3d) CPPMPAS_P(sm3d) CPPMPAS_P(cldfrac_bl) CPPMPAS_P(qc_bl) CPPMPAS_P(qi_bl) CPPMPAS_P(edmf_a)
-      CPPMPAS_P(edmf_ent) CPPMPAS_P(edmf_qc) CPPMPAS_P(edmf_qt) CPPMPAS_P(edmf_thl) CPPMPAS_P(edmf_w) CPPMPAS_P(sub_thl)
-      CPPMPAS_P(sub_qv) CPPMPAS_P(det_thl) CPPMPAS_P(det_qv) CPPMPAS_P(dqke) CPPMPAS_P(qbuoy) CPPMPAS_P(qdiss)
-      CPPMPAS_P(qshear) CPPMPAS_P(qwt) CPPMPAS_P(rqsblten) CPPMPAS_P(rniblten)
-      CPPMPAS_P(rncblten) CPPMPAS_P(rnifablten) CPPMPAS_P(rnwfablten)  // PB:705-718 (bl_mynn_in)
-#undef CPPMPAS_C
-#undef CPPMPAS_P
     }
     timers::Scope t_(c.config_pbl_scheme == "bl_mynn" ? "bl_mynn" : "bl_ysu");
     driver_pbl(itimestep, q, v, its, ite);
@@ -963,54 +1120,25 @@ void physics_driver(PhysicsRun& r, const Mesh& m, State& s, Diag& d, RegistryPoo
     q.config_ngw_scheme = c.config_ngw_scheme;
     q.config_len_disp = c.config_len_disp;
     q.meshDensity = cv(m.meshDensity);
-#define CPPMPAS_C(x) q.x = cv(p.R(#x));
-#define CPPMPAS_P(x) q.x = p.v(#x);
-    CPPMPAS_C(var2d) CPPMPAS_C(con) CPPMPAS_C(oa1) CPPMPAS_C(oa2) CPPMPAS_C(oa3) CPPMPAS_C(oa4) CPPMPAS_C(ol1)
-    CPPMPAS_C(ol2) CPPMPAS_C(ol3) CPPMPAS_C(ol4)
-    CPPMPAS_P(dusfcg) CPPMPAS_P(dvsfcg) CPPMPAS_P(dtaux3d) CPPMPAS_P(dtauy3d) CPPMPAS_P(rubldiff) CPPMPAS_P(rvbldiff)
-    CPPMPAS_P(rublten) CPPMPAS_P(rvblten) CPPMPAS_P(rthblten)
-    q.kpbl = cv(p.I("kpbl"));
+    gwdo_pool_views(c, p, q);
     q.dt_pbl = r.dt_pbl;
     if (c.config_gwdo_scheme == "bl_ugwp_gwdo") {  // GD:365-513 (packages ugwp_orog_stream, ugwp_ngw_stream,
       // ugwp_diags_stream: mpas_atm_core_interface.F:224-257)
       q.config_ugwp_diags = c.config_ugwp_diags;
       q.convection_off = c.config_convection_scheme == "off";
       q.microp_off = c.config_microp_scheme == "off";
-      CPPMPAS_C(var2dls) CPPMPAS_C(conls) CPPMPAS_C(oa1ls) CPPMPAS_C(oa2ls) CPPMPAS_C(oa3ls) CPPMPAS_C(oa4ls)
-      CPPMPAS_C(ol1ls) CPPMPAS_C(ol2ls) CPPMPAS_C(ol3ls) CPPMPAS_C(ol4ls) CPPMPAS_C(var2dss) CPPMPAS_C(conss)
-      CPPMPAS_C(oa1ss) CPPMPAS_C(oa2ss) CPPMPAS_C(oa3ss) CPPMPAS_C(oa4ss) CPPMPAS_C(ol1ss) CPPMPAS_C(ol2ss)
-      CPPMPAS_C(ol3ss) CPPMPAS_C(ol4ss) CPPMPAS_C(xland) CPPMPAS_C(hpbl) CPPMPAS_C(br)
-      if (c.config_ugwp_diags) {
-        CPPMPAS_P(dusfc_ls) CPPMPAS_P(dvsfc_ls) CPPMPAS_P(dusfc_bl) CPPMPAS_P(dvsfc_bl) CPPMPAS_P(dusfc_ss)
-        CPPMPAS_P(dvsfc_ss) CPPMPAS_P(dusfc_fd) CPPMPAS_P(dvsfc_fd) CPPMPAS_P(dtaux3d_ls) CPPMPAS_P(dtauy3d_ls)
-        CPPMPAS_P(dtaux3d_bl) CPPMPAS_P(dtauy3d_bl) CPPMPAS_P(dtaux3d_ss) CPPMPAS_P(dtauy3d_ss)
-        CPPMPAS_P(dtaux3d_fd) CPPMPAS_P(dtauy3d_fd)
-      }
       if (c.config_ngw_scheme) {
-        if (c.config_ugwp_diags) {
-          CPPMPAS_P(dudt_ngw) CPPMPAS_P(dvdt_ngw) CPPMPAS_P(dtdt_ngw)
-        }
         q.latCell = cv(m.latCell);
-        if (c.config_convection_scheme != "off") CPPMPAS_C(raincv)
-        if (c.config_microp_scheme != "off") CPPMPAS_C(rainncv)
-        q.jindx1_tau = cv(p.I("jindx1_tau"));
-        q.jindx2_tau = cv(p.I("jindx2_tau"));
-        CPPMPAS_C(ddy_j1tau) CPPMPAS_C(ddy_j2tau)
         q.curr_julday = r.rad.curr_julday;  // r_DoY = curr_julday (GD:809)
         q.ngw = &r.ngw;
-        q.days_limb = p.R("DAYS").data();  // GD:738-749
-        q.tau_limb = p.R("ABSMF").data();
-        q.ntau_d1y = p.dim("lat", false);
-        q.ntau_d2t = p.dim("days", false);
       }
     }
-#undef CPPMPAS_C
-#undef CPPMPAS_P
     timers::Scope t_(c.config_gwdo_scheme == "bl_ugwp_gwdo" ? "bl_ugwp_gwdo" : "bl_gwdo");
     driver_gwdo(itimestep, q, v, its, ite);
   }
   if (c.config_convection_scheme != "off") {  // DR:319-341
-    ConvectionPools q = convection_pools(r, m, p, a);
+    ConvectionPools q = convection_pools(r, m, p);
+    q.rthdynten = cv(*a.rthdynten);
     update_convection_step1(q, its, ite);
     if (r.l_conv) {
       // MPAS's timer names: physics/mpas_atmphys_driver_convection.F:483, 523, 581
@@ -1040,8 +1168,6 @@ void physics_get_tend_for_dynamics(PhysicsRun& r, const Mesh& m, const State& s,
   q.radt_sw_scheme = c.config_radt_sw_scheme;
   q.cellsOnEdge = cv(m.cellsOnEdge);
   q.edgeNormalVectors = cv(m.edgeNormalVectors);
-  q.east = cv(p.R("east"));
-  q.north = cv(p.R("north"));
   q.theta_m = cv(s.theta_m);  // TD:163-166: theta_m, scalars of time level 1, rho_zz of time level 2
   q.scalars = cv(s.scalars);
   q.mass = cv(rho_zz2);
@@ -1055,30 +1181,7 @@ void physics_get_tend_for_dynamics(PhysicsRun& r, const Mesh& m, const State& s,
   q.index_nc = r.index_nc;  // TD:414-422 (bl_mynn with mp_thompson_aerosols)
   q.index_nifa = r.index_nifa;
   q.index_nwfa = r.index_nwfa;
-  q.tend_u_phys = p.v("tend_u_phys");
-  if (c.config_pbl_scheme != "off") {
-#define CPPMPAS_C(x) q.x = cv(p.R(#x));
-    CPPMPAS_C(rublten) CPPMPAS_C(rvblten) CPPMPAS_C(rthblten) CPPMPAS_C(rqvblten) CPPMPAS_C(rqcblten) CPPMPAS_C(rqiblten)
-    q.rublten_Edge = p.v("rublten_Edge");
-    if (c.config_pbl_scheme == "bl_mynn") {  // TD:405-412
-      CPPMPAS_C(rqsblten) CPPMPAS_C(rniblten)
-      if (c.config_microp_scheme == "mp_thompson_aerosols") {  // TD:414-422
-        CPPMPAS_C(rncblten) CPPMPAS_C(rnifablten) CPPMPAS_C(rnwfablten)
-      }
-    }
-  }
-  if (c.config_convection_scheme != "off") {
-    CPPMPAS_C(rthcuten) CPPMPAS_C(rqvcuten) CPPMPAS_C(rqccuten) CPPMPAS_C(rqicuten)
-    if (c.config_convection_scheme == "cu_kain_fritsch") {  // TD:441-447 (rucuten, rvcuten: not cu_kain_fritsch_in)
-      CPPMPAS_C(rqrcuten) CPPMPAS_C(rqscuten)
-    } else {
-      CPPMPAS_C(rucuten) CPPMPAS_C(rvcuten)
-      q.rucuten_Edge = p.v("rucuten_Edge");
-    }
-  }
-  if (c.config_radt_lw_scheme != "off") CPPMPAS_C(rthratenlw)
-  if (c.config_radt_sw_scheme != "off") CPPMPAS_C(rthratensw)
-#undef CPPMPAS_C
+  get_tend_pool_views(c, p, q);
   q.tend_scalars = a.tend_scalars->view();
   // the exchange groups 'physics:blten' and 'physics:cuten' (mpas_atm_halos.F:160-166): rublten / rvblten and rucuten /
   // rvcuten, cells, halo layers 1 and 2 (core/halo.hpp; no-ops on one rank)
@@ -1161,13 +1264,7 @@ void microphysics_for_dynamics(PhysicsRun& r, const Mesh& m, State& s, Diag& d, 
   q.exner_base = cv(d.exner_base);
   q.rtheta_base = cv(d.rtheta_base);
   q.rt_diabatic_tend = a.rt_diabatic_tend->view();
-  q.tend_sfc_pressure = p.v("tend_sfc_pressure");
-#define CPPMPAS_P(x) q.x = p.v(#x);
-  CPPMPAS_P(dtheta_dt_mp) CPPMPAS_P(precipw) CPPMPAS_P(rainnc) CPPMPAS_P(rainncv) CPPMPAS_P(snownc)
-  CPPMPAS_P(snowncv) CPPMPAS_P(graupelnc) CPPMPAS_P(graupelncv) CPPMPAS_P(sr) CPPMPAS_P(rainprod) CPPMPAS_P(evapprod)
-  CPPMPAS_P(re_cloud) CPPMPAS_P(re_ice) CPPMPAS_P(re_snow) CPPMPAS_P(rthmpten) CPPMPAS_P(rqvmpten) CPPMPAS_P(rqcmpten)
-  CPPMPAS_P(rqrmpten) CPPMPAS_P(rqimpten) CPPMPAS_P(rqsmpten) CPPMPAS_P(rqgmpten)
-#undef CPPMPAS_P
+  microphysics_pool_views(c, p, q, r.l_diags, r.l_acrain);
   q.mp_top_level = r.mp_top_level;
   q.dt_dyn = r.dt_dyn;
   q.dt_microp = r.dt_microp;
@@ -1176,34 +1273,19 @@ void microphysics_for_dynamics(PhysicsRun& r, const Mesh& m, State& s, Diag& d, 
   q.has_reqs = r.has_reqs;
   q.l_diags = r.l_diags;
   if (r.l_diags) {  // DRV:467-482: compute_radar_reflectivity (diag_physics) and compute_relhum (diag)
-    q.relhum = p.v("relhum");
-    q.refl10cm = p.v("refl10cm");
-    q.refl10cm_max = p.v("refl10cm_max");
-    q.refl10cm_1km = p.v("refl10cm_1km");
-    q.refl10cm_1km_max = p.v("refl10cm_1km_max");
     if (!thompson) q.radar = &r.wsm6_radar;
   }
   q.l_acrain = r.l_acrain;
   q.config_bucket_rainnc = c.config_bucket_rainnc;
-  if (r.l_acrain) q.i_rainnc = p.vi("i_rainnc");
   if (thompson) {  // DRV:378-398: ni, nr, nt_c, mu_c, rnimpten, rnrmpten and n_microp sub-steps
     q.index_ni = r.index_ni;
     q.index_nr = r.index_nr;
-    q.nt_c = cv(p.R("nt_c"));
-    q.mu_c = cv(p.R("mu_c"));
-    q.rnimpten = p.v("rnimpten");
-    q.rnrmpten = p.v("rnrmpten");
     q.n_microp = r.n_microp;
     if (aero) {  // DRV:411-435: nc, nifa, nwfa, nifa2d, nwfa2d and their tendencies
       q.aero = true;
       q.index_nc = r.index_nc;
       q.index_nifa = r.index_nifa;
       q.index_nwfa = r.index_nwfa;
-      q.nifa2d = p.v("nifa2d");
-      q.nwfa2d = p.v("nwfa2d");
-      q.rncmpten = p.v("rncmpten");
-      q.rnifampten = p.v("rnifampten");
-      q.rnwfampten = p.v("rnwfampten");
     }
     timers::Scope t_(aero ? "mp_thompson_aerosols" : "mp_thompson");
     driver_microphysics_thompson(r.thompson.v, q, 1, m.nCellsSolve());

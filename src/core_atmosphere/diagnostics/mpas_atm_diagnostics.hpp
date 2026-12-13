@@ -58,6 +58,12 @@ void mpas_atm_diag_update(DiagnosticsContext& c);   // MG:75-87
 void mpas_atm_diag_compute(DiagnosticsContext& c);  // MG:100-121
 void mpas_atm_diag_reset(DiagnosticsContext& c);    // MG:134-146
 
+// The fields of the diagnostics without a port (mpas_cloud_diagnostics.F, mpas_pv_diagnostics.F), dtheta_dt_mp (whose
+// writing makes MPAS run the PV budget) and tend_u_phys (which that budget changes in place; no reference writes it):
+// why writing the field has no verified port, or nullptr for any other field. The run refuses them before step 0
+// (io/mpas_reader.hpp check_field_writable); mpas_atm_diag_compute refuses the first two groups again.
+const char* unported_diagnostic_field(const std::string& name);
+
 // mpas_isobaric_diagnostics.F isobaric_diagnostics_compute (IS:62-...)
 void isobaric_diagnostics_compute(DiagnosticsContext& c);
 
