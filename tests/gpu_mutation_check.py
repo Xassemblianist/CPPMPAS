@@ -78,9 +78,12 @@ GPU_MUTATIONS = [
      "template <class Kern> void reserve_once(Kern* kernel) {", ["gpu_backend"]),
     # the stack limit set to a kernel's frame even when it is smaller (lowered)
     (BC, "  if (a.localSizeBytes <= limit) {  // the limit is never lowered", "  if (false) {", ["gpu_backend"]),
-    # the Release CUDA flags overwritten (the user's CMAKE_CUDA_FLAGS_RELEASE and CMake's -DNDEBUG dropped)
+    # the Release CUDA flags overwritten (the user's CMAKE_CUDA_FLAGS_RELEASE and CMake's -DNDEBUG dropped): no refused
+    # flag appears and the strict flags stay last, so cmake_cuda_strict_flags_last passes it (the 1.2 GPU proof);
+    # unit_cmake_flag_vars refuses any write of a CMAKE_<LANG>_FLAGS variable in the project's CMake files, in every
+    # build (tests/check_cmake_flag_vars.py; also mutant 1356 of tests/mutation_check.py, on the CPU CI)
     (CM, "  enable_language(CUDA)\n", "  enable_language(CUDA)\n  set(CMAKE_CUDA_FLAGS_RELEASE \"-O3\")\n",
-     ["cmake_cuda_strict_flags_last"]),
+     ["unit_cmake_flag_vars"]),
     # host fast-math through -Xcompiler not refused
     (CM, "|-Ofast|-f(fast-math|unsafe-math-optimizations|", "|-Ofast|-f(unsafe-math-optimizations|",
      ["cmake_rejects_cuda_6_CMAKE_CUDA_FLAGS", "cmake_rejects_cuda_6_CMAKE_CUDA_FLAGS_RELEASE"]),

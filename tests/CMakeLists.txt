@@ -47,6 +47,10 @@ foreach(flag Ofast ffast-math)
     "rm -rf '${W}/cmake_${flag}'; out=$(${CMAKE_COMMAND} -S '${CMAKE_SOURCE_DIR}' -B '${W}/cmake_${flag}' -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS_RELEASE='-O2 -${flag}' 2>&1); rc=$?; rm -rf '${W}/cmake_${flag}'; echo \"$out\" | tail -5; [ $rc -ne 0 ] && echo \"$out\" | grep -q 'changes the floating-point results'")
   set_tests_properties(cmake_rejects_${flag} PROPERTIES FIXTURES_REQUIRED work_dir)
 endforeach()
+# no CMake file of the project writes CMAKE_<LANG>_FLAGS[_<CONFIG>] (the user's and CMake's: the project's flags are
+# compile options after them): a set(CMAKE_CUDA_FLAGS_RELEASE ...) in the CUDA branch holds no refused flag for the
+# checks of the values to see, and runs only in a CUDA build; this scan of the source runs in every build
+add_test(NAME unit_cmake_flag_vars COMMAND ${PY} ${T}/check_cmake_flag_vars.py ${CMAKE_SOURCE_DIR})
 # every flag that changes results, in every place a flag comes from (CMAKE_<LANG>_FLAGS of every configuration, the
 # CUDA flags without a CUDA build, the linker flags, the environment, a directory, a target, a source file), each
 # refused with its name, and look-alike flags (-fno-fast-math, --fmad=false, ...) accepted (tests/check_fp_flags.py)

@@ -78,14 +78,15 @@ template <typename T>
 CPPMPAS_HD inline T psim_stable_full(T zolf) {
   using std::log;
   using std::pow;
-  return static_cast<T>(-6.1) * libm::log(zolf + libm::pow(static_cast<T>(1.0) + libm::pow(zolf, static_cast<T>(2.5)), static_cast<T>(1.0) / static_cast<T>(2.5)));
+  // -6.1*log(..) is -(6.1*log(..)): mulsd then xorpd in sf_sfclayrev.F90 and sf_mynn.F90's objects (a NaN's sign flips)
+  return -(static_cast<T>(6.1) * libm::log(zolf + libm::pow(static_cast<T>(1.0) + libm::pow(zolf, static_cast<T>(2.5)), static_cast<T>(1.0) / static_cast<T>(2.5))));
 }
 
 template <typename T>
 CPPMPAS_HD inline T psih_stable_full(T zolf) {
   using std::log;
   using std::pow;
-  return static_cast<T>(-5.3) * libm::log(zolf + libm::pow(static_cast<T>(1.0) + libm::pow(zolf, static_cast<T>(1.1)), static_cast<T>(1.0) / static_cast<T>(1.1)));  // 1./1.1: REAL
+  return -(static_cast<T>(5.3) * libm::log(zolf + libm::pow(static_cast<T>(1.0) + libm::pow(zolf, static_cast<T>(1.1)), static_cast<T>(1.0) / static_cast<T>(1.1))));  // 1./1.1: REAL; -(5.3*log), as psim
 }
 
 template <typename T>

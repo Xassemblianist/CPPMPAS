@@ -4,7 +4,7 @@
 # (build_ref.sh, gfortran with the reference flags) and CPPMPAS's (test_mynn_column) on the same synthetic columns,
 # compared bit for bit at every step.
 #   run_check.sh <mpas src> <mmm-physics a4baf7f tree> <work dir> <test_mynn_column> [case ...]
-# A case is nCellsSolve:nVertLevels:nsteps:seed:restart:dacycling:cu:radt:scaleaware:dheat_opt:len_disp[:mynn[:aers]]
+# A case is nCellsSolve:nVertLevels:nsteps:seed:restart:dacycling:cu:radt:scaleaware:dheat_opt:len_disp[:mynn[:aers[:inj]]]
 # (columns.py; mynn: 0 for MPAS's defaults, a set L, P, M, B, C, D, T of the references or name=value pairs joined by
 # '+'; aers 1: mp_thompson_aerosols, MYNN mixes nc, nifa and nwfa). The default list: 1, 2, 3, 7, 16 and 64 cells (the 1-trip loops, one pair, odd tails, long loops),
 # 55 levels as RG, 41 and 56 levels (odd and even trip counts of the dissipative-heating lanes, k = 1..nVertLevels-1)
@@ -21,13 +21,17 @@
 # and T (a restart): the code of these combinations against MPAS's (the model refuses them: no reference run).
 # 512:55:6:50 and :51: 512 cells, 6 steps with a strong wind and qke (columns.py, seeds 50, 51): the dissipative
 # heating's libmvec lanes change rthblten at a few levels.
+# :N0, :N5, :N11 and :Z0: a quiet NaN (both signs) or a -0.0 in one input of each cell (columns.py inject): the NaN's
+# way through each MIN / MAX (the compiled MPAS returns the source operand of minsd / maxsd) and each negation.
+# Before the cases, `test_mynn_column nanpoints` against nan_points.c (MPAS's own phim, phih, scale_aware, get_pblh
+# from the reference objects) on NaN inputs.
 set -euo pipefail
 [ $# -ge 4 ] || { echo "FAIL: usage: run_check.sh <mpas src> <mmm-physics> <work dir> <test_mynn_column> (CPPMPAS_MPAS_SRC / CPPMPAS_MMM_PHYSICS unset?)"; exit 1; }
 mpas=$1; mmm=$2; work=$3; cpp=$4; shift 4
 [ -f "$mpas/src/core_atmosphere/physics/mpas_atmphys_driver_pbl.F" ] || { echo "FAIL: no MPAS v8.4.2 source tree at '$mpas' (CPPMPAS_MPAS_SRC)"; exit 1; }
 [ -f "$mmm/bl_mynn.F90" ] || { echo "FAIL: no MMM-physics a4baf7f tree at '$mmm' (CPPMPAS_MMM_PHYSICS)"; exit 1; }
 here=$(dirname "$(realpath "$0")")
-cases=${*:-"1:55:3:1:0:0:1:1:1:1:240000 2:55:3:2:0:0:1:1:1:1:240000 3:55:3:3:0:0:0:0:1:1:240000 7:55:3:4:0:0:1:1:1:1:240000 64:55:3:5:0:0:1:1:1:1:240000 64:41:3:6:0:0:2:1:1:1:240000 63:56:3:7:0:0:1:0:1:1:240000 9:55:2:8:1:0:1:1:1:1:240000 16:55:2:9:0:1:1:1:1:1:240000 24:55:3:10:0:0:1:1:1:1:3000 8:41:2:11:0:0:0:1:0:0:240000 33:56:2:12:1:0:1:1:1:1:12000 24:55:2:13:0:0:1:1:1:1:500 16:100:2:14:0:0:1:1:1:1:240000 16:55:3:15:0:0:1:1:1:1:240000:L 16:55:3:16:0:0:1:1:1:1:240000:P 16:55:3:17:0:0:1:1:1:1:3000:M 16:55:3:18:0:0:1:1:1:1:12000:B 16:55:3:19:0:0:1:1:1:1:3000:C 5:55:3:20:0:0:1:1:1:1:240000:D 9:55:2:21:1:0:1:1:1:1:240000:T 1:55:3:31:0:0:1:1:1:1:240000:0:1 7:55:3:32:0:0:1:1:1:1:240000:0:1 19:55:3:33:0:0:1:1:1:1:240000:0:1 64:56:3:34:0:0:1:0:1:1:3000:0:1 9:55:2:35:1:0:1:1:1:1:240000:0:1 24:55:2:36:0:0:0:1:1:1:12000:0:1 16:55:3:37:0:0:1:1:1:1:240000:L:1 16:55:3:38:0:0:1:1:1:1:240000:P:1 16:55:3:39:0:0:1:1:1:1:3000:M:1 16:55:3:40:0:0:1:1:1:1:12000:B:1 16:55:3:41:0:0:1:1:1:1:3000:C:1 9:55:2:42:1:0:1:1:1:1:240000:T:1 512:55:6:50:1:0:1:1:1:1:240000 512:55:6:51:1:0:1:1:1:1:240000"}
+cases=${*:-"1:55:3:1:0:0:1:1:1:1:240000 2:55:3:2:0:0:1:1:1:1:240000 3:55:3:3:0:0:0:0:1:1:240000 7:55:3:4:0:0:1:1:1:1:240000 64:55:3:5:0:0:1:1:1:1:240000 64:41:3:6:0:0:2:1:1:1:240000 63:56:3:7:0:0:1:0:1:1:240000 9:55:2:8:1:0:1:1:1:1:240000 16:55:2:9:0:1:1:1:1:1:240000 24:55:3:10:0:0:1:1:1:1:3000 8:41:2:11:0:0:0:1:0:0:240000 33:56:2:12:1:0:1:1:1:1:12000 24:55:2:13:0:0:1:1:1:1:500 16:100:2:14:0:0:1:1:1:1:240000 16:55:3:15:0:0:1:1:1:1:240000:L 16:55:3:16:0:0:1:1:1:1:240000:P 16:55:3:17:0:0:1:1:1:1:3000:M 16:55:3:18:0:0:1:1:1:1:12000:B 16:55:3:19:0:0:1:1:1:1:3000:C 5:55:3:20:0:0:1:1:1:1:240000:D 9:55:2:21:1:0:1:1:1:1:240000:T 1:55:3:31:0:0:1:1:1:1:240000:0:1 7:55:3:32:0:0:1:1:1:1:240000:0:1 19:55:3:33:0:0:1:1:1:1:240000:0:1 64:56:3:34:0:0:1:0:1:1:3000:0:1 9:55:2:35:1:0:1:1:1:1:240000:0:1 24:55:2:36:0:0:0:1:1:1:12000:0:1 16:55:3:37:0:0:1:1:1:1:240000:L:1 16:55:3:38:0:0:1:1:1:1:240000:P:1 16:55:3:39:0:0:1:1:1:1:3000:M:1 16:55:3:40:0:0:1:1:1:1:12000:B:1 16:55:3:41:0:0:1:1:1:1:3000:C:1 9:55:2:42:1:0:1:1:1:1:240000:T:1 512:55:6:50:1:0:1:1:1:1:240000 512:55:6:51:1:0:1:1:1:1:240000 40:55:3:60:0:0:1:1:1:1:240000:0:0:N0 33:56:2:61:1:0:1:1:1:1:12000:0:0:N5 21:55:3:62:0:0:0:1:1:1:3000:0:0:N11 24:55:3:63:0:0:1:1:1:1:240000:0:0:Z0"}
 mkdir -p "$work"
 # CPPMPAS_COLUMN_FP32=1: the FP32 check (MPAS PRECISION=single: build_ref.sh single, binary32 in.bin / out.bin,
 # test_mynn_column of cppmpas_fp32)
@@ -38,11 +42,25 @@ head -1 "$work/build_ref.log"
 rc=0
 ncase=0
 "$cpp" guards || { echo "FAIL: the mynn hard errors"; rc=1; }
+# the NaN points: MPAS's routines from the reference objects (nan_points.c) against the port, line by line
+np_def=""; [ "$prec" = single ] && np_def=-DNAN_POINTS_SINGLE
+rm -f "$work/nan_points_ref" "$work/np_ref.txt" "$work/np_cpp.txt"
+if ${CC:-cc} -O1 $np_def -o "$work/nan_points_ref" "$here/nan_points.c" "$work/ref/bl_mynn_subroutines.o" \
+    "$work/ref/mynn_shared.o" "$work/ref/ccpp_kind_types.o" -lgfortran -lm > "$work/nan_points_build.log" 2>&1 &&
+   "$work/nan_points_ref" > "$work/np_ref.txt" && "$cpp" nanpoints > "$work/np_cpp.txt" && [ -s "$work/np_ref.txt" ]; then
+  if cmp -s "$work/np_ref.txt" "$work/np_cpp.txt"; then
+    echo "nan points: $(wc -l < "$work/np_ref.txt") values IDENTICAL"
+  else
+    diff "$work/np_ref.txt" "$work/np_cpp.txt" | head -20; echo "FAIL: nan points differ"; rc=1
+  fi
+else
+  cat "$work/nan_points_build.log"; echo "FAIL: nan points did not run"; rc=1
+fi
 for c in $cases; do
-  IFS=: read -r nc nv ns seed rs da cu rad sa dh ld my ae <<< "$c"
+  IFS=: read -r nc nv ns seed rs da cu rad sa dh ld my ae inj <<< "$c"
   in=$work/in_$c.bin
   rm -f "$in" "$work/ref_$c.bin" "$work/cpp_$c.bin" "$work/ref_$c.log"  # no file of an earlier run can stand in
-  python3 -I "$here/columns.py" make "$in" "$nc" "$nv" "$ns" "$seed" "$rs" "$da" "$cu" "$rad" "$sa" "$dh" "$ld" "${my:-0}" "${ae:-0}" || { echo "FAIL: columns $c"; rc=1; continue; }
+  python3 -I "$here/columns.py" make "$in" "$nc" "$nv" "$ns" "$seed" "$rs" "$da" "$cu" "$rad" "$sa" "$dh" "$ld" "${my:-0}" "${ae:-0}" "${inj:-0}" || { echo "FAIL: columns $c"; rc=1; continue; }
   "$work/ref/mynn_column_ref" "$in" "$work/ref_$c.bin" > "$work/ref_$c.log" 2>&1 || { cat "$work/ref_$c.log"; echo "FAIL: reference run $c"; rc=1; continue; }
   "$cpp" "$in" "$work/cpp_$c.bin" || { echo "FAIL: CPPMPAS run $c"; rc=1; continue; }
   ncase=$((ncase + 1))

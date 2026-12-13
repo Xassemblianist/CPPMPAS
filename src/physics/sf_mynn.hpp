@@ -40,7 +40,8 @@
 //    4.*ATAN(1.)/sqrt(3.) of the unstable functions; e**2. (garratt, not on the path).
 //  * powers: x**2 and x**2. are products (rib**2, alfa**2, beta**2, log(ren2)**2, psix2**2, zolf**2, ym**2.); every
 //    other real power is a pow call, (1.-16.*zolf)**.5 included (scalar: pow, not sqrt).
-//  * MAX / MIN are maxsd / minsd; no ±0 can reach them with equal operands on this path (c_max / c_min).
+//  * MAX / MIN are maxsd / minsd; no ±0 can reach them with equal operands on this path (c_max / c_min). On a NaN
+//    the source operand wins: the operands are in the object's order (SM:758 and SM:1168 the variable's).
 //  * x/8. and x/2. are multiplications by 0.125 and 0.5 (exact).
 // Untyped literals are REAL(8) (-fdefault-real-8), so every constant is the double of its decimal text; the local
 // parameters g = 9.81 of charnock_1955 and 9.8 of andreas_2002 are not MPAS's gravity.
@@ -192,7 +193,8 @@ CPPMPAS_HD inline void charnock_1955(real& z_0, real ustar, real wsp10, real vis
   constexpr real g = real(9.81), czo2 = real(0.011);
   const real wsp10m = wsp10 * libm::log(real(10.) / real(1e-4)) / libm::log(zu / real(1e-4));  // log(1e5) folded
   const real czc = czo2 + real(0.007) * c_min(c_max((wsp10m - real(10.)) / real(8.), real(0.)), real(1.0));
-  z_0 = czc * ustar * ustar / g + (real(0.11) * visc / c_max(ustar, real(0.05)));
+  // SM:1168 max(ustar,0.05): maxsd ustar, 0.05 (ustar wins on a NaN)
+  z_0 = czc * ustar * ustar / g + (real(0.11) * visc / c_max(real(0.05), ustar));
   z_0 = c_max(z_0, real(1.27e-7));
   z_0 = c_min(z_0, real(2.85e-3));
 }
@@ -442,7 +444,7 @@ CPPMPAS_HD inline void sf_mynn_column(const SfMynnColumnIn& in, SfMynnColumnInOu
   gz1ozt = libm::log((za + zntstoch) / z_t);
   gz2ozt = libm::log((real(2.0) + zntstoch) / z_t);
   real dtg = thv1d - thvgb;
-  o.mol = karman * dtg / c_max(gz1ozt - o.psih, real(1.)) / prt;
+  o.mol = karman * dtg / c_max(real(1.), gz1ozt - o.psih) / prt;  // SM:758 maxsd x, 1. (x wins on a NaN)
   // qstar = karman*dqg/psiq/prt (:774-775) is dropped (see the header); psiq2 / psiq10 there are unused
 
   // :799-933

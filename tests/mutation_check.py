@@ -4317,5 +4317,23 @@ MUTATIONS += [
      "      if (false)\n        throw Error(\"run: mp_thompson_aerosols with the init's GOCART", ["err_fp32_gocart"]),
 ]
 
+# MYNN's NaN contracts (the nan points of tests/mynn_column/nan_points.c against MPAS's own routines, and the NaN cases
+# of tests/mynn_column/run_check.sh) and the CMake flag variables (tests/check_cmake_flag_vars.py: GPU mutant 10 as a
+# CPU mutant). Stale fragments of this change (the lines it rewrote): 761, 768, 771, 782.
+BLM = "src/physics/bl_mynn.hpp"
+MC2 = ["mynn_column", "fp32_mynn_column"]
+MUTATIONS += [
+    ("CMakeLists.txt", "  enable_language(CUDA)\n", "  enable_language(CUDA)\n  set(CMAKE_CUDA_FLAGS_RELEASE \"-O3\")\n",
+     ["unit_cmake_flag_vars"]),
+    (BLM, "fmn(real(3500.), PBL1 + real(500.));", "fmn(PBL1 + real(500.), real(3500.));", MC2),
+    (BLM, "    real dummy_11 = -(real(0.33333) * am_unst * libm::pow(dummy_0, -real(0.6666667)));",
+     "    real dummy_11 = -real(0.33333) * am_unst * libm::pow(dummy_0, -real(0.6666667));", MC2),
+    (BLM, "    real dummy_11 = -(real(0.33333) * ah_unst * libm::pow(dummy_0, -real(0.6666667)));",
+     "    real dummy_11 = -real(0.33333) * ah_unst * libm::pow(dummy_0, -real(0.6666667));", MC2),
+    (BLM, "  const real maxqke = fmx(real(0.), qke1D[kts]);", "  const real maxqke = fmx(qke1D[kts], real(0.));", MC2),
+    (BLM, "    rmol1 = -(c.karman * c.gtr * fltv / fmx(ust1 * ust1 * ust1, real(1.0e-6)));",
+     "    rmol1 = -c.karman * c.gtr * fltv / fmx(ust1 * ust1 * ust1, real(1.0e-6));", MC2),
+]
+
 if __name__ == "__main__":
     raise SystemExit(main())

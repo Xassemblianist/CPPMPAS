@@ -69,6 +69,10 @@ CPPMPAS_HD inline float msqrt(float x) { return std::sqrt(x); }
 CPPMPAS_HD inline double msqrt(double x) { return __builtin_sqrt(x); }
 // MAX(a, b): maxsd / maxss, a the destination; MIN(a, b): minsd / minss. Arguments of two kinds (the
 // kind_phys8 locals of mym_turbulence and mym_condensation with a kind_phys one) in the wider kind, as gfortran.
+// The source operand b is the result when either is a NaN (and on a +0 / -0 tie), so the operands are in the order
+// of MPAS's object code, which is not always the Fortran text's (gfortran makes a constant the source of most
+// MIN / MAX, but not all, and the vectorised and scalar copies of a loop may differ). The comments write the
+// instruction AT&T-style, `maxsd src, dst`.
 template <class A, class B>
 CPPMPAS_HD inline auto fmx(A a, B b) {
   using T = decltype(a + b);
@@ -80,9 +84,49 @@ CPPMPAS_HD inline auto fmn(A a, B b) {
   return sel_lt(T(a), T(b));
 }
 CPPMPAS_HD inline real fabs_(real a) { return __builtin_fabs(a); }  // ABS: andpd (sign cleared)
+// a * b and a + b with a the destination of mulsd / addsd (mulss / addss): of two NaN operands the CPU returns the
+// destination's, and GCC chooses the operand order of a commutative operation itself. Where MPAS's object makes a
+// NaN's sign depend on that choice (phim, phih) the operand that is the destination there comes first. The finite
+// result is a * b (a + b), as written either way. On the device a plain * (+): a GPU's NaN results are its own.
+CPPMPAS_HD inline real mul_dst(real a, real b) {
+#if (defined(__x86_64__) || defined(__i386__)) && !defined(__CUDA_ARCH__)
+#if defined(CPPMPAS_SINGLE_PRECISION)
+  asm("mulss %1, %0" : "+x"(a) : "x"(b));
+#else
+  asm("mulsd %1, %0" : "+x"(a) : "x"(b));
+#endif
+  return a;
+#else
+  return a * b;
+#endif
+}
+CPPMPAS_HD inline real add_dst(real a, real b) {
+#if (defined(__x86_64__) || defined(__i386__)) && !defined(__CUDA_ARCH__)
+#if defined(CPPMPAS_SINGLE_PRECISION)
+  asm("addss %1, %0" : "+x"(a) : "x"(b));
+#else
+  asm("addsd %1, %0" : "+x"(a) : "x"(b));
+#endif
+  return a;
+#else
+  return a + b;
+#endif
+}
 // the libmvec rule (CPPWRF 7fac5bf src/core/backend.hpp:197): lanes for the pairs from the loop start, the scalar
 // libm for an odd last iteration and a 1-trip loop; i is the 0-based iteration, n the trip count
 CPPMPAS_HD inline bool lane(int i, int n) { return n > 1 && !((n & 1) && i == n - 1); }
+// MPAS single's clamps of BS:2321 and BS:2386: the loop in fours, the rest (n % 4 iterations) a scalar epilogue
+// unrolled three times whose third copy has the clamp's variable as the source operand (it wins on a NaN): true for
+// that iteration (i = n - 1 when n % 4 == 3) in the FP32 build, never in FP64
+CPPMPAS_HD inline bool epi3_var(int i, int n) {
+#if defined(CPPMPAS_SINGLE_PRECISION)
+  return n % 4 == 3 && i == n - 1;
+#else
+  (void)i;
+  (void)n;
+  return false;
+#endif
+}
 
 // ---- mynn_shared.F90 ----
 inline constexpr real j0 = real(.611583699e03), j1 = real(.444606896e02), j2 = real(.143177157e01), j3 = real(.264224321e-1),
@@ -165,7 +209,9 @@ CPPMPAS_HD inline void mym_level2(const Const& C, int kte, const real* dz, const
     const real ri = -gh[k] / fmx(duz, real(1.0e-10));  // BS:751
     real a2fac;
     if (CKmod == 1) {  // BS:754
-      a2fac = real(1.) / (real(1.) + fmx(ri, real(0.0)));
+      // BS:755 MAX(ri,0.0): the loop is vectorised (lane(i, n): maxpd / maxps with 0. the source, 0. wins on a NaN) and
+      // its odd last iteration and a 1-trip loop are scalar (`pxor %xmm0,%xmm0; maxsd %xmm9,%xmm0`: ri wins)
+      a2fac = real(1.) / (real(1.) + (lane(k - (kts + 1), kte - kts) ? fmx(ri, real(0.0)) : fmx(real(0.0), ri)));
     } else {
       a2fac = real(1.);
     }
@@ -270,8 +316,9 @@ CPPMPAS_HD inline void boulac_length(int kte, const real* zw, const real* dz, co
     }
     dld[iz] = fmn(dld[iz], zw[iz + 1]);  // BS:1505
     lb1[iz] = fmn(dlu[iz], dld[iz]);
-    dlu[iz] = fmx(real(0.1), fmn(dlu[iz], real(1000.)));
-    dld[iz] = fmx(real(0.1), fmn(dld[iz], real(1000.)));
+    // BS:1508-1509 MAX(0.1,MIN(x,1000.)): maxsd 0.1, MIN(..) (0.1 wins on a NaN)
+    dlu[iz] = fmx(fmn(dlu[iz], real(1000.)), real(0.1));
+    dld[iz] = fmx(fmn(dld[iz], real(1000.)), real(0.1));
     lb2[iz] = msqrt(dlu[iz] * dld[iz]);
     lb1[iz] = lb1[iz] / (real(1.) + (lb1[iz] / Lmax));
     lb2[iz] = lb2[iz] / (real(1.) + (lb2[iz] / Lmax));
@@ -296,7 +343,7 @@ CPPMPAS_HD inline void mym_length(const Const& C, int kte, real xland, const rea
   const int kts = 1;
   if (bl_mynn_mixlength == 0) {  // BS:880 ORIGINAL MYNN MIXING LENGTH + BouLac
     const real cns = real(2.7), alp1 = real(0.23), alp2 = real(1.0), alp3 = real(5.0), alp4 = real(100.);
-    const real zi2 = fmn(real(10000.), zw[kte - 2]);  // BS:890
+    const real zi2 = fmn(zw[kte - 2], real(10000.));  // BS:890 MIN(10000.,zw(kte-2)): minsd 10000., zw (the constant wins on a NaN)
     real h1 = fmx(real(0.3) * zi2, real(300.));              // mindz
     h1 = fmn(h1, real(750.));                          // maxdz
     const real h2 = h1 / real(2.0);
@@ -387,9 +434,15 @@ CPPMPAS_HD inline void mym_length(const Const& C, int kte, real xland, const rea
       k = k + 1;
       zwk = zw[k];
     }
-    elt = fmn(fmx(alp1 * elt / vsc, real(10.)), real(400.));  // BS:1006
+    // BS:1004 MAX(alp1*elt/vsc, 10.): FP64 maxsd 10., x (10. wins on a NaN); FP32 `movss 10.,%xmm5; maxss %xmm7,%xmm5`
+    // (x wins). The MIN with 400. returns 400. in both.
+#if defined(CPPMPAS_SINGLE_PRECISION)
+    elt = fmn(fmx(real(10.), alp1 * elt / vsc), real(400.));
+#else
+    elt = fmn(fmx(alp1 * elt / vsc, real(10.)), real(400.));
+#endif
     const real vflx = fltv;
-    vsc = libm::pow(C.gtr * elt * fmx(vflx, real(0.0)), onethird);  // BS:1008
+    vsc = libm::pow(C.gtr * elt * fmx(real(0.0), vflx), onethird);  // BS:1008 MAX(vflx, 0.0): maxsd vflx, 0. (vflx wins on a NaN)
     el[kts] = real(0.0);  // BS:1011
     boulac_length(kte, zw, dz, qtke, thetaw, elBLmin, elBLavg, C.gtr, cppmpas_cw_);  // BS:1015
     for (k = kts + 1; k <= kte; ++k) {  // BS:1017
@@ -464,7 +517,7 @@ CPPMPAS_HD inline void mym_length(const Const& C, int kte, real xland, const rea
   }
   elt = fmn(fmx(alp1 * elt / vsc, real(10.)), real(400.));  // BS:1106
   const real vflx = fltv;  // BS:1109
-  vsc = libm::pow(C.gtr * elt * fmx(vflx, real(0.0)), onethird);
+  vsc = libm::pow(C.gtr * elt * fmx(real(0.0), vflx), onethird);  // BS:1110 maxsd vflx, 0. (vflx wins on a NaN)
   el[kts] = real(0.0);  // BS:1113
   // the wstar of BS:1132 = 1159 (loop invariant, one pow in the object)
   const real wstar = real(1.25) * libm::pow(C.gtr * zi * fmx(vflx, real(1.0e-4)), onethird);
@@ -481,12 +534,12 @@ CPPMPAS_HD inline void mym_length(const Const& C, int kte, real xland, const rea
       elb_mf = fmx(alp2 * qkw[k], alp6 * edmf_a1[k - 1] * edmf_w1[k - 1]) / bv *
                (real(1.0) + alp3 * msqrt(vsc / (bv * elt)));
       elb = fmn(fmx(alp5 * qkw[k], alp6 * edmf_a1[k] * edmf_w1[k]) / bv, zwk);
-      real tau_cloud = fmn(fmx(ctau * wstar / C.grav, real(30.)), real(150.));  // BS:1133
+      real tau_cloud = fmn(fmx(real(30.), ctau * wstar / C.grav), real(150.));  // BS:1133 maxsd x, 30. (x wins on a NaN)
       tau_cloud = tau_cloud * (real(1.) - wt) + real(50.) * wt;                 // BS:1136
       elf = fmn(fmx(tau_cloud * msqrt(fmn(qtke[k], real(40.))), alp6 * edmf_a1[k] * edmf_w1[k] / bv), zwk);
     } else {
       real tau_cloud = fmn(fmx(ctau * wstar / C.grav, real(50.)), real(200.));  // BS:1160
-      tau_cloud = tau_cloud * (real(1.) - wt) + fmx(real(100.), dzk * real(0.25)) * wt;  // BS:1164
+      tau_cloud = tau_cloud * (real(1.) - wt) + fmx(dzk * real(0.25), real(100.)) * wt;  // BS:1164 MAX(100.,dzk*0.25): maxsd 100., x (100. wins on a NaN)
       elb = fmn(tau_cloud * msqrt(fmn(qtke[k], real(40.))), zwk);
       elf = elb;
       elb_mf = elb;
@@ -679,7 +732,7 @@ CPPMPAS_HD inline void mym_turbulence(const Const& C, int kte, real xland, real 
     const real sh25max = real(4.), sh25min = real(0.0);  // BS:1817
     if (sh[k] > sh25max) sh[k] = sh25max;  // BS:1840
     if (sh[k] < sh25min) sh[k] = sh25min;
-    const real shb = fmx(sh[k], real(0.002));  // BS:1853
+    const real shb = fmx(real(0.002), sh[k]);  // BS:1853 maxsd sh(k), 0.002 (sh(k) wins on a NaN)
     sm[k] = fmn(sm[k], Prlimit * shb);
     real gamt, gamq, gamv;
     if (closure >= real(3.0)) {  // BS:1857 level 3
@@ -827,7 +880,9 @@ CPPMPAS_HD inline void mym_predict(const Const& C, int kte, real closure, real d
   }
   const real vkz = C.karman * real(0.5) * dz[kts];  // BS:2207
   for (int k = kts; k <= kte; ++k) {  // BS:2211
-    qkw[k] = msqrt(fmx(qke[k], real(0.0)));
+    // BS:2213 SQRT(MAX(qke(k),0.0)): lanes (lane(i, n)) maxpd / maxps with 0. the source (0. wins on a NaN); the odd
+    // last iteration and a 1-trip loop scalar, `maxsd (mem),%xmm0` on a zeroed %xmm0 (qke(k) wins)
+    qkw[k] = msqrt(lane(k - kts, kte - kts + 1) ? fmx(qke[k], real(0.0)) : fmx(real(0.0), qke[k]));
     df3q[k] = Sqfac * dfq[k];
     dtz[k] = delt / dz[k];
   }
@@ -881,7 +936,10 @@ CPPMPAS_HD inline void mym_predict(const Const& C, int kte, real closure, real d
   d[kte] = qke[kte];
   tridiag2(kte, a, b, c, d, x, cppmpas_cw_);
   for (int k = kts; k <= kte; ++k) {  // BS:2319
-    qke[k] = fmx(x[k], real(1.e-4));
+    // BS:2321 max(x(k),1.e-4): FP64 maxpd / maxsd with 1.e-4 the source (1.e-4 wins on a NaN). MPAS single: maxps in
+    // fours, then a scalar epilogue unrolled three times (mym_predict 0x1f4af-0x1f4f7) whose third copy is
+    // `maxss (mem),%xmm0` on %xmm0 = 1.e-4: x(k) wins at the last k when the trip count n is 3 mod 4.
+    qke[k] = epi3_var(k - kts, kte - kts + 1) ? fmx(real(1.e-4), x[k]) : fmx(x[k], real(1.e-4));
     qke[k] = fmn(qke[k], real(150.));
   }
   if (bl_mynn_tkebudget) {  // BS:2327 (TKE budget, Puhales 2020)
@@ -927,7 +985,8 @@ CPPMPAS_HD inline void mym_predict(const Const& C, int kte, real closure, real d
     c[kte] = real(0.);
     d[kte] = real(0.);
     tridiag2(kte, a, b, c, d, x, cppmpas_cw_);
-    for (int k = kts; k <= kte; ++k) qsq[k] = fmx(x[k], real(1e-17));  // BS:2386
+    // BS:2386 as BS:2321 (MPAS single 0x2010a-0x2013b: x(k) wins at the last k when n is 3 mod 4)
+    for (int k = kts; k <= kte; ++k) qsq[k] = epi3_var(k - kts, kte - kts + 1) ? fmx(real(1e-17), x[k]) : fmx(x[k], real(1e-17));
   } else {
     for (int k = kts; k <= kte - 1; ++k) {  // BS:2390 level 2 diagnostic
       real b2l;
@@ -1029,13 +1088,13 @@ CPPMPAS_HD inline void mym_condensation(const Const& C, int kte, real dx, const 
     for (k = kts; k <= kte - 1; ++k) {  // BS:2651 (CASE (0)), 2707 (CASE (1))
       const real t = th[k] * exner[k];
       const real esat = esat_blend(t, C.t0c, tice);
-      const real qsl = C.ep_2 * esat / fmx(real(1.e-4), (p[k] - C.ep_3 * esat));
+      const real qsl = C.ep_2 * esat / fmx((p[k] - C.ep_3 * esat), real(1.e-4));  // BS:2668 / 2725: maxsd 1.e-4, x (1.e-4 wins on a NaN)
       const real dqsl = qsl * C.ep_2 * C.xlv / (C.r_d * (t * t));
       alp[k] = real(1.0) / (real(1.0) + dqsl * C.xlvcp);
       bet[k] = dqsl * exner[k];
       if (bl_mynn_cloudpdf == 0) {  // BS:2662 (t3sq, r3sq, c3sq DOUBLE PRECISION)
-        const double t3sq = fmx(tsq[k], real(0.0));
-        double r3sq = fmx(qsq[k], real(0.0));
+        const double t3sq = fmx(real(0.0), tsq[k]);  // BS:2677-2678: maxsd tsq(k), 0. (tsq, qsq win on a NaN)
+        double r3sq = fmx(real(0.0), qsq[k]);
         double c3sq = cov[k];
         c3sq = __builtin_copysign(fmn(__builtin_fabs(c3sq), msqrt(t3sq * r3sq)), c3sq);
         r3sq = r3sq + (bet[k] * bet[k]) * t3sq - real(2.0) * bet[k] * c3sq;
@@ -1051,17 +1110,17 @@ CPPMPAS_HD inline void mym_condensation(const Const& C, int kte, real dx, const 
         const real dth = real(0.5) * (thl[k + 1] + thl[k]) - real(0.5) * (thl[k] + thl[km1]);
         const real dqw = real(0.5) * (qw[k + 1] + qw[k]) - real(0.5) * (qw[k] + qw[km1]);
         const real g = dqw / dzk - bet[k] * (dth / dzk);
-        sgm[k] = msqrt(fmx((alp[k] * alp[k] * fmx(el[k] * el[k], real(0.1)) * b2 * fmx(Sh[k], real(0.03))) / real(4.) * (g * g),
-                                    real(1.0e-10)));  // BS:2738
+        sgm[k] = msqrt(fmx((alp[k] * alp[k] * fmx(el[k] * el[k], real(0.1)) * b2 * fmx(real(0.03), Sh[k])) / real(4.) * (g * g),
+                                    real(1.0e-10)));  // BS:2738-2740 (MAX(Sh(k),0.03): maxsd Sh(k), 0.03, Sh wins on a NaN)
       }
       const real qmq = qw[k] - qsl;
       q1[k] = qmq / sgm[k];
       cldfra_bl1D[k] = real(0.5) * (real(1.0) + libm::erf(q1[k] * rr2));  // BS:2689 / 2744
       const real q1k = q1[k];
-      const real eq1 = rrp * libm::exp(-real(0.5) * q1k * q1k);
+      const real eq1 = rrp * libm::exp(-(real(0.5) * q1k * q1k));  // BS:2692 / 2750 EXP(-0.5*q1k*q1k): the product negated (xorpd)
       const real qll = fmx(cldfra_bl1D[k] * q1k + eq1, real(0.0));
       const real qlk = alp[k] * sgm[k] * qll;  // ql(k)
-      const real liq_frac = fmn(real(1.0), fmx(real(0.0), (t - real(240.0)) / real(29.0)));
+      const real liq_frac = fmn(fmx((t - real(240.0)) / real(29.0), real(0.0)), real(1.0));  // BS:2697 / 2754: the constants win on a NaN
       qc_bl1D[k] = liq_frac * qlk;
       qi_bl1D[k] = (real(1.0) - liq_frac) * qlk;
       const real q2p = C.xlvcp / exner[k];  // BS:2697
@@ -1083,7 +1142,7 @@ CPPMPAS_HD inline void mym_condensation(const Const& C, int kte, real dx, const 
   (void)cov;
   (void)Sh;
   (void)el;
-  const real pblh2 = fmx(real(10.), PBLH1);  // BS:2778 MAX(10._kind_phys,pblh1)
+  const real pblh2 = fmx(PBLH1, real(10.));  // BS:2778 MAX(10._kind_phys,pblh1): maxsd 10., pblh1 (10. wins on a NaN)
   real zagl = real(0.);
   real dzm1 = real(0.);
   // exp(-1.): folded by gfortran (BS:2869-2870, no call), the .rodata value
@@ -1098,7 +1157,7 @@ CPPMPAS_HD inline void mym_condensation(const Const& C, int kte, real dx, const 
     const real t = th[k] * exner[k];  // BS:2785
     const real xl = xl_blend(t, C.t0c, tice, C.cice, C.cliq, C.cpv, C.xls, C.xlv);
     const real qsat_tk = qsat_blend(t, C.t0c, tice, p[k]);
-    RH[k] = fmx(fmn(rhmax, qw[k] / fmx(real(1.E-10), qsat_tk)), real(0.001));
+    RH[k] = fmx(fmn(qw[k] / fmx(real(1.E-10), qsat_tk), rhmax), real(0.001));  // BS:2788 minsd rhmax, x (rhmax wins on a NaN)
     const real dqsl = qsat_tk * C.ep_2 * C.xlv / (C.r_d * (t * t));  // BS:2791
     alp[k] = real(1.0) / (real(1.0) + dqsl * C.xlvcp);
     bet[k] = dqsl * exner[k];
@@ -1114,36 +1173,37 @@ CPPMPAS_HD inline void mym_condensation(const Const& C, int kte, real dx, const 
     real wt = fmx(real(500.) - fmx(dz[k] - real(100.), real(0.0)), real(0.0)) / real(500.);  // BS:2817
     sgm[k] = sgm[k] + sgm[k] * real(0.2) * (real(1.0) - wt);
     real qpct = qpct_pbl * wt + qpct_trp * (real(1.0) - wt);  // BS:2821
-    qpct = fmn(qpct, fmx(qpct_sfc, qpct_pbl * zagl / real(500.)));
+    qpct = fmn(qpct, fmx(qpct_pbl * zagl / real(500.), qpct_sfc));  // BS:2822 maxsd qpct_sfc, x (qpct_sfc wins on a NaN)
     sgm[k] = fmx(sgm[k], qsat_tk * qpct);
     q1[k] = qmq / sgm[k];  // BS:2825
     real rh_hack = RH[k];
     (void)rh_hack;
     const real wt2 = fmn(fmx(zagl - pblh2, real(0.0)) / real(300.), real(1.0));
     if ((qi[k] + qs[k]) > real(1.e-9) && (zagl > pblh2)) {  // BS:2832
-      rh_hack = fmn(rhmax, rhcrit + wt2 * real(0.045) * (real(9.0) + libm::log10(qi[k] + qs[k])));
+      rh_hack = fmn(rhcrit + wt2 * real(0.045) * (real(9.0) + libm::log10(qi[k] + qs[k])), rhmax);  // BS:2833 (rhmax wins on a NaN)
       RH[k] = fmx(RH[k], rh_hack);
       const real q1_rh = -real(3.) + real(3.) * (RH[k] - rhcrit) / (real(1.) - rhcrit);
       q1[k] = fmx(q1_rh, q1[k]);
     }
     if (qc[k] > real(1.e-6) && (zagl > pblh2)) {  // BS:2840
-      rh_hack = fmn(rhmax, rhcrit + wt2 * real(0.08) * (real(6.0) + libm::log10(qc[k])));
+      rh_hack = fmn(rhcrit + wt2 * real(0.08) * (real(6.0) + libm::log10(qc[k])), rhmax);  // BS:2841
       RH[k] = fmx(RH[k], rh_hack);
       const real q1_rh = -real(3.) + real(3.) * (RH[k] - rhcrit) / (real(1.) - rhcrit);
       q1[k] = fmx(q1_rh, q1[k]);
     }
     real q1k = q1[k];  // BS:2848
-    cldfra_bl1D[k] = fmx(real(0.), fmn(real(1.), real(0.5) + real(0.36) * libm::atan(real(1.8) * (q1[k] + real(0.2)))));  // BS:2856
+    cldfra_bl1D[k] = fmx(fmn(real(0.5) + real(0.36) * libm::atan(real(1.8) * (q1[k] + real(0.2))), real(1.)), real(0.));  // BS:2856 (the constants win on a NaN)
     const real maxqc = fmx(qw[k] - qsat_tk, real(0.0));  // BS:2861
     real ql_water, ql_ice;
     if (q1k < real(0.)) {
       ql_water = sgm[k] * libm::exp(real(1.2) * q1k - real(1.));
       ql_ice = sgm[k] * libm::exp(real(1.2) * q1k - real(1.));
     } else if (q1k > real(2.)) {
-      ql_water = fmn(sgm[k] * q1k, maxqc);
+      // BS:2866 / 2869 min(x, maxqc): minsd x, maxqc (both copies; x wins on a NaN)
+      ql_water = fmn(maxqc, sgm[k] * q1k);
       ql_ice = sgm[k] * q1k;
     } else {
-      ql_water = fmn(sgm[k] * (em1 + real(0.66) * q1k + real(0.086) * (q1k * q1k)), maxqc);
+      ql_water = fmn(maxqc, sgm[k] * (em1 + real(0.66) * q1k + real(0.086) * (q1k * q1k)));
       ql_ice = sgm[k] * (em1 + real(0.66) * q1k + real(0.086) * (q1k * q1k));
     }
     if (cldfra_bl1D[k] < real(0.001)) {  // BS:2878
@@ -1151,7 +1211,7 @@ CPPMPAS_HD inline void mym_condensation(const Const& C, int kte, real dx, const 
       ql_water = real(0.0);
       cldfra_bl1D[k] = real(0.0);
     }
-    const real liq_frac = fmn(real(1.0), fmx(real(0.0), (t - tice) / (tliq - tice)));  // BS:2884
+    const real liq_frac = fmn(fmx((t - tice) / (tliq - tice), real(0.0)), real(1.0));  // BS:2884 (the constants win on a NaN)
     qc_bl1D[k] = liq_frac * ql_water;
     qi_bl1D[k] = (real(1.0) - liq_frac) * ql_ice;
     if (k >= k_tropo) {  // BS:2890
@@ -1168,14 +1228,14 @@ CPPMPAS_HD inline void mym_condensation(const Const& C, int kte, real dx, const 
     if (q1k >= real(1.0)) {  // BS:2916
       Fng = real(1.0);
     } else if (q1k >= -real(1.7) && q1k < real(1.0)) {
-      Fng = libm::exp(-real(0.4) * (q1k - real(1.0)));
+      Fng = libm::exp(-(real(0.4) * (q1k - real(1.0))));  // BS:2919-2923: each product negated (xorpd)
     } else if (q1k >= -real(2.5) && q1k < -real(1.7)) {
-      Fng = real(3.0) + libm::exp(-real(3.8) * (q1k + real(1.7)));
+      Fng = real(3.0) + libm::exp(-(real(3.8) * (q1k + real(1.7))));
     } else {
-      Fng = fmn(real(23.9) + libm::exp(-real(1.6) * (q1k + real(2.5))), real(60.));
+      Fng = fmn(real(23.9) + libm::exp(-(real(1.6) * (q1k + real(2.5)))), real(60.));
     }
     real cfmax = fmn(cldfra_bl1D[k], real(0.6));  // BS:2926
-    const real zsl = fmn(fmx(real(25.), real(0.1) * pblh2), real(100.));
+    const real zsl = fmn(real(100.), fmx(real(0.1) * pblh2, real(25.)));  // BS:2928: maxsd 25., x; minsd x, 100. (x wins the MIN on a NaN)
     wt = fmn(zagl / zsl, real(1.0));
     cfmax = cfmax * wt;
     const real bb = b[k] * t / th[k];  // BS:2932
@@ -1185,9 +1245,9 @@ CPPMPAS_HD inline void mym_condensation(const Const& C, int kte, real dx, const 
     vt[k] = qww - cfmax * beta * bb * Fng - real(1.);
     vq[k] = alpha + cfmax * beta * a[k] * Fng - C.tv0;
     const real fac_damp = fmn(zagl * real(0.0025), real(1.0));  // BS:2950
-    const real rd = fmx(real(0.0), (RH[k] - real(0.92))) / real(0.145);
+    const real rd = fmx((RH[k] - real(0.92)), real(0.0)) / real(0.145);  // BS:2953 (0. wins on a NaN)
     const real cld_factor = real(1.0) + fac_damp * fmn(rd * rd, real(0.37));
-    cldfra_bl1D[k] = fmn(real(1.), cld_factor * cldfra_bl1D[k]);
+    cldfra_bl1D[k] = fmn(cld_factor * cldfra_bl1D[k], real(1.));  // BS:2954 (1. wins on a NaN)
   }
   (void)alp;  // alp and bet feed only cloudpdf 0 / 1 (BS:2792-2793 sets them)
   (void)bet;
@@ -1206,9 +1266,9 @@ CPPMPAS_HD inline void moisture_check(const Const& C, int kte, real delt, const 
   const real qvmin = real(1e-20), qcmin = real(0.0), qimin = real(0.0);
   real dqv2 = real(0.);
   for (int k = kte; k >= 1; --k) {  // BS:4124
-    const real dqc2 = fmx(real(0.0), qcmin - qc[k]);
-    const real dqi2 = fmx(real(0.0), qimin - qi[k]);
-    const real dqs2 = fmx(real(0.0), qimin - qs[k]);
+    const real dqc2 = fmx(qcmin - qc[k], real(0.0));  // BS:4125-4127: maxsd 0., x (0. wins on a NaN)
+    const real dqi2 = fmx(qimin - qi[k], real(0.0));
+    const real dqs2 = fmx(qimin - qs[k], real(0.0));
     dqc[k] = dqc[k] + dqc2 / delt;  // BS:4130
     dqi[k] = dqi[k] + dqi2 / delt;
     dqs[k] = dqs[k] + dqs2 / delt;
@@ -1219,7 +1279,7 @@ CPPMPAS_HD inline void moisture_check(const Const& C, int kte, real delt, const 
     qs[k] = qs[k] + dqs2;
     qv[k] = qv[k] - dqc2 - dqi2 - dqs2;
     th[k] = th[k] + C.xlvcp / exner[k] * dqc2 + C.xlscp / exner[k] * (dqi2 + dqs2);
-    dqv2 = fmx(real(0.0), qvmin - qv[k]);  // BS:4145
+    dqv2 = fmx(qvmin - qv[k], real(0.0));  // BS:4145 (0. wins on a NaN)
     dqv[k] = dqv[k] + dqv2 / delt;
     qv[k] = qv[k] + dqv2;
     if (k != 1) {
@@ -1235,7 +1295,7 @@ CPPMPAS_HD inline void moisture_check(const Const& C, int kte, real delt, const 
     real sum = real(0.0);
     for (int k = 1; k <= kte; ++k)
       if (qv[k] > real(2.0) * qvmin) sum = sum + qv[k] * dp[k];
-    const real aa = dqv2 * dp[1] / fmx(real(1.e-20), sum);
+    const real aa = dqv2 * dp[1] / fmx(sum, real(1.e-20));  // BS:4165 (1.e-20 wins on a NaN)
     if (aa < real(0.5)) {
       for (int k = 1; k <= kte; ++k) {
         if (qv[k] > real(2.0) * qvmin) {
@@ -1774,7 +1834,7 @@ CPPMPAS_HD inline void get_pblh(int kte, real& zi, const real* thetav1D, const r
     if (k == kte - 1) zi = zw1D[kts + 1];  // EXIT SAFEGUARD
     if (zi != real(0.0)) break;
   }
-  const real maxqke = fmx(qke1D[kts], real(0.));  // BS:4560
+  const real maxqke = fmx(real(0.), qke1D[kts]);  // BS:4560 MAX(Qke1D(kts),0.): maxsd qke1D(kts), 0. (qke1D(kts) wins on a NaN)
   real TKEeps = maxqke / real(40.);
   TKEeps = fmx(TKEeps, real(0.02));
   real PBLH_TKE = real(0.);
@@ -1788,7 +1848,7 @@ CPPMPAS_HD inline void get_pblh(int kte, real& zi, const real* thetav1D, const r
     if (k == kte - 1) PBLH_TKE = zw1D[kts + 1];  // EXIT SAFEGUARD
     if (PBLH_TKE != real(0.)) break;
   }
-  PBLH_TKE = fmn(PBLH_TKE, zi + real(350.));  // BS:4591
+  PBLH_TKE = fmn(zi + real(350.), PBLH_TKE);  // BS:4591 MIN(PBLH_TKE,zi+350.): minsd PBLH_TKE, zi+350. (PBLH_TKE wins on a NaN)
   PBLH_TKE = fmx(PBLH_TKE, fmx(zi - real(350.), real(10.)));
   const real wt = real(.5) * libm::tanh((zi - sbl_lim) / sbl_damp) + real(.5);  // BS:4594
   if (maxqke <= real(0.05)) {
@@ -1941,8 +2001,8 @@ CPPMPAS_HD inline void dmp_mf(const Const& C, int kte, const MfIn& I, const MfOu
     const real qc_sgs = fmx(I.qc[k], O.qc_bl1d[k]);
     if (qc_sgs > real(1E-5) && (O.cldfra_bl1d[k] >= real(0.5)) && cloud_base == real(9000.0)) cloud_base = real(0.5) * (zw[k] + zw[k + 1]);
   }
-  maxw = fmx(real(0.), maxw - real(1.0));  // BS:4919
-  real Psig_w = fmx(real(0.0), real(1.0) - maxw);
+  maxw = fmx(maxw - real(1.0), real(0.));  // BS:4919-4920: maxsd 0., x (0. wins on a NaN)
+  real Psig_w = fmx(real(1.0) - maxw, real(0.0));
   Psig_w = fmn(Psig_w, I.Psig_shcu);
   real fltv2 = fltv;  // BS:4924
   if (Psig_w == real(0.0) && fltv > real(0.0)) fltv2 = -real(1.) * fltv;
@@ -2033,7 +2093,7 @@ CPPMPAS_HD inline void dmp_mf(const Const& C, int kte, const MfIn& I, const MfOu
     const real pwmin = real(0.1);
     const real pwmax = real(0.4);
     const real wstar = fmx(real(1.E-2), libm::pow(C.gtr * fltv2 * pblh, onethird));  // BS:5046
-    const real qstar = fmx(flq, real(1.0E-5)) / wstar;
+    const real qstar = fmx(real(1.0E-5), flq) / wstar;  // BS:5047 maxsd flq, 1.0E-5 (flq wins on a NaN)
     const real thstar = flt / wstar;
     const real csigma = real(1.34);  // BS:5050-5054 (water and land)
     real exc_fac;
@@ -2048,7 +2108,12 @@ CPPMPAS_HD inline void dmp_mf(const Const& C, int kte, const MfIn& I, const MfOu
     const real sigmaQT = csigma * qstar * zp;
     const real sigmaTH = csigma * thstar * zp;
     const real wmin = fmn(sigmaW * pwmin, real(0.1));  // BS:5077
+    // BS:5078 MIN(sigmaW*pwmax,0.5): FP64 minsd 0.5, x (0.5 wins on a NaN); FP32 minss x, 0.5 (x wins)
+#if defined(CPPMPAS_SINGLE_PRECISION)
+    const real wmax = fmn(real(0.5), sigmaW * pwmax);
+#else
     const real wmax = fmn(sigmaW * pwmax, real(0.5));
+#endif
     for (int i = 1; i <= NUP; ++i) {  // BS:5081
       UPW[1][i] = wmin + real(i) / real(NUP) * (wmax - wmin);
       UPU[1][i] = (I.u[kts] * dz[kts + 1] + I.u[kts + 1] * dz[kts]) / (dz[kts] + dz[kts + 1]);
@@ -2123,10 +2188,10 @@ CPPMPAS_HD inline void dmp_mf(const Const& C, int kte, const MfIn& I, const MfOu
         real Wn;
         if (UPW[k - 1][i] < real(0.2)) {  // BS:5230
           Wn = UPW[k - 1][i] + (-real(2.) * ENT[k][i] * UPW[k - 1][i] + BCOEFF * B / fmx(UPW[k - 1][i], real(0.2))) *
-                                   fmn(zw[k] - zw[k - 1], real(250.));
+                                   fmn(real(250.), zw[k] - zw[k - 1]);
         } else {
           Wn = UPW[k - 1][i] + (-real(2.) * ENT[k][i] * UPW[k - 1][i] + BCOEFF * B / UPW[k - 1][i]) *
-                                   fmn(zw[k] - zw[k - 1], real(250.));
+                                   fmn(real(250.), zw[k] - zw[k - 1]);
         }
         if (Wn > UPW[k - 1][i] + fmn(real(1.25) * (zw[k] - zw[k - 1]) / real(200.), real(2.0)))  // BS:5237
           Wn = UPW[k - 1][i] + fmn(real(1.25) * (zw[k] - zw[k - 1]) / real(200.), real(2.0));
@@ -2149,8 +2214,10 @@ CPPMPAS_HD inline void dmp_mf(const Const& C, int kte, const MfIn& I, const MfOu
         }
         const real aratio = fmn(UPA[k - 1][i] / (real(1.) - UPA[k - 1][i]), real(0.5));  // BS:5285
         const real detturb = real(0.00008);
-        const real oow = -real(0.060) / fmx(real(1.0), (real(0.5) * (Wn + UPW[k - 1][i])));
-        const real detrate = fmn(fmx(oow * (Wn - UPW[k - 1][i]) / dz[k], detturb), real(.0002));
+        // BS:5287 -0.060/MAX(1.0,x): maxsd 1.0, x (1.0 wins on a NaN), then the quotient negated (xorpd)
+        const real oow = -(real(0.060) / fmx((real(0.5) * (Wn + UPW[k - 1][i])), real(1.0)));
+        // BS:5288 MIN(MAX(..),.0002): minsd MAX(..), .0002 (the MAX wins on a NaN)
+        const real detrate = fmn(real(.0002), fmx(oow * (Wn - UPW[k - 1][i]) / dz[k], detturb));
         const real detrateUV = fmn(fmx(oow * (Wn - UPW[k - 1][i]) / dz[k], detturb), real(.0001));
         envm_thl[k] = envm_thl[k] + (real(0.5) * (thl_ent + UPTHL[k - 1][i]) - thl[k]) * detrate * aratio * fmn(dzp, dzpmax);
         const real qv_ent = real(0.5) * (fmx(qt_ent - qc_ent, real(0.)) + fmx(UPQT[k - 1][i] - UPQC[k - 1][i], real(0.)));
@@ -2327,16 +2394,16 @@ CPPMPAS_HD inline void dmp_mf(const Const& C, int kte, const MfIn& I, const MfOu
           O.qc_bl1d[k] = real(1.18) * (QCp * Aup);
         }
         O.cldfra_bl1d[k] = mf_cf;
-        Q1 = fmx(Q1, -real(2.25));  // BS:5708
+        Q1 = fmx(-real(2.25), Q1);  // BS:5708 maxsd Q1, -2.25 (Q1 wins on a NaN)
         real Fng;
         if (Q1 >= real(1.0)) {  // BS:5713
           Fng = real(1.0);
         } else if (Q1 >= -real(1.7) && Q1 < real(1.0)) {
-          Fng = libm::exp(-real(0.4) * (Q1 - real(1.0)));
+          Fng = libm::exp(-(real(0.4) * (Q1 - real(1.0))));  // BS:5716-5720: each product negated (xorpd)
         } else if (Q1 >= -real(2.5) && Q1 < -real(1.7)) {
-          Fng = real(3.0) + libm::exp(-real(3.8) * (Q1 + real(1.7)));
+          Fng = real(3.0) + libm::exp(-(real(3.8) * (Q1 + real(1.7))));
         } else {
-          Fng = fmn(real(23.9) + libm::exp(-real(1.6) * (Q1 + real(2.5))), real(60.));
+          Fng = fmn(real(23.9) + libm::exp(-(real(1.6) * (Q1 + real(2.5)))), real(60.));
         }
         O.vt[k] = qww - (real(1.5) * Aup) * beta * bb * Fng - real(1.);  // BS:5724
         O.vq[k] = alpha + (real(1.5) * Aup) * beta * a * Fng - C.tv0;
@@ -2447,7 +2514,7 @@ CPPMPAS_HD inline void topdown_cloudrad(const Const& C, int kte, const real* dz1
       radsum = fmn(real(0.25) * radsum, real(30.0));
       bfx0 = fmx(radsum / rho1[k] / C.cp - fmx(fltv, real(0.0)), real(0.));
     }
-    const real wm3 = C.grav / thetav[k] * bfx0 * fmn(PBLH, real(1500.));  // BS:6531
+    const real wm3 = C.grav / thetav[k] * bfx0 * fmn(real(1500.), PBLH);  // BS:6534 minsd pblh, 1500. (pblh wins on a NaN)
     for (int kk = kts; kk <= kpbl + 3; ++kk) {  // BS:6539
       const real zfac = fmn(fmx((real(1.) - (zw[kk + 1] - zl1) / (zminrad - zl1)), zfmin), real(1.));
       const real omz = real(1.) - zfac;
@@ -2466,7 +2533,9 @@ CPPMPAS_HD inline void scale_aware(real dx, real PBL1, real& Psig_bl, real& Psig
   real dxdh = fmx(real(2.5) * dx, real(10.)) / fmn(PBL1, real(3000.));  // BS:6290
   real pw = libm::pow(dxdh, real(0.667));  // one pow for the two dxdh**0.667 of BS:6298
   Psig_bl = ((dxdh * dxdh) + real(0.106) * pw) / ((dxdh * dxdh) + real(0.066) * pw + real(0.071));
-  dxdh = fmx(real(2.5) * dx, real(10.)) / fmn(PBL1 + real(500.), real(3500.));  // BS:6301
+  // BS:6301 MIN(PBL1+500.,3500.) is `movss 3500.,%xmm1; minss %xmm4,%xmm1` (minsd in FP64): 3500. is the destination,
+  // so PBL1+500. wins on a NaN, where BS:6290's MIN(PBL1,3000.) (minsd .LC(3000.),%xmm1) returns 3000.
+  dxdh = fmx(real(2.5) * dx, real(10.)) / fmn(real(3500.), PBL1 + real(500.));
   pw = libm::pow(dxdh, real(0.667));
   Psig_shcu = ((dxdh * dxdh) + real(0.145) * pw) / ((dxdh * dxdh) + real(0.172) * pw + real(0.170));  // BS:6328
   if (CPPMPAS_GT32(Psig_bl, real(1.0))) Psig_bl = real(1.0);
@@ -2492,19 +2561,24 @@ CPPMPAS_HD inline real phim(real zet) {
                            real(2.) * libm::atan(dummy_0) + real(1.570796);
     dummy_0 = (real(1.) - am_unst * zet);  // BS:6373
     real dummy_1 = libm::pow(dummy_0, real(0.333333));
-    real dummy_11 = -real(0.33333) * am_unst * libm::pow(dummy_0, -real(0.6666667));
+    // BS:6375 -0.33333*am_unst*dummy_0**(-0.6666667) is -(0.33333*am_unst*pow): the product, then xorpd (a NaN's sign flips)
+    real dummy_11 = -(real(0.33333) * am_unst * libm::pow(dummy_0, -real(0.6666667)));
     real dummy_2 = real(0.33333) * (dummy_1 * dummy_1 + dummy_1 + real(1.));
-    real dummy_22 = real(0.3333) * dummy_11 * (real(2.) * dummy_1 + real(1.));
+    real dummy_22 = mul_dst(real(0.3333) * dummy_11, real(2.) * dummy_1 + real(1.));
     const real dummy_3 = real(0.57735) * (real(2.) * dummy_1 + real(1.));
     const real dummy_33 = real(1.1547) * dummy_11;
     const real dummy_4 = real(1.5) * libm::log(dummy_2) - real(1.73205) * libm::atan(dummy_3) + real(1.813799364);
-    const real dummy_44 = (real(1.5) / dummy_2) * dummy_22 - real(1.73205) * dummy_33 / (real(1.) + dummy_3 * dummy_3);
+    // A NaN zet: MPAS's result is the NaN of dummy_11's negation (BS:6375), through dummy_22 = (0.3333*dummy_11)*(..),
+    // dummy_44 = dummy_22*(1.5/dummy_2) - .., dummy_2 = (dummy_44*dummy_0 + (..))*dummy_1 and (dummy_2 + dummy_22)*zet:
+    // the first operand of each is the destination of mulsd / addsd in the object (0x3f90-0x4142), whose NaN wins
+    // (mul_dst, add_dst). The finite values are the Fortran's: these only commute products and sums.
+    const real dummy_44 = mul_dst(dummy_22, real(1.5) / dummy_2) - real(1.73205) * dummy_33 / (real(1.) + dummy_3 * dummy_3);
     dummy_0 = zet * zet;  // BS:6383
     dummy_1 = real(1.) / (real(1.) + dummy_0);
     dummy_11 = real(2.) * zet;
-    dummy_2 = ((1 - phi_m) / zet + dummy_11 * dummy_4 + dummy_0 * dummy_44) * dummy_1;
+    dummy_2 = mul_dst(add_dst(mul_dst(dummy_44, dummy_0), (1 - phi_m) / zet + dummy_4 * dummy_11), dummy_1);
     dummy_22 = -dummy_11 * (dummy_psi + dummy_0 * dummy_4) * (dummy_1 * dummy_1);
-    phi_m = real(1.) - zet * (dummy_2 + dummy_22);
+    phi_m = real(1.) - mul_dst(add_dst(dummy_2, dummy_22), zet);
   }
   return phi_m;
 }
@@ -2525,19 +2599,19 @@ CPPMPAS_HD inline real phih(real zet) {
     const real dummy_psi = real(2.) * libm::log(real(0.5) * (real(1.) + dummy_0));
     dummy_0 = (real(1.) - ah_unst * zet);  // BS:6425
     real dummy_1 = libm::pow(dummy_0, real(0.333333));
-    real dummy_11 = -real(0.33333) * ah_unst * libm::pow(dummy_0, -real(0.6666667));
+    real dummy_11 = -(real(0.33333) * ah_unst * libm::pow(dummy_0, -real(0.6666667)));  // BS:6427, as BS:6375
     real dummy_2 = real(0.33333) * (dummy_1 * dummy_1 + dummy_1 + real(1.));
-    real dummy_22 = real(0.3333) * dummy_11 * (real(2.) * dummy_1 + real(1.));
+    real dummy_22 = mul_dst(real(0.3333) * dummy_11, real(2.) * dummy_1 + real(1.));
     const real dummy_3 = real(0.57735) * (real(2.) * dummy_1 + real(1.));
     const real dummy_33 = real(1.1547) * dummy_11;
     const real dummy_4 = real(1.5) * libm::log(dummy_2) - real(1.73205) * libm::atan(dummy_3) + real(1.813799364);
-    const real dummy_44 = (real(1.5) / dummy_2) * dummy_22 - real(1.73205) * dummy_33 / (real(1.) + dummy_3 * dummy_3);
+    const real dummy_44 = mul_dst(dummy_22, real(1.5) / dummy_2) - real(1.73205) * dummy_33 / (real(1.) + dummy_3 * dummy_3);  // as phim
     dummy_0 = zet * zet;  // BS:6435
     dummy_1 = real(1.) / (real(1.) + dummy_0);
     dummy_11 = real(2.) * zet;
-    dummy_2 = ((1 - phh) / zet + dummy_11 * dummy_4 + dummy_0 * dummy_44) * dummy_1;
+    dummy_2 = mul_dst(add_dst(mul_dst(dummy_44, dummy_0), (1 - phh) / zet + dummy_4 * dummy_11), dummy_1);
     dummy_22 = -dummy_11 * (dummy_psi + dummy_0 * dummy_4) * (dummy_1 * dummy_1);
-    ph = real(1.) - zet * (dummy_2 + dummy_22);
+    ph = real(1.) - mul_dst(add_dst(dummy_2, dummy_22), zet);
   }
   return ph;
 }
@@ -2888,7 +2962,8 @@ struct BlMynnKernel {
     const real flq = flqv + flqc;  // BM:818
     const real flt = hfx1 / (rho1[kts] * cpm) - c.xlvcp * flqc / ex1[kts];
     const real fltv = flt + flqv * c.p608 * th_sfc;
-    rmol1 = -c.karman * c.gtr * fltv / fmx(ust1 * ust1 * ust1, real(1.0e-6));  // BM:823
+    // BM:817 -karman*gtr*fltv/max(..) is -(karman*gtr*fltv/max(..)): the quotient, then xorpd (a NaN's sign flips)
+    rmol1 = -(c.karman * c.gtr * fltv / fmx(ust1 * ust1 * ust1, real(1.0e-6)));  // BM:823
     real zet = real(0.5) * dz1[kts] * rmol1;
     zet = fmx(zet, -real(20.));
     zet = fmn(zet, real(20.));
@@ -2964,7 +3039,10 @@ struct BlMynnKernel {
         const bool ln = libm::mvec_lane(k - kts, n);
         const real q15 = ln ? libm::mvec_pow(qke1[k], real(1.5)) : libm::pow(qke1[k], real(1.5));
         diss_heat[k] = fmn(fmx(real(1.0) * (q15) / (b1 * fmx(real(0.5) * (el_pbl1[k] + el_pbl1[k + 1]), real(1.))) / c.cp, real(0.0)), real(0.002));
-        const real ea = -real(10000.) / fmx(p1[k], real(1.));
+        // BM:978 exp(-10000./MAX(p1(k),1.)): in the lanes maxpd / maxps with 1. the source (1. wins on a NaN) and a
+        // folded -10000. (divpd); the scalar iterations `maxsd (mem),%xmm1` on %xmm1 = 1. (p1(k) wins), then
+        // -(10000./..): divsd and xorpd (a NaN's sign flips)
+        const real ea = ln ? -real(10000.) / fmx(p1[k], real(1.)) : -(real(10000.) / fmx(real(1.), p1[k]));
         diss_heat[k] = diss_heat[k] * (ln ? libm::mvec_exp(ea) : libm::exp(ea));
       }
       diss_heat[kte] = real(0.);
