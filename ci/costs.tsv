@@ -932,3 +932,12 @@ dycore_run_RGCPYE	200
 dycore_run_long_RGCPYE_forecast	7000
 dycore_run_long_RGCPYE_restart	1300
 dycore_RGCPYE_forecast_all	250
+dycore_run_RGCPNMPYE	200
+dycore_run_long_RGCPNMPYE_forecast	3500
+dycore_run_long_RGCPNMPYE_restart	700
+dycore_RGCPNMPYE_forecast_all	250
+dycore_run_RGSSTYE	100
+dycore_run_long_RGSSTYE_forecast	2700
+dycore_run_long_RGSSTYE_restart	1400
+dycore_RGSSTYE_forecast_all	250
+dycore_RGSSTYE_restart_all	150

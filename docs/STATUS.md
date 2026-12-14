@@ -480,9 +480,8 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   itself, every other reference's top is at 30 km; atm_compute_damping_coefs). Several ranks and limited-area meshes keep their own refusals. (2) The free
   clock and time-step options with a change: `config_dt`, the start and stop times, `config_run_duration` and
   `config_len_disp` (RGDEF, RGDT, RGLY and RGXT verify other values with the suites) are accepted with any verified
-  change; the physics' `xtime_s` is MPAS's seconds since the start modulo one day (RGXT: dt 588 s past 24 h), and a CAM
-  run with a step one day or more after its start is refused (MPAS zeroes the absorptivities again there; no CAM
-  reference runs that long).
+  change; the physics' `xtime_s` is MPAS's seconds since the start modulo one day (RGXT: dt 588 s past 24 h; RGCAMYE:
+  the CAM absorptivities zeroed again at 24:00 and 48:00).
 - **CPU suites.** With the Intel `libmvec` preload, run `ctest -LE long` and `ctest -L long` for the short and
   long suites, respectively. The CPU build skips the GPU tests. At `058745a`, the CPU workflow (runs 47775619863
   and 47775638822, one plan in two parts) passed all 5,307 CPU tests (3,009 short, 2,298 long), FP64 and FP32, the

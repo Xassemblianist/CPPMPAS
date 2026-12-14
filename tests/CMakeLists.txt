@@ -3169,6 +3169,22 @@ cppmpas_rg_option(RGCAMYE mpas842-dbl-rgcamye-001 26 2941 RESTART ${_ye} RFILES 
 # RGCPYE: RGYE with convection_permitting (the tables phase: the reference's Thompson tables)
 cppmpas_rg_option(RGCPYE mpas842-dbl-rgcpye-001 26 2998 RESTART ${_ye} RFILES 3 RVARS 547 TIMEOUT 14400 THOMPSON
   SCALARS ${RGCP_SCALARS} STEPVARS 187)
+# RGCPNMPYE: RGCPYE with Noah-MP (physics/mpas_atmphys_driver_lsm_noahmp.cpp: the year length 366 then 365;
+# noahmp/noahmp_water.hpp: the phenology's months 12 and 1 north and south of the equator)
+cppmpas_rg_option(RGCPNMPYE mpas842-dbl-rgcpnmpye-001 26 3063 RESTART ${_ye} RFILES 3 RVARS 612 TIMEOUT 14400 THOMPSON
+  SCALARS ${RGCP_SCALARS} STEPVARS 187)
+# RGSSTYE: RGSST's package with config_dt = 595 s for 2_00:15:40 (292 steps; history every 73 steps, diagnostics at the
+# first step after every 3 h, the 'surface' stream every 6 h from the reference's sfc/ file): the deep-soil update's
+# end of the year at 2024-12-31_23:55:50 with two days accumulated (physics/mpas_atmphys_update_surface.cpp), in the
+# forecast and in the restart run from the checkpoint at 2024-12-31_00:17:45 (its accumulators read back; 11 files)
+set(REF_RGSSTYE ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgsstye-001/RGSSTYE)
+cppmpas_rg_option(RGSSTYE mpas842-dbl-rgsstye-001 23 2644 RESTART restart.2024-12-31_00.17.45.nc RFILES 11 RVARS 1336
+  TIMEOUT 14400 ARGS --sfc-dir '@REF@/sfc' STEPARGS --sfc-streams '@REF@/steps/streams.atmosphere')
+# the deep-soil end of the year after a checkpoint with ndays_accum = 0 in a cell (RGSSTYE's restart file, its first
+# value set to 0): the restart run's first end of a day is the end of the year, 0 / 0 (tools/cppmpas.cpp run)
+add_test(NAME err_deepsoil_restart_zero COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "set -e; d='${W}/err_deepsoil_restart_zero'; rm -rf \"$d\"; mkdir -p \"$d/out\"; ${Python3_EXECUTABLE} -I '${T}/fp32_edit_init.py' '${REF_RGSSTYE}/forecast/restart.2024-12-31_00.17.45.nc' \"$d/restart.2024-12-31_00.17.45.nc\" set ndays_accum 0 && ${Python3_EXECUTABLE} -I '${T}/expect_error.py' \"config_deepsoiltemp_update = true with the end of the year at 2024-12-31_23:55:50 before any end of a day\" '${EXE}' run \"$d/restart.2024-12-31_00.17.45.nc\" \"$d/out\" --namelist '${REF_RGSSTYE}/restart/namelist.atmosphere' --streams '${REF_RGSSTYE}/restart/streams.atmosphere' --sfc-dir '${REF_RGSSTYE}/sfc' --scalars qv,qc,qr,qi,qs,qg --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
+set_tests_properties(err_deepsoil_restart_zero PROPERTIES FIXTURES_REQUIRED work_dir)
 
 # RGCP with the convection_permitting physics on the GPU (Thompson, Grell-Freitas, MYNN PBL and surface layer as
 # kernels; their level arrays in the column work buffer, core/column_work.hpp): the tests of dycore_run_RGCP on the
