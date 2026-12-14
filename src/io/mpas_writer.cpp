@@ -357,7 +357,6 @@ void write_round_trip(MpasInput& in, const std::string& path, std::vector<std::s
 
 void check_history_request(MpasInput& in, const std::vector<std::string>& fields, const HistoryOptions& opt) {
   if (fields.empty()) throw Error("history: no fields to write");
-  const Mesh& m = in.mesh;
   if (std::find(fields.begin(), fields.end(), "Time") != fields.end()) {
     std::string t = in.state.initial_time;
     while (!t.empty() && t.back() == ' ') t.pop_back();
@@ -366,10 +365,10 @@ void check_history_request(MpasInput& in, const std::vector<std::string>& fields
   std::set<std::string> names;
   for (const auto& n : fields) {
     if (!names.insert(n).second) throw Error("history: field " + n + " is listed twice");
-    check_field_writable(in, n);  // a name the Registry does not define, or one without a port, is an error
+    // a name the Registry does not define, one without a port, or one with a dimension CPPMPAS does not handle
+    // (writer_handles_dim) is an error
+    check_field_writable(in, n);
     const RegistryVar& rv = registry_var(n);
-    for (const auto& d : file_dims(rv))
-      if (d != "Time") (void)file_dim(m, d);  // a dimension CPPMPAS does not handle is an error
     for (const auto& kv : rv.attrs)
       if (kv.first == "_FillValue" && rv.type != "real" && rv.type != "integer")
         throw Error("history: a _FillValue of a " + rv.type + " field is not handled (" + n + ")");

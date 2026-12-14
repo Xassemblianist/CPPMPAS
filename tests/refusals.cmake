@@ -141,13 +141,14 @@ set_tests_properties(dycore_MW_field_atts dycore_RGR_field_atts PROPERTIES FIXTU
 # config_noahmp_iopt_soil = 1 reads nowhere, mpas_atmphys_lsm_noahmpinit.F:309-320), its dimension nSoilComps kept:
 # MPAS warns, keeps the fields its sf_noahmp_in package allocated at their Registry default 0 and writes them where a
 # stream names them. RGNMP's steps run (10 steps): every step file equals rgnmp-001's (tests/dycore_compare.py, 165
-# variables), and the five fields written at step 10 hold +0 (io/mpas_reader.cpp read_stream_pools)
+# variables; the --write-at file moved aside first), and the five fields written at step 10 hold +0
+# (io/mpas_reader.cpp read_stream_pools)
 set(DROP ${Python3_EXECUTABLE} -I ${T}/drop_fields.py)
 string(REPLACE ";" " " DROP_S "${DROP}")
 set(_r ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgnmp-001/RGNMP)
 set(_soil soilcomp,soilcl1,soilcl2,soilcl3,soilcl4)
 add_test(NAME dycore_RGNMP_soil_absent COMMAND ${CMAKE_COMMAND} -E env sh -c
-  "set -e; d='${W}/dycore_RGNMP_soil_absent'; rm -rf \"$d\"; mkdir -p \"$d/out\"; ${DROP_S} drop '${_r}/init/x1.10242.init.nc' \"$d/x1.10242.init.nc\" ${_soil}; '${EXE}' run \"$d/x1.10242.init.nc\" \"$d/out\" --namelist '${_r}/steps/namelist.atmosphere' --steps 10 --write-at 10 --write-fields ${_soil} ${RG_ARGS}; '${Python3_EXECUTABLE}' -I '${T}/dycore_compare.py' '${CPPMPAS_MPAS_COMPARE}' '${_r}/steps' \"$d/out\" \"$d/compare.json\" 165; set -- \"$d\"/out/state.*.nc; test $# -eq 1; ${DROP_S} zero \"$1\" ${_soil}")
+  "set -e; d='${W}/dycore_RGNMP_soil_absent'; rm -rf \"$d\"; mkdir -p \"$d/out\" \"$d/w\"; ${DROP_S} drop '${_r}/init/x1.10242.init.nc' \"$d/x1.10242.init.nc\" ${_soil}; '${EXE}' run \"$d/x1.10242.init.nc\" \"$d/out\" --namelist '${_r}/steps/namelist.atmosphere' --steps 10 --write-at 10 --write-fields ${_soil} ${RG_ARGS}; mv \"$d\"/out/state.*.nc \"$d/w/\"; '${Python3_EXECUTABLE}' -I '${T}/dycore_compare.py' '${CPPMPAS_MPAS_COMPARE}' '${_r}/steps' \"$d/out\" \"$d/compare.json\" 165; set -- \"$d\"/w/state.*.nc; test $# -eq 1; ${DROP_S} zero \"$1\" ${_soil}")
 set_tests_properties(dycore_RGNMP_soil_absent PROPERTIES FIXTURES_REQUIRED work_dir TIMEOUT 3600)
 # the same init without nSoilComps too: MPAS stops before it reads a field (mpas_bootstrapping.F:629-640, an active
 # field of the input stream dimensioned by a dimension the file lacks); refused, nothing written

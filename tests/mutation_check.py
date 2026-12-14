@@ -4353,8 +4353,8 @@ MUTATIONS += [
 # run met after step 0 (isobaric diagnostics without temperature, the --write-at files' write checks, a stream with no
 # active field, the lbc_in reads, UGWP below 13 km, CAM's co2 years, the drivers' column bounds and OZONE_PLEV.TBL's
 # order) are asked before the run. Stale fragments of this change: 1315 (the streams' field check, now
-# check_history_request), 1356 (the --write-fields check, now check_history_request), 1363 (dims_known, removed); the
-# entries below take over 1315 (the eleventh) and 1356 (the eighth)
+# check_history_request), 1356 (the --write-fields check, now check_history_request), 1363 (dims_known, removed), 567 (write_history's file_dim loop,
+# removed: check_field_writable's writer_handles_dim refuses the same dimensions first); the entries below take over 1315 (the eleventh) and 1356 (the eighth)
 MUTATIONS += [
     ("src/io/mpas_streams.cpp", "      if (const RegistryVar* rv = find_registry_var(f); rv && !rv->array.empty())\n",
      "      if (const RegistryVar* rv = find_registry_var(f); false && rv)\n", ["err_stream_var_constituent"]),
