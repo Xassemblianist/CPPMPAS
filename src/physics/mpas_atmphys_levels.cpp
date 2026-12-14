@@ -3,22 +3,14 @@
 #include <string>
 
 #include "core/error.hpp"
-#include "physics/bl_gwdo.hpp"
 #include "physics/cam/cam_tables.hpp"
-#include "physics/bl_mynn.hpp"
-#include "physics/bl_ugwp.hpp"
-#include "physics/bl_ysu.hpp"
-#include "physics/cu_gf.hpp"
-#include "physics/cu_kf.hpp"
-#include "physics/cu_ntiedtke.hpp"
-#include "physics/cu_tiedtke.hpp"
-#include "physics/module_ra_rrtmg.hpp"
-#include "physics/mp_thompson.hpp"
-#include "physics/mp_thompson_cldfra3.hpp"
-#include "physics/mp_wsm6.hpp"
 #include "physics/mpas_atmphys_control.hpp"
 
 namespace cppmpas::phys {
+
+// The bounds are the drivers' (the kMaxLevels of each scheme's header, written out here: this file is compiled by
+// nvcc too, and the scheme headers' device code belongs to their own sources); unit_physics_levels pins them
+constexpr int kMaxOznLevels = 64;  // module_ra_rrtmg.hpp
 
 void check_physics_levels(const PhysicsConfig& c, int nVertLevels, int nOznLevels, const real* pin, bool gpu) {
   const int kte = nVertLevels;
@@ -32,26 +24,26 @@ void check_physics_levels(const PhysicsConfig& c, int nVertLevels, int nOznLevel
          std::to_string(hi) + ")");
   };
   // microphysics: module_mp_wsm6.cpp wsm6, mpas_atmphys_microphysics_thompson.cpp driver_microphysics
-  cap(c.config_microp_scheme == "mp_wsm6", 1, wsm6::kMaxLevels, "config_microp_scheme = 'mp_wsm6'");
+  cap(c.config_microp_scheme == "mp_wsm6", 1, 128 /* wsm6::kMaxLevels */, "config_microp_scheme = 'mp_wsm6'");
   cap(c.config_microp_scheme == "mp_thompson" || c.config_microp_scheme == "mp_thompson_aerosols", 3,
-      thompson::kMaxLevels, "config_microp_scheme = '" + c.config_microp_scheme + "'");
+      128 /* thompson::kMaxLevels */, "config_microp_scheme = '" + c.config_microp_scheme + "'");
   // convection: mpas_atmphys_convection.cpp driver_convection
-  cap(c.config_convection_scheme == "cu_grell_freitas", 1, cu_gf::kMaxLevels,
+  cap(c.config_convection_scheme == "cu_grell_freitas", 1, 100 /* cu_gf::kMaxLevels */,
       "config_convection_scheme = 'cu_grell_freitas'");
-  cap(c.config_convection_scheme == "cu_kain_fritsch", 1, cu_kf::kMaxLevels,
+  cap(c.config_convection_scheme == "cu_kain_fritsch", 1, 128 /* cu_kf::kMaxLevels */,
       "config_convection_scheme = 'cu_kain_fritsch'");
-  cap(c.config_convection_scheme == "cu_tiedtke", 1, cu_tiedtke::kMaxLevels, "config_convection_scheme = 'cu_tiedtke'");
-  cap(c.config_convection_scheme == "cu_ntiedtke", 1, cu_ntiedtke::kMaxLevels,
+  cap(c.config_convection_scheme == "cu_tiedtke", 1, 100 /* cu_tiedtke::kMaxLevels */, "config_convection_scheme = 'cu_tiedtke'");
+  cap(c.config_convection_scheme == "cu_ntiedtke", 1, 100 /* cu_ntiedtke::kMaxLevels */,
       "config_convection_scheme = 'cu_ntiedtke'");
   // the boundary layer: mpas_atmphys_pbl.cpp driver_pbl
-  cap(c.config_pbl_scheme == "bl_ysu", 1, ysu::kMaxLevels, "config_pbl_scheme = 'bl_ysu'");
-  cap(c.config_pbl_scheme == "bl_mynn", 4, mynn::kMaxLevels, "config_pbl_scheme = 'bl_mynn'");
+  cap(c.config_pbl_scheme == "bl_ysu", 1, 128 /* ysu::kMaxLevels */, "config_pbl_scheme = 'bl_ysu'");
+  cap(c.config_pbl_scheme == "bl_mynn", 4, 100 /* mynn::kMaxLevels */, "config_pbl_scheme = 'bl_mynn'");
   // the gravity-wave drag: mpas_atmphys_gwdo.cpp driver_gwdo_ysu (bl_gwdo reads level kpblmin = 2),
   // mpas_atmphys_driver_ugwp.cpp driver_gwdo_ugwp (bl_ugwp_run and the NGW launch level)
-  cap(c.config_gwdo_scheme == "bl_ysu_gwdo", 2, bl_gwdo::kMaxLevels, "config_gwdo_scheme = 'bl_ysu_gwdo'");
-  cap(c.config_gwdo_scheme == "bl_ugwp_gwdo", 4, bl_ugwp::kMaxLevels, "config_gwdo_scheme = 'bl_ugwp_gwdo'");
+  cap(c.config_gwdo_scheme == "bl_ysu_gwdo", 2, 128 /* bl_gwdo::kMaxLevels */, "config_gwdo_scheme = 'bl_ysu_gwdo'");
+  cap(c.config_gwdo_scheme == "bl_ugwp_gwdo", 4, 128 /* bl_ugwp::kMaxLevels */, "config_gwdo_scheme = 'bl_ugwp_gwdo'");
   // the cloud fraction: mpas_atmphys_radiation.cpp driver_cloudiness (cal_cldfra3)
-  cap(c.config_radt_cld_scheme == "cld_fraction_thompson", 1, cldfra3::kMaxLevels,
+  cap(c.config_radt_cld_scheme == "cld_fraction_thompson", 1, 128 /* cldfra3::kMaxLevels */,
       "config_radt_cld_scheme = 'cld_fraction_thompson'");
   // RRTMG with the ozone climatology (o3input = 2): module_ra_rrtmg.cpp check_effective_radii (LW and SW) and the
   // o3vmr diagnostic of driver_radiation_lw, whose vinterp_ozn has a port for non-decreasing OZONE_PLEV.TBL

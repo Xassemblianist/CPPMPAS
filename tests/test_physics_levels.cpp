@@ -9,7 +9,27 @@
 #include <vector>
 
 #include "core/error.hpp"
+#include "physics/bl_gwdo.hpp"
+#include "physics/bl_mynn.hpp"
+#include "physics/bl_ugwp.hpp"
+#include "physics/bl_ysu.hpp"
+#include "physics/cu_gf.hpp"
+#include "physics/cu_kf.hpp"
+#include "physics/cu_ntiedtke.hpp"
+#include "physics/cu_tiedtke.hpp"
+#include "physics/module_ra_rrtmg.hpp"
+#include "physics/mp_thompson.hpp"
+#include "physics/mp_thompson_cldfra3.hpp"
+#include "physics/mp_wsm6.hpp"
 #include "physics/mpas_atmphys_control.hpp"
+
+// the bounds mpas_atmphys_levels.cpp writes out are the drivers' (each scheme's kMaxLevels)
+static_assert(cppmpas::phys::wsm6::kMaxLevels == 128 && cppmpas::phys::thompson::kMaxLevels == 128);
+static_assert(cppmpas::phys::cu_gf::kMaxLevels == 100 && cppmpas::phys::cu_kf::kMaxLevels == 128);
+static_assert(cppmpas::phys::cu_tiedtke::kMaxLevels == 100 && cppmpas::phys::cu_ntiedtke::kMaxLevels == 100);
+static_assert(cppmpas::phys::ysu::kMaxLevels == 128 && cppmpas::phys::mynn::kMaxLevels == 100);
+static_assert(cppmpas::phys::bl_gwdo::kMaxLevels == 128 && cppmpas::phys::bl_ugwp::kMaxLevels == 128);
+static_assert(cppmpas::phys::cldfra3::kMaxLevels == 128 && cppmpas::phys::kMaxOznLevels == 64);
 
 using namespace cppmpas;
 using namespace cppmpas::phys;
