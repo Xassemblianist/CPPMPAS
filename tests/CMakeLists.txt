@@ -3166,6 +3166,9 @@ cppmpas_rg_option(RGYE mpas842-dbl-rgye-001 26 2941 RESTART ${_ye} RFILES 3 RVAR
 # RGCAMYE: RGYE with the CAM radiation (physics/mpas_atmphys_radiation_cam.cpp: the ozone and aerosol year wrap and
 # leap day, the CO2 pair of 2024 and 2025, xtime_s modulo one day zeroing abstot / absnxt / emstot at 24:00 and 48:00)
 cppmpas_rg_option(RGCAMYE mpas842-dbl-rgcamye-001 26 2941 RESTART ${_ye} RFILES 3 RVARS 504 TIMEOUT 14400)
+# RGCPYE: RGYE with convection_permitting (the tables phase: the reference's Thompson tables)
+cppmpas_rg_option(RGCPYE mpas842-dbl-rgcpye-001 26 2998 RESTART ${_ye} RFILES 3 RVARS 547 TIMEOUT 14400 THOMPSON
+  SCALARS ${RGCP_SCALARS} STEPVARS 187)
 
 # RGCP with the convection_permitting physics on the GPU (Thompson, Grell-Freitas, MYNN PBL and surface layer as
 # kernels; their level arrays in the column work buffer, core/column_work.hpp): the tests of dycore_run_RGCP on the

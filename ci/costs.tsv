@@ -928,3 +928,7 @@ fp32_dycore_run_long_RGSSTYE	4500
 fp32_dycore_run_RGSSTYE_restart	2300
 fp32_dycore_RGSSTYE_streams_all	250
 fp32_dycore_RGSSTYE_restart_all	120
+dycore_run_RGCPYE	200
+dycore_run_long_RGCPYE_forecast	7000
+dycore_run_long_RGCPYE_restart	1300
+dycore_RGCPYE_forecast_all	250
