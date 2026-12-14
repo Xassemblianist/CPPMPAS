@@ -4435,6 +4435,49 @@ MUTATIONS += [
 ]
 
 
+# Output fields and the checks before a run (review of the pre-run checks): a constituent named alone in a stream is
+# refused as MPAS's stream manager rejects it; a pool field outside the default streams is written only when a
+# reference stream writes it (or CPPMPAS 1.1.0 wrote it); a dimension of an active input-stream field that the file
+# lacks is fatal as in MPAS's bootstrap; a restart file without a field of its stream is refused; and the refusals a
+# run met after step 0 (isobaric diagnostics without temperature, the --write-at files' write checks, a stream with no
+# active field, the lbc_in reads, UGWP below 13 km, CAM's co2 years, the drivers' column bounds and OZONE_PLEV.TBL's
+# order) are asked before the run. Stale fragments of this change: 1315 (the streams' field check, now
+# check_history_request), 1366 (the --write-fields check, now check_history_request), 1373 (dims_known, removed), 282
+# (write_history's file_dim loop, removed: check_field_writable's writer_handles_dim refuses the same dimensions
+# first); the entries below take over 1315 (the eleventh) and 1366 (the eighth)
+# (appended as 1366-1380 on their branch; 1385-1399 after the FP32 several-rank entries (1376-1384) above)
+MUTATIONS += [
+    ("src/io/mpas_streams.cpp", "      if (const RegistryVar* rv = find_registry_var(f); rv && !rv->array.empty())\n",
+     "      if (const RegistryVar* rv = find_registry_var(f); false && rv)\n", ["err_stream_var_constituent"]),
+    ("src/io/mpas_reader.cpp", "    if (pool)\n", "    if (false)\n", ["err_write_fields_uncompared"]),
+    ("src/io/mpas_reader.cpp", "      if (!f.has_dim(d))\n", "      if (false)\n", ["err_input_dim_absent"]),
+    ("src/io/mpas_reader.cpp", '      if (stream == "restart")\n', "      if (false)\n", ["err_restart_field_absent"]),
+    ("src/io/mpas_reader.cpp",
+     '      if (rv.type == "real") (void)p.R(n);\n      else if (rv.type == "integer") (void)p.I(n);\n'
+     "      else (void)p.C(n);\n      continue;\n", "      continue;\n", ["dycore_RGNMP_soil_absent"]),
+    ("tools/cppmpas.cpp", "    if (physics && !a.write_at.empty() &&\n        diag::isobaric_reads_unset_temperature(",
+     "    if (false &&\n        diag::isobaric_reads_unset_temperature(", ["err_write_fields_t_isobaric"]),
+    ("tools/cppmpas.cpp", "          if (diag::isobaric_reads_unset_temperature([&](const std::string& f) {",
+     "          if (false && diag::isobaric_reads_unset_temperature([&](const std::string& f) {",
+     ["err_streams_t_isobaric"]),
+    ("tools/cppmpas.cpp", "    if (!a.write_fields.empty()) check_history_request(in, a.write_fields, write_opt);\n", "",
+     ["err_field_atts_numeric_later", "err_write_fields_twice"]),
+    ("tools/cppmpas.cpp", "              if (o.fields.empty())\n", "              if (false)\n",
+     ["err_streams_package_emptied"]),
+    ("tools/cppmpas.cpp", "              check_history_request(in, o.fields, stream_opt);\n", "",
+     ["err_stream_field_unheld"]),
+    ("tools/cppmpas.cpp", "    if (cfg.config_apply_lbcs) check_lbc_reads(in.mesh, lbc, a.steps, dt_s);\n", "",
+     ["err_lbc_file_missing"]),
+    ("src/physics/mpas_atmphys_control.cpp",
+     '  if (c.config_gwdo_scheme == "bl_ugwp_gwdo" && min_dx < 13000.0)\n', "  if (false)\n", ["err_ugwp_fine_dx"]),
+    ("tools/cppmpas.cpp", "        phys::check_cam_co2_year(pr.cfg, std::stoi(start.substr(0, 4)));\n", "",
+     ["err_cam_year"]),
+    ("tools/cppmpas.cpp", "        phys::check_physics_levels(pr.cfg, in.mesh.nVertLevels, noz, pin_v, kGpuBuild);\n", "",
+     ["err_ozone_plev_unordered"]),
+    ("src/physics/mpas_atmphys_levels.cpp", "    if (on && (kte < lo || kte > hi))\n", "    if (false)\n",
+     ["unit_physics_levels"]),
+]
+
 # stale fragments (the line a mutant mutated was rewritten; kept with their index until a milestone sweep retargets or
 # retires them). main() names them; their "fragment found 0 times" stays a problem of the run
 STALE = {
@@ -4449,6 +4492,10 @@ STALE = {
     707: "refl10cm_1km_max goes through sel_gt now (physics/mpas_atmphys_microphysics.cpp); mutant 1384",
     1345: "stale at cb9f792 already (the FP32 mesh refusal's line, atm_dycore.cpp)",
     1346: "stale at cb9f792 already (the FP32 mesh refusal's line, atm_dycore.cpp)",
+    282: "write_history's file_dim loop is gone (check_field_writable's writer_handles_dim refuses first); none",
+    1315: "the streams' field check is check_history_request now (tools/cppmpas.cpp); mutant 1394",
+    1366: "the --write-fields check is check_history_request now (tools/cppmpas.cpp); mutant 1392",
+    1373: "dims_known is gone (io/mpas_reader.cpp); the absent input field's allocation is mutant 1389",
 }
 
 if __name__ == "__main__":

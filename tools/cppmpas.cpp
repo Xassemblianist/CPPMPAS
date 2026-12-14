@@ -677,6 +677,15 @@ int run(int argc, char** argv) {
     if (physics) {
       phys::physics_compatibility_check(pr.cfg, in.mesh, in.pools);  // mpas_atm_core.F:1597-1603
       phys::physics_core_init(pr, in.mesh, in.state, in.diag, in.pools, start, log);  // mpas_atm_core.F:565-597
+      // the drivers' column-length and ozone-table refusals and CAM's co2 years, before step 0 is written (the
+      // drivers would stop at their first call, after it): OZONE_PLEV.TBL's pin is read by physics_core_init
+      {
+        const auto pin = in.pools.r.find("pin");
+        const real* pin_v = pin != in.pools.r.end() && pin->second.allocated() ? pin->second.data() : nullptr;
+        const int noz = in.pools.dims.count("nOznLevels") ? in.pools.dims.at("nOznLevels") : 0;
+        phys::check_physics_levels(pr.cfg, in.mesh.nVertLevels, noz, pin_v, kGpuBuild);
+        phys::check_cam_co2_year(pr.cfg, std::stoi(start.substr(0, 4)));
+      }
       pa.rthdynten = &f.rthdynten;
       pa.tend_ru_physics = &f.tend_ru_physics;
       pa.tend_rtheta_physics = &f.tend_rtheta_physics;
@@ -742,7 +751,20 @@ int run(int argc, char** argv) {
     in.held = {{"ru_p", &f.ru_p}, {"rw_p", &f.rw_p}, {"rt_diabatic_tend", &f.rt_diabatic_tend},
                {"rthdynten", &f.rthdynten}, {"rtheta_pp", &f.rtheta_pp}, {"rho_pp", &f.rho_pp}};
     if (!physics && f.mp.active) in.held["rainnc"] = &f.mp.rainnc;  // Kessler's (atm_microphysics.hpp)
-    for (const auto& w : a.write_fields) check_field_writable(in, w);  // a field without a port: refused before the run
+    // the --write-at files' refusals before the run (io/mpas_writer.hpp check_history_request: a field without a
+    // port, a field named twice, an input-file attribute without a verified port, ...), not at the first --write-at
+    // step after the start; and t_isobaric / meanT_500_300 without a field that fills the temperature array they
+    // read (IS:973-990, isobaric_diagnostics_compute's refusal at a write)
+    HistoryOptions write_opt;
+    write_opt.nprocs = par::size();
+    if (!a.write_fields.empty()) check_history_request(in, a.write_fields, write_opt);
+    if (physics && !a.write_at.empty() &&
+        diag::isobaric_reads_unset_temperature([&](const std::string& n) {
+          return std::find(a.write_fields.begin(), a.write_fields.end(), n) != a.write_fields.end();
+        }))
+      throw Error("run: --write-fields with t_isobaric / meanT_500_300 but no temperature_*hPa, relhum_*hPa, "
+                  "dewpoint_*hPa or mslp field: MPAS's isobaric diagnostics read their uninitialised temperature array "
+                  "(IS:973-990); no verified port");
     // --streams: MPAS's output streams (io/mpas_streams.hpp) written as atm_core_run writes them
     // (mpas_atm_core.F:625-919), with the namelist options as global attributes (mpas_subdriver.F:532-557)
     const bool streams_mode = !a.streams.empty();
@@ -852,8 +874,15 @@ int run(int argc, char** argv) {
             // the fields of a stream that writes in this run: a field without a port, a pool field outside MPAS's
             // default streams that no port holds, a persistence="scratch" field (io/mpas_reader.hpp
             // check_field_writable)
-            if (checked.insert(o.spec.name).second)
-              for (const auto& f : o.fields) check_field_writable(in, f);
+            // (and the other refusals of its file's write, io/mpas_writer.hpp check_history_request): a stream that
+            // writes no field (every field of an inactive package, skipped by make_stream_manager) is refused by name
+            if (checked.insert(o.spec.name).second) {
+              if (o.fields.empty())
+                throw Error("run --streams: stream '" + o.spec.name + "' writes at " + add_seconds(start, c) +
+                            " but none of its fields is active in this run (every one belongs to an inactive package): "
+                            "a file without fields has no verified port");
+              check_history_request(in, o.fields, stream_opt);
+            }
             const std::string name =
                 expand_filename(o.spec.filename_template, add_seconds(start, c / o.interval * o.interval));
             if (const auto [it, fresh] = given.emplace(name, o.spec.name); !fresh)
@@ -861,6 +890,17 @@ int run(int argc, char** argv) {
                           ", a file " + (it->second == o.spec.name ? "it" : "stream '" + it->second + "'") +
                           " wrote before in this run (MPAS appends a record or leaves the file): no verified port");
           }
+          // the isobaric diagnostics of this write (mpas_atm_diag_compute asks field_will_be_written of the ringing
+          // streams): t_isobaric / meanT_500_300 without a field that fills the temperature array they read
+          if (diag::isobaric_reads_unset_temperature([&](const std::string& f) {
+                for (const auto& o : sim)
+                  if (o.ringing(c) && std::find(o.fields.begin(), o.fields.end(), f) != o.fields.end()) return true;
+                return false;
+              }))
+            throw Error("run --streams: the streams written at " + add_seconds(start, c) +
+                        " have t_isobaric / meanT_500_300 but no temperature_*hPa, relhum_*hPa, dewpoint_*hPa or mslp "
+                        "field: MPAS's isobaric diagnostics read their uninitialised temperature array (IS:973-990); "
+                        "no verified port");
           for (auto& o : sim)
             if (o.ringing(c)) o.reset(c);
         }
@@ -1033,6 +1073,9 @@ int run(int argc, char** argv) {
         for (auto& o : sm.outputs)
           if (o.ringing(clock_s)) o.reset(clock_s);
     };
+    // every lbc_in read of the run, before step 0 is written (a missing or wrong file is refused here, not at the
+    // step that reads it); the reads below repeat them into the run's time levels
+    if (cfg.config_apply_lbcs) check_lbc_reads(in.mesh, lbc, a.steps, dt_s);
     advise_mesh_read_mostly(in.mesh);
     t_init.reset();
     write_step(0);

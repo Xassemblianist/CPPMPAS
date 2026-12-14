@@ -293,6 +293,11 @@ set_tests_properties(init_scaled_mesh PROPERTIES FIXTURES_REQUIRED inputs)
 add_executable(test_init_guards test_init_guards.cpp)
 target_link_libraries(test_init_guards PRIVATE cppmpas)
 add_test(NAME unit_init_guards COMMAND test_init_guards ${INIT_MW} ${REF_MW}/steps/namelist.atmosphere)
+# the drivers' column bounds, ozone levels and CAM co2 years that a run refuses before it starts (no reference reaches
+# them: physics/mpas_atmphys_levels.cpp)
+add_executable(test_physics_levels test_physics_levels.cpp)
+target_link_libraries(test_physics_levels PRIVATE cppmpas)
+add_test(NAME unit_physics_levels COMMAND test_physics_levels)
 # the scalar tail cells of meshScalingRegionalCell's vectorised loop that no reference runs (synthetic meshes; the FP32
 # twin unit_fp32_mesh_scaling_tail in fp32.cmake)
 add_executable(test_mesh_scaling_tail test_mesh_scaling_tail.cpp)

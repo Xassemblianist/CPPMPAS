@@ -355,32 +355,20 @@ void write_round_trip(MpasInput& in, const std::string& path, std::vector<std::s
   f.close();
 }
 
-void write_history(MpasInput& in, const std::string& path, const std::vector<std::string>& fields,
-                   const HistoryOptions& opt) {
+void check_history_request(MpasInput& in, const std::vector<std::string>& fields, const HistoryOptions& opt) {
   if (fields.empty()) throw Error("history: no fields to write");
-  const Mesh& m = in.mesh;
-  // every field is checked before the file is created: no partial file is left behind, and a file already at path
-  // is not lost to a refused request
-  // mpas_atm_core.F:271-274: Time's units are 'seconds since ' // initial_time with '_' -> ' ' (written trimmed)
-  std::string time_units;
   if (std::find(fields.begin(), fields.end(), "Time") != fields.end()) {
     std::string t = in.state.initial_time;
     while (!t.empty() && t.back() == ' ') t.pop_back();
     if (t.empty()) throw Error("write Time: initial_time was not read");
-    std::replace(t.begin(), t.end(), '_', ' ');
-    time_units = trimmed("seconds since " + t);
   }
   std::set<std::string> names;
   for (const auto& n : fields) {
     if (!names.insert(n).second) throw Error("history: field " + n + " is listed twice");
-    const FieldRef ref = field_ref(in, n);  // a name the Registry does not define, or one without a port, is an error
+    // a name the Registry does not define, one without a port, or one with a dimension CPPMPAS does not handle
+    // (writer_handles_dim) is an error
+    check_field_writable(in, n);
     const RegistryVar& rv = registry_var(n);
-    // a character field MPAS writes always holds a value (xtime from the clock, initial_time from the init file)
-    const bool held = ref.c ? !ref.c->empty() : ref.i ? ref.i->allocated() : ref.r->allocated();
-    if (!held) throw Error("write " + n + ": the field was neither read nor computed");
-    if (ref.c && ref.c->size() > kStrLen) throw Error("write " + n + ": value longer than StrLen = 64");
-    for (const auto& d : file_dims(rv))
-      if (d != "Time") (void)file_dim(m, d);  // a dimension CPPMPAS does not handle is an error
     for (const auto& kv : rv.attrs)
       if (kv.first == "_FillValue" && rv.type != "real" && rv.type != "integer")
         throw Error("history: a _FillValue of a " + rv.type + " field is not handled (" + n + ")");
@@ -390,6 +378,29 @@ void write_history(MpasInput& in, const std::string& path, const std::vector<std
   if (opt.nprocs != par::size())
     throw Error("history: nprocs = " + std::to_string(opt.nprocs) + " but the run has " + std::to_string(par::size()) +
                 " ranks");
+}
+
+void write_history(MpasInput& in, const std::string& path, const std::vector<std::string>& fields,
+                   const HistoryOptions& opt) {
+  // every field is checked before the file is created: no partial file is left behind, and a file already at path
+  // is not lost to a refused request. A run asks check_history_request for every write it will make before it starts
+  check_history_request(in, fields, opt);
+  const Mesh& m = in.mesh;
+  // mpas_atm_core.F:271-274: Time's units are 'seconds since ' // initial_time with '_' -> ' ' (written trimmed)
+  std::string time_units;
+  if (std::find(fields.begin(), fields.end(), "Time") != fields.end()) {
+    std::string t = in.state.initial_time;
+    while (!t.empty() && t.back() == ' ') t.pop_back();
+    std::replace(t.begin(), t.end(), '_', ' ');
+    time_units = trimmed("seconds since " + t);
+  }
+  for (const auto& n : fields) {
+    const FieldRef ref = field_ref(in, n);
+    // a character field MPAS writes always holds a value (xtime from the clock, initial_time from the init file)
+    const bool held = ref.c ? !ref.c->empty() : ref.i ? ref.i->allocated() : ref.r->allocated();
+    if (!held) throw Error("write " + n + ": the field was neither read nor computed");
+    if (ref.c && ref.c->size() > kStrLen) throw Error("write " + n + ": value longer than StrLen = 64");
+  }
   if (!par::root()) {  // the other ranks of a multi-rank run send their owned elements to rank 0, which writes
     for (const auto& n : fields) write_values(nullptr, in, n);
     return;

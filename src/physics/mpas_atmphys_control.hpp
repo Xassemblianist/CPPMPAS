@@ -103,6 +103,13 @@ void check_physics_supported_on_ranks(const PhysicsConfig& c, int nranks, bool l
 // New Tiedtke, YSU, YSU-GWDO, the revised MM5 surface layer, cld_fraction; each also 'off'); and New Tiedtke only when
 // every cell's dx = config_len_disp / meshDensity**0.25 is at least 15 km (min_dx: the smallest).
 void check_physics_on_mesh(const PhysicsConfig& c, bool variable_resolution, real min_dx);
+// The drivers' refusals of a column length (nVertLevels outside a scheme's bounds), of more than 64 ozone levels with
+// RRTMG's ozone climatology and of an unordered OZONE_PLEV.TBL (pin, nOznLevels values; nullptr: not read), and the
+// GPU build's convective diagnostics past 255 levels: asked before a run starts (mpas_atmphys_levels.cpp)
+void check_physics_levels(const PhysicsConfig& c, int nVertLevels, int nOznLevels, const real* pin, bool gpu);
+// The CAM radiation's co2 table (1869 .. 2101, the year and the next): a run in another year is refused before it
+// starts. A run reaches one year only (the year end is refused, tools/cppmpas.cpp)
+void check_cam_co2_year(const PhysicsConfig& c, int year);
 // The config_noahmp_iopt_* values of a Noah-MP run that have no verified port (why), or ""
 std::string noahmp_options_refused(const NoahmpIopt& o);
 // With config_sounding_interval set (check_physics_supported calls it): refuses every configuration but those of the

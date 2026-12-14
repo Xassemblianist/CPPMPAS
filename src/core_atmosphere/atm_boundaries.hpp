@@ -33,7 +33,8 @@ inline constexpr int nSpecZone = 2;
 inline constexpr int nRelaxZone = 5;
 inline constexpr int nBdyZone = nSpecZone + nRelaxZone;
 
-// The 'lbc' pool: index 1 and 2 are MPAS's time levels (mpas_pool_shift_time_levels swaps them).
+// The 'lbc' pool: index 1 and 2 are MPAS's time levels (mpas_pool_shift_time_levels swaps them); index 0 is scratch
+// (check_lbc_reads), empty during the run.
 struct LbcFields {
   FArray<real> u[3], ru[3], rho_edge[3], w[3], theta[3], rtheta_m[3], rho_zz[3], rho[3], scalars[3];
   std::vector<std::string> scalar_names;  // the constituents of lbc_scalars, as the state's (qv, qc, ...)
@@ -75,6 +76,11 @@ void check_lbc_physics_supported(const std::string& physics_suite,
 // surface updates, RGOV's cadences and buckets): RGL, RGLR, RGCPL and RGCPLR verify none of them, so each one set
 // (name, true when it differs from the suite's default) is refused
 void check_lbc_options_supported(const std::vector<std::pair<std::string, bool>>& changed);
+
+// Every read of the lbc_in stream a run of steps time steps of dt_s seconds makes (the first one at the start and
+// those of the steps whose alarm rings), read once into the scratch level 0 and discarded: a file the run would fail
+// to read is refused before the run writes anything. No field of the run changes
+void check_lbc_reads(const Mesh& m, LbcFields& l, long long steps, long long dt_s);
 
 // The lbc_in input alarm at the step start now_s (seconds after the clock start), as atm_core_run checks it
 // (mpas_atm_core.F:735-781) after mpas_adjust_alarm_to_reference_time: it rings at the start (its previous ring time

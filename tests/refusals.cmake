@@ -42,11 +42,17 @@ cppmpas_refusal(write_fields_l_diags
 # dycore's) and a persistence=\"scratch\" field (tend_ru_physics): io/mpas_reader.cpp field_ref
 cppmpas_refusal(write_fields_unheld
   "${EXPECT_S} \"variable 'mp_top_level' (var_struct tend_physics) is in none of MPAS's default streams and no port holds it\" '${EXE}' run '${REF_RG}/init/x1.10242.init.nc' \"$d/out\" --namelist '${REF_RG}/steps/namelist.atmosphere' ${RG_ARGS} --steps 0 --every 0 --write-at 0 --write-fields u,mp_top_level")
-# the converse: a pool field outside the default streams that a physics port keeps in the pools (MYNN's TKE budget
-# dqke with RGCP's convection_permitting, which the RGMY* streams write) is written, not refused
+# the converse: a pool field outside the default streams that a physics port keeps in the pools and a reference stream
+# writes (MYNN's TKE budget dqke and qwt, which RGMYB's history stream writes with config_mynn_tkebudget = 1), and
+# MYNN's qke and edmf_a (restart stream), written at the start of RGMYB's forecast (0 steps) and equal to MPAS's
+# history file of the start (tests/compare_arrays.py: values, type, dimensions, attributes)
 add_test(NAME write_fields_port_pool COMMAND ${CMAKE_COMMAND} -E env sh -c
-  "set -e; d='${W}/write_fields_port_pool'; rm -rf \"$d\"; mkdir -p \"$d/out\"; '${EXE}' run '${REF_RGCP}/init/x1.10242.init.nc' \"$d/out\" --namelist '${REF_RGCP}/steps/namelist.atmosphere' ${RGCP_ARGS} --steps 0 --every 0 --write-at 0 --write-fields u,dqke")
+  "set -e; d='${W}/write_fields_port_pool'; r='${CPPMPAS_REFS_DIR}/mpas842-dbl-rgmyb-001/RGMYB'; rm -rf \"$d\"; mkdir -p \"$d/out\"; '${EXE}' run \"$r/init/x1.10242.init.nc\" \"$d/out\" --namelist \"$r/forecast/namelist.atmosphere\" --scalars ${RGCP_SCALARS} --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' --thompson \"$r/tables\" --steps 0 --every 0 --write-at 0 --write-fields u,dqke,qwt,qke,edmf_a; '${Python3_EXECUTABLE}' -I '${T}/compare_arrays.py' \"$r/forecast/history.2026-10-12_00.00.00.nc\" \"$d/out/state.2026-10-12_00.00.00.nc\" u,dqke,qwt,qke,edmf_a")
 set_tests_properties(write_fields_port_pool PROPERTIES FIXTURES_REQUIRED inputs)
+# a pool field that a port holds outside the default streams and that no reference stream writes (east, which
+# init_dirs_forphys sets in every physics run; io/mpas_reader.cpp check_field_writable)
+cppmpas_refusal(write_fields_uncompared
+  "${EXPECT_S} \"variable 'east' (var_struct mesh) is held by a port of this run but is in none of MPAS's default streams and no reference stream writes it\" '${EXE}' run '${REF_RG}/init/x1.10242.init.nc' \"$d/out\" --namelist '${REF_RG}/steps/namelist.atmosphere' ${RG_ARGS} --steps 0 --every 0 --write-at 0 --write-fields u,east && entries=$(ls -A \"$d/out\") && test -z \"$entries\"")
 cppmpas_refusal(write_fields_scratch
   "${EXPECT_S} \"variable 'tend_ru_physics' has persistence=\\\"scratch\\\"\" '${EXE}' run '${REF_RG}/init/x1.10242.init.nc' \"$d/out\" --namelist '${REF_RG}/steps/namelist.atmosphere' ${RG_ARGS} --steps 0 --every 0 --write-at 0 --write-fields tend_ru_physics")
 # the diagnostics without a port (core_atmosphere/diagnostics/mpas_atm_diagnostics.hpp unported_diagnostic_field),
@@ -72,9 +78,11 @@ cppmpas_refusal(physics_year_end
   "${EDIT_INIT_S} '${REF_RG}/init/x1.10242.init.nc' \"$d/init.nc\" text xtime 2026-12-20_00:00:00 && sed 's/2026-10-12_00:00:00/2026-12-20_00:00:00/' '${REF_RG}/steps/namelist.atmosphere' > \"$d/nml\" && grep -q 2026-12-20 \"$d/nml\" && ${EXPECT_S} \"a physics run that reaches 2026-12-20_00:00:00 (December 14 .. January 17\" '${EXE}' run \"$d/init.nc\" \"$d/out\" --namelist \"$d/nml\" ${RG_ARGS} --steps 1 --every 0")
 # the window counts the times physics reads the date (the start, each step's start), not the last step's end: RG's
 # init and steps namelist moved to December 13 23:50, one step of its 600 s (physics at 23:50; the run ends on December
-# 14 00:00)
+# 14 00:00). No reference has that date: step 0's fields, which the date does not reach before the first step, equal
+# rg-004's step 0 (tests/compare_arrays.py), and step 1's file holds xtime 2026-12-14_00:00:00 and only finite values
+# (tests/check_step_file.py)
 add_test(NAME physics_year_end_last_step COMMAND ${CMAKE_COMMAND} -E env sh -c
-  "set -e; d='${W}/physics_year_end_last_step'; rm -rf \"$d\"; mkdir -p \"$d/out\"; ${EDIT_INIT_S} '${REF_RG}/init/x1.10242.init.nc' \"$d/init.nc\" text xtime 2026-12-13_23:50:00 && sed 's/2026-10-12_00:00:00/2026-12-13_23:50:00/' '${REF_RG}/steps/namelist.atmosphere' > \"$d/nml\" && grep -q 2026-12-13_23:50:00 \"$d/nml\" && '${EXE}' run \"$d/init.nc\" \"$d/out\" --namelist \"$d/nml\" ${RG_ARGS} --steps 1 --every 1 && ls \"$d/out\" && test -s \"$d/out/step.2026-12-14_00.00.00.nc\"")
+  "set -e; d='${W}/physics_year_end_last_step'; rm -rf \"$d\"; mkdir -p \"$d/out\"; ${EDIT_INIT_S} '${REF_RG}/init/x1.10242.init.nc' \"$d/init.nc\" text xtime 2026-12-13_23:50:00 && sed 's/2026-10-12_00:00:00/2026-12-13_23:50:00/' '${REF_RG}/steps/namelist.atmosphere' > \"$d/nml\" && grep -q 2026-12-13_23:50:00 \"$d/nml\" && '${EXE}' run \"$d/init.nc\" \"$d/out\" --namelist \"$d/nml\" ${RG_ARGS} --steps 1 --every 1 && ls \"$d/out\" && '${Python3_EXECUTABLE}' -I '${T}/compare_arrays.py' '${REF_RG}/steps/step.2026-10-12_00.00.00.nc' \"$d/out/step.2026-12-13_23.50.00.nc\" u,w,rho_zz,theta_m,rho,theta,pressure_p,qv,qc,qr,qi,qs,qg && '${Python3_EXECUTABLE}' -I '${T}/check_step_file.py' \"$d/out/step.2026-12-14_00.00.00.nc\" 2026-12-14_00:00:00")
 set_tests_properties(physics_year_end_last_step PROPERTIES FIXTURES_REQUIRED inputs)
 # the non-stationary drag's day table (RGNGW): ugwp_limb_tau.nc with DAYS + 300 (October 12 lies before DAYS(1)) and
 # with DAYS - 300 (after the last DAYS)
@@ -130,13 +138,58 @@ cppmpas_refusal(field_atts_numeric
 set_tests_properties(dycore_MW_field_atts dycore_RGR_field_atts PROPERTIES FIXTURES_REQUIRED work_dir TIMEOUT 1800)
 
 # Noah-MP's soil composition absent from the init file (RGNMP's init without soilcomp and soilcl1-4, which
-# config_noahmp_iopt_soil = 1 reads nowhere, mpas_atmphys_lsm_noahmpinit.F:309-320): MPAS warns, keeps the fields its
-# sf_noahmp_in package allocated at their Registry default 0 and writes them in the restart stream. RGNMP's forecast
-# streams and namelist cut to two steps (24 min, the checkpoint at 00:24): the run is not refused and the checkpoint
-# holds +0 for the five fields (io/mpas_reader.cpp read_stream_pools)
+# config_noahmp_iopt_soil = 1 reads nowhere, mpas_atmphys_lsm_noahmpinit.F:309-320), its dimension nSoilComps kept:
+# MPAS warns, keeps the fields its sf_noahmp_in package allocated at their Registry default 0 and writes them where a
+# stream names them. RGNMP's steps run (10 steps): every step file equals rgnmp-001's (tests/dycore_compare.py, 165
+# variables; the --write-at file moved aside first), and the five fields written at step 10 hold +0
+# (io/mpas_reader.cpp read_stream_pools)
 set(DROP ${Python3_EXECUTABLE} -I ${T}/drop_fields.py)
 string(REPLACE ";" " " DROP_S "${DROP}")
 set(_r ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgnmp-001/RGNMP)
+set(_soil soilcomp,soilcl1,soilcl2,soilcl3,soilcl4)
 add_test(NAME dycore_RGNMP_soil_absent COMMAND ${CMAKE_COMMAND} -E env sh -c
-  "set -e; d='${W}/dycore_RGNMP_soil_absent'; rm -rf \"$d\"; mkdir -p \"$d/out\"; { cp '${_r}/forecast/'stream_list.* \"$d/\" 2> /dev/null || true; }; sed '/name=\"restart\"/,/>/s/output_interval=\"[^\"]*\"/output_interval=\"00:24:00\"/' '${_r}/forecast/streams.atmosphere' > \"$d/streams.atmosphere\"; grep -q 'output_interval=\"00:24:00\"' \"$d/streams.atmosphere\"; sed \"s/config_run_duration = .*/config_run_duration = '0_00:24:00'/\" '${_r}/forecast/namelist.atmosphere' > \"$d/namelist.atmosphere\"; grep -q \"config_run_duration = '0_00:24:00'\" \"$d/namelist.atmosphere\"; ${DROP_S} drop '${_r}/init/x1.10242.init.nc' \"$d/x1.10242.init.nc\" soilcomp,soilcl1,soilcl2,soilcl3,soilcl4; '${EXE}' run \"$d/x1.10242.init.nc\" \"$d/out\" --namelist \"$d/namelist.atmosphere\" --streams \"$d/streams.atmosphere\" --every 0 --scalars qv,qc,qr,qi,qs,qg --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'; ${DROP_S} zero \"$d/out/restart.2026-10-12_00.24.00.nc\" soilcomp,soilcl1,soilcl2,soilcl3,soilcl4")
-set_tests_properties(dycore_RGNMP_soil_absent PROPERTIES FIXTURES_REQUIRED work_dir TIMEOUT 1800)
+  "set -e; d='${W}/dycore_RGNMP_soil_absent'; rm -rf \"$d\"; mkdir -p \"$d/out\" \"$d/w\"; ${DROP_S} drop '${_r}/init/x1.10242.init.nc' \"$d/x1.10242.init.nc\" ${_soil}; '${EXE}' run \"$d/x1.10242.init.nc\" \"$d/out\" --namelist '${_r}/steps/namelist.atmosphere' --steps 10 --write-at 10 --write-fields ${_soil} ${RG_ARGS}; mv \"$d\"/out/state.*.nc \"$d/w/\"; '${Python3_EXECUTABLE}' -I '${T}/dycore_compare.py' '${CPPMPAS_MPAS_COMPARE}' '${_r}/steps' \"$d/out\" \"$d/compare.json\" 165; set -- \"$d\"/w/state.*.nc; test $# -eq 1; ${DROP_S} zero \"$1\" ${_soil}")
+set_tests_properties(dycore_RGNMP_soil_absent PROPERTIES FIXTURES_REQUIRED work_dir TIMEOUT 3600)
+# the same init without nSoilComps too: MPAS stops before it reads a field (mpas_bootstrapping.F:629-640, an active
+# field of the input stream dimensioned by a dimension the file lacks); refused, nothing written
+cppmpas_refusal(input_dim_absent
+  "${DROP_S} drop '${_r}/init/x1.10242.init.nc' \"$d/x1.10242.init.nc\" ${_soil} nSoilComps && ${EXPECT_S} \"At least one fields to be read from the 'input' stream is dimensioned by 'nSoilComps', but the 'nSoilComps' dimension is not defined in the file\" '${EXE}' run \"$d/x1.10242.init.nc\" \"$d/out\" --namelist '${_r}/steps/namelist.atmosphere' --steps 1 --every 1 ${RG_ARGS} && entries=$(ls -A \"$d/out\") && test -z \"$entries\"")
+# a restart file without isltyp (RGNMP's 12:00 checkpoint): MPAS keeps the default 0 and its first physics step reads
+# the soil tables at index 0 (the range checks run on a cold start only); refused, nothing written
+cppmpas_refusal(restart_field_absent
+  "${DROP_S} drop '${_r}/forecast/restart.2026-10-12_12.00.00.nc' \"$d/restart.2026-10-12_12.00.00.nc\" isltyp && ${EXPECT_S} \"the restart stream reads isltyp, which the file lacks\" '${EXE}' run \"$d/restart.2026-10-12_12.00.00.nc\" \"$d/out\" --namelist '${_r}/restart/namelist.atmosphere' --steps 1 --every 1 ${RG_ARGS} && entries=$(ls -A \"$d/out\") && test -z \"$entries\"")
+
+# Refusals that a run met only at a step after the start (after step 0's files): asked before the run now
+# (tools/cppmpas.cpp), each with nothing written
+# t_isobaric alone at --write-at 1 (RG): MPAS's isobaric diagnostics read their temperature array uninitialised
+cppmpas_refusal(write_fields_t_isobaric
+  "${EXPECT_S} \"run: --write-fields with t_isobaric / meanT_500_300 but no temperature_*hPa, relhum_*hPa, dewpoint_*hPa or mslp field\" '${EXE}' run '${REF_RG}/init/x1.10242.init.nc' \"$d/out\" --namelist '${REF_RG}/steps/namelist.atmosphere' ${RG_ARGS} --steps 1 --every 1 --write-at 1 --write-fields t_isobaric && entries=$(ls -A \"$d/out\") && test -z \"$entries\"")
+# the same with --streams: a stream every 10 min with t_isobaric alone (RG's forecast streams, 10 min): at the start the
+# diagnostics stream writes mslp too, at 00:10 the added stream alone rings
+cppmpas_refusal(streams_t_isobaric
+  "cp '${REF_RG}/forecast/'stream_list.* \"$d/\" && sed 's|</streams>|<stream name=\"extra\" type=\"output\" filename_template=\"extra.$Y-$M-$D_$h.$m.$s.nc\" output_interval=\"0_00:10:00\"><var name=\"t_isobaric\"/></stream>\\n</streams>|' '${REF_RG}/forecast/streams.atmosphere' > \"$d/streams.atmosphere\" && grep -q 'name=\"t_isobaric\"' \"$d/streams.atmosphere\" && ${EDIT_NML_RS} '${REF_RG}/forecast/namelist.atmosphere' \"$d/namelist.atmosphere\" nhyd_model config_run_duration \"'0_00:10:00'\" && ${EXPECT_S} \"run --streams: the streams written at 2026-10-12_00:10:00 have t_isobaric / meanT_500_300 but no\" '${EXE}' run '${REF_RG}/init/x1.10242.init.nc' \"$d/out\" --namelist \"$d/namelist.atmosphere\" --streams \"$d/streams.atmosphere\" ${RG_ARGS} --every 0 && entries=$(ls -A \"$d/out\") && test -z \"$entries\"")
+# an input attribute without a verified port at --write-at 1 (MW's checkpoint with zgrid:units a number; zgrid is in
+# no step file, so step 0's would be written first)
+cppmpas_refusal(field_atts_numeric_later
+  "${FATTS_S} numeric '${RST_MW}' \"$d/restart.0000-01-01_00.30.06.nc\" zgrid units && ${EXPECT_S} \"attribute zgrid:units of the input file is not text (the Registry's is): no verified port\" '${EXE}' run \"$d/restart.0000-01-01_00.30.06.nc\" \"$d/out\" --namelist '${NML_RST_MW}' --steps 1 --every 1 --write-at 1 --write-fields zgrid && entries=$(ls -A \"$d/out\") && test -z \"$entries\"")
+# a field named twice in --write-fields (MW, --write-at 1)
+cppmpas_refusal(write_fields_twice
+  "${EXPECT_S} \"history: field u is listed twice\" '${EXE}' run '${INIT_MW}' \"$d/out\" --namelist '${REF_MW}/steps/namelist.atmosphere' --steps 1 --every 1 --write-at 1 --write-fields u,theta,u && entries=$(ls -A \"$d/out\") && test -z \"$entries\"")
+# an output stream whose every field belongs to an inactive package (Noah-MP's tvxy in RG's sf_noah run)
+cppmpas_refusal(streams_package_emptied
+  "cp '${REF_RG}/forecast/'stream_list.* \"$d/\" && sed 's|</streams>|<stream name=\"extra\" type=\"output\" filename_template=\"extra.$Y-$M-$D_$h.$m.$s.nc\" output_interval=\"0_00:10:00\"><var name=\"tvxy\"/></stream>\\n</streams>|' '${REF_RG}/forecast/streams.atmosphere' > \"$d/streams.atmosphere\" && grep -q 'name=\"tvxy\"' \"$d/streams.atmosphere\" && ${EDIT_NML_RS} '${REF_RG}/forecast/namelist.atmosphere' \"$d/namelist.atmosphere\" nhyd_model config_run_duration \"'0_00:10:00'\" && ${EXPECT_S} \"run --streams: stream 'extra' writes at 2026-10-12_00:00:00 but none of its fields is active in this run\" '${EXE}' run '${REF_RG}/init/x1.10242.init.nc' \"$d/out\" --namelist \"$d/namelist.atmosphere\" --streams \"$d/streams.atmosphere\" ${RG_ARGS} --every 0 && entries=$(ls -A \"$d/out\") && test -z \"$entries\"")
+# a constituent named alone in a stream (<var name=\"qv\"/>): MPAS's stream manager rejects the streams file
+cppmpas_refusal(stream_var_constituent
+  "cp '${REF_RG}/forecast/'stream_list.* \"$d/\" && sed 's|</streams>|<stream name=\"extra\" type=\"output\" filename_template=\"extra.$Y-$M-$D_$h.$m.$s.nc\" output_interval=\"0_00:10:00\"><var name=\"qv\"/></stream>\\n</streams>|' '${REF_RG}/forecast/streams.atmosphere' > \"$d/streams.atmosphere\" && grep -q 'name=\"qv\"' \"$d/streams.atmosphere\" && ${EDIT_NML_RS} '${REF_RG}/forecast/namelist.atmosphere' \"$d/namelist.atmosphere\" nhyd_model config_run_duration \"'0_00:10:00'\" && ${EXPECT_S} \"streams: field 'qv' of stream 'extra' is a constituent of the var_array 'scalars'\" '${EXE}' run '${REF_RG}/init/x1.10242.init.nc' \"$d/out\" --namelist \"$d/namelist.atmosphere\" --streams \"$d/streams.atmosphere\" ${RG_ARGS} --every 0 && entries=$(ls -A \"$d/out\") && test -z \"$entries\"")
+# the lbc_in file of the first step's read missing (RGL's steps run with the start's file only)
+cppmpas_refusal(lbc_file_missing
+  "mkdir -p \"$d/lbc\" && cp '${REF_RGL}/lbc/lbc.2026-10-12_00.00.00.nc' \"$d/lbc/\" && ${EXPECT_S} \": cannot open: \" '${EXE}' run '${REF_RGL}/init/rgl.init.nc' \"$d/out\" --namelist '${REF_RGL}/steps/namelist.atmosphere' --lbc-streams '${REF_RGL}/steps/streams.atmosphere' --lbc-dir \"$d/lbc\" ${RG_ARGS} --steps 1 --every 1 && entries=$(ls -A \"$d/out\") && test -z \"$entries\"")
+# UGWP's tapered drag below 13 km (RGNGW's steps namelist with config_len_disp 12 km)
+cppmpas_refusal(ugwp_fine_dx
+  "${EDIT_NML_RS} '${REF_RGNGW}/steps/namelist.atmosphere' \"$d/nml\" nhyd_model config_len_disp 12000.0 && ${EXPECT_S} \"config_gwdo_scheme = 'bl_ugwp_gwdo' with a cell whose dx (config_len_disp / meshDensity**0.25) is below 13 km\" '${EXE}' run '${REF_RGNGW}/init/x1.10242.init.nc' \"$d/out\" --namelist \"$d/nml\" ${RG_ARGS} --steps 1 --every 1 --ugwp-streams '${REF_RGNGW}/steps/streams.atmosphere' --ugwp-oro-dir '${REF_RGNGW}/init' --ugwp-ngw-dir '${REF_RGNGW}/package' && entries=$(ls -A \"$d/out\") && test -z \"$entries\"")
+# the CAM radiation in 2101, past its co2 data (RGCAM's init and steps namelist moved to 2101)
+cppmpas_refusal(cam_year
+  "${EDIT_INIT_S} '${REF_RGCAM}/init/x1.10242.init.nc' \"$d/init.nc\" text xtime 2101-10-12_00:00:00 && sed 's/2026-10-12_00:00:00/2101-10-12_00:00:00/' '${REF_RGCAM}/steps/namelist.atmosphere' > \"$d/nml\" && grep -q 2101-10-12_00:00:00 \"$d/nml\" && ${EXPECT_S} \"the CAM radiation in the year 2101\" '${EXE}' run \"$d/init.nc\" \"$d/out\" --namelist \"$d/nml\" ${RG_ARGS} --steps 1 --every 1 && entries=$(ls -A \"$d/out\") && test -z \"$entries\"")
+# OZONE_PLEV.TBL's first two pressures swapped (the reference tables otherwise): RRTMG LW's o3vmr diagnostic
+cppmpas_refusal(ozone_plev_unordered
+  "mkdir -p \"$d/tables\" && ln -s '${CPPMPAS_MPAS_TABLES}'/* \"$d/tables/\" && rm \"$d/tables/OZONE_PLEV.TBL\" && '${Python3_EXECUTABLE}' -I -c 'import sys; t = open(sys.argv[1]).read().split(); t[0], t[1] = t[1], t[0]; open(sys.argv[2], \"w\").write(chr(10).join(t) + chr(10))' '${CPPMPAS_MPAS_TABLES}/OZONE_PLEV.TBL' \"$d/tables/OZONE_PLEV.TBL\" && ${EXPECT_S} \"OZONE_PLEV.TBL's pressures not ordered\" '${EXE}' run '${REF_RG}/init/x1.10242.init.nc' \"$d/out\" --namelist '${REF_RG}/steps/namelist.atmosphere' --scalars qv,qc,qr,qi,qs,qg --tables \"$d/tables\" --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' --steps 1 --every 1 && entries=$(ls -A \"$d/out\") && test -z \"$entries\"")

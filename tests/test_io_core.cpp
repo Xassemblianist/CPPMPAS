@@ -217,7 +217,7 @@ int main(int argc, char** argv) {
       MpasInput x = read_mpas_grid(argv[2]);
       x.mesh.zgrid.allocate({1, x.mesh.nCells + 1});
       expect(sentinel_kept([&] { write_history(x, out, {"latCell", "zgrid"}, {"v8.4.2", 1, "0123456789"}); },
-                           "dimension 'nVertLevelsP1' is not handled"),
+                           "has the dimension 'nVertLevelsP1', which CPPMPAS writes in no file"),
              "a dimension CPPMPAS does not handle is refused before the file is created");
     }
     {
