@@ -116,6 +116,7 @@
 #include "io/netcdf_file.hpp"
 #include "io/registry.hpp"
 #include "physics/mpas_atmphys_driver.hpp"
+#include "physics/mpas_atmphys_update_surface.hpp"
 #include "core_atmosphere/diagnostics/mpas_atm_diagnostics.hpp"
 
 using namespace cppmpas;
@@ -866,50 +867,88 @@ int run(int argc, char** argv) {
         }
       }
     }
-    // CAM past one day: xtime_s is the seconds since the start modulo one day (mpas_atm_core.F:1027-1029), so a
-    // radiation call a whole number of days after the start zeroes abstot_p / absnxt_p / emstot_p again
-    // (RL:549-570, RS:651-674) and the hour angle takes the day's seconds; no CAM reference reaches a step one day
-    // after its start (RGCAM, RGCAMP4, RGCPCAM: 24 h forecasts, restarts of 12 h)
-    if (physics && (pr.cfg.config_radt_lw_scheme == "cam_lw" || pr.cfg.config_radt_sw_scheme == "cam_sw") &&
-        (a.steps - 1) * static_cast<long long>(dcfg.config_dt) >= 86400)
-      throw Error("run: the CAM radiation with a step one day or more after the start (xtime_s modulo one day: "
-                  "abstot / absnxt / emstot zeroed again) has no verified port");
-    // the calendar's year end: the monthly climatologies interpolate between December and January from the middle of
-    // December to the middle of January (monthly_interp_to_date's months 12 and 1, DT:152-225; the ozone climatology's
-    // np1 = 1, OZ:279-312 with getfactors CS:2528-2611), and the deep-soil temperature update takes its end-of-year
-    // branch on December 31 (US:554-561, ndays_accum 0 on a cold start). The physics references run in October and
-    // from February 28 to March 1, so no run takes these branches: a physics run whose times (the start to the last
-    // step's end, sampled daily) reach December 14 .. January 17 is refused
+    // The calendar as the physics reads it (core/mpas_timekeeping.hpp, physics_timetracker MG:199-213). The year-end
+    // references (cppmpas-data ci/rgye, ci/rgsstye, ci/rgovlelye: RGYE, RGCPYE, RGCPNMPYE, RGCAMYE and RGSSTYE from
+    // 2024-12-30 into 2025, RGOVLELYE from 2025-01-01) take the date branches of December and January: the monthly
+    // climatologies' months 12 and 1 (DT:152-225), the ozone climatologies' year wrap and leap day (OZ:279-312 with
+    // getfactors CS:2528-2611; CAM's RC:917-986, 1043-1103), CAM's CO2 pair of the next year and xtime_s modulo one
+    // day (RL:549-570, RS:651-674: forecasts past 24:00 and 48:00), Noah-MP's year length and phenology months
+    // (DM:107-117, PhenologyMainMod.F90:70-91), the deep-soil end of the year (US:554-561), the surface file across
+    // the year, the McICA decorrelation length's juldat <= 181 (RL:858-862). The julian day of a physics step
+    // (MG:205-212 with s_n / s_d = 0: whole-second dt)
+    const long long step_s = static_cast<long long>(dcfg.config_dt);
+    auto curr_julday = [](const std::string& ts) {
+      const real utc_h = real(std::stoi(ts.substr(11, 2))) + real(std::stoi(ts.substr(14, 2))) / real(60.0) +
+                         real(std::stoi(ts.substr(17, 2))) / real(3600.0);
+      return real(day_of_year(ts) - 1) + utc_h / real(24.0);
+    };
+    // Without a reference: a year divisible by 100 (the calendar's century rule, mpas_timekeeping.F:2187-2205, in
+    // the day of the year, the radiation's julian day and the deep-soil year; Noah-MP's own year length, DM:107-117),
+    // and a common year from its February 16 after a leap year in the same run: get_julgmt's mmd is a saved variable
+    // (DT:61-62, data statement), so once monthly_interp_to_date has seen a leap year the middles of March ..
+    // December of a later year are a day late (the interval of February and March from February 16). The run's
+    // times from the start to the last physics step, sampled once a day
     if (physics) {
-      const long long last = std::max<long long>(a.steps, 0) * static_cast<long long>(dcfg.config_dt);
+      const long long last = std::max<long long>(a.steps - 1, 0) * step_s;
+      bool leap_seen = false;
       for (long long t = 0;; t = std::min(t + 86400, last)) {
         const std::string ts = add_seconds(start, t);
-        const int month = std::stoi(ts.substr(5, 2)), day = std::stoi(ts.substr(8, 2));
-        if ((month == 12 && day >= 14) || (month == 1 && day <= 17))
+        const int year = std::stoi(ts.substr(0, 4)), month = std::stoi(ts.substr(5, 2)), day = std::stoi(ts.substr(8, 2));
+        if (year % 100 == 0)
           throw Error("run: a physics run that reaches " + ts +
-                      " (December 14 .. January 17: the monthly climatologies' December-January interpolation, the "
-                      "ozone climatology's year wrap, the deep-soil temperature's end of year) has no verified port");
+                      " (a year divisible by 100: the calendar's century rule) has no verified port");
+        if (is_leap_year(year))
+          leap_seen = true;
+        else if (leap_seen && (month > 2 || (month == 2 && day >= 16)))
+          throw Error("run: a physics run that reaches " + ts +
+                      " after a leap year (get_julgmt's saved February in monthly_interp_to_date) has no verified port");
         if (t == last) break;
+      }
+    }
+    // the deep-soil end of the year divides tyear_accum by ndays_accum (US:554-561): 0 / 0 when no end of a day came
+    // before it since a cold start (ndays_accum = 0, mpas_atmphys_init.F:383-394) or since a checkpoint with
+    // ndays_accum = 0 in a cell (MPAS writes NaN; RGSSTYE reaches it with two days accumulated, in the forecast and
+    // in the restart run). Every physics step of the run, as physics_update_deepsoiltemp decides
+    if (physics && pr.cfg.config_deepsoiltemp_update && a.steps >= 1) {
+      bool zero = !cfg.config_do_restart;
+      if (!zero) {
+        const auto it = in.pools.r.find("ndays_accum");
+        if (it == in.pools.r.end() || it->second.size() < static_cast<std::size_t>(in.mesh.nCellsSolve())) {
+          zero = true;
+        } else {
+          for (int i = 0; i < in.mesh.nCellsSolve(); ++i)
+            if (it->second.data()[i] == real(0.0)) zero = true;
+        }
+      }
+      zero = par::comm().max_int(zero ? 1 : 0) != 0;
+      for (long long n = 1; n <= a.steps; ++n) {
+        const std::string ts = add_seconds(start, (n - 1) * step_s);
+        const int kind = phys::deepsoiltemp_update_kind(is_leap_year(std::stoi(ts.substr(0, 4))),
+                                                        static_cast<real>(dcfg.config_dt), curr_julday(ts));
+        if (kind == 2 && zero)
+          throw Error("run: config_deepsoiltemp_update = true with the end of the year at " + ts +
+                      " before any end of a day since a cold start or a checkpoint with ndays_accum = 0 (tyear_accum / "
+                      "ndays_accum: 0 / 0) has no verified port");
+        if (kind != 0) zero = kind == 2;
       }
     }
     // the non-stationary gravity-wave drag's day of year (tau_amf_interp, CT:81-101): the julian day of every physics
     // step (physics_timetracker, MG:205-212) must lie in DAYS(1) .. DAYS(ndays) of ugwp_limb_tau.nc (before DAYS(1)
-    // MPAS divides 0 by 0, after the last DAYS it leaves it2 undefined). Within one year (refused above otherwise)
-    // the julian day grows with the step: the first and the last physics step decide
+    // MPAS divides 0 by 0, after the last DAYS it leaves it2 undefined). Across a year end the julian day falls back
+    // to 0: the least and the largest julian day of the run's steps decide
     if (physics && pr.cfg.config_gwdo_scheme == "bl_ugwp_gwdo" && pr.cfg.config_ngw_scheme && a.steps >= 1) {
       const auto it = in.pools.r.find("DAYS");
       const int ndays = in.pools.dim("days", false);
       if (it == in.pools.r.end() || ndays < 1 || it->second.size() < static_cast<std::size_t>(ndays))
         throw Error("run: ugwp_ngw_in's DAYS was not read");
       const real d_first = it->second.data()[0], d_last = it->second.data()[ndays - 1];
-      auto julday = [](const std::string& ts) {  // MG:205-212 with s_n / s_d = 0 (whole-second dt)
-        const real utc_h = real(std::stoi(ts.substr(11, 2))) + real(std::stoi(ts.substr(14, 2))) / real(60.0) +
-                           real(std::stoi(ts.substr(17, 2))) / real(3600.0);
-        return real(day_of_year(ts) - 1) + utc_h / real(24.0);
-      };
-      const real j_first = julday(start);
-      const real j_last = julday(add_seconds(start, (a.steps - 1) * static_cast<long long>(dcfg.config_dt)));
-      if (!(j_first >= d_first) || !(j_last < d_last))
+      real j_min = curr_julday(start), j_max = j_min;
+      for (long long n = 2; n <= a.steps; ++n) {
+        const real j = curr_julday(add_seconds(start, (n - 1) * step_s));
+        j_min = std::min(j_min, j);
+        j_max = std::max(j_max, j);
+      }
+      if (!(j_min >= d_first) || !(j_max < d_last))
         throw Error("run: config_ngw_scheme = true with a julian day outside DAYS(1) .. DAYS(ndays) of the ugwp_ngw_in "
                     "file (tau_amf_interp, CT:81-101) has no verified port");
     }

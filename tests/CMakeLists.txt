@@ -1600,13 +1600,8 @@ cppmpas_rg_override(RGRE mpas842-dbl-rgre-001 2068 1128)
 # absorptivities are recomputed at the restart (not in the restart stream). CAM_ABS_DATA.DBL and CAM_AEROPT_DATA.DBL
 # come from the build's tables (--tables).
 cppmpas_rg_override(RGCAM mpas842-dbl-rgcam-001 2464 1128 HISTORY_3H)
-# CAM with a step one day after the start (xtime_s modulo one day: abstot / absnxt / emstot zeroed again, RL:549-570,
-# RS:651-674): no reference reaches it (RGCAM's forecast is 24 h), refused before the first step (146 steps of 600 s:
-# the 146th starts at 24:10)
-set(REF_RGCAM_CPU ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgcam-001/RGCAM)
-add_test(NAME err_cam_past_day COMMAND ${CMAKE_COMMAND} -E env sh -c
-  "rm -rf '${W}/err_cam_past_day' && mkdir -p '${W}/err_cam_past_day' && ${Python3_EXECUTABLE} -I '${T}/expect_error.py' \"the CAM radiation with a step one day or more after the start\" '${EXE}' run '${REF_RGCAM_CPU}/init/x1.10242.init.nc' '${W}/err_cam_past_day' --namelist '${REF_RGCAM_CPU}/steps/namelist.atmosphere' --scalars qv,qc,qr,qi,qs,qg --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' --steps 146 --every 0")
-set_tests_properties(err_cam_past_day PROPERTIES FIXTURES_REQUIRED work_dir)
+# CAM with a step one day or more after the start (xtime_s modulo one day: abstot / absnxt / emstot zeroed again,
+# RL:549-570, RS:651-674): RGCAMYE's 49 h forecast (mpas842-dbl-rgcamye-001, below) at 24:00 and 48:00
 # RGIAU (mpas842-dbl-rgiau-001, cppmpas-data ci/rgiau): RG's mesoscale_reference package with config_IAU_option = 'on'
 # and the default 6 h window (core_atmosphere/atm_iau.hpp). The increment file is the reference's
 # iau/x1.10242.AmB.2026-10-12_00.00.00.nc (0.25 times the difference of the 06 UTC and 00 UTC initial states);
@@ -3051,11 +3046,33 @@ endforeach()
 # restart_timestamp; the namelists in tests/namelists/<case> are the reference's. GPU: the same runs on the GPU build
 # against the reference and against the CPU build's (the overlap in the RRTMG kernels, mp_top_level in the
 # microphysics kernels; no new kernel)
+# Optional (the year-end cases): SCALARS <list> (default qv,qc,qr,qi,qs,qg), THOMPSON (--thompson <ref>/tables),
+# STEPVARS <n> (default 165), TIMEOUT <s> of the long runs (default 7200), ARGS <options> of every run and STEPARGS
+# <options> of the steps run (@REF@: the case's reference directory)
 function(cppmpas_rg_option case tag ffiles fvars)
-  cmake_parse_arguments(O "" "RESTART;RFILES;RVARS" "" ${ARGN})
+  cmake_parse_arguments(O "THOMPSON" "RESTART;RFILES;RVARS;SCALARS;STEPVARS;TIMEOUT" "ARGS;STEPARGS" ${ARGN})
   set(ref ${CPPMPAS_REFS_DIR}/${tag}/${case})
   set(nml ${CMAKE_SOURCE_DIR}/tests/namelists/${case})
-  set(o "--scalars qv,qc,qr,qi,qs,qg --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
+  if(NOT O_SCALARS)
+    set(O_SCALARS qv,qc,qr,qi,qs,qg)
+  endif()
+  if(NOT O_STEPVARS)
+    set(O_STEPVARS 165)
+  endif()
+  if(NOT O_TIMEOUT)
+    set(O_TIMEOUT 7200)
+  endif()
+  string(REPLACE ";" " " O_ARGS "${O_ARGS}")
+  string(REPLACE ";" " " O_STEPARGS "${O_STEPARGS}")
+  string(REPLACE "@REF@" "${ref}" O_ARGS "${O_ARGS}")
+  string(REPLACE "@REF@" "${ref}" O_STEPARGS "${O_STEPARGS}")
+  set(o "--scalars ${O_SCALARS} --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
+  if(O_THOMPSON)
+    string(APPEND o " --thompson '${ref}/tables'")
+  endif()
+  if(O_ARGS)
+    string(APPEND o " ${O_ARGS}")
+  endif()
   set(phases forecast)
   set(cmp "cmp '${nml}/steps/namelist.atmosphere' '${ref}/steps/namelist.atmosphere' && cmp '${nml}/forecast/namelist.atmosphere' '${ref}/forecast/namelist.atmosphere'")
   if(O_RESTART)
@@ -3075,9 +3092,9 @@ function(cppmpas_rg_option case tag ffiles fvars)
       set(cpre)
     endif()
     add_test(NAME ${gpu}dycore_run_${case} COMMAND ${pre} ${CMAKE_COMMAND} -E env sh -c
-      "rm -rf '${d}' && mkdir -p '${d}' && '${exe}' run '${ref}/init/x1.10242.init.nc' '${d}' --namelist '${ref}/steps/namelist.atmosphere' --steps 10 ${o}")
+      "rm -rf '${d}' && mkdir -p '${d}' && '${exe}' run '${ref}/init/x1.10242.init.nc' '${d}' --namelist '${ref}/steps/namelist.atmosphere' --steps 10 ${o} ${O_STEPARGS}")
     add_test(NAME ${gpu}dycore_${case}_steps COMMAND ${cpre} ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE}
-      ${ref}/steps ${d} ${d}_compare.json 165)
+      ${ref}/steps ${d} ${d}_compare.json ${O_STEPVARS})
     foreach(phase IN LISTS phases)
       if(phase STREQUAL "forecast")
         set(input ${ref}/init/x1.10242.init.nc)
@@ -3099,7 +3116,7 @@ function(cppmpas_rg_option case tag ffiles fvars)
         ${ref}/${phase} ${dl} ${dl}.json ${n} ${v})
       if(gpu)
         cppmpas_gpu_props(gpu_dycore_run_long_${case}_${phase} FIXTURES_SETUP gpu_dycore_long_${case}_${phase} LABELS long)
-        set_tests_properties(gpu_dycore_run_long_${case}_${phase} PROPERTIES TIMEOUT 7200)
+        set_tests_properties(gpu_dycore_run_long_${case}_${phase} PROPERTIES TIMEOUT ${O_TIMEOUT})
         cppmpas_gpu_props(gpu_dycore_${case}_${phase}_all FIXTURES_REQUIRED gpu_dycore_long_${case}_${phase} LABELS long)
         add_test(NAME gpu_dycore_${case}_${phase}_vs_cpu COMMAND ${GPU} -- ${PY} ${T}/streams_compare.py
           ${CPPMPAS_MPAS_COMPARE} ${W}/dycore_long_${case}_${phase} ${dl} ${dl}_vs_cpu.json ${n} ${v})
@@ -3107,7 +3124,7 @@ function(cppmpas_rg_option case tag ffiles fvars)
           "gpu_dycore_long_${case}_${phase};dycore_long_${case}_${phase}" LABELS long)
       else()
         set_tests_properties(dycore_run_long_${case}_${phase} PROPERTIES FIXTURES_SETUP dycore_long_${case}_${phase}
-          TIMEOUT 7200 LABELS long)
+          TIMEOUT ${O_TIMEOUT} LABELS long)
         set_tests_properties(dycore_${case}_${phase}_all PROPERTIES FIXTURES_REQUIRED dycore_long_${case}_${phase}
           LABELS long)
       endif()
@@ -3116,7 +3133,7 @@ function(cppmpas_rg_option case tag ffiles fvars)
       cppmpas_gpu_props(gpu_dycore_run_${case} FIXTURES_SETUP gpu_dycore_${case})
       cppmpas_gpu_props(gpu_dycore_${case}_steps FIXTURES_REQUIRED gpu_dycore_${case})
       add_test(NAME gpu_dycore_${case}_vs_cpu COMMAND ${GPU} -- ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE}
-        ${W}/dycore_${case} ${d} ${d}_vs_cpu.json 165)
+        ${W}/dycore_${case} ${d} ${d}_vs_cpu.json ${O_STEPVARS})
       cppmpas_gpu_props(gpu_dycore_${case}_vs_cpu FIXTURES_REQUIRED "gpu_dycore_${case};dycore_${case}")
     else()
       set_tests_properties(dycore_run_${case} PROPERTIES FIXTURES_SETUP dycore_${case} TIMEOUT 3600)
@@ -3134,6 +3151,10 @@ foreach(_c RGMPT RGNMIC)
   cppmpas_rg_option(${_c} mpas842-dbl-rgmpg-001 7 920)
 endforeach()
 cppmpas_rg_option(RGGRN mpas842-dbl-rgmpg-001 23 2584 RESTART restart.2026-10-12_15.10.00.nc RFILES 9 RVARS 1128)
+# RGOVLELYE (mpas842-dbl-rgovlelye-001, cppmpas-data ci/rgovlelye): RGOVLEL from 2025-01-01_00:00:00 (RG's analysis
+# staged under that time): the McICA decorrelation length's juldat <= 181 (RL:858-862, RS:912-916; RGOVLEL's
+# October start takes juldat > 181); steps 0-10 and the 6 h forecast
+cppmpas_rg_option(RGOVLELYE mpas842-dbl-rgovlelye-001 7 920)
 
 # RGCP with the convection_permitting physics on the GPU (Thompson, Grell-Freitas, MYNN PBL and surface layer as
 # kernels; their level arrays in the column work buffer, core/column_work.hpp): the tests of dycore_run_RGCP on the

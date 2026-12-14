@@ -4317,5 +4317,28 @@ MUTATIONS += [
      "      if (false)\n        throw Error(\"run: mp_thompson_aerosols with the init's GOCART", ["err_fp32_gocart"]),
 ]
 
+# the calendar's year end (tools/cppmpas.cpp run): the year-end references (RGYE, RGCPYE, RGCPNMPYE, RGCAMYE, RGSSTYE,
+# RGOVLELYE) verify the December-January branches, so the window refusal of December 14 .. January 17 (1322) and CAM's
+# refusal past one day (1228) are gone; the non-stationary drag's day check takes the least and the largest julian
+# day of the run's steps (1323, 1336 retargeted); the refusals left: a year divisible by 100, a common year from its
+# February 16 after a leap year, the deep-soil end of the year before any end of a day (cold start, or a checkpoint
+# with ndays_accum = 0)
+RETIRED[1228] = "CAM past one day is verified (RGCAMYE's 49 h forecast at 24:00 and 48:00); the refusal is gone"
+RETIRED[1322] = "the December 14 .. January 17 refusal is gone: the year-end references verify the window"
+_NGW_LINE = "      if (!(j_min >= d_first) || !(j_max < d_last))\n"
+MUTATIONS[1323] = ("tools/cppmpas.cpp", _NGW_LINE, "      if (!(j_max < d_last))\n", ["err_ngw_days"])
+MUTATIONS[1336] = ("tools/cppmpas.cpp", _NGW_LINE, "      if (!(j_min >= d_first))\n", ["err_ngw_days_after"])
+MUTATIONS += [
+    ("tools/cppmpas.cpp", "        if (year % 100 == 0)\n", "        if (false)\n", ["err_physics_century"]),
+    ("tools/cppmpas.cpp", "        else if (leap_seen && (month > 2 || (month == 2 && day >= 16)))\n",
+     "        else if (leap_seen && month > 2)\n", ["err_physics_leap_feb"]),
+    ("tools/cppmpas.cpp", "        if (kind == 2 && zero)\n", "        if (false)\n", ["err_deepsoil_year_end"]),
+    ("tools/cppmpas.cpp", "      if (!zero) {\n        const auto it = in.pools.r.find(\"ndays_accum\");",
+     "      if (false) {\n        const auto it = in.pools.r.find(\"ndays_accum\");", ["err_deepsoil_restart_zero"]),
+    ("tools/cppmpas.cpp", "        if (kind != 0) zero = kind == 2;\n", "        if (kind == 2) zero = true;\n",
+     ["dycore_run_long_RGSSTYE_forecast"]),
+    ("tools/cppmpas.cpp", "        j_min = std::min(j_min, j);\n", "", ["err_ngw_days_year"]),
+]
+
 if __name__ == "__main__":
     raise SystemExit(main())

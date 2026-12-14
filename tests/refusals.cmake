@@ -52,9 +52,18 @@ cppmpas_refusal(write_fields_scratch
 # a stream added to the forecast's streams.atmosphere that names cqu: refused before any file is written
 cppmpas_refusal(stream_field_unheld
   "cp '${REF_RG}/forecast/'stream_list.* \"$d/\" && sed 's|</streams>|<stream name=\"extra\" type=\"output\" filename_template=\"extra.$Y-$M-$D_$h.$m.$s.nc\" output_interval=\"0_00:10:00\"><var name=\"cqu\"/></stream>\\n</streams>|' '${REF_RG}/forecast/streams.atmosphere' > \"$d/streams.atmosphere\" && grep -q 'name=\"cqu\"' \"$d/streams.atmosphere\" && ${EDIT_NML_RS} '${REF_RG}/forecast/namelist.atmosphere' \"$d/namelist.atmosphere\" nhyd_model config_run_duration \"'0_00:10:00'\" && ${EXPECT_S} \"variable 'cqu' (var_struct diag) is in none of MPAS's default streams and no port holds it\" '${EXE}' run '${REF_RG}/init/x1.10242.init.nc' \"$d/out\" --namelist \"$d/namelist.atmosphere\" --streams \"$d/streams.atmosphere\" ${RG_ARGS} --every 0 && entries=$(ls -A \"$d/out\") && test -z \"$entries\"")
-# the calendar's year end: RG's init and steps namelist moved to December 20
-cppmpas_refusal(physics_year_end
-  "${EDIT_INIT_S} '${REF_RG}/init/x1.10242.init.nc' \"$d/init.nc\" text xtime 2026-12-20_00:00:00 && sed 's/2026-10-12_00:00:00/2026-12-20_00:00:00/' '${REF_RG}/steps/namelist.atmosphere' > \"$d/nml\" && grep -q 2026-12-20 \"$d/nml\" && ${EXPECT_S} \"a physics run that reaches 2026-12-20_00:00:00 (December 14 .. January 17\" '${EXE}' run \"$d/init.nc\" \"$d/out\" --namelist \"$d/nml\" ${RG_ARGS} --steps 1 --every 0")
+# the calendar without a reference (tools/cppmpas.cpp run; the year end itself is verified by the RGYE references):
+# RG's init and steps namelist moved to 2100 (a year divisible by 100), and to 2024-12-30 with steps to February 16
+# 2025 (6913 steps of 600 s: get_julgmt's saved leap-year February in a common year)
+cppmpas_refusal(physics_century
+  "${EDIT_INIT_S} '${REF_RG}/init/x1.10242.init.nc' \"$d/init.nc\" text xtime 2100-10-12_00:00:00 && sed 's/2026-10-12_00:00:00/2100-10-12_00:00:00/' '${REF_RG}/steps/namelist.atmosphere' > \"$d/nml\" && grep -q 2100-10-12 \"$d/nml\" && ${EXPECT_S} \"a physics run that reaches 2100-10-12_00:00:00 (a year divisible by 100\" '${EXE}' run \"$d/init.nc\" \"$d/out\" --namelist \"$d/nml\" ${RG_ARGS} --steps 1 --every 0")
+cppmpas_refusal(physics_leap_feb
+  "${EDIT_INIT_S} '${REF_RG}/init/x1.10242.init.nc' \"$d/init.nc\" text xtime 2024-12-30_00:00:00 && sed 's/2026-10-12_00:00:00/2024-12-30_00:00:00/' '${REF_RG}/steps/namelist.atmosphere' > \"$d/nml\" && grep -q 2024-12-30 \"$d/nml\" && ${EXPECT_S} \"a physics run that reaches 2025-02-16_00:00:00 after a leap year\" '${EXE}' run \"$d/init.nc\" \"$d/out\" --namelist \"$d/nml\" ${RG_ARGS} --steps 6913 --every 0")
+# the deep-soil end of the year before any end of a day (tyear_accum / ndays_accum = 0 / 0): RGSST's init and steps
+# namelist moved to 2026-12-31_12:02:00 with config_dt = 595 s (the step at 23:56:00 lies in the last dt/2 of the
+# year; a cold start)
+cppmpas_refusal(deepsoil_year_end
+  "${EDIT_INIT_S} '${REF_RGSST}/init/x1.10242.init.nc' \"$d/init.nc\" text xtime 2026-12-31_12:02:00 && sed 's/2026-10-12_00:00:00/2026-12-31_12:02:00/' '${REF_RGSST}/steps/namelist.atmosphere' > \"$d/a.nml\" && grep -q 2026-12-31_12:02 \"$d/a.nml\" && ${EDIT_NML_RS} \"$d/a.nml\" \"$d/nml\" nhyd_model config_dt 595.0 && ${EXPECT_S} \"config_deepsoiltemp_update = true with the end of the year at 2026-12-31_23:56:00 before any end of a day\" '${EXE}' run \"$d/init.nc\" \"$d/out\" --namelist \"$d/nml\" --sfc-streams '${REF_RGSST}/steps/streams.atmosphere' --sfc-dir '${REF_RGSST}/sfc' ${RG_ARGS} --steps 80 --every 0")
 # the non-stationary drag's day table (RGNGW): ugwp_limb_tau.nc with DAYS + 300 (October 12 lies before DAYS(1)) and
 # with DAYS - 300 (after the last DAYS)
 foreach(spec "ngw_days|300" "ngw_days_after|-300")
@@ -64,6 +73,11 @@ foreach(spec "ngw_days|300" "ngw_days_after|-300")
   cppmpas_refusal(${name}
     "mkdir -p \"$d/ngw\" && ${EDIT_INIT_S} '${REF_RGNGW}/package/ugwp_limb_tau.nc' \"$d/ngw/ugwp_limb_tau.nc\" add DAYS ${shift} && ${EXPECT_S} \"config_ngw_scheme = true with a julian day outside DAYS(1) .. DAYS(ndays)\" '${EXE}' run '${REF_RGNGW}/init/x1.10242.init.nc' \"$d/out\" --namelist '${REF_RGNGW}/steps/namelist.atmosphere' ${RG_ARGS} --steps 1 --every 0 --ugwp-streams '${REF_RGNGW}/steps/streams.atmosphere' --ugwp-oro-dir '${REF_RGNGW}/init' --ugwp-ngw-dir \"$d/ngw\"")
 endforeach()
+# across a year end the julian day falls back to 0: RGNGW's init and steps namelist moved to 2026-12-30 with DAYS + 100
+# (85 .. 475: the first step, day 363, and the last, 2027-01-01_00:10:00 after 290 steps, both inside; January 1's
+# 0.0 before DAYS(1))
+cppmpas_refusal(ngw_days_year
+  "mkdir -p \"$d/ngw\" && ${EDIT_INIT_S} '${REF_RGNGW}/package/ugwp_limb_tau.nc' \"$d/ngw/ugwp_limb_tau.nc\" add DAYS 100 && ${EDIT_INIT_S} '${REF_RGNGW}/init/x1.10242.init.nc' \"$d/init.nc\" text xtime 2026-12-30_00:00:00 && sed 's/2026-10-12_00:00:00/2026-12-30_00:00:00/' '${REF_RGNGW}/steps/namelist.atmosphere' > \"$d/nml\" && grep -q 2026-12-30 \"$d/nml\" && ${EXPECT_S} \"config_ngw_scheme = true with a julian day outside DAYS(1) .. DAYS(ndays)\" '${EXE}' run \"$d/init.nc\" \"$d/out\" --namelist \"$d/nml\" ${RG_ARGS} --steps 290 --every 0 --ugwp-streams '${REF_RGNGW}/steps/streams.atmosphere' --ugwp-oro-dir '${REF_RGNGW}/init' --ugwp-ngw-dir \"$d/ngw\"")
 # fine grids (RGCP's steps namelist with config_len_disp 5, 6 and 10 km on x1.10242): the surface layer's subgrid
 # wind, Grell-Freitas's plume fraction, MYNN's scale awareness (physics/mpas_atmphys_control.cpp check_physics_on_mesh)
 foreach(spec "5000|config_sfclayer_scheme = 'sf_mynn' with a cell whose dx" "6000|config_convection_scheme = 'cu_grell_freitas' with a cell whose dx"
