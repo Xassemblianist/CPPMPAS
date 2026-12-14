@@ -190,11 +190,12 @@ add_test(NAME fp32_mpi_err_tail2 COMMAND ${CMAKE_COMMAND} -E env ${MPI_ENV} ${PY
   "rm -rf '${T2}' && mkdir -p '${T2}' && awk '$1 == 1 && n < 1 { print 0; n++; next } { print }' '${ref}/package/x1.10242.graph.info.part.4' > '${T2}/x1.10242.graph.info.part.4' && test \"$(grep -c '^0$' '${T2}/x1.10242.graph.info.part.4')\" = 2562 && ${MPIRUN} 4 '${MPI_EXE32}' run '${ref}/init/x1.10242.init.nc' '${T2}/out' --namelist '${ref}/steps/namelist.atmosphere' ${MPI_RG_ARGS} --steps 1 --partition '${T2}/x1.10242.graph.info.part.4' || exit 1")
 set_tests_properties(fp32_mpi_err_tail2 PROPERTIES LABELS mpi PROCESSORS 4 FIXTURES_REQUIRED work_dir TIMEOUT 600)
 # Kessler (SC on 2 ranks) with owned-cell tails 1 and 3: SCP2's partition with one cell of block 1 moved to block 0
-# (14041 + 14039 cells; SC's references run 14040 + 14040 and 4 x 7020, tail 0), refused before the first step
+# (14041 + 14039 cells; SC's references run 14040 + 14040 and 4 x 7020, tail 0), refused before the first step (by
+# whichever rank stops first: the expected text holds both counts' digits)
 set(ref ${CPPMPAS_REFS_DIR}/mpas842-sgl-scp-001/SCP2)
 set(TK ${W}/fp32_mpi_err_kessler_tail)
 add_test(NAME fp32_mpi_err_kessler_tail COMMAND ${CMAKE_COMMAND} -E env ${MPI_ENV} ${PY} ${T}/expect_error.py
-  "Kessler (config_microp_scheme = 'mp_kessler') on a mesh without SC's owned cells % 4, nVertLevels (nCellsSolve 1404" sh -c
+  "Kessler (config_microp_scheme = 'mp_kessler') on a mesh without SC's owned cells % 4, nVertLevels (nCellsSolve 140" sh -c
   "rm -rf '${TK}' && mkdir -p '${TK}' && awk '$1 == 1 && n < 1 { print 0; n++; next } { print $1 }' '${ref}/package/${MPI_PART_SC}2' > '${TK}/${MPI_PART_SC}2' && test \"$(grep -c '^0$' '${TK}/${MPI_PART_SC}2')\" = 14041 && ${MPIRUN} 2 '${MPI_EXE32}' run '${ref}/init/${MPI_INIT_SC}' '${TK}/out' --namelist '${ref}/steps/namelist.atmosphere' --scalars ${SCAL_SC} --steps 1 --partition '${TK}/${MPI_PART_SC}2' || exit 1")
 set_tests_properties(fp32_mpi_err_kessler_tail PROPERTIES LABELS mpi PROCESSORS 2 FIXTURES_REQUIRED work_dir TIMEOUT 600)
 
