@@ -3155,6 +3155,14 @@ cppmpas_rg_option(RGGRN mpas842-dbl-rgmpg-001 23 2584 RESTART restart.2026-10-12
 # staged under that time): the McICA decorrelation length's juldat <= 181 (RL:858-862, RS:912-916; RGOVLEL's
 # October start takes juldat > 181); steps 0-10 and the 6 h forecast
 cppmpas_rg_option(RGOVLELYE mpas842-dbl-rgovlelye-001 7 920)
+# The year end (cppmpas-data ci/rgye, ci/rgsstye): RG's package from 2024-12-30_00:00:00 (day 365 of the leap year
+# 2024) across December 31 (day 366) into January 1 2025: the monthly climatologies' months 12 and 1
+# (physics/mpas_atmphys_landuse.cpp monthly_interp_to_date), the ozone climatology's year wrap and leap day
+# (mpas_atmphys_radiation.cpp o3climatology_months), the landuse season of a December cold start. Steps 0-10, the 49 h
+# forecast (26 files: history every 7 h, diagnostics every 3 h, the restart at 2024-12-31_18:00) and the restart run
+# from it to 49:00 across the year end (3 files)
+set(_ye restart.2024-12-31_18.00.00.nc)
+cppmpas_rg_option(RGYE mpas842-dbl-rgye-001 26 2941 RESTART ${_ye} RFILES 3 RVARS 504 TIMEOUT 14400)
 
 # RGCP with the convection_permitting physics on the GPU (Thompson, Grell-Freitas, MYNN PBL and surface layer as
 # kernels; their level arrays in the column work buffer, core/column_work.hpp): the tests of dycore_run_RGCP on the
