@@ -3501,6 +3501,8 @@ def main():
     for i in sel:
         if i in RETIRED:
             print(f"RETIRED {i}: {RETIRED[i]}")
+        elif i in STALE:
+            print(f"STALE {i}: {STALE[i]}")
     chosen = [MUTATIONS[i] for i in sel if i not in RETIRED]
     covered, bad = set(), []
     for path, _, new, tests in chosen:
@@ -4433,6 +4435,21 @@ MUTATIONS += [
 ]
 
 
+# stale fragments (the line a mutant mutated was rewritten; kept with their index until a milestone sweep retargets or
+# retires them). main() names them; their "fragment found 0 times" stays a problem of the run
+STALE = {
+    475: "the --write-fields check is check_field_writable now (tools/cppmpas.cpp); mutant 1366 takes it over",
+    856: "snowh is read in sfclayer_pool_views now (physics/mpas_atmphys_driver.cpp); mutant 1367",
+    1312: "port_pool_field is gone; the default-stream refusal is mutant 1368",
+    1313: "the scratch refusal moved before the pools (io/mpas_reader.cpp field_ref); mutant 1369",
+    1351: "port_pool_field is gone; the pools' registration is mutant 1370",
+    1352: "the FP32 owned-cell tail rule is fp32_suite_owned_cells_verified now (atm_dycore.cpp); mutants 1376, 1377",
+    1353: "the FP32 owned-cell tail rule is fp32_suite_owned_cells_verified now (atm_dycore.cpp); mutants 1376, 1377",
+    611: "refl10cm_1km_max goes through sel_gt now (physics/mpas_atmphys_microphysics.cpp); mutant 1383",
+    707: "refl10cm_1km_max goes through sel_gt now (physics/mpas_atmphys_microphysics.cpp); mutant 1384",
+    1345: "stale at cb9f792 already (the FP32 mesh refusal's line, atm_dycore.cpp)",
+    1346: "stale at cb9f792 already (the FP32 mesh refusal's line, atm_dycore.cpp)",
+}
 
 if __name__ == "__main__":
     raise SystemExit(main())
