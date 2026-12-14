@@ -4317,5 +4317,46 @@ MUTATIONS += [
      "      if (false)\n        throw Error(\"run: mp_thompson_aerosols with the init's GOCART", ["err_fp32_gocart"]),
 ]
 
+# MYNN's NaN contracts (the nan points of tests/mynn_column/nan_points.c against MPAS's own routines, and the NaN cases
+# of tests/mynn_column/run_check.sh) and the CMake flag variables (tests/check_cmake_flag_vars.py: GPU mutant 10 as a
+# CPU mutant). Stale fragments of this change (the lines it rewrote): 761, 768, 771, 782.
+BLM = "src/physics/bl_mynn.hpp"
+MC2 = ["mynn_column", "fp32_mynn_column"]
+MUTATIONS += [
+    ("CMakeLists.txt", "  enable_language(CUDA)\n", "  enable_language(CUDA)\n  set(CMAKE_CUDA_FLAGS_RELEASE \"-O3\")\n",
+     ["unit_cmake_flag_vars"]),
+    (BLM, "fmn(real(3500.), PBL1 + real(500.));", "fmn(PBL1 + real(500.), real(3500.));", MC2),
+    (BLM, "    real dummy_11 = -(real(0.33333) * am_unst * libm::pow(dummy_0, -real(0.6666667)));",
+     "    real dummy_11 = -real(0.33333) * am_unst * libm::pow(dummy_0, -real(0.6666667));", MC2),
+    (BLM, "    real dummy_11 = -(real(0.33333) * ah_unst * libm::pow(dummy_0, -real(0.6666667)));",
+     "    real dummy_11 = -real(0.33333) * ah_unst * libm::pow(dummy_0, -real(0.6666667));", MC2),
+    (BLM, "  const real maxqke = fmx(real(0.), qke1D[kts]);", "  const real maxqke = fmx(qke1D[kts], real(0.));", MC2),
+    (BLM, "    rmol1 = -(c.karman * c.gtr * fltv / fmx(ust1 * ust1 * ust1, real(1.0e-6)));",
+     "    rmol1 = -c.karman * c.gtr * fltv / fmx(ust1 * ust1 * ust1, real(1.0e-6));", MC2),
+]
+
+# OPM127 review fixes. The lines 761, 768, 771 and 782 mutated were rewritten by this branch: their mutants retargeted
+# to the new lines (same bugs). New: the assembler dialects of mul_dst / add_dst, the configure-time refusal of a
+# flag variable set by the project, and check_cmake_flag_vars.py's reading of quoted names.
+MUTATIONS[761] = (BLM, "        const real ea = ln ? -real(10000.) / fmx(p1[k], real(1.)) : -(real(10000.) / fmx(real(1.), p1[k]));",
+                  "        const real ea = ln ? -real(11000.) / fmx(p1[k], real(1.)) : -(real(11000.) / fmx(real(1.), p1[k]));",
+                  ["mynn_column"])
+MUTATIONS[768] = (BLM, "fmx(real(1.e-4), x[k]) : fmx(x[k], real(1.e-4));", "fmx(real(1.e-4), x[k]) : fmx(x[k], real(1.e-3));",
+                  ["mynn_column"])
+MUTATIONS[771] = (BLM, "      rh_hack = fmn(rhcrit + wt2 * real(0.08) * (real(6.0) + libm::log10(qc[k])), rhmax);",
+                  "      rh_hack = fmn(rhcrit + wt2 * real(0.09) * (real(6.0) + libm::log10(qc[k])), rhmax);", ["mynn_column"])
+MUTATIONS[782] = (BLM, "    rmol1 = -(c.karman * c.gtr * fltv / fmx(ust1 * ust1 * ust1, real(1.0e-6)));",
+                  "    rmol1 = -(c.karman * c.gtr * flt / fmx(ust1 * ust1 * ust1, real(1.0e-6)));", ["mynn_column"])
+MUTATIONS += [
+    (BLM, 'asm("{mulsd %1, %0|mulsd %0, %1}" : "+x"(a) : "x"(b));', 'asm("mulsd %1, %0" : "+x"(a) : "x"(b));',
+     ["unit_mynn_dst_order_intel"]),
+    (BLM, 'asm("{mulss %1, %0|mulss %0, %1}" : "+x"(a) : "x"(b));', 'asm("mulss %1, %0" : "+x"(a) : "x"(b));',
+     ["unit_fp32_mynn_dst_order_intel"]),
+    ("CMakeLists.txt", '      if(DEFINED CACHE{${_v}} AND NOT "${${_v}}" STREQUAL "$CACHE{${_v}}")',
+     '      if(FALSE)', ["cmake_flag_vars_shadow"]),
+    ("tests/check_cmake_flag_vars.py", "        if c == '\"' and not cur:\n            s, i = quoted(text, i)",
+     "        if False:\n            s, i = quoted(text, i)", ["unit_cmake_flag_vars_selftest"]),
+]
+
 if __name__ == "__main__":
     raise SystemExit(main())

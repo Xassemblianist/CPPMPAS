@@ -222,10 +222,75 @@ int guards() {
   return fails ? 1 : 0;
 }
 
+// test_mynn_column nanpoints: phim, phih, scale_aware and get_pblh on the points of nan_points.c (the same order and
+// format: each result's bits), which run_check.sh compares with MPAS's own routines. NaN inputs pin the operand MPAS's
+// object code returns from each MIN / MAX on a NaN and the sign of the NaNs (BS:4560, 4591, 6301, 6375, 6427).
+int nanpoints() {
+  namespace my = cppmpas::phys::mynn;
+  auto put = [](const char* name, int i, real x) {
+    std::uint64_t u8 = 0;
+    std::uint32_t u4 = 0;
+    if (sizeof(real) == 8) {
+      std::memcpy(&u8, &x, sizeof x);
+      std::printf("%s %d %016llx\n", name, i, static_cast<unsigned long long>(u8));
+    } else {
+      std::memcpy(&u4, &x, sizeof x);
+      std::printf("%s %d %08x\n", name, i, u4);
+    }
+  };
+  auto qnan = [](bool neg) {  // the quiet NaN of either sign
+    const std::uint64_t u8 = neg ? 0xfff8000000000000ull : 0x7ff8000000000000ull;
+    const std::uint32_t u4 = neg ? 0xffc00000u : 0x7fc00000u;
+    real r;
+    if (sizeof(real) == 8)
+      std::memcpy(&r, &u8, sizeof r);
+    else
+      std::memcpy(&r, &u4, sizeof r);
+    return r;
+  };
+  constexpr int kte = 12;
+  const double ZW[kte + 1] = {0., 40., 100., 180., 280., 400., 550., 750., 1000., 1300., 1700., 2200., 2800.};
+  const double THV[kte] = {300.0, 299.9, 299.95, 300.0, 300.1, 300.3, 300.8, 301.5, 302.2, 303.0, 304.0, 305.0};
+  const double QKE[kte] = {1.2, 1.1, 1.0, 0.9, 0.7, 0.5, 0.3, 0.1, 0.05, 0.02, 0.01, 0.01};
+  const double zets[] = {0, 1, -0.7, 0.4};
+  for (int i = 0; i < 4; ++i) {
+    put("phim", i, my::phim(i < 2 ? qnan(i) : real(zets[i])));
+    put("phih", i, my::phih(i < 2 ? qnan(i) : real(zets[i])));
+  }
+  const double pbls[] = {0, 1, 800., 3200.};
+  for (int i = 0; i < 4; ++i) {
+    real bl, sh;
+    my::scale_aware(real(3000.), i < 2 ? qnan(i) : real(pbls[i]), bl, sh);
+    put("psig_bl", i, bl);
+    put("psig_shcu", i, sh);
+  }
+  for (int i = 0; i < 14; ++i) {
+    static real thv[my::KM + 1], qke[my::KM + 1], dz[my::KM + 1], zw[my::KM + 1];  // 1-based
+    for (int k = 0; k <= my::KM; ++k) thv[k] = qke[k] = dz[k] = zw[k] = real(1.e9);
+    for (int k = 1; k <= kte; ++k) {
+      thv[k] = real(THV[k - 1]);
+      qke[k] = real(QKE[k - 1]);
+      dz[k] = real(ZW[k] - ZW[k - 1]);
+    }
+    for (int k = 1; k <= kte + 1; ++k) zw[k] = real(ZW[k - 1]);
+    const int c = i / 2;
+    if (c == 1 || c == 2) qke[1] = qnan(c == 2);
+    if (c == 3 || c == 4) thv[1] = qke[1] = dz[1] = qnan(c == 4);
+    if (c == 5 || c == 6) dz[7] = qnan(c == 6);
+    real zi = 0.;
+    int kzi = -1;
+    my::get_pblh(kte, zi, thv, qke, zw, dz, real(i % 2 ? 2.0 : 1.0), kzi);
+    put("pblh_zi", i, zi);
+    std::printf("pblh_kzi %d %d\n", i, kzi);
+  }
+  return 0;
+}
+
 int main(int argc, char** argv) {
   if (argc == 2 && std::strcmp(argv[1], "guards") == 0) return guards();
+  if (argc == 2 && std::strcmp(argv[1], "nanpoints") == 0) return nanpoints();
   if (argc != 3) {
-    std::fprintf(stderr, "usage: test_mynn_column <in.bin> <out.bin> | guards\n");
+    std::fprintf(stderr, "usage: test_mynn_column <in.bin> <out.bin> | guards | nanpoints\n");
     return 2;
   }
   try {

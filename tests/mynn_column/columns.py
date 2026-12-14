@@ -2,7 +2,7 @@
 """Synthetic columns for the MYNN PBL column check, and the comparison of the two programs' outputs.
 
   columns.py make <in.bin> <nCellsSolve> <nVertLevels> <nsteps> <seed> <restart> <dacycling> <cu> <radt>
-                  <scaleaware> <dheat_opt> <len_disp> [<mynn options> [<aers>]]
+                  <scaleaware> <dheat_opt> <len_disp> [<mynn options> [<aers> [<inj>]]]
   columns.py compare <in.bin> <ref out.bin> <cpp out.bin>   (the input gives nsteps: every step must be in both)
 
 restart: config_do_restart (initflag = 0 from the first step; the MYNN state of in.bin is a previous run's);
@@ -11,6 +11,7 @@ convection branches); radt: 0 'off', 1 'rrtmg_lw' / 'rrtmg_sw'; scaleaware, dhea
 config_mynn_dheat_opt (MPAS's defaults are 1); len_disp: config_len_disp (m; dx = len_disp / meshDensity**0.25);
 mynn options: '0' (MPAS's defaults), a set of the references (L, P, M, B, C, D, T: MYNN_SETS) or name=value pairs joined by
 '+' (e.g. cloudpdf=1+mixqt=1; closure=3.0), the other config_mynn_* options at MPAS's defaults.
+inj: N<k> / Z<k>, a NaN / -0.0 in one input of each cell (inject below), 0 or absent for none.
 aers: 1 for mp_thompson_aerosols (the scalars nc, nifa, nwfa after nr, indices 9-11, and the record "aers" after
 "dtl"), 0 or absent for mp_thompson.
 
@@ -153,7 +154,7 @@ def mynn_options(text, scaleaware, dheat):
     return list(ints.values()), closure, scaleaware, dheat
 
 
-def make(path, nC, nV, nsteps, seed, restart, dacyc, cu, radt, scaleaware, dheat, len_disp, opts="0", aers=0):
+def make(path, nC, nV, nsteps, seed, restart, dacyc, cu, radt, scaleaware, dheat, len_disp, opts="0", aers=0, inj="0"):
     mynn_ints, closure, scaleaware, dheat = mynn_options(opts, scaleaware, dheat)
     rng = np.random.default_rng(seed)
     nsc = 11 if aers else 8
@@ -331,6 +332,7 @@ def make(path, nC, nV, nsteps, seed, restart, dacyc, cu, radt, scaleaware, dheat
     north = rng.normal(size=(nCt + 1, 3))
     north -= (north * east).sum(1, keepdims=True) * east
     north /= np.linalg.norm(north, axis=1, keepdims=True)
+    inject(inj, nC, nV, f, sc, d1, st, restart)
     with open(path, "wb") as o:
         put(o, "hdr", np.array([nC, nCt, nEs, nE, nV, nsteps, restart, dacyc, cu, radt, scaleaware, dheat] + mynn_ints,
                                dtype=np.int32), kind=1)
@@ -391,6 +393,49 @@ def make(path, nC, nV, nsteps, seed, restart, dacyc, cu, radt, scaleaware, dheat
         put(o, "tend_rho_physics", rng.uniform(-1, 1, (nCt + 1, nV)))
 
 
+# NaN and signed-zero inputs (the case field inj): N<k> puts a quiet NaN, Z<k> a -0.0, into one input of each cell:
+# field INJ_FIELDS[(c + k) % len] of cell c (the MYNN state fields only with a restart), at level (13 c + 3 k) % nV. The NaN's sign alternates with
+# the cell (0x7ff8... on even cells, 0xfff8... on odd ones; 0x7fc0... / 0xffc0... in binary32). From the input on,
+# both programs carry it: each MIN / MAX on its way returns the operand the compiled MPAS returns (minsd / maxsd give
+# the second, source operand on a NaN or a +-0 tie), and -(a*b) and (-a)*b give NaNs of opposite signs, so the
+# outputs compared bit for bit (NaN payloads and signs, -0.0) pin the operand order of each MIN / MAX and the place
+# of each negation the NaN or the -0.0 reaches.
+INJ_FIELDS = [("st", "qke"), ("sc", 0), ("d1", "hfx"), ("st", "tsq"), ("d1", "ust"), ("st", "qsq"), ("sc", 1),
+              ("st", "cov"), ("d1", "rmol"), ("st", "el_pbl"), ("d1", "wspd"), ("f", "pressure_p"), ("d1", "znt"),
+              ("st", "cldfrac_bl"), ("d1", "hpbl"), ("st", "qc_bl"), ("f", "uReconstructZonal"),
+              ("f", "uReconstructMeridional")]
+# Not in the list, the NaN of these still differs somewhere (open): theta_m (the sign of cov's NaN at a few levels)
+# and qfx (the sign of rqcblten / rqiblten's NaN at k = 1); both are a NaN's sign through operations whose operand
+# order the object decides, not yet located.
+
+
+def inject(inj, nC, nV, f, sc, d1, st, restart=0):
+    if inj in ("0", ""):
+        return
+    kind, k = inj[0], int(inj[1:] or 0)
+    if kind not in "NZ":
+        raise SystemExit(f"FAIL: inj '{inj}' (N<k> or Z<k>)")
+    # without a restart the first step is initflag = 1, where bl_mynn zeroes the MYNN state (BM:709-721) before
+    # anything reads it: an injection there would be lost, so such a case injects into the other inputs only
+    fields = INJ_FIELDS if restart else [x for x in INJ_FIELDS if x[0] != "st"]
+    if FP32:  # open: in MPAS single the NaN of a u / v cell reaches tend_u_phys / rublten_Edge (physics_get_tend's
+        # tend_toEdges) with another sign at some edges; MYNN's own outputs agree (sm3d: BS:1781 / 1797 / 1854)
+        fields = [x for x in fields if not str(x[1]).startswith("uReconstruct")]
+    for c in range(nC):
+        grp, name = fields[(c + k) % len(fields)]
+        lev = (13 * c + 3 * k) % nV  # 13: prime to every nVertLevels of the cases (41, 55, 56, 100), no level aliasing
+        if kind == "Z":
+            v = -0.0
+        else:
+            v = np.array([0xFFF8000000000000 if c % 2 else 0x7FF8000000000000], dtype="<u8").view("<f8")[0]
+        if grp == "d1":
+            d1[name][c] = v
+        elif grp == "sc":
+            sc[c, lev, name] = v
+        else:
+            (f if grp == "f" else st)[name][c, lev] = v
+
+
 def compare(inp, ref, cpp):
     try:
         a, b = records(ref), records(cpp)
@@ -435,6 +480,6 @@ def compare(inp, ref, cpp):
 
 if __name__ == "__main__":
     if sys.argv[1] == "make":
-        make(sys.argv[2], *map(int, sys.argv[3:14]), *sys.argv[14:15], *map(int, sys.argv[15:16]))
+        make(sys.argv[2], *map(int, sys.argv[3:14]), *sys.argv[14:15], *map(int, sys.argv[15:16]), *sys.argv[16:17])
     else:
         sys.exit(compare(sys.argv[2], sys.argv[3], sys.argv[4]))
