@@ -899,3 +899,7 @@ fp32_mpi_dycore_RGTHAGP4_forecast_all	150
 fp32_mpi_dycore_RGTHAGP4_restart_all	80
 dycore_run_RGOVLELYE	80
 dycore_run_long_RGOVLELYE_forecast	400
+fp32_dycore_run_RGCAMYE	120
+fp32_dycore_run_long_RGCAMYE	3600
+fp32_dycore_run_RGCAMYE_restart	700
+fp32_dycore_RGCAMYE_streams_all	250
