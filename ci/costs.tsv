@@ -919,3 +919,12 @@ fp32_dycore_run_RGCPYE	250
 fp32_dycore_run_long_RGCPYE	8000
 fp32_dycore_run_RGCPYE_restart	1500
 fp32_dycore_RGCPYE_streams_all	250
+fp32_dycore_run_RGCPNMPYE	250
+fp32_dycore_run_long_RGCPNMPYE	8000
+fp32_dycore_run_RGCPNMPYE_restart	1500
+fp32_dycore_RGCPNMPYE_streams_all	250
+fp32_dycore_run_RGSSTYE	150
+fp32_dycore_run_long_RGSSTYE	4500
+fp32_dycore_run_RGSSTYE_restart	2300
+fp32_dycore_RGSSTYE_streams_all	250
+fp32_dycore_RGSSTYE_restart_all	120
