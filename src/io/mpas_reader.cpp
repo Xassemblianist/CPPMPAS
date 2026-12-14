@@ -9,6 +9,8 @@
 #include "core/decomp.hpp"
 #include "core/namelist.hpp"
 #include "core/par.hpp"
+#include "core_atmosphere/diagnostics/mpas_atm_diagnostics.hpp"
+#include "io/mpas_writer.hpp"
 #include "io/registry.hpp"
 
 namespace cppmpas {
@@ -495,22 +497,6 @@ bool in_default_streams(const std::string& name) {
   return s.count(name) != 0;
 }
 
-// the fields of the physics pools outside those streams that a physics port keeps in the pools themselves (the names
-// of the pool accessors p.v / p.vi / p.R / p.I / p.C in src/physics, the CPPMPAS_P / CPPMPAS_C / CPPMPAS_X lists of
-// mpas_atmphys_driver.cpp included, less the default streams' variables). A port allocates them at its first call,
-// after the run's pre-run check, so the pools do not hold them yet when a custom stream names them (the MYNN cases'
-// TKE budget: dqke, qbuoy, qdiss, qshear, qwt). With their package active they are held as MPAS holds them
-bool port_pool_field(const std::string& name) {
-  static const std::set<std::string> s = {
-    "cldfrac", "conls", "conss", "coszr", "dqke", "dtheta_dt_mp", "exch_h", "kzh", "kzm", "kzq", "lwcf", "lwdnb",
-    "lwdnbc", "lwdnt", "lwdntc", "lwupb", "lwupbc", "lwupt", "lwuptc", "m_hybi", "m_ps", "oa1ls", "oa1ss", "oa2ls",
-    "oa2ss", "oa3ls", "oa3ss", "oa4ls", "oa4ss", "ol1ls", "ol1ss", "ol2ls", "ol2ss", "ol3ls", "ol3ss", "ol4ls",
-    "ol4ss", "plrad", "q2mxy", "qbuoy", "qdiss", "qshear", "qwt", "refl10cm", "rre_cloud", "rre_ice", "rre_snow",
-    "rublten_Edge", "rucuten_Edge", "swcf", "swddif", "swddir", "swddni", "swdnb", "swdnbc", "swdnt", "swdntc",
-    "swupb", "swupbc", "swupt", "swuptc", "t2mxy", "taod5502d", "taod5503d", "tend_u_phys", "var2dls", "var2dss"};
-  return s.count(name) != 0;
-}
-
 // field_ref; allocate = false: the same lookup and refusals, without allocating a pool field with its Registry
 // default (an empty FieldRef then)
 FieldRef field_ref_impl(MpasInput& in, const std::string& name, bool allocate) {
@@ -572,31 +558,38 @@ FieldRef field_ref_impl(MpasInput& in, const std::string& name, bool allocate) {
     }
   }
   if (auto it = in.held.find(name); it != in.held.end()) { r.r = it->second; return r; }
-  // the other var_structs (io/registry_pools.hpp): only the fields a port has allocated
+  // the diagnostics without a port (core_atmosphere/diagnostics/mpas_atm_diagnostics.hpp): refused before the run,
+  // although a physics port keeps dtheta_dt_mp and tend_u_phys in the pools
+  if (const char* why = diag::unported_diagnostic_field(name))
+    throw Error("variable '" + name + "': " + why + ": writing it has no verified port");
+  // a persistence="scratch" field MPAS leaves out of every stream (mpas_io_streams.F:1044-1046) instead of writing it
+  if (is_scratch_var(name))
+    throw Error("variable '" + name + "' has persistence=\"scratch\" (MPAS leaves it out of every stream, "
+                "mpas_io_streams.F:1044-1046): writing it has no verified port");
+  // the other var_structs (io/registry_pools.hpp): the fields the input or restart stream read and those the run's
+  // ports read or write, all allocated before the run (physics_core_init's physics_register_pool_fields): MPAS's
+  // values where the port computes them, the Registry default (MPAS's too) where nothing does
   if (auto it = in.pools.r.find(name); it != in.pools.r.end()) { r.r = &it->second; return r; }
   if (auto it = in.pools.i.find(name); it != in.pools.i.end()) { r.i = &it->second; return r; }
   if (auto it = in.pools.c.find(name); it != in.pools.c.end()) { r.c = &it->second; return r; }
-  // in a run with the physics pools (read_input_pools), any other field of an active package of the var_structs the
+  if (!find_registry_var(name)) throw Error("variable '" + name + "' is not defined in MPAS-Atmosphere's Registry");
+  const RegistryVar* rv = find_registry_var(name);
+  static const std::set<std::string> kPoolStructs = {"sfc_input", "diag_physics", "tend_physics", "atm_input",
+                                                     "diag",      "tend",         "diag_physics_noahmp", "output_noahmp"};
+  // in a run with the physics pools (read_input_pools), another field of an active package of the var_structs the
   // pools hold is MPAS's allocated field with its Registry default
   if (!in.pools.dims.empty()) {
-    const RegistryVar* rv = find_registry_var(name);
-    static const std::set<std::string> kPoolStructs = {"sfc_input", "diag_physics", "tend_physics", "atm_input",
-                                                       "diag", "tend", "diag_physics_noahmp", "output_noahmp"};
     // qv_init (mesh): not in the input stream, set by no routine of MPAS v8.4.2 (io/mpas_restart.cpp), so the
     // restart stream writes its Registry default
     const bool mesh_default = rv && rv->name == "qv_init";
-    if (rv && (kPoolStructs.count(rv->var_struct) || mesh_default) && in.pools.packages.active(*rv) &&
-        rv->array.empty()) {
+    if ((kPoolStructs.count(rv->var_struct) || mesh_default) && in.pools.packages.active(*rv) && rv->array.empty()) {
       // only the fields of MPAS's default streams (input, restart, output, diagnostics), which the verified stream
       // runs compare variable by variable both ways (tools/mpas_compare.py): there MPAS's value is its Registry
-      // default unless a port computed it into the pools. Another field of these var_structs may be one MPAS
-      // computes and the port keeps elsewhere (the dycore's diag / tend arrays such as ruAvg, cqu, tend_u;
-      // mp_top_level; CAM's abstot): a run would write zeros for it. A persistence="scratch" field MPAS leaves out of
-      // every stream (mpas_io_streams.F:1044-1046) instead of writing it
-      if (is_scratch_var(name))
-        throw Error("variable '" + name + "' has persistence=\"scratch\" (MPAS leaves it out of every stream, "
-                    "mpas_io_streams.F:1044-1046): writing it has no verified port");
-      if (!in_default_streams(name) && !port_pool_field(name))
+      // default unless a port computed it into the pools. Another field of these var_structs that no port of the
+      // run allocated may be one MPAS computes and the port keeps elsewhere (the dycore's diag / tend arrays such as
+      // ruAvg, cqu, tend_u; mp_top_level; CAM's abstot) or one MPAS leaves at its default (swdnflx): a run would
+      // write zeros for the first, and no reference writes the second
+      if (!in_default_streams(name))
         throw Error("variable '" + name + "' (var_struct " + rv->var_struct +
                     ") is in none of MPAS's default streams and no port holds it: writing it has no verified port");
       if (!allocate) return r;
@@ -605,8 +598,18 @@ FieldRef field_ref_impl(MpasInput& in, const std::string& name, bool allocate) {
       else r.c = &in.pools.C(name);
       return r;
     }
+    if (!in.pools.packages.active(*rv))
+      throw Error("variable '" + name + "' belongs to the package(s) " + rv->packages +
+                  ", inactive in this run (MPAS does not allocate it): writing it has no verified port");
+  } else if (kPoolStructs.count(rv->var_struct)) {
+    // without the physics suite's pools (a run with config_physics_suite = 'none', which also skips the diagnostics
+    // manager; the history command) none of these var_structs is held
+    throw Error("variable '" + name + "' has no CPPMPAS port without the physics suite's Registry pools (var_struct " +
+                rv->var_struct + "; a run with config_physics_suite = 'none' holds none and runs no diagnostics)");
   }
-  if (!find_registry_var(name)) throw Error("variable '" + name + "' is not defined in MPAS-Atmosphere's Registry");
+  if (!rv->array.empty())
+    throw Error("variable '" + name + "' is a constituent of the var_array " + rv->array +
+                ", which no port of this run holds: writing it has no verified port");
   throw Error("variable '" + name + "' has no CPPMPAS port (not read or written)");
 }
 
@@ -614,7 +617,16 @@ FieldRef field_ref_impl(MpasInput& in, const std::string& name, bool allocate) {
 
 FieldRef field_ref(MpasInput& in, const std::string& name) { return field_ref_impl(in, name, true); }
 
-void check_field_writable(MpasInput& in, const std::string& name) { (void)field_ref_impl(in, name, false); }
+void check_field_writable(MpasInput& in, const std::string& name) {
+  (void)field_ref_impl(in, name, false);
+  // a dimension the writer does not define (ngw_input's lat and days: LATS, DAYS, ABSMF, read from the
+  // ugwp_ngw_in stream's file by ugwp_physics_init): refused here, not when the file is written
+  if (const RegistryVar* rv = find_registry_var(name))
+    for (const auto& d : rv->space_dims())
+      if (!writer_handles_dim(in.mesh, d))
+        throw Error("variable '" + name + "' has the dimension '" + d +
+                    "', which CPPMPAS writes in no file: writing it has no verified port");
+}
 
 void read_registry_field(const NcFile& f, const Mesh& m, const std::string& name, FArray<real>& a) {
   read_into(f, m, registry_var(name), a);
@@ -736,6 +748,18 @@ void read_stream_pools(const std::string& path, MpasInput& in, const ActivePacka
     if (!packages.active(rv)) continue;  // "deactivated due to packages"
     if (!f.has_var(n)) {  // as for a scalar above
       in.warnings.push_back(std::string("Variable ") + n + " not in input file.");
+      // MPAS allocated the field with its package (its Registry default, mpas_block_creator.F:1634-1680) and the
+      // read leaves it so; the streams that write it write that default (Noah-MP's soilcomp and soilcl1-4 in the
+      // restart stream of a cold start whose init file lacks them, config_noahmp_iopt_soil = 1 reading neither).
+      // A field with a dimension the pools do not define yet stays unallocated (a port allocates it, or a stream
+      // that names it is refused)
+      bool dims_known = true;
+      for (const auto& d : rv.space_dims()) dims_known = dims_known && p.dims.count(d) != 0;
+      if (dims_known) {
+        if (rv.type == "real") (void)p.R(n);
+        else if (rv.type == "integer") (void)p.I(n);
+        else (void)p.C(n);
+      }
       continue;
     }
     const VarInfo vi = f.var(n);

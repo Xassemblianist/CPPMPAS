@@ -16,6 +16,13 @@ The dates below are milestone commit dates.
   float range and a restart from an FP64 checkpoint. MYNN's surface-layer lookup refuses a z/L that `int()` cannot
   convert, and `topdown_cloudrad` a PBL top within 3 (with a cloud 4) levels of the model top. No computed value of a
   verified case changes.
+- **Output fields decided by the pools.** The pool fields outside MPAS's default streams that a run writes are those
+  its physics ports allocate before the run (the same pool accessors the routines use; the hand list of 1.2's first
+  draft is gone). Refused before the run instead of during it: `tend_u_phys` (no reference writes it) and
+  `dtheta_dt_mp` (writing it makes MPAS run the PV budget, which has no port), and a field with a dimension no written
+  file has (`LATS`, `DAYS`, `ABSMF` of the non-stationary drag). A Noah-MP cold start whose init file lacks
+  `soilcomp` / `soilcl1-4` writes them at the Registry default 0, as MPAS does, instead of refusing the restart stream.
+  The year-end window counts the physics steps' times (the last step's start), not the run's end.
 - **FP32 on variable-resolution meshes and other mesh sizes.** `cppmpas_fp32` runs a variable-resolution mesh with
   `mesoscale_reference` on one rank, bit-identical to the single-precision references RGV48 and RGV48L
   (`mpas842-sgl-rgv48-002`, `mpas842-sgl-rgv48l-002`, x5.30210), and a physics suite on any mesh with nCells % 4 = 1 or

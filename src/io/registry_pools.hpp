@@ -6,7 +6,8 @@
 // packages are active, with the Registry dimensions plus one garbage element on nCells / nEdges / nVertices, and fills
 // it with the Registry default value (mpas_block_creator.F:1634-1680; gen_inc.c:615-630 for an empty default: 0);
 // a field of an inactive package is not allocated (mpas_pool_get_array returns a null pointer). Here a field is
-// allocated the first time it is asked for, which gives the same values as long as nothing else has touched it.
+// allocated the first time it is asked for, which gives the same values as long as nothing else has touched it; a
+// physics run asks for every field its ports use at the end of physics_core_init (physics_register_pool_fields).
 // Asking for a field whose packages are inactive is an Error (MPAS would dereference a null pointer).
 #include <map>
 #include <set>

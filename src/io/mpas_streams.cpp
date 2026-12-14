@@ -343,7 +343,15 @@ StreamManager make_stream_manager(const std::vector<StreamSpec>& specs, const Ac
       std::vector<std::string> expanded;
       if (!rv) {
         // a var_array: its constituents (Registry.xml:1701-1748: the scalars the packages activate)
-        if (f != "scalars") throw Error("streams: field '" + f + "' of stream '" + s.name + "' is not in the Registry");
+        if (f != "scalars") {
+          // the other var_arrays (aerosols, scalars_tend, lbc_scalars, scalars_amb): their constituents are refused
+          // by name too unless a port of the run holds them (io/mpas_reader.hpp check_field_writable)
+          for (const auto& v : registry_vars())
+            if (v.array == f)
+              throw Error("streams: the var_array '" + f + "' of stream '" + s.name +
+                          "' has no verified port (only the var_array scalars is written)");
+          throw Error("streams: field '" + f + "' of stream '" + s.name + "' is not in the Registry");
+        }
         expanded = scalar_names;
       } else {
         if (!packages.active(*rv)) continue;  // an inactive field is skipped
