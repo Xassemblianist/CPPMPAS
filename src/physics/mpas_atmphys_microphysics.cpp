@@ -99,8 +99,9 @@ void radar_reflectivity_wsm6(const MicrophysicsPools& m, int its, int ite, int k
       const real w2 = real(1.0) - w1;
       m.refl10cm_1km(i) = w1 * dBZ1d[kp - 1] + w2 * dBZ1d[kp];
       // max(refl10cm_1km_max(i), refl10cm_1km(i)): maxsd keeps the first argument unless the second is greater (a
-      // tie of -0.0 / +0.0 and a NaN keep refl10cm_1km_max)
-      m.refl10cm_1km_max(i) = m.refl10cm_1km(i) > m.refl10cm_1km_max(i) ? m.refl10cm_1km(i) : m.refl10cm_1km_max(i);
+      // tie of -0.0 / +0.0 and a NaN keep refl10cm_1km_max), through sel_gt: on the device the plain conditional may be
+      // folded into max.f64 / FMNMX (core/minmax.hpp)
+      m.refl10cm_1km_max(i) = sel_gt(m.refl10cm_1km(i), m.refl10cm_1km_max(i));
     });
   }
 #undef P

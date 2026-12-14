@@ -30,6 +30,7 @@
 #include "core/halo.hpp"
 #include "core/libm.hpp"
 #include "core/minmax.hpp"
+#include "core/par.hpp"
 #include "core/timers.hpp"
 #include "core_atmosphere/atm_advance_scalars.hpp"
 #include "core_atmosphere/atm_dissipation.hpp"
@@ -155,6 +156,19 @@ DycoreConfig read_dycore_config(const std::string& namelist_path, const InitConf
   }
   c.les = read_les_config(namelist_path);  // TI:5909-5913, 6068-6069
   return c;
+}
+
+bool fp32_suite_owned_cells_verified(int nranks, bool lbcs, int n_solve) {
+  if (n_solve < 18) return false;
+  const int tail = n_solve % 4;
+  if (nranks == 1) return lbcs ? tail == 1 : tail == 2;
+  if (nranks == 2) return !lbcs && tail == 1;
+  if (nranks == 4) return lbcs ? (tail == 1 || tail == 2) : (tail == 0 || tail == 1);
+  return false;
+}
+
+bool fp32_kessler_mesh_verified(int nranks, int n_solve, int nVertLevels) {
+  return (nranks == 1 || nranks == 2 || nranks == 4) && n_solve >= 4 && n_solve % 4 == 0 && nVertLevels == 40;
 }
 
 void check_dycore_supported(const DycoreConfig& c, const Mesh& m, const State& s) {
@@ -412,21 +426,33 @@ void check_dycore_supported(const DycoreConfig& c, const Mesh& m, const State& s
     // the cells (or its ite - its + 1 columns) is vectorised for n >= 4 (cmp $0x2 on n - 1, no peeling: the
     // call-site table of docs/FP32_PLAN.md), its lanes the cells 1 .. 4*(n/4) and its scalar tail the last n % 4.
     // So a cell's lane depends on n % 4 and its position only, and the references run n % 4 = 2 (x1.10242
-    // RG / RGCP, x1.40962 RGDEF / RGDT, x5.30210 RGV48) and 1 (the 3621 cells of RGL / RGCPL), both with both suites.
+    // RG / RGCP, x1.40962 RGDEF / RGDT, x5.30210 RGV48) and 1 (the 3621 cells of RGL / RGCPL, limited-area).
     // On several ranks n is each rank's owned cells, nCellsSolve (its..ite = cellSolveThreadStart..End,
     // mpas_atmphys_driver.F:272-273; the top-of-model pressure loop of mpas_to_physics, mpas_atmphys_interface.F:
     // 496-505, and CAM's ncol columns too): MPAS's own N-rank runs with rg_partition's sectors (mpas842-sgl-rgp2-001:
     // 5121 + 5121 cells, rgp4-001 and the other x1.10242 4-rank references: 2561, 2561, 2560, 2560, rglp4: 906, 905,
-    // 905, 905) run the tails 1, 2 and 0 (ranks 2 and 3 of four: every cell in a vector lane). A tail of 3 cells no
-    // reference runs, nor a tail of 0 on one rank. Over the levels the thresholds differ (e.g. atm_init_coupled_
-    // diagnostics' nVertLevels >= 33) and every physics reference has 55 levels
+    // 905, 905) run the tails 1 on 2 ranks, 1 and 0 on 4 ranks (ranks 2 and 3 of four: every cell in a vector lane),
+    // 2 and 1 on 4 ranks with the lateral boundaries. Each rank's tail is accepted only with the rank count and the
+    // lateral boundaries of a reference that runs it (fp32_suite_owned_cells_verified); a tail of 3 cells no reference
+    // runs. Over the levels the thresholds differ (e.g. atm_init_coupled_diagnostics' nVertLevels >= 33) and every
+    // physics reference has 55 levels
     const int n_solve = m.nCellsSolve();
-    const int tail = n_solve % 4;
-    const bool several_ranks = m.nCellsOwned >= 0;
-    if (suite && ((tail != 1 && tail != 2 && !(several_ranks && tail == 0)) || m.nVertLevels != 55))
+    const int nranks = par::size();
+    if (suite && (!fp32_suite_owned_cells_verified(nranks, c.config_apply_lbcs, n_solve) || m.nVertLevels != 55))
       no32m("a physics suite on a mesh without a single reference's owned cells % 4, nVertLevels (nCellsSolve " +
-            std::to_string(n_solve) + ", nVertLevels " + std::to_string(m.nVertLevels) +
-            "; the references: nCellsSolve % 4 = 1 or 2, also 0 on several ranks, 55 levels)");
+            std::to_string(n_solve) + ", nVertLevels " + std::to_string(m.nVertLevels) + ", " +
+            std::to_string(nranks) + (nranks == 1 ? " rank" : " ranks") +
+            (c.config_apply_lbcs ? " with the lateral boundaries" : "") +
+            "; the references: nCellsSolve % 4 = 2 on one rank (1 with the lateral boundaries), 1 on 2 ranks, 0 or 1 "
+            "on 4 ranks (1 or 2 with the lateral boundaries), at least 18 cells, 55 levels)");
+    // Kessler (SC's dycore set, physics suite 'none'): the same 4-lane rule over each rank's owned cells and over the
+    // levels (physics/mp_kessler.hpp vm::lane), which SC's single references run with 28080 cells (14040 and 7020 per
+    // rank on 2 and 4 ranks) and 40 levels only
+    if (kessler && !fp32_kessler_mesh_verified(nranks, n_solve, m.nVertLevels))
+      no32m("Kessler (config_microp_scheme = 'mp_kessler') on a mesh without SC's owned cells % 4, nVertLevels "
+            "(nCellsSolve " + std::to_string(n_solve) + ", nVertLevels " + std::to_string(m.nVertLevels) + ", " +
+            std::to_string(nranks) + (nranks == 1 ? " rank" : " ranks") +
+            "; the references: nCellsSolve % 4 = 0 on 1, 2 and 4 ranks, 40 levels)");
   }
 #endif
   // the dycore options as a whole set of one reference (kDycoreSets): RG's with a physics suite; without it MW's or

@@ -163,7 +163,7 @@ alone, and CMake refuses an FP32 MPI build.
 | --- | --- |
 | A case on several ranks without a single-precision N-rank reference | Since 1.2 `cppmpas_fp32_mpi` runs the 2- and 4-rank cases of the `mpas842-sgl-*p2` / `*p4` references; a physics suite with an owned-cell tail of 3 is refused on any rank count. |
 | A variable-resolution mesh (meshDensity other than 1) without mesoscale_reference, or with lateral boundaries | The single references RGV48 / RGV48L run mesoscale_reference on x5.30210 without boundaries. |
-| A physics suite on a mesh with nCells % 4 = 0 or 3, or not 55 levels | The physics' 4-lane loops over the cells leave nCells % 4 scalar cells; the references run tails of 1 and 2 cells, and 55 levels. |
+| A physics suite on a mesh whose owned cells per rank % 4 is not a tail of a reference with that rank count (2 on one rank, 1 with the lateral boundaries; 1 on 2 ranks; 0 or 1 on 4 ranks, 1 or 2 with the lateral boundaries), with fewer than 18 cells on a rank, or not 55 levels; Kessler other than SC's tail 0 with 40 levels | The physics' 4-lane loops over each rank's owned cells leave nCellsSolve % 4 scalar cells; only the tails, rank counts and level counts the single references run are accepted. |
 | The longwave radiation, the microphysics or the land surface `off` (RGXLW .. RGCPXLSM) | FP64 references only. |
 | The soundings, the ozone climatology off | No single reference. |
 | The cloud overlap, greenness, microphysics-top and `config_n_microp` options (RGOVL*, RGGRN, RGMPT, RGNMIC) | No single reference. |

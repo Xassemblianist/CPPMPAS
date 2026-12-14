@@ -4388,5 +4388,51 @@ MUTATIONS += [
      ["physics_year_end_last_step"]),
 ]
 
+# FP32 on several ranks, the review of cb9f792: each rank's owned-cell tail accepted only with the rank count and
+# lateral-boundary setting of a single reference that runs it (atm_dycore.cpp fp32_suite_owned_cells_verified, its
+# call), Kessler on SC's mesh only (fp32_kessler_mesh_verified), the accepted runs' comparisons (fp32_mpi_tail0_accepted:
+# steps 0-1 against rgp4-001; fp32_mpi_gocart_accepted: every rank keeps the GOCART aerosols, steps 0-1 against
+# rgthagp4-001), cppmpas_fp32_mpi's host libm imports and the FP32 column work buffer on the CPU. Stale fragments of
+# this change (the old tail line): the two tail-rule mutants appended before the GOCART ones above (1352, 1353)
+# (appended as 1356-1364 on their branch; 1376-1384 after the MYNN NaN entries (1356-1365) and the output-field
+# entries (1366-1375) above)
+DY = "src/core_atmosphere/atm_dycore.cpp"
+MUTATIONS += [
+    # tail 2 accepted on 4 ranks without the lateral boundaries
+    (DY, "  if (nranks == 4) return lbcs ? (tail == 1 || tail == 2) : (tail == 0 || tail == 1);",
+     "  if (nranks == 4) return lbcs ? (tail == 1 || tail == 2) : (tail == 0 || tail == 1 || tail == 2);",
+     ["unit_fp32_owned_cells", "fp32_mpi_err_tail2"]),
+    # one rank: the lateral boundaries' tail 1 accepted without them, and tail 2 with them
+    (DY, "  if (nranks == 1) return lbcs ? tail == 1 : tail == 2;", "  if (nranks == 1) return tail == 1 || tail == 2;",
+     ["unit_fp32_owned_cells"]),
+    # Kessler's mesh not checked
+    (DY, "    if (kessler && !fp32_kessler_mesh_verified(nranks, n_solve, m.nVertLevels))", "    if (false)",
+     ["err_fp32_kessler_levels", "fp32_mpi_err_kessler_tail"]),
+    # the received halo values in reverse peer order (the halos of a rank with several peers swapped)
+    ("src/core/halo.cpp",
+     "  for (int p = 0; p < plan.nprocs; ++p) flat.insert(flat.end(), recv[p].begin(), recv[p].end());",
+     "  for (int p = plan.nprocs - 1; p >= 0; --p) flat.insert(flat.end(), recv[p].begin(), recv[p].end());",
+     ["fp32_mpi_tail0_accepted"]),
+    # the init's GOCART aerosols never kept: every rank makes the exponential profiles
+    ("src/physics/mpas_atmphys_microphysics_thompson.cpp", "    if (!(mn == real(0.) && mx == real(0.))) {",
+     "    if (false) {", ["fp32_mpi_gocart_accepted"]),
+    # cppmpas_fp32_mpi without glibc 2.41's float ports for its host code: it imports libm's expf, powf ...
+    ("CMakeLists.txt",
+     "    add_executable(cppmpas_fp32_mpi tools/cppmpas.cpp tools/par_mpi.cpp src/core/glibc_mathf_host.cpp)",
+     "    add_executable(cppmpas_fp32_mpi tools/cppmpas.cpp tools/par_mpi.cpp)", ["unit_fp32_mpi_host_libm"]),
+    # the host buffer's launches skip the first column after each chunk (it is never computed)
+    (CW, "    for (long c0 = first; c0 <= long(last); c0 += long(cols)) {\n      const long c1 = c0 + long(cols) - 1 < long(last) ? c0 + long(cols) - 1 : long(last);\n      const ColumnWork w{buf, bpc, int(c0)};",
+     "    for (long c0 = first; c0 <= long(last); c0 += long(cols) + 1) {\n      const long c1 = c0 + long(cols) - 1 < long(last) ? c0 + long(cols) - 1 : long(last);\n      const ColumnWork w{buf, bpc, int(c0)};",
+     ["fp32_dycore_RG_budget", "fp32_mpi_dycore_RGP4_budget"]),
+    # 611 and 707 on refl10cm_1km_max's line, now through sel_gt (stale: the plain conditional): the maximum dropped,
+    # and its operands swapped (a tie of -0.0 / +0.0 and a NaN keep the other one)
+    (MC, "      m.refl10cm_1km_max(i) = sel_gt(m.refl10cm_1km(i), m.refl10cm_1km_max(i));",
+     "      m.refl10cm_1km_max(i) = m.refl10cm_1km(i);", ["wsm6_column"]),
+    (MC, "      m.refl10cm_1km_max(i) = sel_gt(m.refl10cm_1km(i), m.refl10cm_1km_max(i));",
+     "      m.refl10cm_1km_max(i) = sel_gt(m.refl10cm_1km_max(i), m.refl10cm_1km(i));", ["wsm6_column"]),
+]
+
+
+
 if __name__ == "__main__":
     raise SystemExit(main())

@@ -141,6 +141,20 @@ void allocate_dycore_fields(const Mesh& mesh, const State& state, DycoreFields& 
 
 // Refuses (Error naming the option or the property) every configuration whose code path is not ported and verified.
 void check_dycore_supported(const DycoreConfig& cfg, const Mesh& mesh, const State& state);
+// The FP32 build's rule (check_dycore_supported, CPPMPAS_SINGLE_PRECISION) for a rank's owned cells n_solve
+// (nCellsSolve, its..ite of the physics: the scalar tail of their 4-lane loops is n_solve % 4) with a physics suite:
+// true only for what MPAS single's own runs take with nranks ranks and, lbcs, the lateral boundaries:
+//   1 rank:  tail 2 (x1.10242, x1.40962, x5.30210: mpas842-sgl-rg-002 ... rgv48-001); with the lateral boundaries
+//            tail 1 (RGL's 3621 cells: rgl-002, rgcpl-002)
+//   2 ranks: tail 1 (rg_partition's 5121 + 5121: rgp2-001, rgr24p2-001); no limited-area run
+//   4 ranks: tails 0 and 1 (2561, 2561, 2560, 2560: rgp4-001 and the other x1.10242 4-rank references); with the
+//            lateral boundaries tails 2 and 1 (906, 905, 905, 905: rglp4-001, rglrp4-001)
+// and n_solve >= 18 (the vectorised loops' smallest threshold, mpas_to_physics' ni_p; every reference has hundreds)
+bool fp32_suite_owned_cells_verified(int nranks, bool lbcs, int n_solve);
+// The same for Kessler without a physics suite (SC, SCP2, SCP4: 28080 cells, 14040 and 7020 per rank, 40 levels;
+// mpas842-sgl-sc-002, scp-001): its production loop over its..ite and its sedimentation loop over the levels are 4-lane
+// (n >= 4, physics/mp_kessler.hpp), and the references run only owned cells % 4 = 0 and 40 levels on 1, 2 and 4 ranks
+bool fp32_kessler_mesh_verified(int nranks, int n_solve, int nVertLevels);
 // meshDensity: positive and finite; with config_h_ScaleWithMesh and meshDensity other than 1 (a variable-resolution
 // mesh) only a physics suite without lateral boundaries (RGV48). Once before a run, before check_dycore_supported
 void check_mesh_density_supported(const DycoreConfig& cfg, const Mesh& mesh);

@@ -2469,8 +2469,12 @@ if(CPPMPAS_ENABLE_CUDA)
   set_target_properties(test_gpu_minmax PROPERTIES CUDA_SEPARABLE_COMPILATION ON CUDA_RESOLVE_DEVICE_SYMBOLS ON)
   add_test(NAME gpu_minmax COMMAND ${GPU} -- $<TARGET_FILE:test_gpu_minmax>)
   find_program(CPPMPAS_CUOBJDUMP cuobjdump HINTS ${CUDAToolkit_BIN_DIR} REQUIRED)
-  add_test(NAME gpu_no_fp_minmax COMMAND ${PY} ${T}/check_no_fp_minmax.py ${CPPMPAS_CUOBJDUMP}
-    $<TARGET_FILE:cppmpas_cuda> $<TARGET_FILE:cppmpas_gpu>)
+  # (and cppmpas_mpi_gpu's, whose CLI is compiled again with CPPMPAS_WITH_MPI)
+  set(_minmax_bins $<TARGET_FILE:cppmpas_cuda> $<TARGET_FILE:cppmpas_gpu>)
+  if(TARGET cppmpas_mpi_gpu)
+    list(APPEND _minmax_bins $<TARGET_FILE:cppmpas_mpi_gpu>)
+  endif()
+  add_test(NAME gpu_no_fp_minmax COMMAND ${PY} ${T}/check_no_fp_minmax.py ${CPPMPAS_CUOBJDUMP} ${_minmax_bins})
   # core/backend.hpp refuses a CUDA source compiled without relocatable device code (its kernel_fail would record
   # nothing): the preprocessor stops without -rdc=true and passes with it
   file(WRITE ${CMAKE_BINARY_DIR}/cuda_src/tests/rdc_probe.cu "#include \"core/backend.hpp\"\nint main() { return 0; }\n")

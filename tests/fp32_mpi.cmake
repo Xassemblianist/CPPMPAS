@@ -173,13 +173,31 @@ add_test(NAME fp32_mpi_err_tail3 COMMAND ${CMAKE_COMMAND} -E env ${MPI_ENV} ${PY
   "rm -rf '${T3}' && mkdir -p '${T3}' && awk '$1 == 1 && n < 2 { print 0; n++; next } { print }' '${ref}/package/x1.10242.graph.info.part.2' > '${T3}/x1.10242.graph.info.part.2' && test \"$(grep -c '^0$' '${T3}/x1.10242.graph.info.part.2')\" = 5123 && ${MPIRUN} 2 '${MPI_EXE32}' run '${ref}/init/x1.10242.init.nc' '${T3}/out' --namelist '${ref}/steps/namelist.atmosphere' ${MPI_RG_ARGS} --steps 1 --partition '${T3}/x1.10242.graph.info.part.2' || exit 1")
 set_tests_properties(fp32_mpi_err_tail3 PROPERTIES LABELS mpi PROCESSORS 2 FIXTURES_REQUIRED work_dir TIMEOUT 600)
 
-# the converse: RGP4's partition gives owned-cell tails of 0 on two ranks (2561, 2561, 2560, 2560), which several ranks
-# accept (the 4-rank references run them): one step runs (a test of its own, not a fixture, so a refusal fails it)
+# the converse: RGP4's partition gives owned-cell tails of 0 on two ranks (2561, 2561, 2560, 2560), which 4 ranks
+# accept (the 4-rank references run them): one step runs (a test of its own, not a fixture, so a refusal fails it) and
+# its start and step 1 are the reference's (dycore_compare.py --first 2: 2 files of 15 variables)
 set(ref ${CPPMPAS_REFS_DIR}/mpas842-sgl-rgp4-001/RGP4)
 set(T0 ${W}/fp32_mpi_tail0_accepted)
 add_test(NAME fp32_mpi_tail0_accepted COMMAND ${CMAKE_COMMAND} -E env ${MPI_ENV} sh -c
-  "rm -rf '${T0}' && mkdir -p '${T0}' && ${MPIRUN} 4 '${MPI_EXE32}' run '${ref}/init/x1.10242.init.nc' '${T0}/out' --namelist '${ref}/steps/namelist.atmosphere' ${MPI_RG_ARGS} --steps 1 --every 0 --partition '${ref}/package/x1.10242.graph.info.part.4'")
+  "set -e; rm -rf '${T0}' && mkdir -p '${T0}/out' && ${MPIRUN} 4 '${MPI_EXE32}' run '${ref}/init/x1.10242.init.nc' '${T0}/out' --namelist '${ref}/steps/namelist.atmosphere' ${MPI_RG_ARGS} --steps 1 --partition '${ref}/package/x1.10242.graph.info.part.4' && ${Python3_EXECUTABLE} -I '${T}/dycore_compare.py' '${CPPMPAS_MPAS_COMPARE}' '${ref}/steps' '${T0}/out' '${T0}/compare.json' 30 --first 2")
 set_tests_properties(fp32_mpi_tail0_accepted PROPERTIES LABELS mpi PROCESSORS 4 FIXTURES_REQUIRED work_dir TIMEOUT 900)
+# a rank with an owned-cell tail of 2 on 4 ranks, which no 4-rank single reference runs without the lateral boundaries
+# (only RGL's 906, 905, 905, 905 with them): RGP4's partition with one cell of block 1 moved to block 0 (2562, 2560,
+# 2560, 2560), refused before the first step
+set(T2 ${W}/fp32_mpi_err_tail2)
+add_test(NAME fp32_mpi_err_tail2 COMMAND ${CMAKE_COMMAND} -E env ${MPI_ENV} ${PY} ${T}/expect_error.py
+  "a physics suite on a mesh without a single reference's owned cells % 4, nVertLevels (nCellsSolve 2562, nVertLevels 55, 4 ranks" sh -c
+  "rm -rf '${T2}' && mkdir -p '${T2}' && awk '$1 == 1 && n < 1 { print 0; n++; next } { print }' '${ref}/package/x1.10242.graph.info.part.4' > '${T2}/x1.10242.graph.info.part.4' && test \"$(grep -c '^0$' '${T2}/x1.10242.graph.info.part.4')\" = 2562 && ${MPIRUN} 4 '${MPI_EXE32}' run '${ref}/init/x1.10242.init.nc' '${T2}/out' --namelist '${ref}/steps/namelist.atmosphere' ${MPI_RG_ARGS} --steps 1 --partition '${T2}/x1.10242.graph.info.part.4' || exit 1")
+set_tests_properties(fp32_mpi_err_tail2 PROPERTIES LABELS mpi PROCESSORS 4 FIXTURES_REQUIRED work_dir TIMEOUT 600)
+# Kessler (SC on 2 ranks) with owned-cell tails 1 and 3: SCP2's partition with one cell of block 1 moved to block 0
+# (14041 + 14039 cells; SC's references run 14040 + 14040 and 4 x 7020, tail 0), refused before the first step (by
+# whichever rank stops first: the expected text holds both counts' digits)
+set(ref ${CPPMPAS_REFS_DIR}/mpas842-sgl-scp-001/SCP2)
+set(TK ${W}/fp32_mpi_err_kessler_tail)
+add_test(NAME fp32_mpi_err_kessler_tail COMMAND ${CMAKE_COMMAND} -E env ${MPI_ENV} ${PY} ${T}/expect_error.py
+  "Kessler (config_microp_scheme = 'mp_kessler') on a mesh without SC's owned cells % 4, nVertLevels (nCellsSolve 140" sh -c
+  "rm -rf '${TK}' && mkdir -p '${TK}' && awk '$1 == 1 && n < 1 { print 0; n++; next } { print $1 }' '${ref}/package/${MPI_PART_SC}2' > '${TK}/${MPI_PART_SC}2' && test \"$(grep -c '^0$' '${TK}/${MPI_PART_SC}2')\" = 14041 && ${MPIRUN} 2 '${MPI_EXE32}' run '${ref}/init/${MPI_INIT_SC}' '${TK}/out' --namelist '${ref}/steps/namelist.atmosphere' --scalars ${SCAL_SC} --steps 1 --partition '${TK}/${MPI_PART_SC}2' || exit 1")
+set_tests_properties(fp32_mpi_err_kessler_tail PROPERTIES LABELS mpi PROCESSORS 2 FIXTURES_REQUIRED work_dir TIMEOUT 600)
 
 # The other cases MPAS's FP64 runs verify on 4 ranks (tests/mpi.cmake phases 3 and 4) whose FP32 one-rank runs are
 # verified (tests/fp32.cmake), each against MPAS single's own 4-rank run (mpas842-sgl-<case>p4-001), on the CPU:
@@ -270,11 +288,13 @@ fp32_mpi_case(RGTDK 2068 1128)
 fp32_mpi_case(RGTHA 2121 1162 THOMPSON SCALARS ${MPI_THA_SCALARS} STEPVARS 220)
 fp32_mpi_case(RGTHAG 2121 1162 THOMPSON SCALARS ${MPI_THA_SCALARS} STEPVARS 220)
 # the GOCART aerosols in FP32 are accepted on several ranks only (tools/cppmpas.cpp; err_fp32_gocart on one rank): one
-# step of RGTHAGP4 as a test of its own (a refusal fails it, not only its compares)
+# step of RGTHAGP4 as a test of its own (a refusal fails it, not only its compares); every rank keeps the init's nwfa
+# and nifa (the GOCART branch of init_thompson_aerosols, tests/mpi_aerosols.py check), and the start and step 1 are
+# the reference's (dycore_compare.py --first 2: 2 files of 20 variables)
 set(ref ${CPPMPAS_REFS_DIR}/mpas842-sgl-rgthagp4-001/RGTHAGP4)
 set(TG ${W}/fp32_mpi_gocart_accepted)
 add_test(NAME fp32_mpi_gocart_accepted COMMAND ${CMAKE_COMMAND} -E env ${MPI_ENV} sh -c
-  "rm -rf '${TG}' && mkdir -p '${TG}' && ${MPIRUN} 4 '${MPI_EXE32}' run '${ref}/init/${MPI_RG_INIT}' '${TG}/out' --namelist '${ref}/steps/namelist.atmosphere' --scalars ${MPI_THA_SCALARS} --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' --thompson '${ref}/tables' --steps 1 --every 0 --partition '${ref}/${MPI_RG_PART}'")
+  "set -e; rm -rf '${TG}' && mkdir -p '${TG}/out' && { ${MPIRUN} 4 '${MPI_EXE32}' run '${ref}/init/${MPI_RG_INIT}' '${TG}/out' --namelist '${ref}/steps/namelist.atmosphere' --scalars ${MPI_THA_SCALARS} --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' --thompson '${ref}/tables' --steps 1 --partition '${ref}/${MPI_RG_PART}' > '${TG}/run.log' 2>&1 || { tail -40 '${TG}/run.log'; exit 1; }; } && ${Python3_EXECUTABLE} -I '${T}/mpi_aerosols.py' check '${TG}/run.log' 4 && ${Python3_EXECUTABLE} -I '${T}/dycore_compare.py' '${CPPMPAS_MPAS_COMPARE}' '${ref}/steps' '${TG}/out' '${TG}/compare.json' 40 --first 2")
 set_tests_properties(fp32_mpi_gocart_accepted PROPERTIES LABELS mpi PROCESSORS 4 FIXTURES_REQUIRED work_dir TIMEOUT 900)
 fp32_mpi_case(RGRE 2068 1128)
 fp32_mpi_case(RGOV 2068 1128)
@@ -286,3 +306,81 @@ fp32_mpi_case(RGCPSST 3436 2017 THOMPSON SFC SCALARS ${RGCP_SCALARS} STEPVARS 18
   RESTART 2026-10-13_00.00.00)
 fp32_mpi_case(RGCPRE 2227 "" THOMPSON SCALARS ${RGCP_SCALARS} STEPVARS 187 FFILES 19)
 fp32_mpi_case(RGCPRRE 2227 967 THOMPSON SCALARS ${RGCP_SCALARS} NOSTEPS FFILES 19 RFILES 7 RESTART 2026-10-12_12.10.00)
+
+# The host code of cppmpas_fp32_mpi (its own tools/cppmpas.cpp and par_mpi.cpp objects) imports no float function of
+# the C library and no libmvec function, as unit_fp32_host_libm checks cppmpas_fp32 (core/glibc_mathf_host.cpp); the
+# same for cppmpas_fp32_mpi_gpu (gpu_host_libm_fp32_mpi, label gpu; its device code is in gpu_no_fp_minmax_fp32)
+add_test(NAME unit_fp32_mpi_host_libm COMMAND ${PY} ${T}/check_host_libm.py ${MPI_EXE32})
+if(TARGET cppmpas_fp32_mpi_gpu)
+  add_test(NAME gpu_host_libm_fp32_mpi COMMAND ${PY} ${T}/check_host_libm.py ${MPI_GEXE32})
+  set_tests_properties(gpu_host_libm_fp32_mpi PROPERTIES LABELS gpu)
+else()
+  add_test(NAME gpu_host_libm_fp32_mpi COMMAND ${GPU32} device)
+  cppmpas_gpu_props(gpu_host_libm_fp32_mpi)
+endif()
+
+# The column work buffer of the FP32 build on 4 ranks (tests/column_budget.cmake's mpi_dycore_RGP4_budget,
+# mpi_gpu_dycore_RGP4_budget and mpi_gpu_dycore_RGP4_report for cppmpas_fp32_mpi / cppmpas_fp32_mpi_gpu): RGP4's
+# forecast under CPPMPAS_COLUMN_BUDGET_MIB=4 (the float InBuffer instantiations of WSM6 and its reflectivity, YSU, the
+# GWDO, the scalar transport and the convective diagnostics, in chunked launches) against mpas842-sgl-rgp4-001's
+# forecast (5 files, 702 variables) and each rank's report; on the GPU 4 ranks share the device. Without a budget,
+# 4 ranks on one device take the buffer storage too (gpu::store_in_buffer: ranks_sharing_device() > 1, the path every
+# gpu_fp32_mpi_* run on one GPU takes): two steps, every rank must report it and a stack of at most 16384 bytes per
+# thread
+set(ref ${CPPMPAS_REFS_DIR}/mpas842-sgl-rgp4-001/RGP4)
+set(part ${ref}/package/x1.10242.graph.info.part.4)
+foreach(kind cpu gpu)
+  if(kind STREQUAL "cpu")
+    set(name fp32_mpi_dycore_RGP4_budget)
+    set(exe ${MPI_EXE32})
+    set(stack "")
+  else()
+    set(name gpu_fp32_mpi_dycore_RGP4_budget)
+    set(exe ${MPI_GEXE32})
+    set(stack "--max-stack 16384")
+  endif()
+  set(_d ${W}/${name})
+  set(sh "set -e; rm -rf '${_d}' && mkdir -p '${_d}' && { ${MPIRUN} 4 '${exe}' run '${ref}/init/x1.10242.init.nc' '${_d}' --namelist '${ref}/forecast/namelist.atmosphere' --streams '${ref}/forecast/streams.atmosphere' ${MPI_RG_ARGS} --every 0 --partition '${part}' > '${_d}/run.log' 2>&1 || { tail -60 '${_d}/run.log'; exit 1; }; } && ${Python3_EXECUTABLE} -I '${T}/streams_compare.py' '${CPPMPAS_MPAS_COMPARE}' '${ref}/forecast' '${_d}' '${_d}.json' 5 702 && ${Python3_EXECUTABLE} -I '${T}/check_column_budget.py' '${_d}/run.log' --ranks 4 --budget-mib 4 ${stack}")
+  if(kind STREQUAL "cpu")
+    add_test(NAME ${name} COMMAND ${CMAKE_COMMAND} -E env ${MPI_ENV} CPPMPAS_COLUMN_BUDGET_MIB=4 sh -c "${sh}")
+    set_tests_properties(${name} PROPERTIES LABELS mpi)
+  else()
+    add_test(NAME ${name} COMMAND ${GPU32} --clean ${_d} -- ${CMAKE_COMMAND} -E env ${MPI_ENV}
+      CPPMPAS_COLUMN_BUDGET_MIB=4 sh -c "${sh}")
+    cppmpas_gpu_props(${name} LABELS mpi)
+  endif()
+  set_tests_properties(${name} PROPERTIES PROCESSORS 4 TIMEOUT 3600)
+endforeach()
+set(_d ${W}/gpu_fp32_mpi_dycore_RGP4_report)
+add_test(NAME gpu_fp32_mpi_dycore_RGP4_report COMMAND ${GPU32} --clean ${_d} -- ${CMAKE_COMMAND} -E env ${MPI_ENV} sh -c
+  "set -e; rm -rf '${_d}' && mkdir -p '${_d}' && { ${MPIRUN} 4 '${MPI_GEXE32}' run '${ref}/init/x1.10242.init.nc' '${_d}' --namelist '${ref}/steps/namelist.atmosphere' ${MPI_RG_ARGS} --steps 2 --every 0 --partition '${part}' > '${_d}/run.log' 2>&1 || { tail -60 '${_d}/run.log'; exit 1; }; } && ${Python3_EXECUTABLE} -I '${T}/check_column_budget.py' '${_d}/run.log' --ranks 4 --budget-mib 0 --max-stack 16384")
+cppmpas_gpu_props(gpu_fp32_mpi_dycore_RGP4_report LABELS mpi)
+set_tests_properties(gpu_fp32_mpi_dycore_RGP4_report PROPERTIES PROCESSORS 4 TIMEOUT 1800)
+
+# the delayed runs on the GPU (CPPMPAS_ASYNC_DELAY, as tests/mpi_gpu.cmake's mpi_gpu_dycore_<C>_async_delay): MW on 2
+# ranks and RG on 4, ten steps each against MPAS single's N-rank steps (the float halo buffers read by the host after
+# the pack kernels, filled by the host before the unpack kernels)
+foreach(c MWP2 RGP4)
+  if(c STREQUAL "MWP2")
+    set(ref ${CPPMPAS_REFS_DIR}/mpas842-sgl-mwp-001/MWP2)
+    set(init ${ref}/init/${MPI_INIT_MW})
+    set(part ${ref}/package/${MPI_PART_MW}2)
+    set(n 2)
+    set(opts --scalars ${SCAL_MW})
+    set(nv ${MPI_STEPVARS_MW})
+  else()
+    set(ref ${CPPMPAS_REFS_DIR}/mpas842-sgl-rgp4-001/RGP4)
+    set(init ${ref}/init/x1.10242.init.nc)
+    set(part ${ref}/package/x1.10242.graph.info.part.4)
+    set(n 4)
+    set(opts ${MPI_RG_ARGS})
+    set(nv 165)
+  endif()
+  string(REPLACE ";" " " opts "${opts}")
+  set(dout ${W}/gpu_fp32_mpi_dycore_${c}_delay)
+  add_test(NAME gpu_fp32_mpi_dycore_${c}_async_delay COMMAND ${GPU32} --clean ${dout} -- ${CMAKE_COMMAND} -E env
+    ${MPI_ENV} CPPMPAS_ASYNC_DELAY=20000 sh -c
+    "set -e; rm -rf '${dout}' && mkdir -p '${dout}' && ${MPIRUN} ${n} '${MPI_GEXE32}' run '${init}' '${dout}' --namelist '${ref}/steps/namelist.atmosphere' ${opts} --steps 10 --partition '${part}' && ${Python3_EXECUTABLE} -I '${T}/dycore_compare.py' '${CPPMPAS_MPAS_COMPARE}' '${ref}/steps' '${dout}' '${dout}.json' ${nv}")
+  cppmpas_gpu_props(gpu_fp32_mpi_dycore_${c}_async_delay LABELS mpi)
+  set_tests_properties(gpu_fp32_mpi_dycore_${c}_async_delay PROPERTIES PROCESSORS ${n} TIMEOUT 3600)
+endforeach()

@@ -85,6 +85,11 @@ add_test(NAME unit_fp32_host_libm COMMAND ${PY} ${T}/check_host_libm.py ${EXE32}
 add_executable(test_mesh_scaling_tail_fp32 test_mesh_scaling_tail.cpp)
 target_link_libraries(test_mesh_scaling_tail_fp32 PRIVATE cppmpas_fp32)
 add_test(NAME unit_fp32_mesh_scaling_tail COMMAND test_mesh_scaling_tail_fp32)
+# the owned-cell tails (nCellsSolve % 4 per rank) and Kessler's mesh that the FP32 build accepts: exactly the rank
+# counts, tails and lateral-boundary runs of the single references (core_atmosphere/atm_dycore.hpp)
+add_executable(test_fp32_owned_cells test_fp32_owned_cells.cpp)
+target_link_libraries(test_fp32_owned_cells PRIVATE cppmpas_fp32)
+add_test(NAME unit_fp32_owned_cells COMMAND test_fp32_owned_cells)
 # decimal literals whose double is a float rounding midpoint: real(c) of one would round twice (CPPWRF 492d33c9
 # tools/fp32_double_rounding.py, src mode over src/ and tools/)
 add_test(NAME unit_fp32_double_rounding COMMAND ${PY} ${CMAKE_SOURCE_DIR}/tools/fp32_double_rounding.py
@@ -238,6 +243,20 @@ fp32_set_props(fp32_dycore_run_RG_streams PROPERTIES FIXTURES_SETUP fp32_dycore_
 fp32_add_test(NAME fp32_dycore_RG_streams_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
   ${REF32_RG}/forecast ${W}/fp32_dycore_RG_streams ${W}/fp32_dycore_RG_streams.json 5 702)
 fp32_set_props(fp32_dycore_RG_streams_all PROPERTIES FIXTURES_REQUIRED fp32_dycore_RG_streams)
+# The column work buffer in FP32 (tests/column_budget.cmake's runs for the FP32 build): RG's forecast under
+# CPPMPAS_COLUMN_BUDGET_MIB=4, so WSM6 and its reflectivity, YSU, the GWDO, the scalar transport and the convective
+# diagnostics keep their arrays in the buffer (column_store_for<true>: the InBuffer instantiations, in float) in
+# chunked launches; every stream file against mpas842-sgl-rg-002 and the report (tests/check_column_budget.py). On the
+# CPU the host buffer, on the GPU (gpu_fp32_dycore_RG_budget) the device's
+set(_d ${W}/fp32_dycore_RG_budget)
+add_test(NAME fp32_dycore_RG_budget COMMAND ${CMAKE_COMMAND} -E env CPPMPAS_COLUMN_BUDGET_MIB=4 sh -c
+  "set -e; rm -rf '${_d}' && mkdir -p '${_d}' && { '${EXE32}' run '${INIT32_RG}' '${_d}' --namelist '${REF32_RG}/forecast/namelist.atmosphere' --streams '${REF32_RG}/forecast/streams.atmosphere' --scalars qv,qc,qr,qi,qs,qg --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' > '${_d}/run.log' 2>&1 || { tail -40 '${_d}/run.log'; exit 1; }; } && ${Python3_EXECUTABLE} -I '${T}/streams_compare.py' '${CPPMPAS_MPAS_COMPARE}' '${REF32_RG}/forecast' '${_d}' '${_d}.json' 5 702 && ${Python3_EXECUTABLE} -I '${T}/check_column_budget.py' '${_d}/run.log' --ranks 1 --budget-mib 4")
+set_tests_properties(fp32_dycore_RG_budget PROPERTIES TIMEOUT 1800)
+set(_d ${W}/gpu_fp32_dycore_RG_budget)
+add_test(NAME gpu_fp32_dycore_RG_budget COMMAND ${GPU32} --clean ${_d} -- ${CMAKE_COMMAND} -E env CPPMPAS_COLUMN_BUDGET_MIB=4 sh -c
+  "set -e; rm -rf '${_d}' && mkdir -p '${_d}' && { '${GEXE32}' run '${INIT32_RG}' '${_d}' --namelist '${REF32_RG}/forecast/namelist.atmosphere' --streams '${REF32_RG}/forecast/streams.atmosphere' --scalars qv,qc,qr,qi,qs,qg --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' > '${_d}/run.log' 2>&1 || { tail -40 '${_d}/run.log'; exit 1; }; } && ${Python3_EXECUTABLE} -I '${T}/streams_compare.py' '${CPPMPAS_MPAS_COMPARE}' '${REF32_RG}/forecast' '${_d}' '${_d}.json' 5 702 && ${Python3_EXECUTABLE} -I '${T}/check_column_budget.py' '${_d}/run.log' --ranks 1 --budget-mib 4 --max-stack 16384")
+cppmpas_gpu_props(gpu_fp32_dycore_RG_budget)
+set_tests_properties(gpu_fp32_dycore_RG_budget PROPERTIES TIMEOUT 1800)
 # RGR (mpas842-sgl-rgr-001): RG's forecast restarted from its 01:10 checkpoint to 02:50 (history and diagnostics every
 # 50 min from the restart, a checkpoint at 02:10): every file of the reference's restart/ directory
 set(REF32_RGR ${CPPMPAS_REFS_DIR}/mpas842-sgl-rgr-001/RGR)
@@ -480,6 +499,10 @@ foreach(spec "mesh_density|density|${REF32_RGCP}/init/x1.10242.init.nc|a variabl
   add_test(NAME err_fp32_${name} COMMAND ${ERR32}
     "mkdir -p '${W}' && rm -f '${W}/err_fp32_${name}.nc' && '${Python3_EXECUTABLE}' -I '${T}/fp32_edit_init.py' '${init}' '${W}/err_fp32_${name}.nc' ${mode} && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"${msg}\" '${EXE32}' run '${W}/err_fp32_${name}.nc' '${W}/err_fp32_${name}' --namelist '${REF32_RGCP}/steps/namelist.atmosphere' ${RGCP32_ARGS} --steps 1")
 endforeach()
+# Kessler on SC's mesh cut to 39 levels (SC's single references run 40: the sedimentation loop's 4-lane powf over the
+# levels then ends in a scalar tail of 3, core_atmosphere/atm_dycore.cpp fp32_kessler_mesh_verified)
+add_test(NAME err_fp32_kessler_levels COMMAND ${ERR32}
+  "mkdir -p '${W}' && rm -f '${W}/err_fp32_kessler_levels.nc' && '${Python3_EXECUTABLE}' -I '${T}/fp32_edit_init.py' '${INIT32_SC}' '${W}/err_fp32_kessler_levels.nc' levels 39 && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"Kessler (config_microp_scheme = 'mp_kessler') on a mesh without SC's owned cells % 4, nVertLevels (nCellsSolve 28080, nVertLevels 39, 1 rank\" '${EXE32}' run '${W}/err_fp32_kessler_levels.nc' '${W}/err_fp32_kessler_levels' --namelist '${REF32_SC}/steps/namelist.atmosphere' --scalars qv,qc,qr --steps 1")
 # config_len_disp beyond FLT_MAX (an infinity as the FP32 build's real; MPAS single's real(4) cannot read it)
 add_test(NAME err_fp32_len_disp COMMAND ${ERR32}
   "mkdir -p '${W}' && ${EDIT_NML_S} '${REF32_MW}/steps/namelist.atmosphere' '${W}/err_fp32_len_disp.nml' nhyd_model config_len_disp 1.0e40 && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"namelist option config_len_disp = 1.0e40 has no verified port: not finite\" '${EXE32}' run '${INIT32_MW}' '${W}/err_fp32_len_disp' --namelist '${W}/err_fp32_len_disp.nml' --steps 1 --every 0")
@@ -703,8 +726,12 @@ if(TARGET cppmpas_fp32_cuda)
   # no CUDA math function: no approximate transcendental PTX instruction (ex2 / lg2 / sin / cos / tanh / rsqrt .approx,
   # div.full, which CUDA's expf, powf, tanhf, the intrinsics ... are built from; tests/check_no_approx.py, on the
   # library's PTX); cuobjdump only, no device needed
-  add_test(NAME gpu_no_fp_minmax_fp32 COMMAND ${PY} ${T}/check_no_fp_minmax.py ${CPPMPAS_CUOBJDUMP}
-    $<TARGET_FILE:cppmpas_fp32_cuda> $<TARGET_FILE:cppmpas_fp32_gpu>)
+  # (and cppmpas_fp32_mpi_gpu's, whose CLI is compiled again with CPPMPAS_WITH_MPI)
+  set(_fp32_minmax_bins $<TARGET_FILE:cppmpas_fp32_cuda> $<TARGET_FILE:cppmpas_fp32_gpu>)
+  if(TARGET cppmpas_fp32_mpi_gpu)
+    list(APPEND _fp32_minmax_bins $<TARGET_FILE:cppmpas_fp32_mpi_gpu>)
+  endif()
+  add_test(NAME gpu_no_fp_minmax_fp32 COMMAND ${PY} ${T}/check_no_fp_minmax.py ${CPPMPAS_CUOBJDUMP} ${_fp32_minmax_bins})
   add_test(NAME gpu_no_approx_fp32 COMMAND ${PY} ${T}/check_no_approx.py ${CPPMPAS_CUOBJDUMP}
     $<TARGET_FILE:cppmpas_fp32_cuda>)
   # the host code of cppmpas_fp32_gpu imports no float function of the C library and no libmvec function (as

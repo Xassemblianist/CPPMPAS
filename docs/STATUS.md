@@ -39,7 +39,8 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   L4 (`sm_89`); earlier commits passed on a Tesla T4 (`sm_75`). On `sm_120` the instruction checks and all 96
   MYNN GPU tests (44 FP32, 52 FP64) passed at `058745a`. Refused in the FP32 build (the `err_fp32_*` tests): a
   variable-resolution mesh without mesoscale_reference or with lateral boundaries, a physics suite on a mesh whose
-  owned cells per rank % 4 are 3 (or 0 on one rank) or with other than 55 levels, the scheme-off cases RGXLW .. RGCPXLSM, and the options without a single-precision reference. Accepted without
+  owned cells per rank % 4 are not a tail a single reference runs with that rank count (or with other than 55
+  levels), Kessler off SC's mesh (tail 0, 40 levels), the scheme-off cases RGXLW .. RGCPXLSM, and the options without a single-precision reference. Accepted without
   a single-precision run of exactly that configuration, as in FP64: a verified suite or change on another accepted
   mesh (RGCP on x1.40962), the free clock and time-step options (RGLY, RGXT) and an init file with the GOCART
   aerosols (RGTHAG, RGCPTHAG). See
