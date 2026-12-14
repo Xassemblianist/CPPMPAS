@@ -385,8 +385,10 @@ SurfaceStream make_surface_stream(const std::string& streams_path, const std::st
     throw Error("streams: the 'surface' stream's filename_template '" + s.filename_template +
                 "' has no verified port (a file name without $-tokens)");
   ss.interval = interval_seconds(s.input_interval);
-  if (ss.interval <= 0 || dt_s <= 0 || ss.interval % dt_s != 0)
-    throw Error("streams: a 'surface' input_interval that is not a whole multiple of config_dt has no verified port");
+  // an interval that is not a multiple of dt: the alarm rings at the first step at or after each ring time and the
+  // read takes the latest record before that step's time (RGSSTYE: dt 595 s, the 'surface' stream every 6 h)
+  if (ss.interval <= 0 || dt_s <= 0)
+    throw Error("streams: a 'surface' input_interval that is not positive has no verified port");
   ss.ring = 0;
   for (const auto& f : s.fields) {
     const RegistryVar* rv = find_registry_var(f);
