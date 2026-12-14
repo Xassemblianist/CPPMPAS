@@ -49,7 +49,7 @@ std::string stamp_at(const LbcFields& l, long long s) {
 // holds the record of that time (its xtime); the fields of the stream are lbc_u, lbc_w, lbc_rho, lbc_theta and the
 // active constituents of lbc_scalars (Registry.xml:1194-1198). Values 1..n are the file's; the garbage element keeps
 // the Registry default 0, which is what MPAS's memory holds there (every write to it below is 0).
-void read_lbc(const Mesh& m, LbcFields& l, long long t_s, std::vector<std::string>& warnings) {
+void read_lbc(const Mesh& m, LbcFields& l, long long t_s, std::vector<std::string>& warnings, int level = 2) {
   const std::string stamp = stamp_at(l, t_s);
   const std::string path = l.dir + "/" + expand_filename(l.filename_template, stamp);
   const NcFile f = NcFile::open_read(path);
@@ -59,13 +59,13 @@ void read_lbc(const Mesh& m, LbcFields& l, long long t_s, std::vector<std::strin
     if (xt.substr(0, 19) != stamp)
       throw Error(path + ": its record is '" + xt.substr(0, 19) + "', the lbc_in stream reads " + stamp);
   }
-  read_registry_field(f, m, "lbc_u", l.u[2]);
-  read_registry_field(f, m, "lbc_w", l.w[2]);
-  read_registry_field(f, m, "lbc_rho", l.rho[2]);
-  read_registry_field(f, m, "lbc_theta", l.theta[2]);
+  read_registry_field(f, m, "lbc_u", l.u[level]);
+  read_registry_field(f, m, "lbc_w", l.w[level]);
+  read_registry_field(f, m, "lbc_rho", l.rho[level]);
+  read_registry_field(f, m, "lbc_theta", l.theta[level]);
   const int ns = static_cast<int>(l.scalar_names.size());
   const int nL = m.nVertLevels;
-  auto sc = l.scalars[2].view();
+  auto sc = l.scalars[level].view();
   for (int j = 1; j <= ns; ++j) {
     const std::string name = "lbc_" + l.scalar_names[j - 1];
     // a constituent the file lacks (case 9 writes lbc_qv, lbc_qc, lbc_qr from the GFS first guess) is not read, with
@@ -146,6 +146,26 @@ void check_lbc_physics_supported(const std::string& physics_suite,
   }
   if (scalar_names != s->scalars)
     throw Error("run: config_apply_lbcs = true with other scalars than " + physics_suite + "'s has no verified port");
+}
+
+void check_lbc_reads(const Mesh& m, LbcFields& l, long long steps, long long dt_s) {
+  // the reads of the run (tools/cppmpas.cpp: the first at the start, mpas_atm_core.F:735-748, then one at the start
+  // of every step whose lbc_in alarm rings, :765-781), each into the scratch time level 0 (MPAS's pool has levels 1
+  // and 2 only; level 0 is no field of the run): a file that is missing, holds another time or a field without a
+  // verified read is refused here, before step 0 is written, not at the step that reads it
+  if (l.interval <= 0) throw Error("check_lbc_reads: the lbc_in stream is not set up");
+  if (!l.scalars[0].allocated()) {
+    const FArray<real>& sc = l.scalars[1];
+    l.scalars[0].allocate({sc.extent(0), sc.extent(1), sc.extent(2)}, real(0.0));
+  }
+  std::vector<long long> reads = {lbc_read_time(l, 0, true)};
+  for (long long n = 1; n <= steps; ++n) {
+    const long long now_s = (n - 1) * dt_s;
+    if (lbc_alarm_ringing(l, now_s)) reads.push_back(lbc_read_time(l, now_s, false));
+  }
+  std::vector<std::string> warnings;
+  for (long long t : reads) read_lbc(m, l, t, warnings, 0);
+  for (FArray<real>* a : {l.u, l.w, l.rho, l.theta, l.scalars}) a[0] = FArray<real>();
 }
 
 bool lbc_alarm_ringing(const LbcFields& l, long long now_s) {

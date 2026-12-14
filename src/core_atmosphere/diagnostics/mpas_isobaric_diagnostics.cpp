@@ -22,6 +22,7 @@
 // 10241 and 10242 of x1.10242 in single precision).
 #include <algorithm>
 #include <cstddef>
+#include <initializer_list>
 #include <string>
 
 #include "core/backend.hpp"
@@ -533,6 +534,16 @@ void isobaric_diagnostics_compute(DiagnosticsContext& c) {
   need.meanT_500_300 = c.field_will_be_written("meanT_500_300");
   need_any_diags = need_any_diags || need.meanT_500_300;
   if (need_any_diags) interp_diagnostics(c, need);
+}
+
+// interp_diagnostics' refusal (IS:973-990 after IS:702-716) from the flags isobaric_diagnostics_compute sets
+bool isobaric_reads_unset_temperature(const std::function<bool(const std::string&)>& field_will_be_written) {
+  if (!field_will_be_written("t_isobaric") && !field_will_be_written("meanT_500_300")) return false;
+  if (field_will_be_written("mslp")) return false;
+  for (const char* name : {"relhum", "dewpoint", "temperature"})
+    for (int l = 0; l < 8; ++l)
+      if (field_will_be_written(std::string(name) + "_" + kLevels[l] + "hPa")) return false;
+  return true;
 }
 
 }  // namespace cppmpas::diag

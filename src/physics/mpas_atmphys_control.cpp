@@ -1232,6 +1232,12 @@ void check_physics_on_mesh(const PhysicsConfig& c, bool variable_resolution, rea
     refuse(c.config_radt_cld_scheme, "config_radt_cld_scheme", {"cld_fraction_thompson"});
     refuse(c.config_gwdo_scheme, "config_gwdo_scheme", {"bl_ugwp_gwdo"});
   }
+  // UGWP's tapered drag for dx_p < 13 km (bl_ugwp_run, UG:286-297; mpas_atmphys_driver_ugwp.cpp refuses it in its
+  // column loop): no UGWP reference has a cell that fine (RGUGWP and RGNGW run x1.10242, 240 km). UGWP is refused on a
+  // variable-resolution mesh above, so dx_p is config_len_disp in every cell
+  if (c.config_gwdo_scheme == "bl_ugwp_gwdo" && min_dx < 13000.0)
+    no("config_gwdo_scheme = 'bl_ugwp_gwdo' with a cell whose dx (config_len_disp / meshDensity**0.25) is below 13 km "
+       "(the tapered drag of bl_ugwp_run, UG:286-297)");
   // New Tiedtke's scale factor for dx < dxref = 15 km (MMM-physics cu_ntiedtke.F90:232-234: the log, the cube and
   // scale_fac**0.5, physics/cu_ntiedtke.hpp): no reference has a cell that fine (x5.30210's finest is 48 km). The
   // margin keeps a cell within rounding of 15 km out as well

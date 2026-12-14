@@ -67,6 +67,12 @@ const char* unported_diagnostic_field(const std::string& name);
 // mpas_isobaric_diagnostics.F isobaric_diagnostics_compute (IS:62-...)
 void isobaric_diagnostics_compute(DiagnosticsContext& c);
 
+// t_isobaric / meanT_500_300 written (field_will_be_written) at a time when no temperature_*hPa, relhum_*hPa,
+// dewpoint_*hPa or mslp field is: IS:973-990 then reads the temperature array that only IS:702-716 fill for those
+// fields (uninitialised in MPAS); no port. isobaric_diagnostics_compute refuses it, and the run before it starts for
+// every write time it will have (tools/cppmpas.cpp)
+bool isobaric_reads_unset_temperature(const std::function<bool(const std::string&)>& field_will_be_written);
+
 // mpas_convective_diagnostics.F (CV)
 void convective_diagnostics_setup(DiagnosticsContext& c);    // CV:53-85
 void convective_diagnostics_update(DiagnosticsContext& c);   // CV:99-198

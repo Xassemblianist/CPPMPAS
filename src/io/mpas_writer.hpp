@@ -38,6 +38,12 @@ struct HistoryOptions {
 void write_history(MpasInput& in, const std::string& path, const std::vector<std::string>& fields,
                    const HistoryOptions& opt = {});
 
+// The refusals of write_history before it creates its file, without allocating a field: no field, a field named
+// twice, a field without a port (check_field_writable), a dimension or _FillValue the writer does not handle, an
+// attribute of the input file without a verified port (field_atts), Time without the input's initial_time, a rank
+// count outside 1..9. A run asks it for every write it will make before it starts (tools/cppmpas.cpp)
+void check_history_request(MpasInput& in, const std::vector<std::string>& fields, const HistoryOptions& opt = {});
+
 // A dimension the writer defines in a file (the mesh's, the fixed ones and the input's extra dimensions): a field with
 // another one is refused before a run writes it (check_field_writable)
 bool writer_handles_dim(const Mesh& m, const std::string& d);

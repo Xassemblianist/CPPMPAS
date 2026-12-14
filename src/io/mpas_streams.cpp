@@ -175,14 +175,27 @@ std::vector<StreamSpec> read_streams_file(const std::string& path, const std::st
     if (t.closing || skipping) continue;
     if (!cur) throw Error("streams: <" + t.name + "> outside a stream in " + path);
     if (cur->immutable) throw Error("streams: immutable stream '" + cur->name + "' lists fields");
+    // xml_stream_parser.c:1728-1775 hands every <var>, <var_array> and <file> entry to MPAS_stream_mgr_add_field,
+    // which looks the name up among the block's fields (mpas_pool_get_field_info on allFields,
+    // mpas_stream_manager.F:883-889): gen_inc.c adds a var_array there under its own name only (:1634), never its
+    // constituents, so a constituent named alone (<var name="qv"/>, <var name="sul"/>) is 'Requested field ... not
+    // available' and the stream file is rejected (:1757-1761, status 1). The tag does not matter (<var
+    // name="scalars"/> is the var_array)
+    auto add_field = [&](const std::string& f) {
+      if (const RegistryVar* rv = find_registry_var(f); rv && !rv->array.empty())
+        throw Error("streams: field '" + f + "' of stream '" + cur->name + "' is a constituent of the var_array '" +
+                    rv->array + "': MPAS's stream manager has no field of that name ('Requested field " + f +
+                    " not available', mpas_stream_manager.F:883-889) and rejects the streams file");
+      cur->fields.push_back(f);
+    };
     if (t.name == "var" || t.name == "var_array") {
       if (t.attrs.size() != 1 || !t.attrs.count("name"))
         throw Error("streams: <" + t.name + "> of stream '" + cur->name + "' needs exactly a name");
-      cur->fields.push_back(t.attrs.at("name"));
+      add_field(t.attrs.at("name"));
     } else if (t.name == "file") {
       if (t.attrs.size() != 1 || !t.attrs.count("name"))
         throw Error("streams: <file> of stream '" + cur->name + "' needs exactly a name");
-      for (auto& f : read_field_list(dir + "/" + t.attrs.at("name"))) cur->fields.push_back(f);
+      for (auto& f : read_field_list(dir + "/" + t.attrs.at("name"))) add_field(f);
     } else {
       throw Error("streams: <" + t.name + "> in stream '" + cur->name + "' has no verified port");
     }
@@ -344,8 +357,8 @@ StreamManager make_stream_manager(const std::vector<StreamSpec>& specs, const Ac
       if (!rv) {
         // a var_array: its constituents (Registry.xml:1701-1748: the scalars the packages activate)
         if (f != "scalars") {
-          // the other var_arrays (aerosols, scalars_tend, lbc_scalars, scalars_amb): their constituents are refused
-          // by name too unless a port of the run holds them (io/mpas_reader.hpp check_field_writable)
+          // the other var_arrays (aerosols, scalars_tend, lbc_scalars, scalars_amb), which MPAS accepts (their
+          // constituents named alone it rejects, read_streams_file): no reference stream writes one
           for (const auto& v : registry_vars())
             if (v.array == f)
               throw Error("streams: the var_array '" + f + "' of stream '" + s.name +

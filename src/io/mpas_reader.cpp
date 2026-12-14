@@ -486,6 +486,21 @@ std::vector<std::string> handled_init_fields() {
 
 namespace {
 
+// the pool fields outside MPAS's default streams that a run writes: those a reference's custom stream writes
+// (MYNN's TKE budget dqke, qbuoy, qdiss, qshear, qwt: the RGMY* history streams, cppmpas-data ci/cases.py
+// MYNN_HISTORY_FIELDS; MYNN's other history fields are in the restart stream), the UGWP orographic statistics (the
+// values the run reads from the file the init's ugwp_oro_data stream writes: RGUGWP, RGNGW), and the others CPPMPAS
+// 1.1.0 wrote (port_pool_field, without tend_u_phys and dtheta_dt_mp, now refused as diagnostics without a port). No
+// other pool field is written: the pool registration (physics_register_pool_fields) holds more (Noah-MP's
+// output_noahmp, CAM's aerosols, the NGW indices, east / north), which no reference stream writes
+const std::set<std::string> kPoolFieldsOutsideDefaultStreams = {
+    "cldfrac", "conls", "conss", "coszr", "dqke", "exch_h", "kzh", "kzm", "kzq", "lwcf", "lwdnb", "lwdnbc", "lwdnt",
+    "lwdntc", "lwupb", "lwupbc", "lwupt", "lwuptc", "m_hybi", "m_ps", "oa1ls", "oa1ss", "oa2ls", "oa2ss", "oa3ls",
+    "oa3ss", "oa4ls", "oa4ss", "ol1ls", "ol1ss", "ol2ls", "ol2ss", "ol3ls", "ol3ss", "ol4ls", "ol4ss", "plrad",
+    "q2mxy", "qbuoy", "qdiss", "qshear", "qwt", "refl10cm", "rre_cloud", "rre_ice", "rre_snow", "rublten_Edge",
+    "rucuten_Edge", "swcf", "swddif", "swddir", "swddni", "swdnb", "swdnbc", "swdnt", "swdntc", "swupb", "swupbc",
+    "swupt", "swuptc", "t2mxy", "taod5502d", "taod5503d", "var2dls", "var2dss"};
+
 // a variable of MPAS's default input, restart, output or diagnostics stream (io/registry.hpp)
 bool in_default_streams(const std::string& name) {
   static const std::set<std::string> s = [] {
@@ -618,14 +633,35 @@ FieldRef field_ref_impl(MpasInput& in, const std::string& name, bool allocate) {
 FieldRef field_ref(MpasInput& in, const std::string& name) { return field_ref_impl(in, name, true); }
 
 void check_field_writable(MpasInput& in, const std::string& name) {
-  (void)field_ref_impl(in, name, false);
+  const FieldRef r = field_ref_impl(in, name, false);
   // a dimension the writer does not define (ngw_input's lat and days: LATS, DAYS, ABSMF, read from the
   // ugwp_ngw_in stream's file by ugwp_physics_init): refused here, not when the file is written
-  if (const RegistryVar* rv = find_registry_var(name))
+  const RegistryVar* rv = find_registry_var(name);
+  if (rv)
     for (const auto& d : rv->space_dims())
       if (!writer_handles_dim(in.mesh, d))
         throw Error("variable '" + name + "' has the dimension '" + d +
                     "', which CPPMPAS writes in no file: writing it has no verified port");
+  // a field the pools hold (a port allocated it before the run, physics_register_pool_fields) outside MPAS's default
+  // streams, which the stream runs compare variable by variable: written only when it is one of
+  // kPoolFieldsOutsideDefaultStreams. The others (Noah-MP's output_noahmp, CAM's aerosols, the NGW indices, east /
+  // north, ...) no reference stream writes: MPAS's value is that of the port, but no case compares it
+  if (rv && !in_default_streams(name) && !kPoolFieldsOutsideDefaultStreams.count(name)) {
+    const auto ir = in.pools.r.find(name);
+    const auto ii = in.pools.i.find(name);
+    const auto ic = in.pools.c.find(name);
+    const bool pool = (r.r && ir != in.pools.r.end() && r.r == &ir->second) ||
+                      (r.i && ii != in.pools.i.end() && r.i == &ii->second) ||
+                      (r.c && ic != in.pools.c.end() && r.c == &ic->second);
+    if (pool && !rv->array.empty())
+      throw Error("variable '" + name + "' is a constituent of the var_array " + rv->array +
+                  " (MPAS's streams write it only through <var_array name=\"" + rv->array +
+                  "\"/>), which no reference stream writes: writing it has no verified port");
+    if (pool)
+      throw Error("variable '" + name + "' (var_struct " + rv->var_struct +
+                  ") is held by a port of this run but is in none of MPAS's default streams and no reference stream "
+                  "writes it (no case compares it with MPAS's output): writing it has no verified port");
+  }
 }
 
 void read_registry_field(const NcFile& f, const Mesh& m, const std::string& name, FArray<real>& a) {
@@ -721,11 +757,26 @@ namespace {
 // read_input_pools / read_restart_pools: the pool fields of one stream (stream_vars) with the skip test
 template <class Skip>
 void read_stream_pools(const std::string& path, MpasInput& in, const ActivePackages& packages,
-                       const std::map<std::string, int>& dims, const std::vector<std::string>& stream_vars,
-                       const Skip& skip) {
+                       const std::map<std::string, int>& dims, const std::string& stream,
+                       const std::vector<std::string>& stream_vars, const Skip& skip) {
   const NcFile f = NcFile::open_read(path);
   const Mesh& m = in.mesh;
   RegistryPools& p = in.pools;
+  // mpas_bootstrapping.F:563-643 (mpas_bootstrap_framework_phase1, before any field is read): every dimension of
+  // every active field of an active input stream must be a dimension of the stream's file, or MPAS stops
+  // (MPAS_LOG_CRIT). A field the file lacks is then read with a warning and keeps its default (below); a dimension the
+  // file lacks never reaches that point
+  for (const auto& n : stream_vars) {
+    if (n == "scalars") continue;  // the var_array's dimensions (nVertLevels, nCells) are the mesh's
+    const RegistryVar& rv = registry_var(n);
+    if (!packages.active(rv)) continue;
+    for (const auto& d : rv.space_dims())
+      if (!f.has_dim(d))
+        throw Error("At least one fields to be read from the '" + stream + "' stream is dimensioned by '" + d +
+                    "', but the '" + d + "' dimension is not defined in the file " + path +
+                    ". Please check the input file(s) to be read by the '" + stream +
+                    "' input stream. (mpas_bootstrapping.F:629-640, MPAS_LOG_CRIT)");
+  }
   p.packages = packages;
   p.set_mesh_dims(m);
   for (const auto& [d, n] : dims) p.dims[d] = n;
@@ -747,19 +798,23 @@ void read_stream_pools(const std::string& path, MpasInput& in, const ActivePacka
     if ((rv.var_struct == "mesh" && n != "qv_init" && !noahmp_mesh) || rv.var_struct == "state") continue;
     if (!packages.active(rv)) continue;  // "deactivated due to packages"
     if (!f.has_var(n)) {  // as for a scalar above
+      // a restart: a field of the restart stream the file lacks keeps its Registry default
+      // (mpas_block_creator.F:1634-1680); with the default of a category such as isltyp, ivgtyp (0)
+      // or isnowxy (-9999) the restart's first physics step indexes the land-surface tables out of bounds (the
+      // range checks of lsminit / noahmp_init run on a cold start only). Every restart file MPAS writes holds all
+      // the active fields of its restart stream: a file without one has no verified port
+      if (stream == "restart")
+        throw Error(f.path() + ": the restart stream reads " + n + ", which the file lacks (MPAS keeps its Registry "
+                    "default, which a category index such as isltyp, ivgtyp or isnowxy reads out of bounds): no "
+                    "verified port");
       in.warnings.push_back(std::string("Variable ") + n + " not in input file.");
       // MPAS allocated the field with its package (its Registry default, mpas_block_creator.F:1634-1680) and the
-      // read leaves it so; the streams that write it write that default (Noah-MP's soilcomp and soilcl1-4 in the
-      // restart stream of a cold start whose init file lacks them, config_noahmp_iopt_soil = 1 reading neither).
-      // A field with a dimension the pools do not define yet stays unallocated (a port allocates it, or a stream
-      // that names it is refused)
-      bool dims_known = true;
-      for (const auto& d : rv.space_dims()) dims_known = dims_known && p.dims.count(d) != 0;
-      if (dims_known) {
-        if (rv.type == "real") (void)p.R(n);
-        else if (rv.type == "integer") (void)p.I(n);
-        else (void)p.C(n);
-      }
+      // read leaves it so; the streams that write it write that default (Noah-MP's soilcomp and soilcl1-4 of a cold
+      // start whose init file lacks them but has nSoilComps, config_noahmp_iopt_soil = 1 reading neither). Its
+      // dimensions are the file's (checked above)
+      if (rv.type == "real") (void)p.R(n);
+      else if (rv.type == "integer") (void)p.I(n);
+      else (void)p.C(n);
       continue;
     }
     const VarInfo vi = f.var(n);
@@ -818,7 +873,7 @@ void read_stream_pools(const std::string& path, MpasInput& in, const ActivePacka
 void read_input_pools(const std::string& path, MpasInput& in, const ActivePackages& packages,
                       const std::map<std::string, int>& dims) {
   const std::vector<std::string> handled = handled_init_fields();
-  read_stream_pools(path, in, packages, dims, input_stream_vars(), [&](const std::string& n) {
+  read_stream_pools(path, in, packages, dims, "input", input_stream_vars(), [&](const std::string& n) {
     return std::find(handled.begin(), handled.end(), n) != handled.end();
   });
 }
@@ -826,7 +881,7 @@ void read_input_pools(const std::string& path, MpasInput& in, const ActivePackag
 void read_restart_pools(const std::string& path, MpasInput& in, const ActivePackages& packages,
                         const std::map<std::string, int>& dims, const std::vector<std::string>& held) {
   const std::vector<std::string> done = in.source.vars_read;  // what read_mpas_restart read (mesh, state, diag)
-  read_stream_pools(path, in, packages, dims, restart_stream_vars(), [&](const std::string& n) {
+  read_stream_pools(path, in, packages, dims, "restart", restart_stream_vars(), [&](const std::string& n) {
     return std::find(done.begin(), done.end(), n) != done.end() ||
            std::find(held.begin(), held.end(), n) != held.end();
   });
