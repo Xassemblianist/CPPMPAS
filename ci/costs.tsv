@@ -907,3 +907,15 @@ dycore_run_RGYE	120
 dycore_run_long_RGYE_forecast	3300
 dycore_run_long_RGYE_restart	600
 dycore_RGYE_forecast_all	250
+dycore_run_RGCAMYE	120
+dycore_run_long_RGCAMYE_forecast	3300
+dycore_run_long_RGCAMYE_restart	600
+dycore_RGCAMYE_forecast_all	250
+fp32_dycore_run_RGYE	120
+fp32_dycore_run_long_RGYE	3600
+fp32_dycore_run_RGYE_restart	700
+fp32_dycore_RGYE_streams_all	250
+fp32_dycore_run_RGCPYE	250
+fp32_dycore_run_long_RGCPYE	8000
+fp32_dycore_run_RGCPYE_restart	1500
+fp32_dycore_RGCPYE_streams_all	250

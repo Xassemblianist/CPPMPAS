@@ -625,7 +625,11 @@ cppmpas_fp32_rg_case(RGCAM mpas842-sgl-rgcam-002 ${_s} 165 20 2464 ${_r} 9 1128 
 # across the year end. RGCAMYE: the CAM radiation (its ozone, aerosol and CO2 year wraps; xtime_s modulo one day at
 # 24:00 and 48:00)
 set(_ye restart.2024-12-31_18.00.00.nc)
+cppmpas_fp32_rg_case(RGYE mpas842-sgl-rgye-001 ${_s} 165 26 2941 ${_ye} 3 504 14400)
 cppmpas_fp32_rg_case(RGCAMYE mpas842-sgl-rgcamye-001 ${_s} 165 26 2941 ${_ye} 3 504 14400)
+# RGCPYE: convection_permitting (Thompson's tables of the reference)
+cppmpas_fp32_rg_case(RGCPYE mpas842-sgl-rgcpye-001 qv,qc,qr,qi,qs,qg,ni,nr 187 26 2998 ${_ye} 3 547 14400
+  ARGS --thompson '@REF@/tables')
 # The single changes of convection_permitting on RGCP24's package (cppmpas-data ci/rgcpsc, two cases per release):
 # steps 0-10, the 24 h forecast (19 files) and the restart run from the 12:10 checkpoint (7 files); RGCPTHA with the
 # aerosol scalars nc, nifa, nwfa (220 step variables)
