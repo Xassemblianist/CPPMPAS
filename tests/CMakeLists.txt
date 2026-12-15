@@ -3170,13 +3170,16 @@ cppmpas_rg_option(RGCAMYE mpas842-dbl-rgcamye-001 26 2941 RESTART ${_ye} RFILES 
 cppmpas_rg_option(RGCPYE mpas842-dbl-rgcpye-001 26 2998 RESTART ${_ye} RFILES 3 RVARS 547 TIMEOUT 14400 THOMPSON
   SCALARS ${RGCP_SCALARS} STEPVARS 187)
 # RGCPNMPYE: RGCPYE with Noah-MP (physics/mpas_atmphys_driver_lsm_noahmp.cpp: the year length 366 then 365;
-# noahmp/noahmp_water.hpp: the phenology's months 12 and 1 north and south of the equator)
+# noahmp/noahmp_water.hpp: the phenology's months 12 and 1 north of the equator; the south's wrap in June and July is
+# refused)
 cppmpas_rg_option(RGCPNMPYE mpas842-dbl-rgcpnmpye-001 26 3063 RESTART ${_ye} RFILES 3 RVARS 612 TIMEOUT 14400 THOMPSON
   SCALARS ${RGCP_SCALARS} STEPVARS 187)
 # RGSSTYE: RGSST's package with config_dt = 595 s for 2_00:15:40 (292 steps; history every 73 steps, diagnostics at the
 # first step after every 3 h, the 'surface' stream every 6 h from the reference's sfc/ file): the deep-soil update's
 # end of the year at 2024-12-31_23:55:50 with two days accumulated (physics/mpas_atmphys_update_surface.cpp), in the
-# forecast and in the restart run from the checkpoint at 2024-12-31_00:17:45 (its accumulators read back; 11 files)
+# forecast and in the restart run from the checkpoint at 2024-12-31_00:17:45 (its accumulators read back; 11 files).
+# tyear_mean, tyear_accum and ndays_accum are restart-stream fields only: the restart run's checkpoint at its end
+# (2025-01-01_00:15:40) holds the end of the year's values, the forecast's only checkpoint is before it
 set(REF_RGSSTYE ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgsstye-001/RGSSTYE)
 cppmpas_rg_option(RGSSTYE mpas842-dbl-rgsstye-001 23 2644 RESTART restart.2024-12-31_00.17.45.nc RFILES 11 RVARS 1336
   TIMEOUT 14400 ARGS --sfc-dir '@REF@/sfc' STEPARGS --sfc-streams '@REF@/steps/streams.atmosphere')

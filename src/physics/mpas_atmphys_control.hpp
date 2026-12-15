@@ -112,5 +112,8 @@ std::string noahmp_options_refused(const NoahmpIopt& o);
 void check_soundings_configuration(const PhysicsConfig& c, int nranks = 1);
 // true when every config_noahmp_iopt_* option has its Registry default
 bool noahmp_iopt_defaults(const NoahmpIopt& o);
+// The year-end reference whose physics configuration c is (RGYE, RGCAMYE, RGSSTYE, RGCPYE, RGCPNMPYE), or "" (the
+// run refuses the other configurations on dates the year-end references cover: tools/cppmpas.cpp)
+std::string year_end_set(const PhysicsConfig& c);
 
 }  // namespace cppmpas::phys

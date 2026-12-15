@@ -4,20 +4,22 @@ The dates below are milestone commit dates.
 
 ## Unreleased (1.2)
 
-- **The physics across the year end.** Physics runs over December and January are verified by the year-end
-  references (RG's analysis staged at 2024-12-30, a leap year's day 365, into January 1 2025): RGYE
-  (`mesoscale_reference`), RGCPYE (`convection_permitting`), RGCPNMPYE (Noah-MP), RGCAMYE (the CAM radiation),
-  RGSSTYE (the SST, diurnal SST and deep-soil updates with `config_dt = 595` s, so that the deep-soil update takes its
-  end-of-year branch) and RGOVLELYE (the latitude-varying decorrelation length on January 1), FP64 and FP32, each
-  with a restart run across the year end. They cover the monthly climatologies' December-January interpolation, the
-  ozone, aerosol and CO2 climatologies' year wrap and leap day, Noah-MP's year length and phenology months (also
-  the southern June-July wrap), the landuse season of an autumn cold start and the surface update file across the
-  year. The December 14 .. January 17 refusal is gone, and so is CAM's refusal past one day (RGCAMYE runs 49 h). A
-  'surface' stream whose interval is not a multiple of `config_dt` is accepted (RGSSTYE). Newly refused, with no
-  reference: a physics run that reaches a year divisible by 100, a run from a leap year into February 16 or later
-  of the next year (MPAS's `get_julgmt` keeps the leap February), and the deep-soil end of the year before any end
-  of a day since a cold start or a checkpoint with `ndays_accum = 0` (MPAS divides 0 by 0). The non-stationary
-  drag's day check takes the least and the largest day of a run across the year end.
+- **The physics across the year end.** The year-end references (RG's analysis staged at 2024-12-30, a leap year's
+  day 365, into January 1 2025, each with a restart run across the year end; FP64 and FP32) verify five
+  configurations across December 14 .. January 17: RGYE (`mesoscale_reference`), RGCPYE (`convection_permitting`),
+  RGCPNMPYE (with Noah-MP's defaults), RGCAMYE (the CAM radiation, also past one day) and RGSSTYE (the SST, diurnal
+  SST and deep-soil updates with `config_dt = 595` s, the deep-soil end of the year). They cover the monthly
+  climatologies' December-January interpolation, the ozone, aerosol and CO2 climatologies' year wrap and leap day,
+  Noah-MP's year length and northern phenology months, the landuse season of an autumn cold start and the surface
+  update file across the year. RGOVLELYE (FP64, no restart) verifies the latitude-varying decorrelation length with
+  the `exponential` overlap on January 1. Every other configuration (another option or scheme change, several ranks,
+  a limited area, UGWP's non-stationary drag, ...) stays refused across December 14 .. January 17. A 'surface'
+  stream whose interval is not a multiple of `config_dt` is accepted (RGSSTYE); CAM past one day is accepted for a
+  `config_dt` of whole minutes. Newly refused, with no reference: a physics run that reaches a year divisible by 100,
+  a run from a leap year into February 16 or later of the next year (MPAS's `get_julgmt` keeps the leap February),
+  Noah-MP (dveg 1, 3, 4) from June 16 to July 17 (the southern phenology wrap), the latitude-varying decorrelation
+  length with `exponential_random` on days 1 .. 181, CAM outside its CO2 years 1869 .. 2100, the deep-soil end of the
+  year in a common year or before any end of a day since a cold start or a checkpoint with `ndays_accum = 0`.
 - **Refusals of the accepted-path review.** Configurations that no reference runs and that 1.1.0 accepted are now
   refused before a run writes anything: custom output fields of the physics pools outside MPAS's default streams
   that no port holds, `persistence="scratch"` variables, l_diags diagnostics at a `--write-at` step without

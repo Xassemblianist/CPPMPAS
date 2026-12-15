@@ -481,7 +481,7 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   clock and time-step options with a change: `config_dt`, the start and stop times, `config_run_duration` and
   `config_len_disp` (RGDEF, RGDT, RGLY and RGXT verify other values with the suites) are accepted with any verified
   change; the physics' `xtime_s` is MPAS's seconds since the start modulo one day (RGXT: dt 588 s past 24 h; RGCAMYE:
-  the CAM absorptivities zeroed again at 24:00 and 48:00).
+  CAM past one day with `config_dt` = 600 s; refused for a `config_dt` that is not whole minutes).
 - **CPU suites.** With the Intel `libmvec` preload, run `ctest -LE long` and `ctest -L long` for the short and
   long suites, respectively. The CPU build skips the GPU tests. At `058745a`, the CPU workflow (runs 47775619863
   and 47775638822, one plan in two parts) passed all 5,307 CPU tests (3,009 short, 2,298 long), FP64 and FP32, the

@@ -941,3 +941,4 @@ dycore_run_long_RGSSTYE_forecast	3190
 dycore_run_long_RGSSTYE_restart	1110
 dycore_RGSSTYE_forecast_all	250
 dycore_RGSSTYE_restart_all	150
+dycore_RGOVLELYE_forecast_all	100

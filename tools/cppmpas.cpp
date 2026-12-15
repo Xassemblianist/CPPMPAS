@@ -117,6 +117,8 @@
 #include "io/registry.hpp"
 #include "physics/mpas_atmphys_driver.hpp"
 #include "physics/mpas_atmphys_update_surface.hpp"
+#include "physics/cam/cam_tables.hpp"
+#include "physics/mpas_atmphys_control.hpp"
 #include "core_atmosphere/diagnostics/mpas_atm_diagnostics.hpp"
 
 using namespace cppmpas;
@@ -888,6 +890,8 @@ int run(int argc, char** argv) {
     // (DT:61-62, data statement), so once monthly_interp_to_date has seen a leap year the middles of March ..
     // December of a later year are a day late (the interval of February and March from February 16). The run's
     // times from the start to the last physics step, sampled once a day
+    const std::string ye_set = physics ? phys::year_end_set(pr.cfg) : "";
+    const bool cam_rad = physics && (pr.cfg.config_radt_lw_scheme == "cam_lw" || pr.cfg.config_radt_sw_scheme == "cam_sw");
     if (physics) {
       const long long last = std::max<long long>(a.steps - 1, 0) * step_s;
       bool leap_seen = false;
@@ -902,9 +906,43 @@ int run(int argc, char** argv) {
         else if (leap_seen && (month > 2 || (month == 2 && day >= 16)))
           throw Error("run: a physics run that reaches " + ts +
                       " after a leap year (get_julgmt's saved February in monthly_interp_to_date) has no verified port");
+        // December 14 .. January 17 (the climatologies' December-January interpolation and year wrap; the window of
+        // 1.1): only the configurations a year-end reference runs, on one rank without lateral boundaries
+        // (phys::year_end_set: RGYE, RGCPYE, RGCPNMPYE, RGCAMYE, RGSSTYE; their restarts included)
+        if (((month == 12 && day >= 14) || (month == 1 && day <= 17)) &&
+            (ye_set.empty() || par::size() != 1 || cfg.config_apply_lbcs))
+          throw Error("run: a physics run that reaches " + ts + " (December 14 .. January 17) in a configuration no "
+                      "year-end reference runs (RGYE, RGCPYE, RGCPNMPYE, RGCAMYE, RGSSTYE: one rank, global mesh) "
+                      "has no verified port");
+        // Noah-MP's phenology south of the equator wraps its months 12 and 1 from June 16 to July 17
+        // (PhenologyMainMod.F90:73-87: dveg 1, 3, 4); RGCPNMPYE takes the wrap in the north only
+        if (pr.cfg.config_lsm_scheme == "sf_noahmp" &&
+            (pr.cfg.noahmp.dveg == 1 || pr.cfg.noahmp.dveg == 3 || pr.cfg.noahmp.dveg == 4) &&
+            ((month == 6 && day >= 16) || (month == 7 && day <= 17)))
+          throw Error("run: config_lsm_scheme = 'sf_noahmp' in a run that reaches " + ts +
+                      " (June 16 .. July 17: the southern phenology's months 12 and 1) has no verified port");
+        // the latitude-varying decorrelation length's juldat <= 181 (RL:858-862, RS:912-916): RGOVLELYE runs it with
+        // the 'exponential' overlap only (January 1 2025)
+        if (pr.cfg.config_radt_cld_dcorrlen == "latitude_varying" && pr.cfg.config_radt_cld_overlap != "exponential" &&
+            day_of_year(ts) <= 181)
+          throw Error("run: config_radt_cld_dcorrlen = 'latitude_varying' with config_radt_cld_overlap = '" +
+                      pr.cfg.config_radt_cld_overlap + "' in a run that reaches " + ts +
+                      " (day of the year <= 181) has no verified port");
+        // CAM's CO2 of the year and the next (RC:418-427, CS:310-344: 1869 .. 2101)
+        if (cam_rad && (year < phys::cam::yrdata[0] || year + 1 > phys::cam::yrdata[phys::cam::cyr - 1]))
+          throw Error("run: the CAM radiation in a run that reaches " + ts +
+                      " (CO2 data of 1869 .. 2101 for the year and the next) has no verified port");
         if (t == last) break;
       }
     }
+    // CAM past one day: xtime_s is the seconds since the start modulo one day (mpas_atm_core.F:1027-1029). RGCAMYE
+    // runs CAM to 49 h with dt = 600 s: the hour angle's xtime (xtime_s / 60, whole minutes for a dt of whole
+    // minutes) gives the same fmod(xtime + radt / 2, 1440) with and without the modulo, and the absorptivities zeroed
+    // at 24:00 and 48:00 (RL:549-570, RS:651-674) are recomputed on that step (config_camrad_abs_update = '06:00:00',
+    // an alarm at the start: doabsems). With a dt that is not whole minutes no CAM reference runs past one day
+    if (cam_rad && (a.steps - 1) * step_s >= 86400 && step_s % 60 != 0)
+      throw Error("run: the CAM radiation with a step one day or more after the start and a config_dt that is not a "
+                  "whole number of minutes has no verified port");
     // the deep-soil end of the year divides tyear_accum by ndays_accum (US:554-561): 0 / 0 when no end of a day came
     // before it since a cold start (ndays_accum = 0, mpas_atmphys_init.F:383-394) or since a checkpoint with
     // ndays_accum = 0 in a cell (MPAS writes NaN; RGSSTYE reaches it with two days accumulated, in the forecast and
@@ -929,6 +967,10 @@ int run(int argc, char** argv) {
           throw Error("run: config_deepsoiltemp_update = true with the end of the year at " + ts +
                       " before any end of a day since a cold start or a checkpoint with ndays_accum = 0 (tyear_accum / "
                       "ndays_accum: 0 / 0) has no verified port");
+        // the end of a common year (yrday = 365, US:510-514): RGSSTYE's is the end of the leap year 2024
+        if (kind == 2 && !is_leap_year(std::stoi(ts.substr(0, 4))))
+          throw Error("run: config_deepsoiltemp_update = true with the end of the year at " + ts +
+                      " in a common year (yrday = 365) has no verified port");
         if (kind != 0) zero = kind == 2;
       }
     }

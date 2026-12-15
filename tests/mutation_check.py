@@ -4343,5 +4343,40 @@ MUTATIONS += [
      "  if (ss.interval <= 0 || dt_s <= 0 || ss.interval % dt_s != 0)\n", ["dycore_run_RGSSTYE"]),
 ]
 
+# the review of the year end: the window of December 14 .. January 17 is back for every configuration no year-end
+# reference runs (phys::year_end_set, one rank, no lateral boundaries); 1361's j_min only mattered across a year end,
+# where every non-UGWP-free run is now refused first; the date branches the year-end references take, each made to
+# fail its reference (rule 4), and the refusals of the review
+RETIRED[1361] = ("unreachable: a run across a year end with config_ngw_scheme is refused by the December 14 .. "
+                 "January 17 window first (err_year_end_ngw); within a year the julian day grows with the step")
+MUTATIONS += [
+    ("tools/cppmpas.cpp", "            (ye_set.empty() || par::size() != 1 || cfg.config_apply_lbcs))\n",
+     "            (false))\n", ["err_year_end_ngw"]),
+    ("src/physics/mpas_atmphys_control.cpp", "  if (mr && rrtmg && noah && sst) return \"RGSSTYE\";\n", "",
+     ["dycore_run_long_RGSSTYE_forecast"]),
+    ("tools/cppmpas.cpp", "        j_max = std::max(j_max, j);\n", "", ["err_ngw_days_last"]),
+    ("tools/cppmpas.cpp", "            ((month == 6 && day >= 16) || (month == 7 && day <= 17)))\n", "            (false))\n",
+     ["err_noahmp_june"]),
+    ("tools/cppmpas.cpp", "            day_of_year(ts) <= 181)\n", "            day_of_year(ts) <= 0)\n", ["err_dcorrlen_january"]),
+    ("tools/cppmpas.cpp", "        if (cam_rad && (year < phys::cam::yrdata[0] ||", "        if (false && (year < phys::cam::yrdata[0] ||",
+     ["err_cam_co2_year"]),
+    ("tools/cppmpas.cpp", "    if (cam_rad && (a.steps - 1) * step_s >= 86400 && step_s % 60 != 0)\n", "    if (false)\n",
+     ["err_cam_past_day_dt"]),
+    ("tools/cppmpas.cpp", "        if (kind == 2 && !is_leap_year(std::stoi(ts.substr(0, 4))))\n", "        if (false)\n",
+     ["err_deepsoil_common_year"]),
+    # the date branches of the year-end references (each its reference's compare)
+    ("src/physics/mpas_atmphys_landuse.cpp", "          month1 = 12;\n          month2 = 1;\n",
+     "          month1 = 1;\n          month2 = 12;\n", ["dycore_RGYE_forecast_all"]),
+    ("src/physics/mpas_atmphys_radiation.cpp", "  if (ijul == 0) ijul = 365;\n", "", ["dycore_RGYE_forecast_all"]),
+    ("src/physics/mpas_atmphys_landuse.cpp", "    if (julday < 105 || julday >= 288) isn = 2;",
+     "    if (julday < 105) isn = 2;", ["dycore_RGYE_forecast_all"]),
+    ("src/physics/noahmp/noahmp_water.hpp", "      if (IntpMonth2 > 12) IntpMonth2 = 1;",
+     "      if (IntpMonth2 > 12) IntpMonth2 = 12;", ["dycore_RGCPNMPYE_forecast_all"]),
+    ("src/physics/rrtmg/kissvec.hpp", "juldat > 181 ?", "juldat > 0 ?", ["dycore_RGOVLELYE_forecast_all"]),
+    ("src/physics/mpas_atmphys_radiation_cam.cpp", "\n  if (IJUL == 0) IJUL = 365;", "\n", ["dycore_RGCAMYE_forecast_all"]),
+    ("src/physics/mpas_atmphys_update_surface.cpp", "      if (kind == 2) {  // US:554-561: the end of the year",
+     "      if (false) {  // US:554-561: the end of the year", ["dycore_RGSSTYE_restart_all"]),
+]
+
 if __name__ == "__main__":
     raise SystemExit(main())

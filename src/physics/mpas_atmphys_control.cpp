@@ -1255,4 +1255,43 @@ void check_physics_on_mesh(const PhysicsConfig& c, bool variable_resolution, rea
        "scale-aware mass flux's dxsa, BS:5130)");
 }
 
+// The configurations the year-end references run (cppmpas-data ci/rgye, ci/rgsstye: RG's package from 2024-12-30
+// across December 31 into January 1 2025, a restart run across the year end): mesoscale_reference (RGYE), with the
+// CAM radiation (RGCAMYE) or with RGSST's surface updates (RGSSTYE), convection_permitting (RGCPYE) and with Noah-MP's
+// Registry defaults (RGCPNMPYE), each with every other physics option at its default. The case's name, or "" for any
+// other configuration
+std::string year_end_set(const PhysicsConfig& c) {
+  const bool mr = c.config_physics_suite == "mesoscale_reference", cp = c.config_physics_suite == "convection_permitting";
+  if (!mr && !cp) return "";
+  const bool rrtmg = c.config_radt_lw_scheme == "rrtmg_lw" && c.config_radt_sw_scheme == "rrtmg_sw";
+  const bool cam = c.config_radt_lw_scheme == "cam_lw" && c.config_radt_sw_scheme == "cam_sw";
+  const bool noah = c.config_lsm_scheme == "sf_noah";
+  const bool nmp = c.config_lsm_scheme == "sf_noahmp" && noahmp_iopt_defaults(c.noahmp) && !c.config_urban_physics;
+  const bool s1 = c.config_sst_update, s2 = c.config_sstdiurn_update, s3 = c.config_deepsoiltemp_update;
+  const bool sst = s1 && s2 && s3, nosst = !s1 && !s2 && !s3;
+  const bool schemes = mr ? c.config_microp_scheme == "mp_wsm6" && c.config_convection_scheme == "cu_ntiedtke" &&
+                                c.config_pbl_scheme == "bl_ysu" && c.config_sfclayer_scheme == "sf_monin_obukhov_rev"
+                          : c.config_microp_scheme == "mp_thompson" && c.config_convection_scheme == "cu_grell_freitas" &&
+                                c.config_pbl_scheme == "bl_mynn" && c.config_sfclayer_scheme == "sf_mynn";
+  const bool options =
+      schemes && c.config_gwdo_scheme == "bl_ysu_gwdo" && c.config_radt_cld_scheme == "cld_fraction" &&
+      !c.config_ngw_scheme && !c.config_ugwp_diags && !c.config_oml1d && !c.config_microp_re && c.config_o3climatology &&
+      c.config_frac_seaice && c.config_sfc_albedo && c.config_sfc_snowalbedo && !c.config_ysu_pblmix &&
+      c.config_IAU_option == "off" && c.config_sounding_interval == "none" && !c.config_do_DAcycling &&
+      c.config_conv_interval == "none" && c.config_pbl_interval == "none" && c.config_bucket_update == "none" &&
+      c.config_radtlw_interval == "00:30:00" && c.config_radtsw_interval == "00:30:00" &&
+      c.config_bucket_radt == 1.0e9 && c.config_bucket_rainc == 100.0 && c.config_bucket_rainnc == 100.0 &&
+      c.config_radt_cld_overlap == "maximum_random" && c.config_radt_cld_dcorrlen == "constant" &&
+      c.config_microphysics_top == 45000. && c.config_n_microp == 1 && c.config_greeness_update == "24:00:00" &&
+      c.config_camrad_abs_update == "06:00:00" && c.config_gfconv_closure_deep == 0 &&
+      c.config_gfconv_closure_shallow == 8 && mynn_changes(c).empty() && !c.config_mynn_tkeadvect;
+  if (!options) return "";
+  if (mr && rrtmg && noah && nosst) return "RGYE";
+  if (mr && cam && noah && nosst) return "RGCAMYE";
+  if (mr && rrtmg && noah && sst) return "RGSSTYE";
+  if (cp && rrtmg && noah && nosst) return "RGCPYE";
+  if (cp && rrtmg && nmp && nosst) return "RGCPNMPYE";
+  return "";
+}
+
 }  // namespace cppmpas::phys
