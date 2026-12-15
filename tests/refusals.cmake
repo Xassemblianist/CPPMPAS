@@ -53,12 +53,13 @@ cppmpas_refusal(write_fields_scratch
 cppmpas_refusal(stream_field_unheld
   "cp '${REF_RG}/forecast/'stream_list.* \"$d/\" && sed 's|</streams>|<stream name=\"extra\" type=\"output\" filename_template=\"extra.$Y-$M-$D_$h.$m.$s.nc\" output_interval=\"0_00:10:00\"><var name=\"cqu\"/></stream>\\n</streams>|' '${REF_RG}/forecast/streams.atmosphere' > \"$d/streams.atmosphere\" && grep -q 'name=\"cqu\"' \"$d/streams.atmosphere\" && ${EDIT_NML_RS} '${REF_RG}/forecast/namelist.atmosphere' \"$d/namelist.atmosphere\" nhyd_model config_run_duration \"'0_00:10:00'\" && ${EXPECT_S} \"variable 'cqu' (var_struct diag) is in none of MPAS's default streams and no port holds it\" '${EXE}' run '${REF_RG}/init/x1.10242.init.nc' \"$d/out\" --namelist \"$d/namelist.atmosphere\" --streams \"$d/streams.atmosphere\" ${RG_ARGS} --every 0 && entries=$(ls -A \"$d/out\") && test -z \"$entries\"")
 # the calendar without a reference (tools/cppmpas.cpp run; the year end itself is verified by the RGYE references):
-# RG's init and steps namelist moved to 2100 (a year divisible by 100), and to 2024-12-30 with steps to February 16
-# 2025 (6913 steps of 600 s: get_julgmt's saved leap-year February in a common year)
+# RG's init and steps namelist moved to 2100 (a year divisible by 100), and to 2024-12-30 with config_dt = 2 days and
+# steps to February 16 2025 (25 steps: get_julgmt's saved leap-year February in a common year; the long step keeps
+# an accepting build's run short)
 cppmpas_refusal(physics_century
   "${EDIT_INIT_S} '${REF_RG}/init/x1.10242.init.nc' \"$d/init.nc\" text xtime 2100-10-12_00:00:00 && sed 's/2026-10-12_00:00:00/2100-10-12_00:00:00/' '${REF_RG}/steps/namelist.atmosphere' > \"$d/nml\" && grep -q 2100-10-12 \"$d/nml\" && ${EXPECT_S} \"a physics run that reaches 2100-10-12_00:00:00 (a year divisible by 100\" '${EXE}' run \"$d/init.nc\" \"$d/out\" --namelist \"$d/nml\" ${RG_ARGS} --steps 1 --every 0")
 cppmpas_refusal(physics_leap_feb
-  "${EDIT_INIT_S} '${REF_RG}/init/x1.10242.init.nc' \"$d/init.nc\" text xtime 2024-12-30_00:00:00 && sed 's/2026-10-12_00:00:00/2024-12-30_00:00:00/' '${REF_RG}/steps/namelist.atmosphere' > \"$d/nml\" && grep -q 2024-12-30 \"$d/nml\" && ${EXPECT_S} \"a physics run that reaches 2025-02-16_00:00:00 after a leap year\" '${EXE}' run \"$d/init.nc\" \"$d/out\" --namelist \"$d/nml\" ${RG_ARGS} --steps 6913 --every 0")
+  "${EDIT_INIT_S} '${REF_RG}/init/x1.10242.init.nc' \"$d/init.nc\" text xtime 2024-12-30_00:00:00 && sed 's/2026-10-12_00:00:00/2024-12-30_00:00:00/' '${REF_RG}/steps/namelist.atmosphere' > \"$d/a.nml\" && grep -q 2024-12-30 \"$d/a.nml\" && ${EDIT_NML_RS} \"$d/a.nml\" \"$d/nml\" nhyd_model config_dt 172800.0 && ${EXPECT_S} \"a physics run that reaches 2025-02-16_00:00:00 after a leap year\" '${EXE}' run \"$d/init.nc\" \"$d/out\" --namelist \"$d/nml\" ${RG_ARGS} --steps 25 --every 0")
 # the deep-soil end of the year before any end of a day (tyear_accum / ndays_accum = 0 / 0): RGSST's init and steps
 # namelist moved to 2026-12-31_12:02:00 with config_dt = 595 s (the step at 23:56:00 lies in the last dt/2 of the
 # year; a cold start)
