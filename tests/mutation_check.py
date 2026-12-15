@@ -4378,5 +4378,21 @@ MUTATIONS += [
      "      if (false) {  // US:554-561: the end of the year", ["dycore_RGSSTYE_restart_all"]),
 ]
 
+# the ozone climatologies' day 365 (ijul = 0 -> 365): equivalent where the physics reaches it. Without the branch the
+# day is 0 + f instead of 365 + f, np1 is 1 either way, and getfactors' January side (cdayp - f) / dt and (f + 365 -
+# cdaym) / dt give the bits of the December side (cdayp + 365 - (365 + f)) / dt ...: f is the fraction of a julian
+# day near 365, which 365 + f holds exactly (RGYE and RGCAMYE pass with each mutant: runs 49562080915, 49567586433).
+# The December / January sides of getfactors themselves are 1378 and 1379
+RETIRED[1372] = ("equivalent: the RRTMG ozone's day 365 as day 0 gives the same getfactors bits (f exact in 365 + f), "
+                 "RGYE passes it (run 49562080915); the getfactors sides are mutant 1378")
+RETIRED[1376] = ("equivalent: CAM's ozone day 365 as day 0, as 1372 (RGCAMYE passes it, run 49567586433); the "
+                 "getfactors sides are mutant 1379")
+MUTATIONS += [
+    ("src/physics/mpas_atmphys_radiation.cpp", "    if (cday > cdayozp_r8) {", "    if (cday < cdayozp_r8) {",
+     ["dycore_RGYE_forecast_all"]),
+    ("src/physics/mpas_atmphys_radiation_cam.cpp", "    if (cday > cdayplus) {", "    if (cday < cdayplus) {",
+     ["dycore_RGCAMYE_forecast_all"]),
+]
+
 if __name__ == "__main__":
     raise SystemExit(main())
