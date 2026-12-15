@@ -4336,11 +4336,11 @@ MUTATIONS += [
     ("tools/cppmpas.cpp", "      if (!zero) {\n        const auto it = in.pools.r.find(\"ndays_accum\");",
      "      if (false) {\n        const auto it = in.pools.r.find(\"ndays_accum\");", ["err_deepsoil_restart_zero"]),
     ("tools/cppmpas.cpp", "        if (kind != 0) zero = kind == 2;\n", "        if (kind == 2) zero = true;\n",
-     ["dycore_RGSSTYE_forecast_all"]),
+     ["dycore_run_long_RGSSTYE_forecast"]),
     ("tools/cppmpas.cpp", "        j_min = std::min(j_min, j);\n", "", ["err_ngw_days_year"]),
     # the 'surface' stream's interval that is not a multiple of dt (RGSSTYE) refused again
     ("src/io/mpas_streams.cpp", "  if (ss.interval <= 0 || dt_s <= 0)\n",
-     "  if (ss.interval <= 0 || dt_s <= 0 || ss.interval % dt_s != 0)\n", ["dycore_RGSSTYE_steps"]),
+     "  if (ss.interval <= 0 || dt_s <= 0 || ss.interval % dt_s != 0)\n", ["dycore_run_RGSSTYE"]),
 ]
 
 if __name__ == "__main__":
