@@ -60,9 +60,9 @@ dycore_RGCPLR_restart_all	30
 err_lbc_physics_none	10
 err_lbc_physics_kf	10
 dycore_run_RGDT	2400
-dycore_run_RG_explicit	150
+dycore_run_RG_explicit	200
 dycore_run_long_RGDEF	6000
-dycore_run_RGSST	80
+dycore_run_RGSST	124
 dycore_run_RGSST_streams	2910
 dycore_run_RGSST_restart	1300
 dycore_RGSST_streams_all	200
@@ -124,7 +124,7 @@ dycore_run_RGNME_restart	700
 dycore_RGNME_streams_all	130
 dycore_RGNME_restart_all	90
 dycore_run_RGNMF	98
-dycore_run_RGNMF_streams	1300
+dycore_run_RGNMF_streams	1588
 dycore_run_RGNMF_restart	700
 dycore_RGNMF_streams_all	130
 dycore_RGNMF_restart_all	90
@@ -138,7 +138,7 @@ dycore_run_RGNMH_streams	1300
 dycore_run_RGNMH_restart	700
 dycore_RGNMH_streams_all	130
 dycore_RGNMH_restart_all	90
-dycore_run_RGCFT	80
+dycore_run_RGCFT	118
 dycore_run_RGCFT_streams	1200
 dycore_run_RGCFT_restart	650
 dycore_RGCFT_streams_all	130
@@ -240,7 +240,7 @@ dycore_run_RGOVLE	133
 dycore_run_long_RGOVLE_forecast	400
 dycore_run_RGOVLX	163
 dycore_run_long_RGOVLX_forecast	400
-dycore_run_RGOVLEL	97
+dycore_run_RGOVLEL	120
 dycore_run_long_RGOVLEL_forecast	400
 dycore_run_RGOVLXL	136
 dycore_run_long_RGOVLXL_forecast	400
@@ -452,7 +452,7 @@ dycore_run_RGXLW	80
 dycore_run_long_RGXLW_forecast	400
 dycore_run_RGXMP	80
 dycore_run_long_RGXMP_forecast	400
-dycore_run_RGXLSM	80
+dycore_run_RGXLSM	106
 dycore_run_long_RGXLSM_forecast	400
 dycore_run_RGCPXLW	150
 dycore_run_long_RGCPXLW_forecast	800
@@ -623,7 +623,7 @@ fp32_dycore_run_long_RGOML	1800
 fp32_dycore_run_RGOML_restart	1000
 fp32_dycore_RGOML_streams_all	150
 fp32_dycore_RGOML_restart_all	100
-fp32_dycore_run_SCLES	30
+fp32_dycore_run_SCLES	49
 fp32_dycore_run_long_SCLES	2026
 fp32_dycore_restart_run_long_SCLES	1500
 fp32_dycore_run_SCTKE	47
@@ -905,7 +905,7 @@ fp32_dycore_run_RGV48	266
 dycore_RG_budget	152
 dycore_run_RGR_restart	118
 dycore_run_RGR_qvinit	118
-fp32_dycore_RG_budget	109
+fp32_dycore_RG_budget	142
 fp32_dycore_RGV48_streams_all	10
 fp32_dycore_RGV48_mpas_compare	6
 fp32_initdump_run_RGV48	6
@@ -914,7 +914,7 @@ fp32_dycore_RGV48L_streams_all	6
 # the same, tests of 5-60 s without a line (counted as 2 s before)
 thompson_column	65
 mpi_dycore_RGP4_budget	65
-dycore_RGNMP_soil_absent	59
+dycore_RGNMP_soil_absent	139
 mynn_column	55
 fp32_dycore_run_SC	54
 fp32_mpi_dycore_RGP4_budget	47
@@ -925,7 +925,7 @@ dycore_RG120L_restart.2026-10-13_00.12.00	40
 roundtrip_refinit_JW	36
 dycore_RG120L_history.2026-10-12_03.00.00	35
 dycore_RGDEF_all	35
-restart_refusals_MW	34
+restart_refusals_MW	43
 dycore_RG120L_history.2026-10-12_18.00.00	32
 dycore_RG120L_history.2026-10-12_06.00.00	32
 dycore_RG120L_history.2026-10-12_00.00.00	32
@@ -954,8 +954,8 @@ dycore_RGCP120_history.2026-10-12_00.00.00	18
 dycore_RGCP120_history.2026-10-12_03.00.00	18
 dycore_RGDT_all	16
 dycore_RGCP120_history.2026-10-12_06.00.00	16
-dycore_RGURB_restart_restart.2026-10-13_00.00.00	14
-roundtrip_refinit_SC	14
+dycore_RGURB_restart_restart.2026-10-13_00.00.00	28
+roundtrip_refinit_SC	19
 dycore_RG120_streams_restart.2026-10-12_01.12.00	14
 dycore_RGCP120_history.2026-10-12_12.00.00	13
 err_fp32_kessler_levels	13
@@ -972,17 +972,17 @@ fp32_mpi_gocart_accepted	10
 radiation_replay_RG_1800	10
 dycore_RG120_streams_history.2026-10-12_01.00.00	10
 dycore_RGCP120_history.2026-10-12_15.00.00	10
-dycore_RGCP120_history.2026-10-12_21.00.00	10
-dycore_RGURB_restart_history.2026-10-12_18.00.00	10
+dycore_RGCP120_history.2026-10-12_21.00.00	13
+dycore_RGURB_restart_history.2026-10-12_18.00.00	14
 dycore_RGURB_streams_history.2026-10-12_06.00.00	10
-dycore_RGURB_restart_history.2026-10-12_15.00.00	10
+dycore_RGURB_restart_history.2026-10-12_15.00.00	24
 dycore_RGURB_streams_history.2026-10-12_12.00.00	8
 fp32_gf_satvap	8
 dycore_RGURB_streams_history.2026-10-12_18.00.00	8
-radiation_replay_RG_0	8
+radiation_replay_RG_0	12
 dycore_RG120_streams_history.2026-10-12_02.00.00	8
 diag_run_RG_convective	8
-dycore_RGCP120_history.2026-10-13_00.00.00	8
+dycore_RGCP120_history.2026-10-13_00.00.00	12
 fp32_mpi_tail0_accepted	7
 dycore_RG120L_diag.2026-10-12_12.00.00	7
 # the year-end cases (RGYE, RGCPYE, RGCPNMPYE, RGCAMYE, RGSSTYE, RGOVLELYE), measured in their CPU CI
@@ -1031,3 +1031,13 @@ dycore_run_long_RGSSTYE_restart	1110
 dycore_RGSSTYE_forecast_all	250
 dycore_RGSSTYE_restart_all	150
 dycore_RGOVLELYE_forecast_all	100
+# the full CPU CI of eeab4b21 (runs 49408289348, 49408317285): tests above their line (the merged output-field tests had none) x 1.2
+err_restart_field_absent	95
+err_input_dim_absent	11
+dycore_RGV48_streams_restart.2026-10-12_01.04.00	10
+roundtrip_init_SC	10
+dycore_RGURB_restart_history.2026-10-13_00.00.00	10
+err_cam_year	8
+dycore_RGV48_streams_history.2026-10-12_02.00.00	6
+dycore_RGV48_streams_history.2026-10-12_01.00.00	6
+dycore_RGV48_streams_history.2026-10-12_00.00.00	6
