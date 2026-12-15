@@ -1258,8 +1258,9 @@ void check_physics_on_mesh(const PhysicsConfig& c, bool variable_resolution, rea
 // The configurations the year-end references run (cppmpas-data ci/rgye, ci/rgsstye: RG's package from 2024-12-30
 // across December 31 into January 1 2025, a restart run across the year end): mesoscale_reference (RGYE), with the
 // CAM radiation (RGCAMYE) or with RGSST's surface updates (RGSSTYE), convection_permitting (RGCPYE) and with Noah-MP's
-// Registry defaults (RGCPNMPYE), each with every other physics option at its default. The case's name, or "" for any
-// other configuration
+// Registry defaults (RGCPNMPYE), each with every other physics option at its default; RGOVLELYE (ci/rgovlelye: the
+// 'exponential' overlap with the latitude-varying decorrelation length from 2025-01-01, January only). The case's
+// name, or "" for any other configuration
 std::string year_end_set(const PhysicsConfig& c) {
   const bool mr = c.config_physics_suite == "mesoscale_reference", cp = c.config_physics_suite == "convection_permitting";
   if (!mr && !cp) return "";
@@ -1281,11 +1282,15 @@ std::string year_end_set(const PhysicsConfig& c) {
       c.config_conv_interval == "none" && c.config_pbl_interval == "none" && c.config_bucket_update == "none" &&
       c.config_radtlw_interval == "00:30:00" && c.config_radtsw_interval == "00:30:00" &&
       c.config_bucket_radt == 1.0e9 && c.config_bucket_rainc == 100.0 && c.config_bucket_rainnc == 100.0 &&
-      c.config_radt_cld_overlap == "maximum_random" && c.config_radt_cld_dcorrlen == "constant" &&
       c.config_microphysics_top == 45000. && c.config_n_microp == 1 && c.config_greeness_update == "24:00:00" &&
       c.config_camrad_abs_update == "06:00:00" && c.config_gfconv_closure_deep == 0 &&
       c.config_gfconv_closure_shallow == 8 && mynn_changes(c).empty() && !c.config_mynn_tkeadvect;
   if (!options) return "";
+  const bool ovl = c.config_radt_cld_overlap != "maximum_random" || c.config_radt_cld_dcorrlen != "constant";
+  if (ovl) {  // RGOVLELYE: the exponential overlap with the latitude-varying length, a cold start on January 1
+    const bool el = c.config_radt_cld_overlap == "exponential" && c.config_radt_cld_dcorrlen == "latitude_varying";
+    return el && mr && rrtmg && noah && nosst ? "RGOVLELYE" : "";
+  }
   if (mr && rrtmg && noah && nosst) return "RGYE";
   if (mr && cam && noah && nosst) return "RGCAMYE";
   if (mr && rrtmg && noah && sst) return "RGSSTYE";

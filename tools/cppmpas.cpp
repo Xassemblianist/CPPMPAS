@@ -910,7 +910,7 @@ int run(int argc, char** argv) {
         // 1.1): only the configurations a year-end reference runs, on one rank without lateral boundaries
         // (phys::year_end_set: RGYE, RGCPYE, RGCPNMPYE, RGCAMYE, RGSSTYE; their restarts included)
         if (((month == 12 && day >= 14) || (month == 1 && day <= 17)) &&
-            (ye_set.empty() || par::size() != 1 || cfg.config_apply_lbcs))
+            (ye_set.empty() || (ye_set == "RGOVLELYE" && month == 12) || par::size() != 1 || cfg.config_apply_lbcs))
           throw Error("run: a physics run that reaches " + ts + " (December 14 .. January 17) in a configuration no "
                       "year-end reference runs (RGYE, RGCPYE, RGCPNMPYE, RGCAMYE, RGSSTYE: one rank, global mesh) "
                       "has no verified port");

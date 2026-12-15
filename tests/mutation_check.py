@@ -4350,7 +4350,7 @@ MUTATIONS += [
 RETIRED[1361] = ("unreachable: a run across a year end with config_ngw_scheme is refused by the December 14 .. "
                  "January 17 window first (err_year_end_ngw); within a year the julian day grows with the step")
 MUTATIONS += [
-    ("tools/cppmpas.cpp", "            (ye_set.empty() || par::size() != 1 || cfg.config_apply_lbcs))\n",
+    ("tools/cppmpas.cpp", "            (ye_set.empty() || (ye_set == \"RGOVLELYE\" && month == 12) || par::size() != 1 || cfg.config_apply_lbcs))\n",
      "            (false))\n", ["err_year_end_ngw"]),
     ("src/physics/mpas_atmphys_control.cpp", "  if (mr && rrtmg && noah && sst) return \"RGSSTYE\";\n", "",
      ["dycore_run_long_RGSSTYE_forecast"]),

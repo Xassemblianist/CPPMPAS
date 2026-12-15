@@ -78,7 +78,7 @@ endforeach()
 # the last physics step's julian day at the last DAYS: ugwp_limb_tau.nc with DAYS - 90 (DAYS(ndays) = 285), RGNGW's
 # 145 steps from October 12 (day 284.0) to October 13 00:00 (285.0, not before DAYS(ndays))
 cppmpas_refusal(ngw_days_last
-  "mkdir -p \"$d/ngw\" && ${EDIT_INIT_S} '${REF_RGNGW}/package/ugwp_limb_tau.nc' \"$d/ngw/ugwp_limb_tau.nc\" add DAYS -90 && ${EXPECT_S} \"config_ngw_scheme = true with a julian day outside DAYS(1) .. DAYS(ndays)\" '${EXE}' run '${REF_RGNGW}/init/x1.10242.init.nc' \"$d/out\" --namelist '${REF_RGNGW}/steps/namelist.atmosphere' ${RG_ARGS} --steps 145 --every 0 --ugwp-streams '${REF_RGNGW}/steps/streams.atmosphere' --ugwp-oro-dir '${REF_RGNGW}/init' --ugwp-ngw-dir '${REF_RGNGW}/package'")
+  "mkdir -p \"$d/ngw\" && ${EDIT_INIT_S} '${REF_RGNGW}/package/ugwp_limb_tau.nc' \"$d/ngw/ugwp_limb_tau.nc\" add DAYS -90 && ${EXPECT_S} \"config_ngw_scheme = true with a julian day outside DAYS(1) .. DAYS(ndays)\" '${EXE}' run '${REF_RGNGW}/init/x1.10242.init.nc' \"$d/out\" --namelist '${REF_RGNGW}/steps/namelist.atmosphere' ${RG_ARGS} --steps 145 --every 0 --ugwp-streams '${REF_RGNGW}/steps/streams.atmosphere' --ugwp-oro-dir '${REF_RGNGW}/init' --ugwp-ngw-dir \"$d/ngw\"")
 # December 14 .. January 17 in a configuration no year-end reference runs (tools/cppmpas.cpp, phys::year_end_set):
 # RGNGW's init and steps namelist moved to 2026-12-30 (the non-stationary drag across the year end, no RGNGWYE)
 cppmpas_refusal(year_end_ngw
