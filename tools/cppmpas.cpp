@@ -1164,6 +1164,7 @@ int run(int argc, char** argv) {
     // every lbc_in read of the run, before step 0 is written (a missing or wrong file is refused here, not at the
     // step that reads it); the reads below repeat them into the run's time levels
     if (cfg.config_apply_lbcs) check_lbc_reads(in.mesh, lbc, a.steps, dt_s);
+    if (sst_update) check_surface_reads(surf, in.mesh, in.pools, start, a.steps, dt_s);
     advise_mesh_read_mostly(in.mesh);
     t_init.reset();
     write_step(0);

@@ -477,4 +477,42 @@ void read_surface_stream(const SurfaceStream& s, const Mesh& m, RegistryPools& p
   log.push_back("----------------------------------------------------------------------");
 }
 
+void check_surface_reads(const SurfaceStream& s, const Mesh& m, const RegistryPools& p, const std::string& start_stamp,
+                         long long steps, long long dt_s) {
+  SurfaceStream cur = s;
+  std::vector<std::string> times;
+  for (long long n = 1; n <= steps; ++n) {
+    const long long now_s = (n - 1) * dt_s;
+    if (cur.ringing(now_s)) {
+      times.push_back(add_seconds(start_stamp, now_s));
+      cur.reset(now_s);
+    }
+  }
+  if (times.empty()) return;
+  const std::string path = s.dir + "/" + s.spec.filename_template;
+  const NcFile f = NcFile::open_read(path);
+  const std::size_t nrec = f.dim_len("Time");
+  std::vector<std::string> xtimes;
+  for (std::size_t k = 0; k < nrec; ++k) {
+    const std::vector<char> x = f.get_char("xtime", static_cast<long>(k));
+    xtimes.emplace_back(x.begin(), x.end());
+  }
+  long first_record = -1;
+  for (const auto& now_stamp : times) {
+    std::string when;
+    const long record = latest_record_before(xtimes, now_stamp, when);
+    if (record < 0)
+      throw Error("Error reading input stream surface: " + path + " has no record at or before " + now_stamp +
+                  " and less than 10000 days before it");
+    if (first_record < 0) first_record = record;
+  }
+  for (const auto& name : s.fields) {
+    FArray<real> tmp;
+    read_registry_field_record(f, m, name, first_record, tmp);
+    const auto it = p.r.find(name);
+    if (it != p.r.end() && it->second.allocated() && it->second.size() != tmp.size())
+      throw Error("read_surface_stream: " + name + " has another extent in the pools");
+  }
+}
+
 }  // namespace cppmpas

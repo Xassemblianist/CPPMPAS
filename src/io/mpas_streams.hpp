@@ -106,5 +106,10 @@ SurfaceStream make_surface_stream(const std::string& streams_path, const std::st
 // 1..nCells, the garbage element unchanged (MPAS reads into the block's arrays). log: MPAS's message.
 void read_surface_stream(const SurfaceStream& s, const Mesh& m, RegistryPools& p, const std::string& now_stamp,
                          std::vector<std::string>& log);
+// Every read the run will make from the 'surface' stream (mpas_atm_core.F:785-812), checked before step 0 is written
+// without changing the stream's alarm or the pools (a missing file, bad xtime, missing record within 10000 days or
+// wrong sst/xice variable is refused here, not after step 0).
+void check_surface_reads(const SurfaceStream& s, const Mesh& m, const RegistryPools& p, const std::string& start_stamp,
+                         long long steps, long long dt_s);
 
 }  // namespace cppmpas

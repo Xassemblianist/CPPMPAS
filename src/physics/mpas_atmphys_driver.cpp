@@ -593,6 +593,11 @@ void physics_core_init(PhysicsRun& r, const Mesh& m, State& s, Diag& d, Registry
     if (lu != "MODIFIED_IGBP_MODIS_NOAH")
       throw Error("physics: the land-use dataset mminlu = '" + lu + "' (not MODIFIED_IGBP_MODIS_NOAH) has no verified port");
   }
+  // the monthly fields' 12 months (monthly_interp_to_date's dimension(12, npoints), DT:148-154; the ozone
+  // climatology's date_oz(12), OZ:256-257; CAM's oznint, RC:957-971): the drivers stopped at the first step
+  if (p.dim("nMonths", false) != 12)
+    throw Error("physics_core_init: nMonths = " + std::to_string(p.dim("nMonths", false)) +
+                " != 12 (monthly_interp_to_date's dimension(12, npoints) and oznint's 12 months)");
   {  // Registry.xml:3837 (xland: 1 = land including sea-ice, 2 = ocean); an absent xland defaults to 0, which
      // radiation_sw_from_MPAS refuses after step 0 (RS:541-545) and Noah treats as land over ocean cells
     const auto& xland = p.R("xland");
