@@ -20,6 +20,13 @@ The dates below are milestone commit dates.
   Noah-MP (dveg 1, 3, 4) from June 16 to July 17 (the southern phenology wrap), the latitude-varying decorrelation
   length with `exponential_random` on days 1 .. 181, CAM outside its CO2 years 1869 .. 2100, the deep-soil end of the
   year in a common year or before any end of a day since a cold start or a checkpoint with `ndays_accum = 0`.
+- **More refusals before step 0.** Stops the drivers met only at the first step, after step 0 was written, are now
+  refused before the run writes anything: RRTMG with more than 127 levels, or with more than 128 LW layers from the
+  initial state's model-top pressure; `cu_tiedtke` below 12 levels; Kessler above 128 levels; a restart file without
+  an active scalar constituent; an input whose `xland` is neither 1 nor 2, or whose `ivgtyp` lies outside the
+  vegetation table on Noah's land cells; a missing 'surface' stream file, record or field with `config_sst_update`;
+  `nMonths` other than 12. At configure time a CMake file that forces a compiler or linker flag variable into the
+  cache is refused.
 - **Refusals of the accepted-path review.** Configurations that no reference runs and that 1.1.0 accepted are now
   refused before a run writes anything: custom output fields of the physics pools outside MPAS's default streams
   that no port holds, `persistence="scratch"` variables, l_diags diagnostics at a `--write-at` step without

@@ -4580,5 +4580,36 @@ MUTATIONS += [
      ["dycore_run_long_RGCAMYE_forecast"]),
 ]
 
+# refusals before step 0 is written of what the drivers stopped at after it: RRTMG's 128 layers (the initial state's
+# top pressure for LW), cu_tiedtke's 12 levels, Kessler's 128 levels, a restart file without an active constituent,
+# xland neither 1 nor 2, ivgtyp outside the table on Noah's land cells, the 'surface' stream's reads, nMonths other
+# than 12; a flag variable forced into the cache at configure time; unit_physics_levels with rrtmg_lw alone
+MUTATIONS += [
+    ("src/physics/mpas_atmphys_levels.cpp",
+     '  if (c.config_radt_lw_scheme == "rrtmg_lw" && max_lw_layers > kRrtmgLwSweepMax)\n', "  if (false)\n",
+     ["err_rrtmg_lw_layers", "unit_physics_levels"]),
+    ("src/physics/mpas_atmphys_levels.cpp", '  cap(c.config_convection_scheme == "cu_tiedtke", 12, ',
+     '  cap(c.config_convection_scheme == "cu_tiedtke", 1, ', ["err_tiedtke_levels", "unit_physics_levels"]),
+    ("src/core_atmosphere/atm_microphysics.cpp",
+     '  if (mp == "mp_kessler" && m.nVertLevels > phys::kessler::kMaxLevels)\n', "  if (false)\n",
+     ["unit_microphysics"]),
+    (RS, "  for (const auto& n : in.state.scalar_names)\n    if (!f.has_var(n))\n",
+     "  for (const auto& n : in.state.scalar_names)\n    if (false)\n", ["err_restart_scalar_absent"]),
+    ("src/physics/mpas_atmphys_driver.cpp", "      if (xland(iCell) != real(1.) && xland(iCell) != real(2.))\n",
+     "      if (false)\n", ["err_input_xland_absent"]),
+    ("src/physics/mpas_atmphys_driver_lsm.cpp",
+     "      if (cfg.config_sfc_snowalbedo && (p.xland(iCell) - real(1.5)) < real(0.) &&\n",
+     "      if (false &&\n", ["err_input_ivgtyp_absent"]),
+    ("tools/cppmpas.cpp", "    if (sst_update) check_surface_reads(surf, in.mesh, in.pools, start, a.steps, dt_s);\n", "",
+     ["err_surface_file_missing"]),
+    ("src/physics/mpas_atmphys_driver.cpp", '  if (p.dim("nMonths", false) != 12)\n', "  if (false)\n",
+     ["err_nmonths_not_12"]),
+    ("CMakeLists.txt", '            if(NOT "$CACHE{${_v}}" STREQUAL "${_cppmpas_init}")\n', "            if(FALSE)\n",
+     ["err_cmake_flag_vars_force"]),
+    ("src/physics/mpas_atmphys_levels.cpp",
+     '  const bool rrtmg = c.config_radt_lw_scheme == "rrtmg_lw" || c.config_radt_sw_scheme == "rrtmg_sw";\n',
+     '  const bool rrtmg = c.config_radt_sw_scheme == "rrtmg_sw";\n', ["unit_physics_levels"]),
+]
+
 if __name__ == "__main__":
     raise SystemExit(main())

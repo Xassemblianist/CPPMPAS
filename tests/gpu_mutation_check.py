@@ -560,7 +560,8 @@ REFUSAL_GPU_MUTATIONS = [
 # FP32 on several ranks on the GPU (tests/fp32_mpi.cmake), the review of cb9f792: 4 ranks sharing the device (the float
 # InBuffer instantiations), the device budget, the delayed halo exchange, cppmpas_fp32_mpi_gpu's host libm imports,
 # and mpas_to_physics' ni_p tail selection through sel_gt (the plain conditional on the device: FMNMX where ptxas folds
-# it, sm_120; sm_75 / sm_80 keep the setp + selp, so there it is not killed). Build with GPU_MUT_TARGETS="cppmpas_fp32_cli
+# it, sm_120; sm_75 / sm_80 keep the setp + selp, so there it is not killed; on sm_120 it survived too: mutant 112,
+# EQUIVALENT, see the end of this file). Build with GPU_MUT_TARGETS="cppmpas_fp32_cli
 # cppmpas_fp32_gpu cppmpas_fp32_mpi cppmpas_fp32_mpi_gpu"
 FP32_MPI_DELAY = ["gpu_fp32_mpi_dycore_MWP2_async_delay", "gpu_fp32_mpi_dycore_RGP4_async_delay"]
 FP32_MPI_GPU_MUTATIONS = [
@@ -754,3 +755,6 @@ if __name__ == "__main__":
 # start of the next output level's scan and the ku of a column without a match; output levels increase in pressure and
 # each column's input pressures increase with kk, so no match moves to a lower kk, and an unmatched column takes the
 # above-top / below-ground branch, which does not read ku. Kept (positional); a mutant on the interpolation is planned.
+# mutant 112 (fmax0_src as a plain conditional on the device) survives and is EQUIVALENT on the toolchains run: sm_75
+# and sm_80 keep the setp + selp, and on sm_120 with CUDA 13.0.88 (RTX PRO 6000, eeab4b21) gpu_no_fp_minmax_fp32
+# passed with the mutant: ptxas did not fold it into an FMNMX there either. Kept (positional); no new test.
