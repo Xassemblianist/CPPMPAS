@@ -109,7 +109,8 @@ def arguments(text, k):
             i = j
             continue
         if c == "\\" and i + 1 < n:
-            cur += text[i:i + 2]
+            nxt = text[i + 1]
+            cur += {"t": "\t", "r": "\r", "n": "\n"}.get(nxt, nxt if not nxt.isalnum() else text[i:i + 2])
             i += 2
             continue
         if c == "(":
@@ -144,7 +145,10 @@ WRITES = ['set(CMAKE_CUDA_FLAGS_RELEASE "-O3")', 'set("CMAKE_CUDA_FLAGS_RELEASE"
           'cmake_parse_arguments(CMAKE_CUDA_FLAGS "" "RELEASE" "" RELEASE "-O3")',
           'foreach(CMAKE_CUDA_FLAGS_RELEASE IN ITEMS "-O3")\nendforeach()', 'find_program(CMAKE_CUDA_FLAGS_RELEASE nvcc)',
           'set(ENV{CUDAFLAGS} "-O3")', 'set(CMAKE_EXE_LINKER_FLAGS "")', 'unset(CMAKE_CXX_FLAGS CACHE)',
-          'include(flags.inc)', 'include(build_x/f.cmake)']
+          'include(flags.inc)', 'include(build_x/f.cmake)',
+          'set(CMAKE\\_CUDA\\_FLAGS\\_RELEASE "-O3")',
+          'set(ENV{${x}FLAGS} "-O3")',
+          'set(CMAKE_CUDA_FLAGS_RELEASE "-O3" CACHE STRING "" FORCE)']
 KEEPS = ['foreach(_var CMAKE_CUDA_FLAGS CMAKE_CUDA_FLAGS_RELEASE)\nendforeach()',
          'if(_v MATCHES "^CMAKE_[A-Za-z]+_FLAGS")\nendif()', 'add_compile_options(-O2)  # set(CMAKE_CXX_FLAGS -O2)',
          'message(STATUS "CMAKE_CXX_FLAGS")', 'set(x "-DCMAKE_CXX_FLAGS_RELEASE=-O2")', '#[[ set(CMAKE_CXX_FLAGS -O2) ]]']
@@ -217,7 +221,8 @@ def scan(root, quiet=False):
             for i, a in enumerate(args):
                 if low == "foreach" and i > 0:
                     continue
-                if FLAGS_VAR.match(a) or ENV_VAR.match(a) or ("${" in a and COMPUTED.search(a) and "CMAKE_" in a):
+                if (FLAGS_VAR.match(a) or ENV_VAR.match(a)
+                        or ("${" in a and ((COMPUTED.search(a) and "CMAKE_" in a) or a.startswith("ENV{")))):
                     if not quiet:
                         print(f"FAIL {f.relative_to(root) if f.is_relative_to(root) else f}:{line}: {name}(...) writes {a}")
                     bad += 1

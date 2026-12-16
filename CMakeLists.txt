@@ -37,6 +37,30 @@ function(cppmpas_check_fp_variables)
         message(FATAL_ERROR "CPPMPAS: ${_v} is '${${_v}}' here but '$CACHE{${_v}}' in the cache: a CMake file of the "
           "project set it; the project's flags are compile options (add_compile_options, target_compile_options)")
       endif()
+      # a CACHE ... FORCE write updates $CACHE{...} itself: snapshot each cache entry on first sight (before
+      # project(): the user's -D or an existing cache, kept as they are; first seen after project() or
+      # enable_language(): CMake created it in this run, from its *_INIT). PROJECT_NAME, not CMAKE_PROJECT_NAME:
+      # the latter is a cache entry, defined before project() on every re-configure
+      if(DEFINED CACHE{${_v}})
+        get_property(_cppmpas_seen GLOBAL PROPERTY "_cppmpas_cache_seen_${_v}")
+        if(_cppmpas_seen)
+          get_property(_cppmpas_orig GLOBAL PROPERTY "_cppmpas_cache_${_v}")
+          if(NOT "$CACHE{${_v}}" STREQUAL "${_cppmpas_orig}")
+            message(FATAL_ERROR "CPPMPAS: ${_v} in the cache changed from '${_cppmpas_orig}' to '$CACHE{${_v}}': a "
+              "CMake file of the project forced it; the project's flags are compile options (add_compile_options, target_compile_options)")
+          endif()
+        else()
+          if(DEFINED PROJECT_NAME)
+            string(STRIP "${${_v}_INIT}" _cppmpas_init)
+            if(NOT "$CACHE{${_v}}" STREQUAL "${_cppmpas_init}")
+              message(FATAL_ERROR "CPPMPAS: ${_v} in the cache is '$CACHE{${_v}}' but CMake initialised it to '${_cppmpas_init}': "
+                "a CMake file forced it; the project's flags are compile options (add_compile_options, target_compile_options)")
+            endif()
+          endif()
+          set_property(GLOBAL PROPERTY "_cppmpas_cache_${_v}" "$CACHE{${_v}}")
+          set_property(GLOBAL PROPERTY "_cppmpas_cache_seen_${_v}" 1)
+        endif()
+      endif()
     endif()
   endforeach()
   foreach(_e IN ITEMS CXXFLAGS CFLAGS CUDAFLAGS FFLAGS LDFLAGS NVCC_PREPEND_FLAGS NVCC_APPEND_FLAGS)

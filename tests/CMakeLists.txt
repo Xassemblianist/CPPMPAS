@@ -57,6 +57,13 @@ add_test(NAME unit_cmake_flag_vars_selftest COMMAND ${PY} ${T}/check_cmake_flag_
 add_test(NAME cmake_flag_vars_shadow COMMAND ${CMAKE_COMMAND} -E env sh -c
   "rm -rf '${W}/cmake_shadow'; mkdir -p '${W}/cmake_shadow' && echo 'set(CMAKE_CXX_FLAGS_RELEASE \"-O2\")' > '${W}/cmake_shadow/inc.cmake' && out=$(${CMAKE_COMMAND} -S '${CMAKE_SOURCE_DIR}' -B '${W}/cmake_shadow/b' -DCMAKE_BUILD_TYPE=Release '-DCMAKE_PROJECT_INCLUDE=${W}/cmake_shadow/inc.cmake' 2>&1); rc=$?; rm -rf '${W}/cmake_shadow'; echo \"$out\" | tail -5; [ $rc -ne 0 ] && echo \"$out\" | tr -s '\\n ' '  ' | grep -q 'CMAKE_CXX_FLAGS_RELEASE is .-O2. here but'")
 set_tests_properties(cmake_flag_vars_shadow PROPERTIES FIXTURES_REQUIRED work_dir)
+add_test(NAME err_cmake_flag_vars_force COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/cmake_force'; mkdir -p '${W}/cmake_force' && echo 'set(CMAKE_CXX_FLAGS_RELEASE \"-O2\" CACHE STRING \"\" FORCE)' > '${W}/cmake_force/inc.cmake' && out=$(${CMAKE_COMMAND} -S '${CMAKE_SOURCE_DIR}' -B '${W}/cmake_force/b' -DCMAKE_BUILD_TYPE=RELEASE '-DCMAKE_PROJECT_INCLUDE=${W}/cmake_force/inc.cmake' 2>&1); rc=$?; rm -rf '${W}/cmake_force'; echo \"$out\" | tail -5; [ $rc -ne 0 ] && echo \"$out\" | tr -s '\\n ' '  ' | grep -q 'CMAKE_CXX_FLAGS_RELEASE in the cache is .-O2. but CMake initialised it'")
+set_tests_properties(err_cmake_flag_vars_force PROPERTIES FIXTURES_REQUIRED work_dir)
+# the snapshot above accepts a re-configure of an existing build tree (the cache CMake wrote, and a user's -D)
+add_test(NAME cmake_flag_vars_reconfigure COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "rm -rf '${W}/cmake_reconf'; mkdir -p '${W}/cmake_reconf' && ${CMAKE_COMMAND} -S '${CMAKE_SOURCE_DIR}' -B '${W}/cmake_reconf/b' -DCMAKE_BUILD_TYPE=Release > '${W}/cmake_reconf/1.log' 2>&1 && ${CMAKE_COMMAND} -S '${CMAKE_SOURCE_DIR}' -B '${W}/cmake_reconf/b' > '${W}/cmake_reconf/2.log' 2>&1 && ${CMAKE_COMMAND} -S '${CMAKE_SOURCE_DIR}' -B '${W}/cmake_reconf/b' -DCMAKE_CXX_FLAGS=-g1 > '${W}/cmake_reconf/3.log' 2>&1; rc=$?; tail -5 '${W}/cmake_reconf/'*.log; rm -rf '${W}/cmake_reconf'; exit $rc")
+set_tests_properties(cmake_flag_vars_reconfigure PROPERTIES FIXTURES_REQUIRED work_dir)
 # MYNN's destination-ordered mul_dst / add_dst (physics/bl_mynn.hpp): a * b and a + b on finite operands, the first
 # operand's NaN of two, phim / phih's NaN as MPAS's, in GCC's AT&T and Intel assembler dialects (tests/test_mynn_dst.cpp)
 add_executable(test_mynn_dst test_mynn_dst.cpp)
@@ -2387,8 +2394,14 @@ if(CPPMPAS_ENABLE_CUDA)
   # with the Release flags the cache holds (CMake's -O3 -DNDEBUG or the user's): every CUDA_FLAGS line must carry
   # them, so a project line that replaced them (a set(CMAKE_CUDA_FLAGS_RELEASE ..)) fails here too
   set(_rel "")
-  if(CMAKE_BUILD_TYPE STREQUAL "Release")
-    set(_rel "$CACHE{CMAKE_CUDA_FLAGS_RELEASE}")
+  string(TOUPPER "${CMAKE_BUILD_TYPE}" _cppmpas_bt)
+  if(_cppmpas_bt STREQUAL "RELEASE")
+    get_property(_cppmpas_has_rel GLOBAL PROPERTY _cppmpas_cache_seen_CMAKE_CUDA_FLAGS_RELEASE)
+    if(_cppmpas_has_rel)
+      get_property(_rel GLOBAL PROPERTY _cppmpas_cache_CMAKE_CUDA_FLAGS_RELEASE)
+    else()
+      set(_rel "$CACHE{CMAKE_CUDA_FLAGS_RELEASE}")
+    endif()
   endif()
   add_test(NAME cmake_cuda_strict_flags_last COMMAND ${PY} ${T}/check_cuda_flags.py "${_cppmpas_fp_bad}"
     "--release-flags=${_rel}" ${_flags_files})
