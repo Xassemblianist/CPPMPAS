@@ -88,12 +88,12 @@ cppmpas_refusal(physics_leap_feb
 cppmpas_refusal(deepsoil_year_end
   "${EDIT_INIT_S} '${REF_RGSST}/init/x1.10242.init.nc' \"$d/init.nc\" text xtime 2026-12-31_12:02:00 && sed 's/2026-10-12_00:00:00/2026-12-31_12:02:00/' '${REF_RGSST}/steps/namelist.atmosphere' > \"$d/a.nml\" && grep -q 2026-12-31_12:02 \"$d/a.nml\" && ${EDIT_NML_RS} \"$d/a.nml\" \"$d/nml\" nhyd_model config_dt 595.0 && ${EXPECT_S} \"config_deepsoiltemp_update = true with the end of the year at 2026-12-31_23:56:00 before any end of a day\" '${EXE}' run \"$d/init.nc\" \"$d/out\" --namelist \"$d/nml\" --sfc-streams '${REF_RGSST}/steps/streams.atmosphere' --sfc-dir '${REF_RGSST}/sfc' ${RG_ARGS} --steps 80 --every 0")
 # the window counts the times physics reads the date (the start, each step's start), not the last step's end: RG's
-# init and steps namelist moved to December 13 23:50, one step of its 600 s (physics at 23:50; the run ends on December
-# 14 00:00). No reference has that date: step 0's fields, which the date does not reach before the first step, equal
-# rg-004's step 0 (tests/compare_arrays.py), and step 1's file holds xtime 2026-12-14_00:00:00 and only finite values
-# (tests/check_step_file.py)
+# init with RGOVLN's steps namelist (outside phys::year_end_set: refused on December 14) moved to December 13 23:50,
+# one step of its 600 s (physics at 23:50; the run ends on December 14 00:00). No reference has that date: step 0's
+# fields, which the date does not reach before the first step, equal rg-004's step 0 (tests/compare_arrays.py), and
+# step 1's file holds xtime 2026-12-14_00:00:00 and only finite values (tests/check_step_file.py)
 add_test(NAME physics_year_end_last_step COMMAND ${CMAKE_COMMAND} -E env sh -c
-  "set -e; d='${W}/physics_year_end_last_step'; rm -rf \"$d\"; mkdir -p \"$d/out\"; ${EDIT_INIT_S} '${REF_RG}/init/x1.10242.init.nc' \"$d/init.nc\" text xtime 2026-12-13_23:50:00 && sed 's/2026-10-12_00:00:00/2026-12-13_23:50:00/' '${REF_RG}/steps/namelist.atmosphere' > \"$d/nml\" && grep -q 2026-12-13_23:50:00 \"$d/nml\" && '${EXE}' run \"$d/init.nc\" \"$d/out\" --namelist \"$d/nml\" ${RG_ARGS} --steps 1 --every 1 && ls \"$d/out\" && '${Python3_EXECUTABLE}' -I '${T}/compare_arrays.py' '${REF_RG}/steps/step.2026-10-12_00.00.00.nc' \"$d/out/step.2026-12-13_23.50.00.nc\" u,w,rho_zz,theta_m,rho,theta,pressure_p,qv,qc,qr,qi,qs,qg && '${Python3_EXECUTABLE}' -I '${T}/check_step_file.py' \"$d/out/step.2026-12-14_00.00.00.nc\" 2026-12-14_00:00:00")
+  "set -e; d='${W}/physics_year_end_last_step'; rm -rf \"$d\"; mkdir -p \"$d/out\"; ${EDIT_INIT_S} '${REF_RG}/init/x1.10242.init.nc' \"$d/init.nc\" text xtime 2026-12-13_23:50:00 && sed 's/2026-10-12_00:00:00/2026-12-13_23:50:00/' '${CMAKE_SOURCE_DIR}/tests/namelists/RGOVLN/steps/namelist.atmosphere' > \"$d/nml\" && grep -q 2026-12-13_23:50:00 \"$d/nml\" && '${EXE}' run \"$d/init.nc\" \"$d/out\" --namelist \"$d/nml\" ${RG_ARGS} --steps 1 --every 1 && ls \"$d/out\" && '${Python3_EXECUTABLE}' -I '${T}/compare_arrays.py' '${REF_RG}/steps/step.2026-10-12_00.00.00.nc' \"$d/out/step.2026-12-13_23.50.00.nc\" u,w,rho_zz,theta_m,rho,theta,pressure_p,qv,qc,qr,qi,qs,qg && '${Python3_EXECUTABLE}' -I '${T}/check_step_file.py' \"$d/out/step.2026-12-14_00.00.00.nc\" 2026-12-14_00:00:00")
 set_tests_properties(physics_year_end_last_step PROPERTIES FIXTURES_REQUIRED inputs)
 # the non-stationary drag's day table (RGNGW): ugwp_limb_tau.nc with DAYS + 300 (October 12 lies before DAYS(1)) and
 # with DAYS - 300 (after the last DAYS)
