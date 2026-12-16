@@ -393,6 +393,16 @@ void init_lsm(const LsmConfig& cfg, LsmPools& p, const std::string& table_dir, n
     for (int iCell = 1; iCell <= p.nCells; ++iCell)
       if (p.isltyp(iCell) > tables.slcats)
         throw Error("module_sf_noahlsm.F: lsminit: ISLTYP above the soil table (BB(ISLTYP) out of bounds)");
+    // with config_sfc_snowalbedo = true (default), lsminit skips MAXALB(IVGTYP) above, so a missing ivgtyp (0) or
+    // one above LUCATS on a land cell would write step 0 and fail on step 1 in Noah's REDPRM
+    // (module_sf_noahlsm.F:2440-2442, sf_noah.hpp:1267-1269)
+    for (int iCell = 1; iCell <= p.nCells; ++iCell)
+      if (cfg.config_sfc_snowalbedo && (p.xland(iCell) - real(1.5)) < real(0.) &&
+          (p.ivgtyp(iCell) < 1 || p.ivgtyp(iCell) > tables.lucats))
+        throw Error(p.ivgtyp(iCell) > tables.lucats
+                        ? "Warning: too many input landuse types"
+                        : "module_sf_noahlsm.F: lsminit: IVGTYP below 1 on a land cell (REDPRM reads out of bounds; "
+                          "is ivgtyp in the input?)");
     constexpr real blim = real(5.5), hlice = real(3.335e5), t0 = real(273.15);  // :101-103
     for (int iCell = 1; iCell <= p.nCells; ++iCell) {  // :140-170
       const int st = p.isltyp(iCell) - 1;

@@ -593,6 +593,15 @@ void physics_core_init(PhysicsRun& r, const Mesh& m, State& s, Diag& d, Registry
     if (lu != "MODIFIED_IGBP_MODIS_NOAH")
       throw Error("physics: the land-use dataset mminlu = '" + lu + "' (not MODIFIED_IGBP_MODIS_NOAH) has no verified port");
   }
+  {  // Registry.xml:3837 (xland: 1 = land including sea-ice, 2 = ocean); an absent xland defaults to 0, which
+     // radiation_sw_from_MPAS refuses after step 0 (RS:541-545) and Noah treats as land over ocean cells
+    const auto& xland = p.R("xland");
+    for (int iCell = 1; iCell <= m.nCellsSolve(); ++iCell)
+      if (xland(iCell) != real(1.) && xland(iCell) != real(2.))
+        throw Error("physics: xland = " + std::to_string(xland(iCell)) +
+                    " (neither 1 nor 2; missing from the input file or outside Registry.xml's land-ocean mask, "
+                    "RS:541-545) has no verified port");
+  }
   // CT:393-440 physics_tables_init: its test (/= mp_thompson .or. /= mp_thompson_aerosols) returns at once
   // CT:335-390 physics_registry_init
   if (!c.config_do_restart && (c.config_lsm_scheme == "sf_noah" || c.config_lsm_scheme == "sf_noahmp")) {

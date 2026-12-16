@@ -240,3 +240,9 @@ cppmpas_refusal(rrtmg_lw_layers
 # cu_tiedtke with fewer than 12 levels (RG's init cut to 8 levels, RGTDK's steps namelist): refused before step 0
 cppmpas_refusal(tiedtke_levels
   "${EDIT_INIT_S} '${REF_RG}/init/x1.10242.init.nc' \"$d/init.nc\" levels 8 && ${EXPECT_S} \"config_convection_scheme = 'cu_tiedtke' with nVertLevels = 8 (outside 12 .. 100)\" '${EXE}' run \"$d/init.nc\" \"$d/out\" --namelist '${CMAKE_SOURCE_DIR}/tests/namelists/RGTDK/steps/namelist.atmosphere' ${RG_ARGS} --steps 1 --every 1 && entries=$(ls -A \"$d/out\") && test -z \"$entries\"")
+# cold-start init file lacking ivgtyp (sf_noah with default config_sfc_snowalbedo = true): refused before step 0
+cppmpas_refusal(input_ivgtyp_absent
+  "${DROP_S} drop '${REF_RG}/init/x1.10242.init.nc' \"$d/init.nc\" ivgtyp && ${EXPECT_S} \"IVGTYP below 1 on a land cell\" '${EXE}' run \"$d/init.nc\" \"$d/out\" --namelist '${REF_RG}/steps/namelist.atmosphere' ${RG_ARGS} --steps 1 --every 1 && entries=$(ls -A \"$d/out\") && test -z \"$entries\"")
+# cold-start init file lacking xland (defaults to 0, neither 1 nor 2): refused before step 0
+cppmpas_refusal(input_xland_absent
+  "${DROP_S} drop '${REF_RG}/init/x1.10242.init.nc' \"$d/init.nc\" xland && ${EXPECT_S} \"neither 1 nor 2; missing from the input file\" '${EXE}' run \"$d/init.nc\" \"$d/out\" --namelist '${REF_RG}/steps/namelist.atmosphere' ${RG_ARGS} --steps 1 --every 1 && entries=$(ls -A \"$d/out\") && test -z \"$entries\"")
