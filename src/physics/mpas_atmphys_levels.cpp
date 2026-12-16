@@ -27,12 +27,13 @@ void check_physics_levels(const PhysicsConfig& c, int nVertLevels, int nOznLevel
   cap(c.config_microp_scheme == "mp_wsm6", 1, 128 /* wsm6::kMaxLevels */, "config_microp_scheme = 'mp_wsm6'");
   cap(c.config_microp_scheme == "mp_thompson" || c.config_microp_scheme == "mp_thompson_aerosols", 3,
       128 /* thompson::kMaxLevels */, "config_microp_scheme = '" + c.config_microp_scheme + "'");
-  // convection: mpas_atmphys_convection.cpp driver_convection
+  // convection: mpas_atmphys_convection.cpp driver_convection (cu_tiedtke: module_cu_tiedtke.cpp's 12 levels,
+  // cumastr_new's ktop0 = max(12, kctop); the lower bounds below 4 are refused by check_dycore_supported first)
   cap(c.config_convection_scheme == "cu_grell_freitas", 1, 100 /* cu_gf::kMaxLevels */,
       "config_convection_scheme = 'cu_grell_freitas'");
   cap(c.config_convection_scheme == "cu_kain_fritsch", 1, 128 /* cu_kf::kMaxLevels */,
       "config_convection_scheme = 'cu_kain_fritsch'");
-  cap(c.config_convection_scheme == "cu_tiedtke", 1, 100 /* cu_tiedtke::kMaxLevels */, "config_convection_scheme = 'cu_tiedtke'");
+  cap(c.config_convection_scheme == "cu_tiedtke", 12, 100 /* cu_tiedtke::kMaxLevels */, "config_convection_scheme = 'cu_tiedtke'");
   cap(c.config_convection_scheme == "cu_ntiedtke", 1, 100 /* cu_ntiedtke::kMaxLevels */,
       "config_convection_scheme = 'cu_ntiedtke'");
   // the boundary layer: mpas_atmphys_pbl.cpp driver_pbl
@@ -45,6 +46,11 @@ void check_physics_levels(const PhysicsConfig& c, int nVertLevels, int nOznLevel
   // the cloud fraction: mpas_atmphys_radiation.cpp driver_cloudiness (cal_cldfra3)
   cap(c.config_radt_cld_scheme == "cld_fraction_thompson", 1, 128 /* cldfra3::kMaxLevels */,
       "config_radt_cld_scheme = 'cld_fraction_thompson'");
+  // radiation: module_ra_rrtmg.cpp rrtmg_swrad (nlay = kte + 1 <= 128) and rrtmg_lwrad (nlayers >= kte + 1 <= 128)
+  cap(c.config_radt_sw_scheme == "rrtmg_sw", 1, 127 /* rrtmg::RRTMG_SW_COL_MAX - 1 */,
+      "config_radt_sw_scheme = 'rrtmg_sw'");
+  cap(c.config_radt_lw_scheme == "rrtmg_lw", 1, 127 /* rrtmg::RRTMG_LW_SWEEP_MAX - 1 */,
+      "config_radt_lw_scheme = 'rrtmg_lw'");
   // RRTMG with the ozone climatology (o3input = 2): module_ra_rrtmg.cpp check_effective_radii (LW and SW) and the
   // o3vmr diagnostic of driver_radiation_lw, whose vinterp_ozn has a port for non-decreasing OZONE_PLEV.TBL
   // pressures only (pin, read by init_o3climatology before the run)
@@ -62,6 +68,14 @@ void check_physics_levels(const PhysicsConfig& c, int nVertLevels, int nOznLevel
   // the convective diagnostics' device loops (mpas_convective_diagnostics.cpp, GPU build): at most 256 layer
   // interfaces
   if (gpu && kte + 1 > 256) no("the GPU build with nVertLevels = " + std::to_string(kte) + " (more than 255)");
+}
+
+void check_rrtmg_lw_layers(const PhysicsConfig& c, int max_lw_layers) {
+  constexpr int kRrtmgLwSweepMax = 128;  // rrtmg/rrtmg_lw_rtrnmc.hpp RRTMG_LW_SWEEP_MAX
+  if (c.config_radt_lw_scheme == "rrtmg_lw" && max_lw_layers > kRrtmgLwSweepMax)
+    throw Error("physics: config_radt_lw_scheme = 'rrtmg_lw' with " + std::to_string(max_lw_layers) +
+                " layers (more than " + std::to_string(kRrtmgLwSweepMax) +
+                "; rrtmg_lwrad: more than 128 layers, refused before the run)");
 }
 
 void check_cam_co2_year(const PhysicsConfig& c, int year) {

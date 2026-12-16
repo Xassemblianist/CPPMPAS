@@ -66,6 +66,8 @@ void check_microphysics_supported(const std::string& namelist_path, const Mesh& 
   // stream (read by tools/cppmpas.cpp), i_rainnc kept (INIT:268-273); with config_bucket_update = 'none' nothing reads
   // i_rainnc, rainncv is zeroed before each use (DRV:530-541) and tend_sfc_pressure is set before it is read (PI:956)
   if (m.nVertLevels < 3) no("nVertLevels < 3 (the surface pressure of PI:950-964)");
+  if (mp == "mp_kessler" && m.nVertLevels > phys::kessler::kMaxLevels)
+    no("config_microp_scheme = 'mp_kessler' with nVertLevels = " + std::to_string(m.nVertLevels) + " (more than 128)");
 }
 
 void microphysics_init(const std::string& namelist_path, const Mesh& m, real dt, MicrophysicsFields& mp) {

@@ -85,6 +85,7 @@
 // constituents; character fields as their StrLen characters.
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -686,6 +687,27 @@ int run(int argc, char** argv) {
         const real* pin_v = pin != in.pools.r.end() && pin->second.allocated() ? pin->second.data() : nullptr;
         const int noz = in.pools.dims.count("nOznLevels") ? in.pools.dims.at("nOznLevels") : 0;
         phys::check_physics_levels(pr.cfg, in.mesh.nVertLevels, noz, pin_v, kGpuBuild);
+        if (pr.cfg.config_radt_lw_scheme == "rrtmg_lw") {
+          // MPAS_to_physics (PI:494-506) top interface pressure and module_ra_rrtmg.cpp lw_nlayers (LW 11822)
+          const int kte = in.mesh.nVertLevels, n = in.mesh.nCellsSolve();
+          int max_nl = kte + 1;
+          for (int i = 1; i <= n; ++i) {
+            const real z0 = in.mesh.zgrid(kte + 1, i);
+            const real z1 = real(0.5) * (in.mesh.zgrid(kte + 1, i) + in.mesh.zgrid(kte, i));
+            const real z2 = real(0.5) * (in.mesh.zgrid(kte, i) + in.mesh.zgrid(kte - 1, i));
+            const real w1 = (z0 - z2) / (z1 - z2), w2 = real(1.) - w1;
+            const real p1 = in.diag.pressure_p(kte, i) + in.diag.pressure_base(kte, i);
+            const real p2 = in.diag.pressure_p(kte - 1, i) + in.diag.pressure_base(kte - 1, i);
+            if (!(p1 > real(0.)) || !(p2 > real(0.))) continue;
+            const real ptop = libm::mvec_lane(i - 1, n)
+                                  ? libm::mvec_exp(w1 * libm::mvec_log(p1) + w2 * libm::mvec_log(p2))
+                                  : libm::exp(w1 * libm::log(p1) + w2 * libm::log(p2));
+            const real r = (ptop / real(100.)) / real(4.);
+            const int add = !std::isfinite(r) || r > real(128.) ? 129 : std::max(static_cast<int>(std::lround(r)), 1);
+            max_nl = std::max(max_nl, kte + add);
+          }
+          phys::check_rrtmg_lw_layers(pr.cfg, par::comm().max_int(max_nl));
+        }
         phys::check_cam_co2_year(pr.cfg, std::stoi(start.substr(0, 4)));
       }
       pa.rthdynten = &f.rthdynten;

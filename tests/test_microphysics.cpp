@@ -122,6 +122,20 @@ int main(int argc, char** argv) {
     microphysics_init(argv[3], in.mesh, 6.0, mp3);
     expect(!mp3.active, "MW: microphysics off");
   }
+  {  // FP64 Kessler upper bound (kMaxLevels = 128): refused before step 0
+    Mesh m = in.mesh;
+    m.nVertLevels = phys::kessler::kMaxLevels;
+    check_microphysics_supported(argv[2], m);
+    m.nVertLevels = phys::kessler::kMaxLevels + 1;
+    check_microphysics_supported(argv[3], m);  // MW: microphysics off
+    bool threw = false;
+    try {
+      check_microphysics_supported(argv[2], m);
+    } catch (const Error& e) {
+      threw = std::strstr(e.what(), "more than 128") != nullptr;
+    }
+    expect(threw, "Kessler refuses nVertLevels = 129");
+  }
   {  // a constituent the scheme needs is inactive (index -1): refused
     auto refused = [](auto run) {
       try {

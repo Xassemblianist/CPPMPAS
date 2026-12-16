@@ -229,3 +229,10 @@ cppmpas_refusal(cam_year
 # OZONE_PLEV.TBL's first two pressures swapped (the reference tables otherwise): RRTMG LW's o3vmr diagnostic
 cppmpas_refusal(ozone_plev_unordered
   "mkdir -p \"$d/tables\" && ln -s '${CPPMPAS_MPAS_TABLES}'/* \"$d/tables/\" && rm \"$d/tables/OZONE_PLEV.TBL\" && '${Python3_EXECUTABLE}' -I -c 'import sys; t = open(sys.argv[1]).read().split(); t[0], t[1] = t[1], t[0]; open(sys.argv[2], \"w\").write(chr(10).join(t) + chr(10))' '${CPPMPAS_MPAS_TABLES}/OZONE_PLEV.TBL' \"$d/tables/OZONE_PLEV.TBL\" && ${EXPECT_S} \"OZONE_PLEV.TBL's pressures not ordered\" '${EXE}' run '${REF_RG}/init/x1.10242.init.nc' \"$d/out\" --namelist '${REF_RG}/steps/namelist.atmosphere' --scalars qv,qc,qr,qi,qs,qg --tables \"$d/tables\" --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' --steps 1 --every 1 && entries=$(ls -A \"$d/out\") && test -z \"$entries\"")
+# RRTMG LW's 128-layer cap with a low model top (RG's init cut to 6 levels: top pressure > 800 hPa, > 200 LW layers):
+# refused before step 0 is written (physics/mpas_atmphys_levels.cpp check_rrtmg_lw_layers)
+cppmpas_refusal(rrtmg_lw_layers
+  "${EDIT_INIT_S} '${REF_RG}/init/x1.10242.init.nc' \"$d/init.nc\" levels 6 && ${EXPECT_S} \"config_radt_lw_scheme = 'rrtmg_lw' with \" '${EXE}' run \"$d/init.nc\" \"$d/out\" --namelist '${REF_RG}/steps/namelist.atmosphere' ${RG_ARGS} --steps 1 --every 1 && entries=$(ls -A \"$d/out\") && test -z \"$entries\"")
+# cu_tiedtke with fewer than 12 levels (RG's init cut to 8 levels, RGTDK's steps namelist): refused before step 0
+cppmpas_refusal(tiedtke_levels
+  "${EDIT_INIT_S} '${REF_RG}/init/x1.10242.init.nc' \"$d/init.nc\" levels 8 && ${EXPECT_S} \"config_convection_scheme = 'cu_tiedtke' with nVertLevels = 8 (outside 12 .. 100)\" '${EXE}' run \"$d/init.nc\" \"$d/out\" --namelist '${CMAKE_SOURCE_DIR}/tests/namelists/RGTDK/steps/namelist.atmosphere' ${RG_ARGS} --steps 1 --every 1 && entries=$(ls -A \"$d/out\") && test -z \"$entries\"")

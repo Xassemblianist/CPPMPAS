@@ -22,6 +22,8 @@
 #include "physics/mp_thompson_cldfra3.hpp"
 #include "physics/mp_wsm6.hpp"
 #include "physics/mpas_atmphys_control.hpp"
+#include "physics/rrtmg/rrtmg_lw_rtrnmc.hpp"
+#include "physics/rrtmg/rrtmg_sw_stages.hpp"
 
 // the bounds mpas_atmphys_levels.cpp writes out are the drivers' (each scheme's kMaxLevels)
 static_assert(cppmpas::phys::wsm6::kMaxLevels == 128 && cppmpas::phys::thompson::kMaxLevels == 128);
@@ -30,6 +32,7 @@ static_assert(cppmpas::phys::cu_tiedtke::kMaxLevels == 100 && cppmpas::phys::cu_
 static_assert(cppmpas::phys::ysu::kMaxLevels == 128 && cppmpas::phys::mynn::kMaxLevels == 100);
 static_assert(cppmpas::phys::bl_gwdo::kMaxLevels == 128 && cppmpas::phys::bl_ugwp::kMaxLevels == 128);
 static_assert(cppmpas::phys::cldfra3::kMaxLevels == 128 && cppmpas::phys::kMaxOznLevels == 64);
+static_assert(cppmpas::phys::rrtmg::RRTMG_SW_COL_MAX == 128 && cppmpas::phys::rrtmg::RRTMG_LW_SWEEP_MAX == 128);
 
 using namespace cppmpas;
 using namespace cppmpas::phys;
@@ -78,18 +81,28 @@ int main() {
       {&PhysicsConfig::config_microp_scheme, "mp_thompson_aerosols", 3, 128},
       {&PhysicsConfig::config_convection_scheme, "cu_grell_freitas", 1, 100},
       {&PhysicsConfig::config_convection_scheme, "cu_kain_fritsch", 1, 128},
-      {&PhysicsConfig::config_convection_scheme, "cu_tiedtke", 1, 100},
+      {&PhysicsConfig::config_convection_scheme, "cu_tiedtke", 12, 100},
       {&PhysicsConfig::config_convection_scheme, "cu_ntiedtke", 1, 100},
       {&PhysicsConfig::config_pbl_scheme, "bl_ysu", 1, 128},
       {&PhysicsConfig::config_pbl_scheme, "bl_mynn", 4, 100},
       {&PhysicsConfig::config_gwdo_scheme, "bl_ysu_gwdo", 2, 128},
       {&PhysicsConfig::config_gwdo_scheme, "bl_ugwp_gwdo", 4, 128},
       {&PhysicsConfig::config_radt_cld_scheme, "cld_fraction_thompson", 1, 128},
+      {&PhysicsConfig::config_radt_sw_scheme, "rrtmg_sw", 1, 127},
+      {&PhysicsConfig::config_radt_lw_scheme, "rrtmg_lw", 1, 127},
   };
   for (const auto& x : cases) {
     PhysicsConfig c = base();
     c.*x.option = x.value;
     levels(c, x.value, x.lo, x.hi);
+  }
+  // RRTMG LW's layers (nVertLevels + the buffer layers above the model top, lw_nlayers)
+  {
+    PhysicsConfig c = base();
+    c.config_radt_lw_scheme = "rrtmg_lw";
+    expect(false, "rrtmg_lw 128 layers", [&] { check_rrtmg_lw_layers(c, 128); });
+    expect(true, "rrtmg_lw 129 layers", [&] { check_rrtmg_lw_layers(c, 129); });
+    expect(false, "rrtmg_lw off 129 layers", [&] { check_rrtmg_lw_layers(base(), 129); });
   }
   // no scheme with a bound: any column
   expect(false, "no scheme, 300 levels", [&] { check_physics_levels(base(), 300, 59, nullptr, false); });

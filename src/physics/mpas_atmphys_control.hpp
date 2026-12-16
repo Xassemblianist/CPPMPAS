@@ -107,8 +107,12 @@ void check_physics_on_mesh(const PhysicsConfig& c, bool variable_resolution, rea
 // RRTMG's ozone climatology and of an unordered OZONE_PLEV.TBL (pin, nOznLevels values; nullptr: not read), and the
 // GPU build's convective diagnostics past 255 levels: asked before a run starts (mpas_atmphys_levels.cpp)
 void check_physics_levels(const PhysicsConfig& c, int nVertLevels, int nOznLevels, const real* pin, bool gpu);
+// RRTMG LW's per-column layer count (module_ra_rrtmg.cpp lw_nlayers: kte + max(nint(p8w_top / 400), 1) <= 128):
+// refused before the run when the initial state's top interface pressure (MPAS_to_physics, PI:494-506) gives a column
+// more than 128 layers: the first radiation call would stop (MPAS allocates the column, the port's arrays hold 128)
+void check_rrtmg_lw_layers(const PhysicsConfig& c, int max_lw_layers);
 // The CAM radiation's co2 table (1869 .. 2101, the year and the next): a run in another year is refused before it
-// starts. A run reaches one year only (the year end is refused, tools/cppmpas.cpp)
+// starts. A later year of a run leaves 1869 .. 2100 only through 2100, refused by tools/cppmpas.cpp's century rule
 void check_cam_co2_year(const PhysicsConfig& c, int year);
 // The config_noahmp_iopt_* values of a Noah-MP run that have no verified port (why), or ""
 std::string noahmp_options_refused(const NoahmpIopt& o);
