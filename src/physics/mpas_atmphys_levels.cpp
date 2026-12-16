@@ -23,15 +23,17 @@ void check_physics_levels(const PhysicsConfig& c, int nVertLevels, int nOznLevel
       no(what + " with nVertLevels = " + std::to_string(kte) + " (outside " + std::to_string(lo) + " .. " +
          std::to_string(hi) + ")");
   };
-  // microphysics: module_mp_wsm6.cpp wsm6, mpas_atmphys_microphysics_thompson.cpp driver_microphysics
-  cap(c.config_microp_scheme == "mp_wsm6", 1, 128 /* wsm6::kMaxLevels */, "config_microp_scheme = 'mp_wsm6'");
+  // microphysics: module_mp_wsm6.cpp wsm6, mpas_atmphys_microphysics_thompson.cpp driver_microphysics (WSM6's 2:
+  // mpas_atmphys_microphysics.cpp, the surface pressure of PI:950-964)
+  cap(c.config_microp_scheme == "mp_wsm6", 2, 128 /* wsm6::kMaxLevels */, "config_microp_scheme = 'mp_wsm6'");
   cap(c.config_microp_scheme == "mp_thompson" || c.config_microp_scheme == "mp_thompson_aerosols", 3,
       128 /* thompson::kMaxLevels */, "config_microp_scheme = '" + c.config_microp_scheme + "'");
-  // convection: mpas_atmphys_convection.cpp driver_convection (cu_tiedtke: module_cu_tiedtke.cpp's 12 levels,
-  // cumastr_new's ktop0 = max(12, kctop); the lower bounds below 4 are refused by check_dycore_supported first)
-  cap(c.config_convection_scheme == "cu_grell_freitas", 1, 100 /* cu_gf::kMaxLevels */,
+  // convection: mpas_atmphys_convection.cpp driver_convection (module_cu_gf.cpp's 3 levels, module_cu_kfeta.cpp's 2,
+  // module_cu_tiedtke.cpp's 12: cumastr_new's ktop0 = max(12, kctop)). Lower bounds below 4 are refused first by
+  // check_dycore_supported (nVertLevels < 4); they are the drivers' all the same
+  cap(c.config_convection_scheme == "cu_grell_freitas", 3, 100 /* cu_gf::kMaxLevels */,
       "config_convection_scheme = 'cu_grell_freitas'");
-  cap(c.config_convection_scheme == "cu_kain_fritsch", 1, 128 /* cu_kf::kMaxLevels */,
+  cap(c.config_convection_scheme == "cu_kain_fritsch", 2, 128 /* cu_kf::kMaxLevels */,
       "config_convection_scheme = 'cu_kain_fritsch'");
   cap(c.config_convection_scheme == "cu_tiedtke", 12, 100 /* cu_tiedtke::kMaxLevels */, "config_convection_scheme = 'cu_tiedtke'");
   cap(c.config_convection_scheme == "cu_ntiedtke", 1, 100 /* cu_ntiedtke::kMaxLevels */,

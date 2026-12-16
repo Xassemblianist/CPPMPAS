@@ -47,24 +47,25 @@ PhysicsConfig base() {  // no scheme with a column bound, no RRTMG
   return c;
 }
 
-void expect(bool refused, const std::string& what, const std::function<void()>& f) {
+void expect(bool refused, const std::string& what, const std::function<void()>& f, const std::string& want = "") {
   std::string msg;
   try {
     f();
   } catch (const Error& e) {
     msg = e.what();
   }
-  if (refused != !msg.empty()) {
-    std::printf("FAIL %s: %s\n", what.c_str(), refused ? "accepted" : ("refused: " + msg).c_str());
+  if (refused != !msg.empty() || (refused && !want.empty() && msg.find(want) == std::string::npos)) {
+    std::printf("FAIL %s: %s\n", what.c_str(),
+                !msg.empty() ? ("refused: " + msg + (want.empty() ? "" : " (want: " + want + ")")).c_str() : "accepted");
     ++failures;
   }
 }
 
 void levels(const PhysicsConfig& c, const std::string& what, int lo, int hi) {
   for (int k : {lo - 1, lo, hi, hi + 1}) {
-    if (k < 1) continue;
     expect(k < lo || k > hi, what + " nVertLevels " + std::to_string(k),
-           [&] { check_physics_levels(c, k, 59, nullptr, false); });
+           [&] { check_physics_levels(c, k, 59, nullptr, false); },
+           what + "' with nVertLevels = " + std::to_string(k));
   }
 }
 }  // namespace
@@ -76,11 +77,11 @@ int main() {
     int lo, hi;
   };
   const std::vector<Case> cases = {
-      {&PhysicsConfig::config_microp_scheme, "mp_wsm6", 1, 128},
+      {&PhysicsConfig::config_microp_scheme, "mp_wsm6", 2, 128},
       {&PhysicsConfig::config_microp_scheme, "mp_thompson", 3, 128},
       {&PhysicsConfig::config_microp_scheme, "mp_thompson_aerosols", 3, 128},
-      {&PhysicsConfig::config_convection_scheme, "cu_grell_freitas", 1, 100},
-      {&PhysicsConfig::config_convection_scheme, "cu_kain_fritsch", 1, 128},
+      {&PhysicsConfig::config_convection_scheme, "cu_grell_freitas", 3, 100},
+      {&PhysicsConfig::config_convection_scheme, "cu_kain_fritsch", 2, 128},
       {&PhysicsConfig::config_convection_scheme, "cu_tiedtke", 12, 100},
       {&PhysicsConfig::config_convection_scheme, "cu_ntiedtke", 1, 100},
       {&PhysicsConfig::config_pbl_scheme, "bl_ysu", 1, 128},
@@ -106,24 +107,31 @@ int main() {
   }
   // no scheme with a bound: any column
   expect(false, "no scheme, 300 levels", [&] { check_physics_levels(base(), 300, 59, nullptr, false); });
-  // RRTMG with the ozone climatology: 64 ozone levels at most, OZONE_PLEV.TBL's pressures non-decreasing (LW)
-  for (const char* lw : {"rrtmg_lw", "off"}) {
+  // RRTMG with the ozone climatology: 64 ozone levels at most (LW+SW, LW-only, SW-only), OZONE_PLEV.TBL ordered (LW)
+  struct RadPair {
+    const char *lw, *sw;
+  };
+  for (const RadPair rp : {RadPair{"rrtmg_lw", "rrtmg_sw"}, RadPair{"rrtmg_lw", "off"}, RadPair{"off", "rrtmg_sw"}}) {
     PhysicsConfig c = base();
-    c.config_radt_lw_scheme = lw;
-    c.config_radt_sw_scheme = "rrtmg_sw";
-    expect(false, std::string(lw) + " 64 ozone levels", [&] { check_physics_levels(c, 55, 64, nullptr, false); });
-    expect(true, std::string(lw) + " 65 ozone levels", [&] { check_physics_levels(c, 55, 65, nullptr, false); });
+    c.config_radt_lw_scheme = rp.lw;
+    c.config_radt_sw_scheme = rp.sw;
+    const std::string tag = std::string(rp.lw) + "+" + rp.sw;
+    expect(false, tag + " 64 ozone levels", [&] { check_physics_levels(c, 55, 64, nullptr, false); });
+    expect(true, tag + " 65 ozone levels", [&] { check_physics_levels(c, 55, 65, nullptr, false); },
+           "more than 64 ozone levels");
     const std::vector<real> ordered = {10, 20, 20, 30}, unordered = {10, 30, 20, 40};
-    expect(false, std::string(lw) + " ordered pin", [&] { check_physics_levels(c, 55, 4, ordered.data(), false); });
-    expect(std::string(lw) == "rrtmg_lw", std::string(lw) + " unordered pin",
-           [&] { check_physics_levels(c, 55, 4, unordered.data(), false); });
+    expect(false, tag + " ordered pin", [&] { check_physics_levels(c, 55, 4, ordered.data(), false); });
+    expect(std::string(rp.lw) == "rrtmg_lw", tag + " unordered pin",
+           [&] { check_physics_levels(c, 55, 4, unordered.data(), false); },
+           "OZONE_PLEV.TBL's pressures not ordered");
     c.config_o3climatology = false;
-    expect(false, std::string(lw) + " no ozone climatology",
+    expect(false, tag + " no ozone climatology",
            [&] { check_physics_levels(c, 55, 65, unordered.data(), false); });
   }
   // the GPU build: 255 levels at most
   expect(false, "GPU 255 levels", [&] { check_physics_levels(base(), 255, 59, nullptr, true); });
-  expect(true, "GPU 256 levels", [&] { check_physics_levels(base(), 256, 59, nullptr, true); });
+  expect(true, "GPU 256 levels", [&] { check_physics_levels(base(), 256, 59, nullptr, true); },
+         "the GPU build with nVertLevels = 256");
   expect(false, "CPU 256 levels", [&] { check_physics_levels(base(), 256, 59, nullptr, false); });
   // CAM's co2 years 1869 .. 2100 (cam_lw or cam_sw); RRTMG reads no year
   for (const char* which : {"lw", "sw"}) {
@@ -132,7 +140,7 @@ int main() {
     else c.config_radt_sw_scheme = "cam_sw";
     for (int y : {1868, 1869, 2100, 2101})
       expect(y < 1869 || y > 2100, std::string("cam_") + which + " year " + std::to_string(y),
-             [&] { check_cam_co2_year(c, y); });
+             [&] { check_cam_co2_year(c, y); }, "the CAM radiation in the year " + std::to_string(y));
   }
   expect(false, "RRTMG year 2101", [&] { check_cam_co2_year(base(), 2101); });
   if (failures == 0) std::printf("OK physics levels and CAM years\n");
