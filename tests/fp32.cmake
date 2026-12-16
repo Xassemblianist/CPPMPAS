@@ -650,6 +650,26 @@ cppmpas_fp32_rg_case(RGURB mpas842-sgl-rgurb-002 ${_s} 165 16 2198 ${_r} 9 1193 
 # literals without _r8 binary32, abstot / absnxt / emstot stored as REAL between the calls (physics/
 # mpas_atmphys_radiation_cam.cpp, physics/cam/)
 cppmpas_fp32_rg_case(RGCAM mpas842-sgl-rgcam-002 ${_s} 165 20 2464 ${_r} 9 1128 7200)
+# The year end (cppmpas-data ci/rgye, ci/rgsstye; single references of the same names): RG's package from
+# 2024-12-30_00:00:00 (a leap year's day 365) across December 31 into January 1 2025: steps 0-10, the 49 h forecast
+# (history every 7 h, diagnostics every 3 h, the restart at 2024-12-31_18:00) and the restart run from it to 49:00
+# across the year end. RGCAMYE: the CAM radiation (its ozone, aerosol and CO2 year wraps; xtime_s modulo one day at
+# 24:00 and 48:00)
+set(_ye restart.2024-12-31_18.00.00.nc)
+cppmpas_fp32_rg_case(RGYE mpas842-sgl-rgye-001 ${_s} 165 26 2941 ${_ye} 3 504 14400)
+cppmpas_fp32_rg_case(RGCAMYE mpas842-sgl-rgcamye-001 ${_s} 165 26 2941 ${_ye} 3 504 14400)
+# RGCPYE: convection_permitting (Thompson's tables of the reference)
+cppmpas_fp32_rg_case(RGCPYE mpas842-sgl-rgcpye-001 qv,qc,qr,qi,qs,qg,ni,nr 187 26 2998 ${_ye} 3 547 14400
+  ARGS --thompson '@REF@/tables')
+# RGCPNMPYE: RGCPYE with Noah-MP (its year length 366 then 365, the phenology's months 12 and 1 in the north)
+cppmpas_fp32_rg_case(RGCPNMPYE mpas842-sgl-rgcpnmpye-001 qv,qc,qr,qi,qs,qg,ni,nr 187 26 3063 ${_ye} 3 612 14400
+  ARGS --thompson '@REF@/tables')
+# RGSSTYE: RGSST's package with config_dt = 595 s for 2_00:15:40 (292 steps; history every 73 steps, diagnostics at the
+# first step after every 3 h, the surface stream every 6 h): the deep-soil end of the year at 2024-12-31_23:55:50
+# with two days accumulated, in the forecast and in the restart run from 2024-12-31_00:17:45 (11 files; its checkpoint
+# at the end holds the end of the year's tyear_mean / tyear_accum / ndays_accum)
+cppmpas_fp32_rg_case(RGSSTYE mpas842-sgl-rgsstye-001 ${_s} 165 23 2644 restart.2024-12-31_00.17.45.nc 11 1336 14400
+  ARGS --sfc-dir '@REF@/sfc' STEPARGS --sfc-streams '@REF@/steps/streams.atmosphere')
 # The single changes of convection_permitting on RGCP24's package (cppmpas-data ci/rgcpsc, two cases per release):
 # steps 0-10, the 24 h forecast (19 files) and the restart run from the 12:10 checkpoint (7 files); RGCPTHA with the
 # aerosol scalars nc, nifa, nwfa (220 step variables)

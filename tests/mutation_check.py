@@ -4498,5 +4498,87 @@ STALE = {
     1373: "dims_known is gone (io/mpas_reader.cpp); the absent input field's allocation is mutant 1389",
 }
 
+
+# (the entries below were appended as 1356-1379 on their branch; 1400-1423 after the entries above, which took 1356-1399)
+# the calendar's year end (tools/cppmpas.cpp run): the year-end references (RGYE, RGCPYE, RGCPNMPYE, RGCAMYE, RGSSTYE,
+# RGOVLELYE) verify the December-January branches, so the window refusal of December 14 .. January 17 (1322) and CAM's
+# refusal past one day (1228) are gone; the non-stationary drag's day check takes the least and the largest julian
+# day of the run's steps (1323, 1336 retargeted); the refusals left: a year divisible by 100, a common year from its
+# February 16 after a leap year, the deep-soil end of the year before any end of a day (cold start, or a checkpoint
+# with ndays_accum = 0)
+RETIRED[1228] = "CAM past one day is verified (RGCAMYE's 49 h forecast at 24:00 and 48:00); the refusal is gone"
+RETIRED[1322] = "the December 14 .. January 17 refusal is gone: the year-end references verify the window"
+_NGW_LINE = "      if (!(j_min >= d_first) || !(j_max < d_last))\n"
+MUTATIONS[1323] = ("tools/cppmpas.cpp", _NGW_LINE, "      if (!(j_max < d_last))\n", ["err_ngw_days"])
+MUTATIONS[1336] = ("tools/cppmpas.cpp", _NGW_LINE, "      if (!(j_min >= d_first))\n", ["err_ngw_days_after"])
+MUTATIONS += [
+    ("tools/cppmpas.cpp", "        if (year % 100 == 0)\n", "        if (false)\n", ["err_physics_century"]),
+    ("tools/cppmpas.cpp", "        else if (leap_seen && (month > 2 || (month == 2 && day >= 16)))\n",
+     "        else if (leap_seen && month > 2)\n", ["err_physics_leap_feb"]),
+    ("tools/cppmpas.cpp", "        if (kind == 2 && zero)\n", "        if (false)\n", ["err_deepsoil_year_end"]),
+    ("tools/cppmpas.cpp", "      if (!zero) {\n        const auto it = in.pools.r.find(\"ndays_accum\");",
+     "      if (false) {\n        const auto it = in.pools.r.find(\"ndays_accum\");", ["err_deepsoil_restart_zero"]),
+    ("tools/cppmpas.cpp", "        if (kind != 0) zero = kind == 2;\n", "        if (kind == 2) zero = true;\n",
+     ["dycore_run_long_RGSSTYE_forecast"]),
+    ("tools/cppmpas.cpp", "        j_min = std::min(j_min, j);\n", "", ["err_ngw_days_year"]),
+    # the 'surface' stream's interval that is not a multiple of dt (RGSSTYE) refused again
+    ("src/io/mpas_streams.cpp", "  if (ss.interval <= 0 || dt_s <= 0)\n",
+     "  if (ss.interval <= 0 || dt_s <= 0 || ss.interval % dt_s != 0)\n", ["dycore_run_RGSSTYE"]),
+]
+
+# the review of the year end: the window of December 14 .. January 17 is back for every configuration no year-end
+# reference runs (phys::year_end_set, one rank, no lateral boundaries); 1405's j_min only mattered across a year end,
+# where every non-UGWP-free run is now refused first; the date branches the year-end references take, each made to
+# fail its reference (rule 4), and the refusals of the review
+RETIRED[1405] = ("unreachable: a run across a year end with config_ngw_scheme is refused by the December 14 .. "
+                 "January 17 window first (err_year_end_ngw); within a year the julian day grows with the step")
+MUTATIONS += [
+    ("tools/cppmpas.cpp", "            (ye_set.empty() || (ye_set == \"RGOVLELYE\" && month == 12) || par::size() != 1 || cfg.config_apply_lbcs))\n",
+     "            (false))\n", ["err_year_end_ngw"]),
+    ("src/physics/mpas_atmphys_control.cpp", "  if (mr && rrtmg && noah && sst) return \"RGSSTYE\";\n", "",
+     ["dycore_run_long_RGSSTYE_forecast"]),
+    ("tools/cppmpas.cpp", "        j_max = std::max(j_max, j);\n", "", ["err_ngw_days_last"]),
+    ("tools/cppmpas.cpp", "            ((month == 6 && day >= 16) || (month == 7 && day <= 17)))\n", "            (false))\n",
+     ["err_noahmp_june"]),
+    ("tools/cppmpas.cpp", "            day_of_year(ts) <= 181)\n", "            day_of_year(ts) <= 0)\n", ["err_dcorrlen_january"]),
+    # (merged onto main: the per-day CO2 check was dropped, main's check_cam_co2_year at the start covers it; this
+    # entry breaks that check's lower side, which err_cam_co2_year's 1868 reaches)
+    ("src/physics/mpas_atmphys_levels.cpp", "  if (nyrm < 1 || nyrp > cam::cyr)\n", "  if (nyrp > cam::cyr)\n",
+     ["err_cam_co2_year"]),
+    ("tools/cppmpas.cpp", "    if (cam_rad && (a.steps - 1) * step_s >= 86400 && step_s % 60 != 0)\n", "    if (false)\n",
+     ["err_cam_past_day_dt"]),
+    ("tools/cppmpas.cpp", "        if (kind == 2 && !is_leap_year(std::stoi(ts.substr(0, 4))))\n", "        if (false)\n",
+     ["err_deepsoil_common_year"]),
+    # the date branches of the year-end references (each its reference's compare)
+    ("src/physics/mpas_atmphys_landuse.cpp", "          month1 = 12;\n          month2 = 1;\n",
+     "          month1 = 1;\n          month2 = 12;\n", ["dycore_RGYE_forecast_all"]),
+    ("src/physics/mpas_atmphys_radiation.cpp", "  if (ijul == 0) ijul = 365;\n", "", ["dycore_RGYE_forecast_all"]),
+    ("src/physics/mpas_atmphys_landuse.cpp", "    if (julday < 105 || julday >= 288) isn = 2;",
+     "    if (julday < 105) isn = 2;", ["dycore_RGYE_forecast_all"]),
+    ("src/physics/noahmp/noahmp_water.hpp", "      if (IntpMonth2 > 12) IntpMonth2 = 1;",
+     "      if (IntpMonth2 > 12) IntpMonth2 = 12;", ["dycore_RGCPNMPYE_forecast_all"]),
+    ("src/physics/rrtmg/kissvec.hpp", "juldat > 181 ?", "juldat > 0 ?", ["dycore_RGOVLELYE_forecast_all"]),
+    ("src/physics/mpas_atmphys_radiation_cam.cpp", "\n  if (IJUL == 0) IJUL = 365;", "\n", ["dycore_RGCAMYE_forecast_all"]),
+    ("src/physics/mpas_atmphys_update_surface.cpp", "      if (kind == 2) {  // US:554-561: the end of the year",
+     "      if (false) {  // US:554-561: the end of the year", ["dycore_RGSSTYE_restart_all"]),
+]
+
+# the ozone climatologies' day 365 (ijul = 0 -> 365): equivalent where the physics reaches it. Without the branch the
+# day is 0 + f instead of 365 + f, np1 is 1 either way, and getfactors' January side (cdayp - f) / dt and (f + 365 -
+# cdaym) / dt give the bits of the December side (cdayp + 365 - (365 + f)) / dt ...: f is the fraction of a julian
+# day near 365, which 365 + f holds exactly (RGYE and RGCAMYE pass with each mutant: runs 49562080915, 49567586433).
+# The December / January sides of getfactors themselves are 1422 and 1423 (swapped, the forecasts stop: runs
+# 49580055654, 49580080654)
+RETIRED[1416] = ("equivalent: the RRTMG ozone's day 365 as day 0 gives the same getfactors bits (f exact in 365 + f), "
+                 "RGYE passes it (run 49562080915); the getfactors sides are mutant 1422")
+RETIRED[1420] = ("equivalent: CAM's ozone day 365 as day 0, as 1416 (RGCAMYE passes it, run 49567586433); the "
+                 "getfactors sides are mutant 1423")
+MUTATIONS += [
+    ("src/physics/mpas_atmphys_radiation.cpp", "    if (cday > cdayozp_r8) {", "    if (cday < cdayozp_r8) {",
+     ["dycore_run_long_RGYE_forecast"]),
+    ("src/physics/mpas_atmphys_radiation_cam.cpp", "    if (cday > cdayplus) {", "    if (cday < cdayplus) {",
+     ["dycore_run_long_RGCAMYE_forecast"]),
+]
+
 if __name__ == "__main__":
     raise SystemExit(main())

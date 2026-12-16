@@ -201,6 +201,15 @@ void physics_update_sstskin(real dt, int nCellsSolve, RegistryPools& p) {
     if (xland(iCell) >= real(1.5)) tsk(iCell) = sstsk(iCell);
 }
 
+int deepsoiltemp_update_kind(bool LeapYear, real dt, real julian_in) {
+  const real yrday = LeapYear ? real(366.) : real(365.);  // US:510-514
+  // US:525: nint is lround (gfortran calls lround@plt), the integer converted back to a double
+  const real deltat = (julian_in - static_cast<real>(static_cast<int>(std::lround(julian_in)))) * real(24.) * real(3600.);
+  if (!(std::fabs(deltat) <= dt / 2)) return 0;  // US:533: not the end of a day
+  const real julian = julian_in - real(1.) + dt / (real(3600.) * real(24.));  // US:534
+  return yrday - julian <= real(1.) ? 2 : 1;  // US:554
+}
+
 void physics_update_deepsoiltemp(bool LeapYear, real dt, real julian_in, int nCellsSolve, RegistryPools& p) {
   auto &nsteps_accum = p.R("nsteps_accum"), &ndays_accum = p.R("ndays_accum"), &tday_accum = p.R("tday_accum");
   auto &tyear_accum = p.R("tyear_accum"), &tyear_mean = p.R("tyear_mean"), &tlag = p.R("tlag");
@@ -208,18 +217,13 @@ void physics_update_deepsoiltemp(bool LeapYear, real dt, real julian_in, int nCe
   const int nLags = tlag.extent(0);
   constexpr real tconst = real(0.6);
 
-  const real yrday = LeapYear ? real(366.) : real(365.);  // US:510-514
-
   for (int iCell = 1; iCell <= nCellsSolve; ++iCell) {  // US:517-522
     tday_accum(iCell) = tday_accum(iCell) + tsk(iCell) * dt;
     nsteps_accum(iCell) = nsteps_accum(iCell) + dt;
   }
 
-  // US:525: nint is lround (gfortran calls lround@plt), the integer converted back to a double
-  const real deltat = (julian_in - static_cast<real>(static_cast<int>(std::lround(julian_in)))) * real(24.) * real(3600.);
-
-  if (std::fabs(deltat) <= dt / 2) {  // US:533-563: the end of the day
-    const real julian = julian_in - real(1.) + dt / (real(3600.) * real(24.));
+  const int kind = deepsoiltemp_update_kind(LeapYear, dt, julian_in);
+  if (kind != 0) {  // US:533-563: the end of the day
     for (int iCell = 1; iCell <= nCellsSolve; ++iCell) {
       real tprior = real(0.);  // US:539-544
       for (int iLag = 1; iLag <= nLags; ++iLag) tprior = tprior + tlag(iLag, iCell);
@@ -229,7 +233,7 @@ void physics_update_deepsoiltemp(bool LeapYear, real dt, real julian_in, int nCe
       tlag(nLags, iCell) = tday_accum(iCell) / nsteps_accum(iCell);
       tday_accum(iCell) = real(0.0);
       nsteps_accum(iCell) = real(0.0);
-      if (yrday - julian <= real(1.)) {  // US:554-561: the end of the year
+      if (kind == 2) {  // US:554-561: the end of the year
         tyear_mean(iCell) = tyear_accum(iCell) / ndays_accum(iCell);
         tyear_accum(iCell) = real(0.);
         ndays_accum(iCell) = real(0.0);

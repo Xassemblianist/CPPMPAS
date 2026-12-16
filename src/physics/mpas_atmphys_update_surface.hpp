@@ -25,4 +25,8 @@ void physics_update_sstskin(real dt, int nCellsSolve, RegistryPools& p);
 // isLeapYear(year).
 void physics_update_deepsoiltemp(bool LeapYear, real dt, real julian_in, int nCellsSolve, RegistryPools& p);
 
+// The update physics_update_deepsoiltemp makes at a step (US:525-561): 0 none, 1 the end of a day (a step within dt/2
+// of midnight), 2 the end of the year (that step in the last dt/2 of the year's last day, yrday - julian <= 1).
+int deepsoiltemp_update_kind(bool LeapYear, real dt, real julian_in);
+
 }  // namespace cppmpas::phys

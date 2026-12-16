@@ -82,8 +82,8 @@ StreamManager make_stream_manager(const std::vector<StreamSpec>& specs, const Ac
 // reference_time = the start, and every interval after it; on a restart run the start is the restart time), the
 // record of its one file at or before the clock time is read (MPAS_stream_mgr_read, whence=MPAS_STREAM_LATEST_BEFORE,
 // mpas_atm_core.F:785-812), then the alarm is reset. Only that definition is handled: a template with $-tokens,
-// packages, a filename_interval other than 'none' or an interval that is not a whole multiple of config_dt is an
-// error.
+// packages or a filename_interval other than 'none' is an error. An interval that is not a whole multiple of
+// config_dt rings at the first step at or after each ring time (RGSSTYE).
 struct SurfaceStream {
   StreamSpec spec;
   std::string dir;  // the directory of its file (MPAS's run directory)
