@@ -76,6 +76,12 @@ RestartInput read_mpas_restart(const std::string& path, const std::vector<std::s
   // the one record of the file (the reader refuses more) must be the start time (MPAS_STREAM_EXACT_TIME)
   check_stream_time(path, in.state.xtime, start_stamp);
   const NcFile f = NcFile::open_read(path);
+  // every active constituent of var_array scalars is in the restart stream (Registry.xml:650-666): read_mpas_init
+  // allows missing constituents (other than qv) on a cold start, whereas every restart file MPAS writes holds them all
+  for (const auto& n : in.state.scalar_names)
+    if (!f.has_var(n))
+      throw Error(path + ": the restart stream reads " + n + ", which the file lacks (MPAS keeps its Registry "
+                  "default 0): no verified port");
   for (const auto& n : kRestartCoupled) {
     if (!f.has_var(n)) throw Error(path + ": variable " + n + " of the restart stream is missing");
     read_field_ref(f, in, n);

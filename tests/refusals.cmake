@@ -194,6 +194,10 @@ cppmpas_refusal(input_dim_absent
 # the soil tables at index 0 (the range checks run on a cold start only); refused, nothing written
 cppmpas_refusal(restart_field_absent
   "${DROP_S} drop '${_r}/forecast/restart.2026-10-12_12.00.00.nc' \"$d/restart.2026-10-12_12.00.00.nc\" isltyp && ${EXPECT_S} \"the restart stream reads isltyp, which the file lacks\" '${EXE}' run \"$d/restart.2026-10-12_12.00.00.nc\" \"$d/out\" --namelist '${_r}/restart/namelist.atmosphere' --steps 1 --every 1 ${RG_ARGS} && entries=$(ls -A \"$d/out\") && test -z \"$entries\"")
+# a restart file without an active scalar constituent (RGNMP's 12:00 checkpoint without qc): read_mpas_restart refuses
+# it before anything is written (io/mpas_restart.cpp)
+cppmpas_refusal(restart_scalar_absent
+  "${DROP_S} drop '${_r}/forecast/restart.2026-10-12_12.00.00.nc' \"$d/restart.2026-10-12_12.00.00.nc\" qc && ${EXPECT_S} \"the restart stream reads qc, which the file lacks\" '${EXE}' run \"$d/restart.2026-10-12_12.00.00.nc\" \"$d/out\" --namelist '${_r}/restart/namelist.atmosphere' --steps 1 --every 1 ${RG_ARGS} && entries=$(ls -A \"$d/out\") && test -z \"$entries\"")
 
 # Refusals that a run met only at a step after the start (after step 0's files): asked before the run now
 # (tools/cppmpas.cpp), each with nothing written
