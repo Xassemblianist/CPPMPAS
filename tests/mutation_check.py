@@ -4609,6 +4609,17 @@ MUTATIONS += [
     ("src/physics/mpas_atmphys_levels.cpp",
      '  const bool rrtmg = c.config_radt_lw_scheme == "rrtmg_lw" || c.config_radt_sw_scheme == "rrtmg_sw";\n',
      '  const bool rrtmg = c.config_radt_sw_scheme == "rrtmg_sw";\n', ["unit_physics_levels"]),
+    # the December 14 .. January 17 window's clauses, each against its refusal test
+    ("tools/cppmpas.cpp", "        if (((month == 12 && day >= 14) || (month == 1 && day <= 17)) &&\n",
+     "        if (((month == 12 && day >= 14)) &&\n", ["err_year_end_january"]),
+    ("tools/cppmpas.cpp", "            (ye_set.empty() || (ye_set == \"RGOVLELYE\" && month == 12) || par::size() != 1 || cfg.config_apply_lbcs))\n",
+     "            (ye_set.empty() || par::size() != 1 || cfg.config_apply_lbcs))\n", ["err_year_end_ovlel_december"]),
+    ("tools/cppmpas.cpp", "            (ye_set.empty() || (ye_set == \"RGOVLELYE\" && month == 12) || par::size() != 1 || cfg.config_apply_lbcs))\n",
+     "            (ye_set.empty() || (ye_set == \"RGOVLELYE\" && month == 12) || cfg.config_apply_lbcs))\n",
+     ["mpi_err_year_end_p4"]),
+    ("tools/cppmpas.cpp", "            (ye_set.empty() || (ye_set == \"RGOVLELYE\" && month == 12) || par::size() != 1 || cfg.config_apply_lbcs))\n",
+     "            (ye_set.empty() || (ye_set == \"RGOVLELYE\" && month == 12) || par::size() != 1))\n",
+     ["err_year_end_lbcs"]),
 ]
 
 if __name__ == "__main__":

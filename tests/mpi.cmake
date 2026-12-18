@@ -582,6 +582,13 @@ cppmpas_mpi_error_test(sc_restart
   ${ref}/init/${MPI_INIT_SC} ${W}/x_dir --namelist ${NML}/SC_restart/namelist.atmosphere --scalars qv,qc,qr
   --steps 1 --partition ${ref}/package/${MPI_PART_SC}2)
 
+# December 14 .. January 17 on several ranks: RGCAMYE's configuration (RGCAM's steps namelist, RGCAMP4's 4-rank
+# set-up; tools/cppmpas.cpp: the year-end references run one rank) with RGP4's init moved to 2026-12-30
+add_test(NAME mpi_err_year_end_p4 COMMAND ${CMAKE_COMMAND} -E env ${MPI_ENV} ${PY} ${T}/expect_error.py
+  "a physics run that reaches 2026-12-30_00:00:00 (December 14 .. January 17) in a configuration no year-end reference runs" sh -c
+  "rm -rf '${W}/mpi_err_year_end_p4' && mkdir -p '${W}/mpi_err_year_end_p4/out' && ${Python3_EXECUTABLE} -I '${T}/fp32_edit_init.py' '${MPI_REF_RGP4}/init/x1.10242.init.nc' '${W}/mpi_err_year_end_p4/init.nc' text xtime 2026-12-30_00:00:00 && sed 's/2026-10-12_00:00:00/2026-12-30_00:00:00/' '${CMAKE_SOURCE_DIR}/tests/namelists/RGCAM/steps/namelist.atmosphere' > '${W}/mpi_err_year_end_p4/namelist.atmosphere' && grep -q 2026-12-30 '${W}/mpi_err_year_end_p4/namelist.atmosphere' && ${MPIRUN} 4 '${MPI_EXE}' run '${W}/mpi_err_year_end_p4/init.nc' '${W}/mpi_err_year_end_p4/out' --namelist '${W}/mpi_err_year_end_p4/namelist.atmosphere' ${MPI_RG_ARGS} --steps 1 --every 0 --partition '${MPI_REF_RGP4}/package/x1.10242.graph.info.part.4' || exit 1")
+set_tests_properties(mpi_err_year_end_p4 PROPERTIES LABELS mpi PROCESSORS 4 FIXTURES_REQUIRED work_dir)
+
 # a config_block_decomp_file_prefix with a directory and a run on a rank count other than 2 and 4: refused at the
 # start (no reference uses either)
 add_test(NAME mpi_err_partition_dir COMMAND ${CMAKE_COMMAND} -E env ${MPI_ENV} ${PY} ${T}/expect_error.py
