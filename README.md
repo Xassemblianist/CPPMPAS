@@ -5,13 +5,13 @@
 CPPMPAS is a C++20 port of MPAS-Atmosphere v8.4.2 in FP64 (`PRECISION=double`) and FP32 (`PRECISION=single`). One
 source tree builds `cppmpas` for the CPU with optional OpenMP, `cppmpas_mpi` for several MPI ranks on the CPU,
 `cppmpas_gpu` for one NVIDIA GPU, and `cppmpas_mpi_gpu` for several ranks on a GPU. The FP32 build makes separate
-executables: `cppmpas_fp32` for the CPU and `cppmpas_fp32_gpu` for one GPU. The GPU backend is CUDA.
+executables: `cppmpas_fp32` for the CPU, `cppmpas_fp32_gpu` for one GPU and, since 1.2, `cppmpas_fp32_mpi` and
+`cppmpas_fp32_mpi_gpu` for several ranks. The GPU backend is CUDA.
 
-This page describes CPPMPAS 1.1.0. Its verified code is `058745a`. 1.1.0 differs from `058745a` only in the
-documents, `CONSTITUTION.md`, the version number, `tests/` and `ci/`; `src/` is the same. 1.1.0 adds the FP32 build
-to 1.0.1. The FP32 work also touched source shared with the FP64 build, so the FP64 GPU suite ran again at `058745a`;
-its intended FP64 changes are MYNN's `sm_120` comparison and a host check that the CAM kernel's arrays are
-device-visible before its launch.
+This page describes CPPMPAS 1.2.0, candidate `4c9682d6` (TODO(release): the release commit). 1.2.0 adds to 1.1.0
+the FP32 build on 2 and 4 MPI ranks and on the variable-resolution mesh, the year end for the configurations of the
+year-end references, and refusals before the run of the configurations that 1.1.0 accepted without a reference.
+[Changelog](CHANGELOG.md)
 
 `cppmpas run` reads MPAS initial-condition or restart NetCDF files, `namelist.atmosphere`, and `streams.atmosphere`.
 It also reads lateral-boundary and surface-update files for the configurations that use them. It accepts CDF-1,
@@ -50,24 +50,27 @@ Because the bits are equal, the port's results for exactly the verified configur
 
 ## Status
 
-- **CPU.** The full CPU workflow passed every CPU test, FP64 and FP32, at `058745a` and again at 1.1.0 (`0616516`).
-  Every reference comparison uses tolerance 0.
+- **CPU.** The full CPU workflow passed every CPU test, FP64 and FP32, at `982757b7`, the parent of the 1.2.0
+  candidate (TODO(release): at the release commit). Every reference comparison uses tolerance 0.
   [Verification results](docs/VERIFICATION.md) · [Reference releases](docs/REFERENCES.md)
-- **MPI.** `cppmpas_mpi` runs the CPU build on several ranks. The verified runs use 2 and 4 ranks and match MPAS's
-  own runs on the same number of ranks at tolerance 0. Only 2 and 4 ranks are accepted, and on 2 ranks only the
+- **MPI.** `cppmpas_mpi` and, since 1.2, `cppmpas_fp32_mpi` run the CPU builds on several ranks. The verified runs
+  use 2 and 4 ranks and match MPAS's own runs on the same number of ranks at tolerance 0. Only 2 and 4 ranks are accepted, and on 2 ranks only the
   configurations the 2-rank references run, apart from the exceptions under [Limits](#limits). The CPU tests include these.
-- **CUDA.** At `058745a`, all 2,500 one-rank FP64 GPU tests passed on one NVIDIA A100-SXM4-40GB (`sm_80`), and 76
-  of the 77 live FP64 GPU mutants were killed. [Verification results](docs/VERIFICATION.md)
+- **CUDA.** At `eeab4b21`, an earlier commit of the 1.2 line, the full GPU suite passed on one NVIDIA
+  A100-SXM4-40GB (`sm_80`), FP64 and FP32, and every FP32 GPU test also on an RTX PRO 6000 Blackwell (`sm_120`).
+  TODO(release): the GPU suite of the candidate's code, the year-end cases included.
+  [CUDA results](docs/VERIFICATION.md#cuda-at-the-120-candidate)
 - **MPI with CUDA.** `cppmpas_mpi_gpu` runs MW, JW and SC (without restart) and RG, RG24 and RGR24 (`mesoscale_reference`
-  with its own schemes) on 2 and 4 ranks and RGCP on 4 ranks, with every rank on one GPU. At `058745a`, all 70 tests passed on one A100-SXM4-40GB.
-- **FP32.** `cppmpas_fp32` and `cppmpas_fp32_gpu` are bit-identical to MPAS 8.4.2 `PRECISION=single` at
-  tolerance 0, on one rank, for MW, JW, SC, the LES models, RG and RGCP with their restarts, and the single changes,
-  option sets and MYNN sets of both suites listed under FP32 results. At `058745a`, all 409 FP32 GPU tests passed on one NVIDIA L4 (`sm_89`) and on one RTX PRO 6000 Blackwell (`sm_120`).
-  Earlier commits passed on a Tesla T4 (`sm_75`). [FP32 results](docs/VERIFICATION.md#fp32)
-- **Mutation tests.** The full CPU sweep on the 1.1.0 code killed every live mutant (1,267; four of
-  them by tests added after the sweep), and 45 are retired. No CPU or GPU mutant is stale. Of the 22 retargeted GPU mutants
-  (35 included), 21 are killed on an L4 and one (48) is equivalent.
-  [Mutation results and known gaps](docs/VERIFICATION.md#mutation-tests)
+  with its own schemes) on 2 and 4 ranks and RGCP on 4 ranks, with every rank on one GPU, and since 1.2
+  `cppmpas_fp32_mpi_gpu` the same cases in FP32. Both passed at `eeab4b21` on one A100-SXM4-40GB.
+- **FP32.** On the CPU the FP32 executables are bit-identical to MPAS 8.4.2 `PRECISION=single` at tolerance 0 for MW, JW, SC,
+  the LES models, RG and RGCP with their restarts, the single changes, option sets and MYNN sets of both suites, and
+  since 1.2 the variable-resolution RGV48 and RGV48L, the year-end cases and the 2- and 4-rank cases of MPAS single's
+  N-rank references; the GPU results are under CUDA above. 1.1.0's FP32 GPU tests passed on an L4 (`sm_89`) and an RTX PRO 6000 Blackwell (`sm_120`);
+  earlier commits passed on a Tesla T4 (`sm_75`). [FP32 results](docs/VERIFICATION.md#fp32)
+- **Mutation tests.** The full CPU sweep on the 1.1.0 code killed every live mutant. Each CPU mutant added for 1.2 (but four retired)
+  was killed in its own GitHub run, but no full sweep has run since 1.1.0, and 28 CPU fragments are stale at the
+  candidate. [Mutation results](docs/VERIFICATION.md#mutation-tests-at-the-120-candidate)
 
 ## Limits
 
@@ -77,17 +80,21 @@ Because the bits are equal, the port's results for exactly the verified configur
 - **GPUs.** One GPU. No run has used several GPUs. HIP is not supported.
 - **Combinations.** Scheme and option changes are verified one at a time. The startup checks refuse the
   unverified values and combinations, except two documented kinds: a verified change on another quasi-uniform mesh
-  size, and the free clock and time-step options with a verified change. A review at `058745a` lists further accepted
-  but unverified paths; they are open items in the [known gaps](docs/VERIFICATION.md#known-gaps). From 1.2, a value
+  size, and the free clock and time-step options with a verified change. Since 1.2 the further accepted but
+  unverified paths that a review at `058745a` listed are refused, apart from open items in the
+  [known gaps](docs/VERIFICATION.md#known-gaps). From 1.2, a value
   counts as verified only with a case where it changes the output and a mutant of it that fails (constitution rule 4). [Case catalog and configuration limits](docs/STATUS.md)
 - **FP32.** 1, 2 or 4 ranks (`cppmpas_fp32_mpi`, the cases MPAS single ran on those ranks). A variable-resolution mesh
-  with mesoscale_reference on one rank only; a physics suite only with each rank's owned cells % 4 = 1 or 2 (0 on
-  several ranks) and 55 levels; and no `off` scheme other than the convection, the GWDO and the cloud fraction.
-  [FP32 refusals](docs/VERIFICATION.md#fp32)
+  with mesoscale_reference on one rank; a physics suite only with the owned-cell tails (cells per rank % 4), rank
+  counts and level count (55) that the single references run; and no `off` scheme other than the convection, the
+  GWDO and the cloud fraction. [FP32 refusals](docs/VERIFICATION.md#fp32)
+- **Year end.** A physics run whose dates touch December 14 .. January 17 is accepted only for the configurations of
+  the year-end references, on one rank without lateral boundaries. [The year end](docs/VERIFICATION.md#the-year-end)
 - **Sandboxed runtimes.** Under a sandboxed container runtime such as gVisor, one managed allocation of 2 GiB or more
   can hang. Set `CPPMPAS_RRTMG_CHUNK=1024` there; the results are unchanged. [Known gaps](docs/VERIFICATION.md#known-gaps)
-- **Custom output streams.** Only MPAS's default streams are verified. A stream that names one of MPAS's internal
-  `diag` / `tend` / `tend_physics` fields can write zeros or a variable MPAS leaves out. [Known gaps](docs/VERIFICATION.md#known-gaps)
+- **Custom output streams.** MPAS's default streams are verified. Since 1.2 a custom stream that names a field no
+  reference compares is refused before the run, except 65 pool fields that 1.1.0 also wrote.
+  [Known gaps](docs/VERIFICATION.md#known-gaps)
 - **Initialization.** `init_atmosphere` is not ported. Use MPAS's own; CPPMPAS reads its files unchanged.
 
 ## Quick build
@@ -106,8 +113,8 @@ cmake --build build-cuda --parallel
 
 Set `-DCPPMPAS_OPENMP=ON` for OpenMP on the CPU and `-DCPPMPAS_MPI=ON` to also build `cppmpas_mpi`. With both
 `CPPMPAS_MPI` and `CPPMPAS_ENABLE_CUDA`, the build also makes `cppmpas_mpi_gpu`. `CPPMPAS_FP32` (default ON) builds
-`cppmpas_fp32`, and `CPPMPAS_FP32_GPU` (default ON) with CUDA builds `cppmpas_fp32_gpu`. CMake refuses an FP32 MPI
-build.
+`cppmpas_fp32`, and `CPPMPAS_FP32_GPU` (default ON) with CUDA builds `cppmpas_fp32_gpu`. With `CPPMPAS_MPI` the
+FP32 build also makes `cppmpas_fp32_mpi`, and with CUDA `cppmpas_fp32_mpi_gpu`.
 `CMAKE_CUDA_ARCHITECTURES` defaults to `native`.
 
 Run a published MPAS case and compare the output at tolerance 0. [Quick start](docs/QUICKSTART.md)
@@ -116,8 +123,9 @@ Run a published MPAS case and compare the output at tolerance 0. [Quick start](d
 
 The table gives representative verification cases. Release tags point to the [reference catalog](docs/REFERENCES.md).
 The table is the FP64 build. In the full CPU workflow ([runs](docs/VERIFICATION.md#cpu)), the CPU build matches
-every case in the table. The CUDA build has GPU tests for every one-rank case in the table except RGXT and RGCPTHAG, and at
-`058745a` it matches every case it tests. The MPI row is the CPU build, and the MPI with CUDA row lists what
+every case in the table. The CUDA build has GPU tests for every one-rank case in the table except RGXT (and
+RGCPTHAG, which it refuses since 1.2); at `eeab4b21` it matched every case it tested, and the year-end cases' GPU
+tests have not run yet (TODO(release)). The MPI row is the CPU build, and the MPI with CUDA row lists what
 `cppmpas_mpi_gpu` runs. The FP32 cases are listed under [FP32 results](docs/VERIFICATION.md#fp32).
 
 | Capability | Verified configuration | Case and reference release |
@@ -217,7 +225,7 @@ end. [CUDA test coverage](docs/STATUS.md)
 
 ## Citation
 
-Cite CPPMPAS with its concept DOI, which covers every version: [10.5281/zenodo.24886515](https://doi.org/10.5281/zenodo.24886515) (1.0.1: [10.5281/zenodo.24886516](https://doi.org/10.5281/zenodo.24886516); 1.1.0: on the Zenodo record of the concept DOI). The citation metadata are in [CITATION.cff](CITATION.cff).
+Cite CPPMPAS with its concept DOI, which covers every version: [10.5281/zenodo.24886515](https://doi.org/10.5281/zenodo.24886515) (1.0.1: [10.5281/zenodo.24886516](https://doi.org/10.5281/zenodo.24886516); 1.1.0 and 1.2.0: on the Zenodo record of the concept DOI). The citation metadata are in [CITATION.cff](CITATION.cff).
 
 ## License
 

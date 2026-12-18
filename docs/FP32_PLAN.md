@@ -173,10 +173,15 @@ RGCPR, RGL, RGLR, RGCAM, RGOML, RGIAU, RGKF, RGNMP, RGCFT, RGSFC, RGTDK, RGTHA, 
 RGCPSST, RGOV, RGOFF, RGCPOV, RGCPOFF (steps, forecast and restart run as their FP64 4-rank tests). The tails these runs
 take: 1 (RGP2: 5121 cells per rank), 1, 1, 0, 0 (x1.10242 on 4 ranks), 2, 1, 1, 1 (RGL's 3621 cells). The GPU twins
 (`gpu_fp32_mpi_*`: MW, JW, SC, RG, RG24, RGR24 on 2 and 4 ranks, RGCP on 4, and their steps against the CPU's) are
-defined; `cppmpas_fp32_mpi_gpu` has not run on a GPU yet. Not on several ranks in FP32: what the FP64 build refuses
-there, and the soundings (refused in FP32 on any rank count).
+run on the GPU ([results](VERIFICATION.md#cuda-at-the-120-candidate)). Not on several ranks in FP32: what the FP64 build refuses
+there, and the soundings (refused in FP32 on any rank count). Open on several ranks: the FP32 build has no copies of
+the `mpi_gpu_err_*` tests (its refusals there are the FP64 build's code, tested in FP64) nor of
+`mpi_physics_check_var2d`, `mpi_physics_cam_mxaerl` and `mpi_physics_thompson_aerosols` (the shared `par::Comm` code:
+a float in a halo message is widened to double and back, exact for every value but a signalling NaN, which is
+quieted); of the N-rank single references, RGP2, RGP4 and RGCPP4 have an Intel run identical to the AMD one
+(refcompare), the others an AMD run.
 
-## Order of cases and effort (one worker; honest estimates)
+## Order of cases and effort (estimates)
 
 | Phase | Content | Effort | State at 1.1.0 (`058745a`) |
 | --- | --- | --- | --- |
@@ -191,23 +196,31 @@ constants); the remaining compile-only physics paths. FP32 breadth equal to FP64
 
 ## State
 
-**At 1.1.0 (`058745a`).** Done and remaining:
+**Done at 1.1.0 (`058745a`).**
 
 | Done | Detail |
 | --- | --- |
 | CPU | Every case of tests/fp32.cmake passes at tolerance 0 in the full CPU workflow (runs 47775619863 and 47775638822): the cases below, the three column checks and the `err_fp32_*` refusals. |
 | CUDA, `sm_89` | All 409 FP32 GPU tests on one NVIDIA L4; GPU mutants 100, 102, 103, 104 killed. |
 | CUDA, `sm_75` | MW, JW, SC (39 GPU tests, `be287fd`) and with the real-data and LES cases of that commit (257 GPU tests, `3a8c0b2`) on a Tesla T4, before the merge. |
-| CUDA, `sm_120` | `gpu_no_fp_minmax_fp32`, `gpu_no_fp_minmax` and `gpu_cmp32_fp32` pass (0 float and 0 FP64 min / max instructions); GPU mutant 102 killed; all 96 MYNN GPU tests (44 FP32, 52 FP64) pass (`CPPMPAS_RRTMG_CHUNK=1024`). |
+| CUDA, `sm_120` | All 409 FP32 GPU tests in a sandboxed container (`CPPMPAS_RRTMG_CHUNK=1024`); `gpu_no_fp_minmax_fp32`, `gpu_no_fp_minmax` and `gpu_cmp32_fp32` pass (0 float and 0 FP64 min / max instructions); GPU mutant 102 killed; all 96 MYNN GPU tests (44 FP32, 52 FP64) pass. |
 | Device fixes | Float comparisons in the integer domain (`b3bf6a3`; ptxas folded float clamps into `FMNMX` on `sm_80` and later); FP32 CAM's `pin8` / `hybi8` in managed memory (`9b7ab59`). |
+
+**Done since 1.1.0 (the 1.2.0 candidate).** Results and runs: [verification](VERIFICATION.md#120-candidate).
+
+| Done | Detail |
+| --- | --- |
+| CPU | The full CPU workflow at `982757b7`: the 1.1.0 cases, RGV48 and RGV48L, the year-end cases RGYE, RGCPYE, RGCPNMPYE, RGCAMYE and RGSSTYE, and on 2 and 4 ranks the cases of [several ranks](#several-ranks). |
+| CUDA, `sm_80` and `sm_120` | At `eeab4b21`, every FP32 GPU test, one rank and MPI with CUDA, on one A100 and on one RTX PRO 6000 Blackwell; GPU mutants 98-103 and 108-111 killed on the A100. The year-end cases' GPU tests: TODO(release). |
+
+**Remaining at the 1.2.0 candidate.**
 
 | Remaining | Detail |
 | --- | --- |
-| Other FP32 GPU tests on `sm_120` | Not run at `058745a` (the full set ran at `f9646d6`, before the two fixes). |
-| Variable resolution | mesoscale_reference on one rank (RGV48, RGV48L: x5.30210). Refused: other suites or none, lateral boundaries. No restart-run reference (MPAS's restart run starts the physics alarms at the restart time, so the forecast is no reference for it). |
+| Variable resolution | mesoscale_reference on one rank (RGV48, RGV48L: x5.30210). Refused: other suites or none, lateral boundaries, several ranks. No restart-run reference (MPAS's restart run starts the physics alarms at the restart time, so the forecast is no reference for it). |
 | Other mesh sizes with physics | Accepted per rank only for the owned-cell tails (nCellsSolve % 4) the references run with that rank count: 2 on one rank (1 with the lateral boundaries), 1 on 2 ranks, 0 or 1 on 4 ranks (1 or 2 with the lateral boundaries), at least 18 cells, 55 levels; Kessler only with tail 0 and 40 levels (SC's mesh). Everything else is refused. |
 | Scheme-off cases | RGXLW .. RGCPXLSM have FP64 references only. |
-| Options without a single reference | Refused: the soundings, the ozone climatology off, the cloud overlap, greenness, microphysics-top and `config_n_microp` options (RGOVL*, RGGRN, RGMPT, RGNMIC); RGV48 and RGV48L are in the variable-resolution row. Accepted with FP64 references only (as in FP64): RG120, RG120L, RGCP120, RGLY, RGXT, RGTHAG, RGCPTHAG. |
+| Options without a single reference | Refused: the soundings, the ozone climatology off, the cloud overlap, greenness, microphysics-top and `config_n_microp` options (RGOVL*, RGGRN, RGMPT, RGNMIC; so RGOVLELYE too), and the GOCART aerosols on one rank (RGTHAG, RGCPTHAG; verified on 4 ranks). Accepted with FP64 references only (as in FP64): RG120, RG120L, RGCP120, RGLY, RGXT. |
 | Open libmvec sites | The sites marked "open" in the table below (BEP / BEM, `init_nazdir_`, `mpas_reconstruct_1d`, the UGWP init routines): no lane rule was read for them from the single executable. |
 
 Verified on the CPU at tolerance 0 (tests/fp32.cmake): RG (mpas842-sgl-rg-002, mesoscale_reference: steps 0-10,
@@ -241,8 +254,8 @@ RGCPOV, RGCPOFF (rgcpovoff-002), RGCPSST (rgcpsst-002), RGCPRE / RGCPRRE (rgcpre
 RGCPLR (rgcpl-002); the MYNN option sets RGMYL, RGMYP (rgmylp-002), RGMYM, RGMYB (rgmymb-002), RGMYC (rgmycd-002),
 RGMYT (rgmyt2-002), each set whole; RGMY2 (closure 2.0, rgmyt2-002); the PBL / surface-layer pairs RGCPYSU and
 RGCPYSO (convection_permitting with YSU and the revised or the original MM5 surface layer, rgcpys-002) and RGMYNN
-(mesoscale_reference with MYNN, rgmynn-002), identical on their first run (CI 47609780799; no numeric change). For 33 of the 48 single
-releases an AMD and an Intel run are identical (refcompare, [REFERENCES](REFERENCES.md)); the other 15 record no such run. mpas842-sgl-rg-001 / -002 (RG, mesoscale_reference) exist for phase 2. Lane rules read
+(mesoscale_reference with MYNN, rgmynn-002), identical on their first run (CI 47609780799; no numeric change). At 1.1.0, for 33 of the 48 single
+releases an AMD and an Intel run were identical (refcompare, [REFERENCES](REFERENCES.md)) and the other 15 recorded no such run; the counts of the 1.2.0 candidate are under [FP32 verification](VERIFICATION.md#fp32). mpas842-sgl-rg-001 / -002 (RG, mesoscale_reference) exist for phase 2. Lane rules read
 from the single executable so far: atm_recover_large_step_variables, atm_init_coupled_diagnostics,
 atm_initialize_deformation_weights (sphere path), Kessler's sedimentation and production loops (n >= 4); the
 reference_u Coriolis term of atm_compute_dyn_tend_work (the double rule: second j of a pair 4-lane cosf / sinf for
@@ -316,7 +329,7 @@ unrolled copies), and what verifies each:
 | module_mp_thompson::qr_acr_qs | N2v_exp x4, N2vv_pow x2 | build_tables only (the tables are the reference's files) |
 | module_mp_thompson::table_dropevap | N2vv_pow x1 | fp32_thompson_column (thompson_init dump) |
 | module_mp_thompson::thompson_init | N2v_exp x10 | fp32_thompson_column (thompson_init dump) |
-| module_ra_cam::aer_trn | N2v_exp x1 | RGCAM, fp32_cam_column |
+| module_ra_cam::aer_trn | N2v_exp x1 | not reached: MPAS calls it only with `strat_volcanic`, which is `.false.` and never set (module_ra_cam.F:1352, module_ra_cam_support.F:355) |
 | module_ra_cam::camrad | N2v_log x8, N4v_cosf x2, N4v_sinf x1 | RGCAM, fp32_cam_column (coszrs in REAL: 4 lanes for 4*(n/4) columns, sincosf / cosf for the rest; lnpint / lnpmid of REAL pressures: 4 columns per two N2v_log, log for the rest, rule read, no test distinguishes it) |
 | module_ra_cam::radabs | N2v_exp x10, N2v_log x8, N2vv_pow x2 | RGCAM, fp32_cam_column |
 | module_ra_cam::radems | N2v_exp x9, N2v_log x4, N2vv_pow x1 | RGCAM, fp32_cam_column |

@@ -15,9 +15,11 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   builds match `mpas842-dbl-rg24-001` bit for bit across all 19 history, diagnostics and restart files and
   all 2168 variables. The comparison excludes only the value of the random `file_id` global attribute.
   It compares the attribute's presence, type and position, and it compares `parent_id`.
-- **GPU.** At `058745a`, all 2,500 one-rank FP64 GPU tests passed on an NVIDIA A100-SXM4-40GB (`sm_80`), and the
-  delayed-launch sweep passed 1,867 checks. Where a case below says that CTest
-  defines CUDA comparisons, those comparisons are part of this suite. RGXT, RGCPTHAG and RGTHAGP4 have no GPU test.
+- **GPU.** At `058745a` (1.1.0), all 2,500 one-rank FP64 GPU tests passed on an NVIDIA A100-SXM4-40GB (`sm_80`), and the
+  delayed-launch sweep passed 1,867 checks; the 1.2 GPU runs are in the
+  [verification results](VERIFICATION.md#cuda-at-the-120-candidate). Where a case below says that CTest
+  defines CUDA comparisons, those comparisons are part of this suite. RGXT has no GPU test, the GPU build refuses
+  RGCPTHAG since 1.2, and on several ranks only the cases under MPI with CUDA scope have one (not RGTHAGP4).
   `cppmpas_gpu` has no MPI: several ranks on the GPU run `cppmpas_mpi_gpu` (below).
   See [verification results](VERIFICATION.md).
   The dycore, physics schemes, radiation kernels and diagnostics kernels run on the device. Physics
@@ -29,29 +31,26 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   VM, CPPMPAS `c072a36` ran the 6 h RG120 and RGCP120 forecasts 6.4 and 3.3 times as fast as CPPMPAS `ab21efb`.
   Every timed CPPMPAS run matched its reference at tolerance 0.
   See [speed measurements](VERIFICATION.md#speed) and the [timing report](../tools/timing/README.md).
-- **FP32 (1.1.0).** `cppmpas_fp32` (real = float) and `cppmpas_fp32_gpu` against MPAS 8.4.2 `PRECISION=single`
-  (`mpas842-sgl-*`), at tolerance 0, one rank. Verified on the CPU at `058745a`: MW, JW, SC, SCLES,
+- **FP32 on one rank.** `cppmpas_fp32` (real = float) and `cppmpas_fp32_gpu` against MPAS 8.4.2 `PRECISION=single`
+  (`mpas842-sgl-*`), at tolerance 0, one rank. Verified on the CPU at `058745a` (1.1.0): MW, JW, SC, SCLES,
   SCTKE; RG, RGR, RG24 and `mesoscale_reference`'s single changes and option sets (RGKF, RGTDK, RGNMP, RGCFT, RGSFC,
   RGTHA, RGUGWP, RGNGW, RGCAM, RGMYNN, RGRE, RGOV, RGOFF, RGSST, RGIAU, RGOML, RGNMA .. RGNMH, RGDT, RGDEF, RGURB, RGL,
   RGLR); RGCP, RGCP24, RGCPR and `convection_permitting`'s (RGCPKF, RGCPTDK, RGCPNTK, RGCPNMP, RGCPCFT, RGCPTHA,
   RGCPCAM, RGCPYSU, RGCPYSO, RGCPOV, RGCPOFF, RGCPSST, RGCPRE, RGCPRRE, RGCPL, RGCPLR, RGMYL, RGMYP, RGMYM, RGMYB,
-  RGMYC, RGMYT, RGMY2). On CUDA, every one of these cases: all 409 FP32 GPU tests passed at `058745a` on one NVIDIA
-  L4 (`sm_89`); earlier commits passed on a Tesla T4 (`sm_75`). On `sm_120` the instruction checks and all 96
-  MYNN GPU tests (44 FP32, 52 FP64) passed at `058745a`. Refused in the FP32 build (the `err_fp32_*` tests): a
-  variable-resolution mesh without mesoscale_reference or with lateral boundaries, a physics suite on a mesh whose
-  owned cells per rank % 4 are not a tail a single reference runs with that rank count (or with other than 55
-  levels), Kessler off SC's mesh (tail 0, 40 levels), the scheme-off cases RGXLW .. RGCPXLSM, and the options without a single-precision reference. Accepted without
-  a single-precision run of exactly that configuration, as in FP64: a verified suite or change on another accepted
-  mesh (RGCP on x1.40962), the free clock and time-step options (RGLY, RGXT) and an init file with the GOCART
-  aerosols (RGTHAG, RGCPTHAG). See
-  [FP32 verification](VERIFICATION.md#fp32) and the [FP32 plan](FP32_PLAN.md).
-- **FP32 on several ranks (after 1.1.0).** `cppmpas_fp32_mpi` (CMake `CPPMPAS_FP32` with `CPPMPAS_MPI`) against MPAS
+  RGMYC, RGMYT, RGMY2). Since 1.2 also the variable-resolution RGV48 and RGV48L (x5.30210) and the year-end cases
+  RGYE, RGCPYE, RGCPNMPYE, RGCAMYE and RGSSTYE. On CUDA, every one of the 1.1.0 cases: all 409 FP32 GPU tests passed
+  at `058745a` on one NVIDIA L4 (`sm_89`) and on an RTX PRO 6000 Blackwell (`sm_120`); earlier commits passed on a
+  Tesla T4 (`sm_75`). The FP32 GPU runs of 1.2 are in the [verification results](VERIFICATION.md#cuda-at-the-120-candidate).
+  The configurations the FP32 build refuses, and those it accepts without a single-precision run of exactly that
+  configuration, are listed under [FP32 verification](VERIFICATION.md#fp32). See also the [FP32 plan](FP32_PLAN.md).
+- **FP32 on several ranks (since 1.2).** `cppmpas_fp32_mpi` (CMake `CPPMPAS_FP32` with `CPPMPAS_MPI`) against MPAS
   `PRECISION=single` run by MPAS itself on as many ranks (`mpas842-sgl-*p2` / `*p4`, the same partitions as the FP64
   N-rank references), at tolerance 0 (tests/fp32_mpi.cmake): MW, JW, SC, RG, RG24 and RGR24 on 2 and 4 ranks; RGCP,
   RGCP24 / RGCPR, RGL, RGLR, RGCAM, RGOML, RGIAU, RGKF, RGNMP, RGCFT, RGSFC, RGTDK, RGTHA, RGTHAG, RGRE, RGCPRE,
   RGCPRRE, RGSST, RGCPSST, RGOV, RGOFF, RGCPOV and RGCPOFF on 4. MPAS single's 4-rank RG differs from its one-rank run
-  from step 2 (the scalar tail of a rank's owned cells); the port follows the N-rank runs. `cppmpas_fp32_mpi_gpu` and
-  its tests (`gpu_fp32_mpi_*`) are defined and compile; they have not run on a GPU. See the
+  from step 2 (the scalar tail of a rank's owned cells); the port follows the N-rank runs. `cppmpas_fp32_mpi_gpu`
+  runs the cases of the MPI with CUDA scope (MW, JW, SC, RG, RG24 and RGR24 on 2 and 4 ranks, RGCP on 4) with every
+  rank on one GPU (`gpu_fp32_mpi_*`, [results](VERIFICATION.md#cuda-at-the-120-candidate)). See the
   [FP32 plan](FP32_PLAN.md#several-ranks).
 - **RG.** Both builds match `mpas842-dbl-rg-004` for the checked fields at steps 0 through 10 and all
   702 variables in the 5 forecast stream files.
@@ -287,7 +286,8 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   MYNN's `sqc > 0 || sqi > 0` into one `max.f64` in 1.0.x. The FP32 device code makes its float comparisons in the
   integer domain (`CPPMPAS_LT32` ... in `src/core/minmax.hpp`; `gpu_cmp32_fp32` checks them against the host), and
   the MYNN site uses order-preserving comparisons in both precisions. `gpu_no_fp_minmax_fp32` checks the FP32
-  library and `cppmpas_fp32_gpu`. Both checks pass on `sm_120` at `058745a`.
+  library and `cppmpas_fp32_gpu`, and since 1.2 both checks also scan the MPI with CUDA executables. Both pass on
+  `sm_120` at `058745a` and at `eeab4b21`.
 - **Idealized cases.** MW (mountain wave), JW (Jablonowski–Williamson baroclinic wave) and SC (supercell with
   Kessler microphysics) match on the CPU and GPU for the 57 initdump fields per case, the tested initial
   restart-stream fields, and the checked fields at steps 0 through 10.
@@ -308,8 +308,9 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   comparisons.
 - **RG120, RGV48.** Both builds match steps 0 through 10 and the forecast streams on the 120 km x1.40962
   mesh (RG120) and the 240–48 km x5.30210 variable-resolution mesh (RGV48), and the longer forecasts RG120L
-  (48 h) and RGV48L (12 h). With `config_h_ScaleWithMesh = .true.`, the port refuses an odd number of cells
-  when the last cell's `meshDensity` differs from 1.
+  (48 h) and RGV48L (12 h). With `config_h_ScaleWithMesh = .true.`, the FP64 build refuses an odd number of cells
+  when the last cell's `meshDensity` differs from 1 (the FP32 build's rule is under
+  [FP32 verification](VERIFICATION.md#fp32)).
 - **RGL (limited area).** Both builds match steps 0 through 10 and the 24 h forecast against `mpas842-dbl-rgl-001`
   on a 3,621-cell region cut from x1.40962. The CPU also matches the checked initial fields. With
   `config_apply_lbcs = .true.`, the `lbc_in` stream requires `packages="limited_area"`,
@@ -343,7 +344,7 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   and matches `mpas842-dbl-rgdef-001` in every file and variable; RGDT (dt 480 s, a 09 UTC start) matches
   `mpas842-dbl-rgdt-001`. `config_dt` takes whole seconds from 1 to 86400, the start time is
   `YYYY-MM-DD_hh:mm:ss` with valid fields of the gregorian calendar, or `'file'` (RGLY), and the run duration takes
-  `[D_]hh:mm:ss`, `mm:ss` or `ss`, or `'none'` with a stop time (RGLY), and must cover a positive whole number of steps. `config_len_disp` takes any finite value (zero
+  `[D_]hh:mm:ss`, `mm:ss` or `ss`, or `'none'` with a stop time (RGLY), and must cover a positive whole number of steps. `config_len_disp` takes any finite value (in the FP32 build, finite as a float; zero
   or negative uses the mesh's `nominalMinDc`), `config_block_decomp_file_prefix` takes any quoted string (unused on
   one rank), and the output intervals can vary. Physics schemes may be named explicitly when both the resolved
   schemes and the surface-layer package match a verified configuration (src/core/namelist.cpp). Every other
@@ -430,7 +431,8 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   one-rank runs of RGCP, RGRE and RGL under the 4 MiB budget passed 604 of 604 comparisons. At `01e9511` and
   again at `058745a`: all 70 tests passed, and 42 of 42 with delayed launches. No run has used several GPUs, and no GPU run reaches the
   refusal of a stack reservation larger than a rank's share (`stack_fits`, unit-tested).
-- **Refused configurations.** The clock refuses a `config_stop_time` that disagrees with `config_run_duration`, one
+- **Refused configurations.** The refusals added in 1.2 are listed in the
+  [verification results](VERIFICATION.md#refusals-added-in-12); the rest of this item is 1.1.0's. The clock refuses a `config_stop_time` that disagrees with `config_run_duration`, one
   that is not a positive whole number of steps after the start, a stop time in a run without `--streams`, and a
   `restart_timestamp` file in any form other than the one MPAS writes. The streams: a run that would write one file
   name twice (a template coarser than its stream's interval, or two streams naming one file: MPAS appends a record or
@@ -486,7 +488,9 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
 - **CPU suites.** With the Intel `libmvec` preload, run `ctest -LE long` and `ctest -L long` for the short and
   long suites, respectively. The CPU build skips the GPU tests. At `058745a`, the CPU workflow (runs 47775619863
   and 47775638822, one plan in two parts) passed all 5,307 CPU tests (3,009 short, 2,298 long), FP64 and FP32, the
-  several-rank tests included.
+  several-rank tests included. The CPU results of the 1.2.0 candidate are in the
+  [verification results](VERIFICATION.md#cpu-at-the-120-candidate).
 
-Open work includes the other FP32 GPU tests on `sm_120` at the release commit, FP32 on several ranks on the GPU, larger meshes, more MPI ranks, runs on
-several GPUs and performance work. See the [known gaps](VERIFICATION.md#known-gaps).
+Open work includes the GPU suite of the 1.2.0 candidate's code with the year-end cases (TODO(release)), the FP64 GPU
+suite on `sm_120`, a full CPU mutant sweep, references that would lift the remaining year-end and FP32 refusals,
+larger meshes, more MPI ranks, runs on several GPUs and performance work. See the [known gaps](VERIFICATION.md#known-gaps).

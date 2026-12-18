@@ -2,61 +2,73 @@
 
 The dates below are milestone commit dates.
 
-## Unreleased (1.2)
+## 1.2.0 (TODO(release): date)
 
-- **The physics across the year end.** The year-end references (RG's analysis staged at 2024-12-30, a leap year's
-  day 365, into January 1 2025, each with a restart run across the year end; FP64 and FP32) verify five
-  configurations across December 14 .. January 17: RGYE (`mesoscale_reference`), RGCPYE (`convection_permitting`),
-  RGCPNMPYE (with Noah-MP's defaults), RGCAMYE (the CAM radiation, also past one day) and RGSSTYE (the SST, diurnal
-  SST and deep-soil updates with `config_dt = 595` s, the deep-soil end of the year). They cover the monthly
-  climatologies' December-January interpolation, the ozone, aerosol and CO2 climatologies' year wrap and leap day,
-  Noah-MP's year length and northern phenology months, the landuse season of an autumn cold start and the surface
-  update file across the year. RGOVLELYE (FP64, no restart) verifies the latitude-varying decorrelation length with
-  the `exponential` overlap on January 1. Every other configuration (another option or scheme change, several ranks,
-  a limited area, UGWP's non-stationary drag, ...) stays refused across December 14 .. January 17. A 'surface'
-  stream whose interval is not a multiple of `config_dt` is accepted (RGSSTYE); CAM past one day is accepted for a
-  `config_dt` of whole minutes. Newly refused, with no reference: a physics run that reaches a year divisible by 100,
-  a run from a leap year into February 16 or later of the next year (MPAS's `get_julgmt` keeps the leap February),
-  Noah-MP (dveg 1, 3, 4) from June 16 to July 17 (the southern phenology wrap), the latitude-varying decorrelation
-  length with `exponential_random` on days 1 .. 181, CAM outside its CO2 years 1869 .. 2100, the deep-soil end of the
-  year in a common year or before any end of a day since a cold start or a checkpoint with `ndays_accum = 0`.
-- **More refusals before step 0.** Stops the drivers met only at the first step, after step 0 was written, are now
-  refused before the run writes anything: RRTMG with more than 127 levels, or with more than 128 LW layers from the
-  initial state's model-top pressure; `cu_tiedtke` below 12 levels; Kessler above 128 levels; a restart file without
-  an active scalar constituent; an input whose `xland` is neither 1 nor 2, or whose `ivgtyp` lies outside the
-  vegetation table on Noah's land cells; a missing 'surface' stream file, record or field with `config_sst_update`;
-  `nMonths` other than 12. At configure time a CMake file that forces a compiler or linker flag variable into the
-  cache is refused.
-- **Refusals of the accepted-path review.** Configurations that no reference runs and that 1.1.0 accepted are now
-  refused before a run writes anything: custom output fields of the physics pools outside MPAS's default streams
-  that no port holds, `persistence="scratch"` variables, l_diags diagnostics at a `--write-at` step without
-  `--streams`, `--write-at` with `--streams`, a physics suite on a planar mesh, the GOCART aerosols in the FP32 build on one rank
-  (and RGCPTHAG in the GPU build), non-positive `meshDensity`, the mesh scaling of a variable-resolution mesh without
-  physics or with the lateral boundaries, a non-stationary drag date
-  outside its table, fine grids below the surface-layer, Grell-Freitas and MYNN thresholds, Thompson with the
-  microphysics top below the model top, a land-use dataset other than MODIFIED_IGBP_MODIS_NOAH, `bdyMaskCell`
-  outside 0 .. 7, physics on a rank with fewer than 18 cells and, in the FP32 build, a `config_len_disp` beyond the
-  float range and a restart from an FP64 checkpoint. MYNN's surface-layer lookup refuses a z/L that `int()` cannot
-  convert, and `topdown_cloudrad` a PBL top within 3 (with a cloud 4) levels of the model top. No computed value of a
-  verified case changes.
-- **Output fields decided by the pools.** The pool fields outside MPAS's default streams that a run writes are those
-  its physics ports allocate before the run (the same pool accessors the routines use; the hand list of 1.2's first
-  draft is gone). Refused before the run instead of during it: `tend_u_phys` (no reference writes it) and
-  `dtheta_dt_mp` (writing it makes MPAS run the PV budget, which has no port), and a field with a dimension no written
-  file has (`LATS`, `DAYS`, `ABSMF` of the non-stationary drag). A Noah-MP cold start whose init file lacks
-  `soilcomp` / `soilcl1-4` writes them at the Registry default 0, as MPAS does, instead of refusing the restart stream.
-  The year-end window counts the physics steps' times (the last step's start), not the run's end.
-- **FP32 on variable-resolution meshes and other mesh sizes.** `cppmpas_fp32` runs a variable-resolution mesh with
-  `mesoscale_reference` on one rank, bit-identical to the single-precision references RGV48 and RGV48L
-  (`mpas842-sgl-rgv48-002`, `mpas842-sgl-rgv48l-002`, x5.30210), and a physics suite on any mesh with nCells % 4 = 1 or
-  2 and 55 levels. Two FP32 lane rules read from the single executable: `meshScalingRegionalCell`'s `_ZGVbN4vv_powf`
-  lanes with a scalar tail of nCells % 4 cells, and camrad's pressure logs (`lnpint`, `lnpmid`) in four lanes. Still
-  refused in FP32: a variable-resolution mesh without `mesoscale_reference` or with lateral boundaries, a physics suite
-  with nCells % 4 = 0 or 3 or another level count, and the mesh scaling's third tail cell. FP64 is unchanged.
-- **FP32 on several ranks.** `cppmpas_fp32_mpi` (and `cppmpas_fp32_mpi_gpu` on CUDA) runs the 2- and 4-rank cases of
-  MPAS `PRECISION=single`'s own N-rank references (`mpas842-sgl-*p2` / `*p4`: MW, JW, SC, RG, RG24, RGR24, RGCP and
-  22 4-rank cases), bit-identical on the CPU. The physics' 4-lane tail rule takes each rank's owned cells: tails 1
-  and 2, and 0 on several ranks; 3 is refused. The GPU twins have not run yet.
+Candidate `4c9682d6` (TODO(release): the release commit). 1.2.0 adds to 1.1.0 the FP32 build on 2 and 4 MPI ranks
+and on the variable-resolution mesh, the year end for the configurations of the year-end references, and refusals
+before the run of every configuration a review of 1.1.0 found accepted without a reference. Every compared output
+equals its MPAS reference at tolerance 0, in FP64 and in FP32 separately. [Verification results](docs/VERIFICATION.md#120-candidate)
+
+Limits, before the features: the GPU suite of the year-end work has not finished (TODO(release)); the 1.2 GPU runs
+used `sm_80` and `sm_120` only, the FP64 suite in full on `sm_80`. Mutants 0-1311 were not swept again, and 28 CPU
+mutant fragments are stale. Across December 14 .. January 17 only the year-end configurations run. A custom stream
+may still write 65 pool fields of 1.1.0 that no reference stream compares. A few accepted paths stay open (a time
+step larger than an alarm interval, the IAU with `nsteps_iau = 0`, physics on one rank of fewer than 18 cells, a
+restart on the variable-resolution mesh). [Known gaps](docs/VERIFICATION.md#known-gaps)
+
+- **Release proof.** The full CPU workflow passed every CPU test, FP64 and FP32, at `982757b7`; at `4c9682d6`, which
+  adds FP32 host refusals, the refusal and unit tests passed (TODO(release): its full CPU workflow). The full GPU
+  suite passed at `eeab4b21` on one A100 (`sm_80`), FP64 and FP32, the MPI with CUDA runs of both precisions
+  included; on an RTX PRO 6000 Blackwell (`sm_120`) every FP32 GPU test and the FP64 MYNN and RGCP GPU tests passed
+  too. Counts and runs: [CPU](docs/VERIFICATION.md#cpu-at-the-120-candidate),
+  [CUDA](docs/VERIFICATION.md#cuda-at-the-120-candidate).
+- **FP32 on several ranks.** `cppmpas_fp32_mpi` (CMake `CPPMPAS_FP32` with `CPPMPAS_MPI`) and, on CUDA,
+  `cppmpas_fp32_mpi_gpu` run the 2- and 4-rank cases of MPAS `PRECISION=single`'s own N-rank references
+  (`mpas842-sgl-*p2` / `*p4`), bit-identical; on the GPU, with all ranks on one GPU, the cases of the MPI with CUDA
+  scope (MW, JW, SC, RG, RG24, RGR24, RGCP). MPAS single's
+  N-rank results differ from its one-rank results where a rank's owned cells end in a different 4-lane tail; the
+  port follows each rank's tail and accepts a physics suite only with the tails, rank counts and level count the
+  references run, and Kessler only with SC's tail and level count. CMake no longer refuses an FP32 MPI build.
+  [Cases](docs/FP32_PLAN.md#several-ranks)
+- **FP32 on the variable-resolution mesh.** `cppmpas_fp32` runs x5.30210 with `mesoscale_reference` on one rank,
+  bit-identical to the single-precision references RGV48 and RGV48L. Two lane rules read from the single
+  executable: the mesh scaling's 4-lane `powf` with a scalar tail of nCells % 4 cells, and CAM's pressure logs in
+  four lanes. FP64 is unchanged. The FP32 build refuses the GOCART aerosols on one rank (verified on 4), a spherical
+  cell with fewer than 4 or more than 7 edges, a `config_len_disp` beyond the float range and a restart from an FP64
+  checkpoint, and its fine-grid thresholds take the drivers' own float cell spacing.
+  [Refused in FP32](docs/VERIFICATION.md#fp32)
+- **The year end.** The year-end references (RG's analysis staged at 2024-12-30, across the end of the leap year
+  2024, each with a restart run across the year end; FP64 and FP32) verify RGYE, RGCPYE, RGCPNMPYE, RGCAMYE (the CAM
+  radiation, also past one day) and RGSSTYE (the SST and deep-soil updates and the deep-soil end of the year), and
+  RGOVLELYE (FP64) the latitude-varying decorrelation length on January 1. 1.1.0 accepted physics dates across the
+  year end without a reference; 1.2 accepts December 14 .. January 17 for these configurations only, and refuses
+  further dates no reference runs (a year divisible by 100, a common year from February 16 after a leap year, and
+  others).
+  [The year end](docs/VERIFICATION.md#the-year-end)
+- **Refusals.** The configurations a review of 1.1.0 found accepted without a reference, and the stops the drivers
+  met after step 0 had been written, are refused before the run writes anything: custom output fields no reference
+  compares, a planar mesh with physics, fine grids below the schemes' thresholds, Thompson's microphysics top below
+  the model top, another land-use dataset, the level counts at which a driver stops, inputs and restart files
+  without a field the run reads, and others; the GPU build refuses RGCPTHAG. MYNN's surface-layer lookup and
+  `topdown_cloudrad` stop a run where MPAS's own result is undefined. No computed value of a verified case changes.
+  [Refusals added in 1.2](docs/VERIFICATION.md#refusals-added-in-12)
+- **Output fields.** The pool fields a run writes outside MPAS's default streams are those its physics ports
+  allocate before the run, within the list 1.1.0 wrote; `tend_u_phys`, `dtheta_dt_mp` and the non-stationary drag's
+  `LATS`, `DAYS`, `ABSMF` are refused before the run instead of failing during it. A Noah-MP cold start whose init
+  file lacks `soilcomp` / `soilcl1-4` writes them at the Registry default 0, as MPAS does. Field attributes follow
+  the Registry's list with the file's values. [Field attributes](docs/VERIFICATION.md#field-attributes)
+- **MYNN with NaN and signed zeros.** MYNN's `min` / `max` and negations take the operand order of MPAS's compiled
+  code, read from the reference objects, so a NaN or a signed zero decides as in MPAS in more places; finite results
+  are unchanged. Column tests inject NaN and -0.0. [Known gaps](docs/VERIFICATION.md#known-gaps)
+- **GPU.** `fmax0_src` and the 1 km reflectivity maximum use the order-preserving selection on the device (no result
+  differed before), and `gpu_no_fp_minmax` / `gpu_no_fp_minmax_fp32` also scan the MPI with CUDA executables.
+- **Build checks.** A CMake file that writes or forces a compiler or linker flag variable is refused at configure
+  time (`unit_cmake_flag_vars`, `cmake_flag_vars_shadow`).
+- **Mutation tests.** CPU mutants 1312-1436 were added for 1.2, each, but the retired, killed in its own GitHub run
+  when added or renumbered; `tests/mutation_check.py` names stale fragments in a `STALE` table. GPU mutants 105-112 were added;
+  112 is equivalent on the toolchains run. [Mutation tests](docs/VERIFICATION.md#mutation-tests-at-the-120-candidate)
+- **References.** 44 reference archives were added: 6 FP64 (the year end) and 38 single precision (RGV48, RGV48L,
+  31 N-rank runs, 5 year-end runs). [Reference releases](docs/REFERENCES.md)
 
 ## 1.1.0 (2026-12-11)
 
