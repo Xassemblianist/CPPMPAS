@@ -14,6 +14,9 @@ format) with one change, for the refusal tests of tests/fp32.cmake and tests/ref
   fp32_edit_init.py <in.nc> <out.nc> add <var> <v>  v added to every value of the numeric variable var
   fp32_edit_init.py <in.nc> <out.nc> text <var> <s>  every record of the character variable var set to s (blank
                                                     padded)
+  fp32_edit_init.py <in.nc> <out.nc> degree <N>     nEdgesOnCell of the first cell N (<= maxEdges); its cellsOnCell,
+                                                    edgesOnCell and verticesOnCell slots beyond the file's count
+                                                    repeat its first ones (indices the reader accepts)
 """
 import sys
 
@@ -23,12 +26,15 @@ import netCDF4 as nc
 def main():
     src, dst, mode = sys.argv[1:4]
     nlev = int(sys.argv[4]) if mode == "levels" else None
-    if mode not in ("density", "levels", "set", "scale", "add", "text"):
+    if mode not in ("density", "levels", "set", "scale", "add", "text", "degree"):
         print(f"unknown mode {mode}")
         return 2
     sphere = mode == "levels" and len(sys.argv) == 6 and sys.argv[5] == "sphere"
     if mode == "levels" and len(sys.argv) != 5 and not sphere:
         print("levels: needs N [sphere]")
+        return 2
+    if mode == "degree" and len(sys.argv) != 5:
+        print("degree: needs N")
         return 2
     if mode in ("set", "scale", "add", "text") and len(sys.argv) != 6:
         print(f"{mode}: needs a variable and a value")
@@ -56,6 +62,17 @@ def main():
             out[...] = var[idx] if var.dimensions else var[...]
         if mode == "density":
             b.variables["meshDensity"][0] = 0.5
+        if mode == "degree":
+            n, old = int(sys.argv[4]), int(a.variables["nEdgesOnCell"][0])
+            if not 1 <= n <= len(a.dimensions["maxEdges"]):
+                print(f"{src}: maxEdges {len(a.dimensions['maxEdges'])}, asked {n}")
+                return 1
+            b.variables["nEdgesOnCell"][0] = n
+            for name in ("cellsOnCell", "edgesOnCell", "verticesOnCell"):
+                row = a.variables[name][0, :]
+                for j in range(old, n):
+                    row[j] = row[j % old]
+                b.variables[name][0, :] = row
         if mode in ("set", "scale", "add", "text"):
             name, val = sys.argv[4], sys.argv[5]
             if name not in b.variables:

@@ -660,7 +660,17 @@ int run(int argc, char** argv) {
       real min_dx = std::numeric_limits<real>::infinity();
       for (int iCell = 1; iCell <= in.mesh.nCellsSolve(); ++iCell) {
         if (in.mesh.meshDensity(iCell) != 1.0) varres = 1;
+#if defined(CPPMPAS_SINGLE_PRECISION)
+        // the drivers' own float dx_p: the scalar powf (convection's other schemes, PBL, GWDO, surface layer, UGWP)
+        // or the 4-lane _ZGVbN4vv_powf of driver_convection and the cloud fraction, whichever is smaller. A dx in
+        // double rounded to float can be one float above 15 km where the lane gives one below (len_disp 240037.5,
+        // meshDensity 65576.9609: 15000.001 against 14999.999), New Tiedtke's dx < dxref branch no reference runs
+        const real d = in.mesh.meshDensity(iCell);
+        min_dx = std::min({min_dx, cfg.config_len_disp / libm::pow(d, real(0.25)),
+                           cfg.config_len_disp / libm::mvec_pow(d, real(0.25))});
+#else
         min_dx = std::min(min_dx, real(cfg.config_len_disp / libm::pow(in.mesh.meshDensity(iCell), 0.25)));
+#endif
       }
       phys::check_physics_on_mesh(pr.cfg, par::comm().max_int(varres) != 0, par::comm().min_real(min_dx));
     }

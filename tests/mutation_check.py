@@ -4622,5 +4622,17 @@ MUTATIONS += [
      ["err_year_end_lbcs"]),
 ]
 
+# 1434-1436: the FP32 build's New Tiedtke 15 km test with the drivers' float dx_p (back to the double pow rounded to
+# float), and the spherical nEdgesOnCell bounds of atm_initialize_deformation_weights (each side alone)
+MUTATIONS += [
+    ("tools/cppmpas.cpp",
+     "        min_dx = std::min({min_dx, cfg.config_len_disp / libm::pow(d, real(0.25)),\n"
+     "                           cfg.config_len_disp / libm::mvec_pow(d, real(0.25))});\n",
+     "        min_dx = std::min(min_dx, real(cfg.config_len_disp / libm::pow(double(d), 0.25)));\n",
+     ["err_fp32_min_dx_lane"]),
+    ("src/core_atmosphere/atm_init.cpp", "      if (cnt < 4 || cnt > 7)\n", "      if (cnt > 7)\n", ["err_fp32_nedges_3"]),
+    ("src/core_atmosphere/atm_init.cpp", "      if (cnt < 4 || cnt > 7)\n", "      if (cnt < 4)\n", ["err_fp32_nedges_8"]),
+]
+
 if __name__ == "__main__":
     raise SystemExit(main())

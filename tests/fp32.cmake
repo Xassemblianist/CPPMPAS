@@ -503,6 +503,17 @@ endforeach()
 # levels then ends in a scalar tail of 3, core_atmosphere/atm_dycore.cpp fp32_kessler_mesh_verified)
 add_test(NAME err_fp32_kessler_levels COMMAND ${ERR32}
   "mkdir -p '${W}' && rm -f '${W}/err_fp32_kessler_levels.nc' && '${Python3_EXECUTABLE}' -I '${T}/fp32_edit_init.py' '${INIT32_SC}' '${W}/err_fp32_kessler_levels.nc' levels 39 && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"Kessler (config_microp_scheme = 'mp_kessler') on a mesh without SC's owned cells % 4, nVertLevels (nCellsSolve 28080, nVertLevels 39, 1 rank\" '${EXE32}' run '${W}/err_fp32_kessler_levels.nc' '${W}/err_fp32_kessler_levels' --namelist '${REF32_SC}/steps/namelist.atmosphere' --scalars qv,qc,qr --steps 1")
+# New Tiedtke's 15 km with the drivers' float dx_p (tools/cppmpas.cpp run, phys::check_physics_on_mesh): RG's init with
+# meshDensity 65576.9609 in its first cell (a vector lane of driver_convection) and config_len_disp = 240037.5, where
+# the 4-lane powf gives dx 14999.999 and the scalar powf, like the double pow rounded to float, 15000.001
+add_test(NAME err_fp32_min_dx_lane COMMAND ${ERR32}
+  "d='${W}/err_fp32_min_dx_lane' && rm -rf \"$d\" && mkdir -p \"$d/out\" && '${Python3_EXECUTABLE}' -I '${T}/fp32_edit_init.py' '${INIT32_RG}' \"$d/init.nc\" set meshDensity 65576.9609 && ${EDIT_NML_S} '${REF32_RG}/steps/namelist.atmosphere' \"$d/namelist.atmosphere\" nhyd_model config_len_disp 240037.5 && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"physics: config_convection_scheme = 'cu_ntiedtke' with a cell whose dx (config_len_disp / meshDensity**0.25) is below 15 km\" '${EXE32}' run \"$d/init.nc\" \"$d/out\" --namelist \"$d/namelist.atmosphere\" ${RG32_ARGS} && entries=$(ls -A \"$d/out\") && test -z \"$entries\"")
+# the sphere path's cosf / sinf lanes of atm_initialize_deformation_weights (core_atmosphere/atm_init.cpp): RG's init
+# with 3 edges on its first cell (the single executable's scalar loop) and with 8 (its second group of four lanes)
+foreach(n 3 8)
+  add_test(NAME err_fp32_nedges_${n} COMMAND ${ERR32}
+    "d='${W}/err_fp32_nedges_${n}' && rm -rf \"$d\" && mkdir -p \"$d/out\" && '${Python3_EXECUTABLE}' -I '${T}/fp32_edit_init.py' '${INIT32_RG}' \"$d/init.nc\" degree ${n} && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"atm_initialize_deformation_weights: nEdgesOnCell = ${n} (cell 1) on a spherical mesh has no verified port in the FP32 build\" '${EXE32}' run \"$d/init.nc\" \"$d/out\" --namelist '${REF32_RG}/steps/namelist.atmosphere' ${RG32_ARGS} && entries=$(ls -A \"$d/out\") && test -z \"$entries\"")
+endforeach()
 # config_len_disp beyond FLT_MAX (an infinity as the FP32 build's real; MPAS single's real(4) cannot read it)
 add_test(NAME err_fp32_len_disp COMMAND ${ERR32}
   "mkdir -p '${W}' && ${EDIT_NML_S} '${REF32_MW}/steps/namelist.atmosphere' '${W}/err_fp32_len_disp.nml' nhyd_model config_len_disp 1.0e40 && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"namelist option config_len_disp = 1.0e40 has no verified port: not finite\" '${EXE32}' run '${INIT32_MW}' '${W}/err_fp32_len_disp' --namelist '${W}/err_fp32_len_disp.nml' --steps 1 --every 0")

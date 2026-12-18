@@ -77,7 +77,14 @@ FP64 build does for PRECISION=double (CONSTITUTION.md). This file is the plan an
     (RGLP4, RGLRP4); atm_dycore.hpp fp32_suite_owned_cells_verified, unit_fp32_owned_cells, fp32_mpi_err_tail3,
     fp32_mpi_err_tail2); Kessler on a mesh other than SC's owned cells % 4 = 0 with 40 levels (SC, SCP2, SCP4;
     fp32_kessler_mesh_verified, err_fp32_kessler_levels, fp32_mpi_err_kessler_tail); config_h_ScaleWithMesh with meshDensity other than 1 in the third scalar
-    tail cell of meshScalingRegionalCell (nCells % 4 = 3) or with nCells < 4 (mesh_scaling_tail_unverified).
+    tail cell of meshScalingRegionalCell (nCells % 4 = 3) or with nCells < 4 (mesh_scaling_tail_unverified); on a
+    spherical mesh a cell with nEdgesOnCell below 4 or above 7 (atm_initialize_deformation_weights' scalar loop and its
+    second to sixth groups of cosf / sinf lanes, which no reference runs: x5.30210's heptagons run the first group and
+    the three sincosf; err_fp32_nedges_3, err_fp32_nedges_8).
+  - the fine-grid tests of check_physics_on_mesh (New Tiedtke's 15 km, the surface layers' 5 km, MYNN's 12 km) take
+    the drivers' own float dx_p, the smaller of the scalar powf and the 4-lane powf (tools/cppmpas.cpp run): the
+    double pow rounded to float can be one float above 15 km where a vector lane gives one below
+    (err_fp32_min_dx_lane).
   - check_physics_supported (mpas_atmphys_control.cpp): the physics options off RG's value that no option set
     verifies (the soundings, the ozone climatology off; config_frac_seaice and config_do_DAcycling are refused by the
     namelist table first: the SST / skin / deep-soil updates (RGSST), config_microp_re (RGRE), the buckets and the
