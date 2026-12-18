@@ -1632,7 +1632,9 @@ cppmpas_rg_override(RGRE mpas842-dbl-rgre-001 2068 1128)
 # come from the build's tables (--tables).
 cppmpas_rg_override(RGCAM mpas842-dbl-rgcam-001 2464 1128 HISTORY_3H)
 # CAM with a step one day or more after the start (xtime_s modulo one day: abstot / absnxt / emstot zeroed again,
-# RL:549-570, RS:651-674): RGCAMYE's 49 h forecast (mpas842-dbl-rgcamye-001, below) at 24:00 and 48:00
+# RL:549-570, RS:651-674): RGCAMYE's 49 h forecast (mpas842-dbl-rgcamye-001, below) at 24:00 and 48:00, where the
+# 06:00:00 CAM alarm recomputes them on the same step (the zeroing itself does not reach the output; the hour angle's
+# xtime modulo one day is the same for a dt of whole minutes)
 # RGIAU (mpas842-dbl-rgiau-001, cppmpas-data ci/rgiau): RG's mesoscale_reference package with config_IAU_option = 'on'
 # and the default 6 h window (core_atmosphere/atm_iau.hpp). The increment file is the reference's
 # iau/x1.10242.AmB.2026-10-12_00.00.00.nc (0.25 times the difference of the 06 UTC and 00 UTC initial states);
@@ -3212,7 +3214,8 @@ cppmpas_rg_option(RGOVLELYE mpas842-dbl-rgovlelye-001 7 920)
 set(_ye restart.2024-12-31_18.00.00.nc)
 cppmpas_rg_option(RGYE mpas842-dbl-rgye-001 26 2941 RESTART ${_ye} RFILES 3 RVARS 504 TIMEOUT 14400)
 # RGCAMYE: RGYE with the CAM radiation (physics/mpas_atmphys_radiation_cam.cpp: the ozone and aerosol year wrap and
-# leap day, the CO2 pair of 2024 and 2025, xtime_s modulo one day zeroing abstot / absnxt / emstot at 24:00 and 48:00)
+# leap day, the CO2 pair of 2024 and 2025, xtime_s modulo one day at 24:00 and 48:00: abstot / absnxt / emstot zeroed
+# and recomputed on that step by the CAM alarm)
 cppmpas_rg_option(RGCAMYE mpas842-dbl-rgcamye-001 26 2941 RESTART ${_ye} RFILES 3 RVARS 504 TIMEOUT 14400)
 # RGCPYE: RGYE with convection_permitting (the tables phase: the reference's Thompson tables)
 cppmpas_rg_option(RGCPYE mpas842-dbl-rgcpye-001 26 2998 RESTART ${_ye} RFILES 3 RVARS 547 TIMEOUT 14400 THOMPSON

@@ -267,7 +267,7 @@ was taken at `058745a`, and the FP32 build has no timing.
 | MPI with CUDA scope | MW, JW and SC without restart, RG, RG24 and RGR24 (`mesoscale_reference` with its own schemes) on 2 and 4 ranks, RGCP on 4 ranks. All ranks shared one GPU. No run used several GPUs. |
 | Mesh sizes | Verified meshes: x1.10242 (10,242 cells, 240 km), x1.40962 (40,962 cells, 120 km), x5.30210 (30,210 cells, 240-48 km), a 3,621-cell regional mesh, and the idealized mountain-wave and supercell meshes. No larger mesh is in the suite. |
 | Variable resolution | x5.30210 is verified in FP64 with `mesoscale_reference` on one rank only. |
-| Forecast length | The longest verified forecasts are 48 h (RGSST, RGCPSST and their 4-rank runs, RG120L). |
+| Forecast length | The longest verified forecasts are 49 h (the year-end cases RGYE, RGCPYE, RGCPNMPYE, RGCAMYE and RGSSTYE, one rank) and 48 h (RGSST, RGCPSST and their 4-rank runs, RG120L). |
 | Cases without GPU tests | One rank: RGXT, RGCPTHAG. Several ranks: every case not under MPI with CUDA scope, RGTHAGP4 among them. |
 | Combinations | Scheme and option changes are verified one at a time. Other combinations are refused, except the two documented kinds and the paths of the accepted-path review above. |
 
