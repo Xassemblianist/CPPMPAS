@@ -56,45 +56,15 @@ FP64 build does for PRECISION=double (CONSTITUTION.md). This file is the plan an
 - I/O: `kNcReal` (NC_FLOAT in FP32), `NcFile::get_real` / `put_float` / `put_att_real`; the reader takes double
   input variables in FP32 and rounds them as MPAS does; namelist and Registry-default reals go through
   `c_strtoreal` (strtof in FP32).
-- Refusals: the FP32 build refuses every configuration the single references do not verify, each with an
-  err_fp32_* test (tests/fp32.cmake):
-  - check_dycore_supported (atm_dycore.cpp): a scheme other than 'suite' with mesoscale_reference (except the
-    verified single changes, fp32_single_change: cu_kain_fritsch, cu_tiedtke, sf_noahmp, sf_monin_obukhov,
-    cld_fraction_thompson, mp_thompson_aerosols, bl_ugwp_gwdo, cam_lw / cam_sw, bl_mynn (RGMYNN), the convection /
-    GWDO / cloud fraction 'off') or convection_permitting (except its verified single changes: cu_kain_fritsch,
-    cu_tiedtke, cu_ntiedtke, sf_noahmp, cld_fraction_thompson, mp_thompson_aerosols, cam_lw / cam_sw, bl_ysu with
-    sf_monin_obukhov_rev or sf_monin_obukhov (RGCPYSU, RGCPYSO), the convection / GWDO / cloud fraction 'off'): the
-    longwave radiation, the microphysics or the land surface 'off' (RGXLW .. RGCPXLSM, FP64 references only) is
-    refused with either suite (err_fp32_physics_scheme, err_fp32_physics_suite); config_radt_cld_overlap, config_microphysics_top, config_n_microp, config_greeness_update
-    (config_radt_cld_dcorrlen is refused there too but never reaches it alone; config_oml1d, config_urban_physics and
-    the LES models are verified by RGOML, RGURB, SCLES and SCTKE); a variable-resolution mesh (meshDensity other than 1)
-    without mesoscale_reference or with lateral boundaries (RGV48 / RGV48L run mesoscale_reference on x5.30210); a
-    physics suite on a mesh whose owned cells per rank (nCellsSolve; nCells on one rank) % 4 is not a tail a reference
-    runs with that rank count and lateral-boundary setting, or fewer than 18, or whose nVertLevels is not 55 (the
-    physics' 4-lane loops over a rank's owned cells are vectorised for n >= 4 with a tail of n % 4 scalar cells; the
-    references run: one rank 2 (RG, RGCP, RGDEF, RGDT, RGV48) and 1 with the lateral boundaries (RGL, RGCPL); 2 ranks
-    1 (RGP2, RG24P2, RGR24P2); 4 ranks 1 and 0 (the x1.10242 4-rank runs) and 2 and 1 with the lateral boundaries
-    (RGLP4, RGLRP4); atm_dycore.hpp fp32_suite_owned_cells_verified, unit_fp32_owned_cells, fp32_mpi_err_tail3,
-    fp32_mpi_err_tail2); Kessler on a mesh other than SC's owned cells % 4 = 0 with 40 levels (SC, SCP2, SCP4;
-    fp32_kessler_mesh_verified, err_fp32_kessler_levels, fp32_mpi_err_kessler_tail); config_h_ScaleWithMesh with meshDensity other than 1 in the third scalar
-    tail cell of meshScalingRegionalCell (nCells % 4 = 3) or with nCells < 4 (mesh_scaling_tail_unverified); on a
-    spherical mesh a cell with nEdgesOnCell below 4 or above 7 (atm_initialize_deformation_weights' scalar loop and its
-    second to sixth groups of cosf / sinf lanes, which no reference runs: x5.30210's heptagons run the first group and
-    the three sincosf; err_fp32_nedges_3, err_fp32_nedges_8).
-  - the fine-grid tests of check_physics_on_mesh (New Tiedtke's 15 km, the surface layers' 5 km, MYNN's 12 km) take
-    the drivers' own float dx_p, the smaller of the scalar powf and the 4-lane powf (tools/cppmpas.cpp run): the
-    double pow rounded to float can be one float above 15 km where a vector lane gives one below
-    (err_fp32_min_dx_lane).
-  - check_physics_supported (mpas_atmphys_control.cpp): the physics options off RG's value that no option set
-    verifies (the soundings, the ozone climatology off; config_frac_seaice and config_do_DAcycling are refused by the
-    namelist table first: the SST / skin / deep-soil updates (RGSST), config_microp_re (RGRE), the buckets and the
-    convection / PBL intervals (RGOV), the albedo options and config_ysu_pblmix (RGOFF) are verified) and every
-    config_mynn_* value off MPAS's default that is not one whole option set of RGMYL .. RGMYT or RGMY2 (each set verified by its single reference; a set's value alone stays refused, as in the FP64 build).
-  - (the lateral boundaries and the IAU are verified by RGL, RGLR and RGIAU: the run command's early refusals are
-    gone)
-  - several ranks: the FP64 build's N-rank checks (check_physics_supported_on_ranks, the 2 and 4 rank counts, the GPU
-    build's narrower set) on top of the FP32 refusals above; see "Several ranks" below.
-  The cases of the State section below are verified; the other physics code compiles in FP32 but is unverified.
+- The FP32 build checks selected schemes, options and mesh properties. See the
+  [refusal table](VERIFICATION.md#fp32) for the rank, boundary, level, edge and scalar-tail checks,
+  and [mesh limits](STATUS.md#mesh-and-clock-limits) for further scheme exclusions.
+  - `check_dycore_supported` checks single-scheme changes and per-rank cell counts.
+    `fp32_suite_owned_cells_verified` and `fp32_kessler_mesh_verified` enforce distinct limits.
+  - `check_physics_supported` checks option sets, including the MYNN groups. A comparison of a whole
+    set does not establish the effect of each switch. See [rule 4 gaps](VERIFICATION.md#known-gaps).
+  - MPI adds `check_physics_supported_on_ranks` and a narrower CUDA scope. Coverage includes unit,
+    `err_fp32_*` and `fp32_mpi_err_*` tests. Some conditions lack an isolated test.
 - atm_compute_mesh_scaling's cell loop: _ZGVbN4vv_powf for cells 1 .. 4*(nCells/4), powf for the rest (nCells >= 4;
   all powf below); the pair rule it had before failed RGV48's single initdump in cell 30209. camrad's lnpint / lnpmid
   loops: four columns per two _ZGVbN2v_log, log for the last ncol % 4 (the r8 routines keep the pairs); the pair
@@ -166,14 +136,16 @@ innermost).
 MPAS single's own N-rank runs (cppmpas-data PARALLEL_CASES with flavour single: rg_partition's sectors, NCAR's
 graph.info.part.N for MW, JW, SC; the init and the lbc, iau, sfc and tables phases on one rank) differ from its
 one-rank runs where a rank's tail changes a libmvec call: RGP4 from step 2 (qi; refcompare 48823095409), as MPAS FP64
-does. Verified at tolerance 0 (tests/fp32_mpi.cmake, `fp32_mpi_*`): MW, JW, SC on 2 and 4 ranks (steps, forecast
+does. CPU outputs compared at tolerance 0 (tests/fp32_mpi.cmake, `fp32_mpi_*`): MW, JW, SC on 2 and 4 ranks (steps, forecast
 restart and history fields; MW's restart run from the N-rank checkpoint), RG on 2 and 4 (steps, 2 h forecast), RG24
 and RGR24 on 2 and 4 (24 h forecast, restart run from 12:10), RGCP on 4 (steps, forecast), and on 4 ranks RGCP24 /
 RGCPR, RGL, RGLR, RGCAM, RGOML, RGIAU, RGKF, RGNMP, RGCFT, RGSFC, RGTDK, RGTHA, RGTHAG, RGRE, RGCPRE, RGCPRRE, RGSST,
 RGCPSST, RGOV, RGOFF, RGCPOV, RGCPOFF (steps, forecast and restart run as their FP64 4-rank tests). The tails these runs
-take: 1 (RGP2: 5121 cells per rank), 1, 1, 0, 0 (x1.10242 on 4 ranks), 2, 1, 1, 1 (RGL's 3621 cells). The GPU twins
-(`gpu_fp32_mpi_*`: MW, JW, SC, RG, RG24, RGR24 on 2 and 4 ranks, RGCP on 4, and their steps against the CPU's) are
-run on the GPU ([results](VERIFICATION.md#cuda-at-the-120-candidate)). Not on several ranks in FP32: what the FP64 build refuses
+take are 1 on RGP2, 1, 1, 0, 0 on four ranks for x1.10242 and 2, 1, 1, 1 for RGL.
+The GPU subset (`gpu_fp32_mpi_*`) covers MW, JW and SC without restart, RG, RG24 and RGR24 on two and
+four ranks and RGCP on four. See [CUDA results](VERIFICATION.md#cuda-at-the-120-candidate).
+Mutation tests of halo exchange, GOCART and budgets leave other MPI combinations unproven.
+Excluded on several ranks in FP32 are configurations that the FP64 build refuses
 there, and the soundings (refused in FP32 on any rank count). Open on several ranks: the FP32 build has no copies of
 the `mpi_gpu_err_*` tests (its refusals there are the FP64 build's code, tested in FP64) nor of
 `mpi_physics_check_var2d`, `mpi_physics_cam_mxaerl` and `mpi_physics_thompson_aerosols` (the shared `par::Comm` code:
@@ -187,8 +159,8 @@ quieted); of the N-rank single references, RGP2, RGP4 and RGCPP4 have an Intel r
 | --- | --- | --- | --- |
 | 1 | this plan; references MW, JW, SC (AMD + Intel) and one RG single; build switch; MW, JW, SC on the CPU (steps, forecast, restart); CI cases | 3-5 days | Done |
 | 2 | RG (mesoscale_reference): WSM6, New Tiedtke, YSU, GWDO, revised MM5 surface layer, Noah, RRTMG LW/SW, the MPAS physics interface and drivers in float; reuse CPPWRF's verified FP32 kernels where MPAS's code is WRF's; every vectorised physics loop's 4-lane rule | 1.5-2.5 weeks | Done |
-| 3 | convection_permitting (Thompson with its double precision parts, Grell-Freitas, MYNN) and the single scheme changes (KF, Tiedtke, Noah-MP, CAM with its r8 parts, UGWP, OML, sounding, isobaric / convective diagnostics), restarts, IAU, LBCs, LES, multi-rank | 2-4 weeks | Done but the soundings and multi-rank (refused) |
-| 4 | CUDA FP32 identity: the same kernels in float with --fmad=false, glibc's float ports and the 4-lane lanes on the device (CPPWRF has both), the float min / max selections; GPU proof of every FP32 case | 1-2 weeks plus GPU time | Done on `sm_75` (before the merge) and `sm_89` (409 / 409); on `sm_120` the instruction checks and the MYNN GPU tests (96 / 96) pass |
+| 3 | convection_permitting (Thompson with its double precision parts, Grell-Freitas, MYNN) and the single scheme changes (KF, Tiedtke, Noah-MP, CAM with its r8 parts, UGWP, OML, sounding, isobaric / convective diagnostics), restarts, IAU, LBCs, LES, multi-rank | 2-4 weeks | Soundings and MPI were refused at 1.1.0. See [MPI since 1.2](#several-ranks). |
+| 4 | CUDA FP32 identity: the same kernels in float with --fmad=false, glibc's float ports and the four-lane calls on the device (CPPWRF has both), the float min / max selections; GPU comparisons | 1-2 weeks plus GPU time | See the [1.1.0 hardware results](#state), including the full FP32 suite on `sm_120`. |
 
 Bottlenecks: each vectorised loop's lane rule and guard must be read from the single executable (they are not the
 double build's); physics init tables folded by gfortran in binary32 (CPPWRF's experience: Thompson, WSM6, MYNN
@@ -210,17 +182,17 @@ constants); the remaining compile-only physics paths. FP32 breadth equal to FP64
 
 | Done | Detail |
 | --- | --- |
-| CPU | The full CPU workflow at `982757b7`: the 1.1.0 cases, RGV48 and RGV48L, the year-end cases RGYE, RGCPYE, RGCPNMPYE, RGCAMYE and RGSSTYE, and on 2 and 4 ranks the cases of [several ranks](#several-ranks). |
-| CUDA, `sm_80` and `sm_120` | At `eeab4b21`, every FP32 GPU test, one rank and MPI with CUDA, on one A100 and on one RTX PRO 6000 Blackwell; GPU mutants 98-103 and 108-111 killed on the A100. The year-end cases' GPU tests: TODO(release). |
+| CPU | The [candidate workflow](VERIFICATION.md#cpu-at-the-120-candidate) passed, including the [FP32 additions](VERIFICATION.md#fp32). |
+| CUDA | See [results by commit](VERIFICATION.md#cuda-at-the-120-candidate). TODO(release): final candidate FP32 GPU results including year end are pending. |
 
 **Remaining at the 1.2.0 candidate.**
 
 | Remaining | Detail |
 | --- | --- |
-| Variable resolution | mesoscale_reference on one rank (RGV48, RGV48L: x5.30210). Refused: other suites or none, lateral boundaries, several ranks. No restart-run reference (MPAS's restart run starts the physics alarms at the restart time, so the forecast is no reference for it). |
-| Other mesh sizes with physics | Accepted per rank only for the owned-cell tails (nCellsSolve % 4) the references run with that rank count: 2 on one rank (1 with the lateral boundaries), 1 on 2 ranks, 0 or 1 on 4 ranks (1 or 2 with the lateral boundaries), at least 18 cells, 55 levels; Kessler only with tail 0 and 40 levels (SC's mesh). Everything else is refused. |
+| Variable resolution | RGV48 and RGV48L lack a restart comparison. See [scheme exclusions](STATUS.md#mesh-and-clock-limits). |
+| Mesh sizes | See [FP32 checks](VERIFICATION.md#fp32) for owned-cell minima, tails and levels, including Kessler. |
 | Scheme-off cases | RGXLW .. RGCPXLSM have FP64 references only. |
-| Options without a single reference | Refused: the soundings, the ozone climatology off, the cloud overlap, greenness, microphysics-top and `config_n_microp` options (RGOVL*, RGGRN, RGMPT, RGNMIC; so RGOVLELYE too), and the GOCART aerosols on one rank (RGTHAG, RGCPTHAG; verified on 4 ranks). Accepted with FP64 references only (as in FP64): RG120, RG120L, RGCP120, RGLY, RGXT. |
+| Options without a single reference | See [FP32 refusals and accepted gaps](VERIFICATION.md#fp32), including one-rank GOCART cold starts, the four-rank RGTHAGP4 comparison and restart limits. |
 | Open libmvec sites | The sites marked "open" in the table below (BEP / BEM, `init_nazdir_`, `mpas_reconstruct_1d`, the UGWP init routines): no lane rule was read for them from the single executable. |
 
 Verified on the CPU at tolerance 0 (tests/fp32.cmake): RG (mpas842-sgl-rg-002, mesoscale_reference: steps 0-10,

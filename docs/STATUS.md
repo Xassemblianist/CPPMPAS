@@ -17,41 +17,21 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   It compares the attribute's presence, type and position, and it compares `parent_id`.
 - **GPU.** At `058745a` (1.1.0), all 2,500 one-rank FP64 GPU tests passed on an NVIDIA A100-SXM4-40GB (`sm_80`), and the
   delayed-launch sweep passed 1,867 checks; the 1.2 GPU runs are in the
-  [verification results](VERIFICATION.md#cuda-at-the-120-candidate). Where a case below says that CTest
-  defines CUDA comparisons, those comparisons are part of this suite. RGXT has no GPU test, the GPU build refuses
-  RGCPTHAG since 1.2, and on several ranks only the cases under MPI with CUDA scope have one (not RGTHAGP4).
+  [verification results](VERIFICATION.md#cuda-at-the-120-candidate). Test registration alone does not
+  establish a GPU result. See [GPU coverage gaps](VERIFICATION.md#known-gaps) and the
+  [RGCPTHAG cold-start check](VERIFICATION.md#refusals-added-in-12).
   `cppmpas_gpu` has no MPI: several ranks on the GPU run `cppmpas_mpi_gpu` (below).
   See [verification results](VERIFICATION.md).
   The dycore, physics schemes, radiation kernels and diagnostics kernels run on the device. Physics
   initialization, the greenness update, scalar solar setup (`radconst`), the isobaric level arrays,
   the `refl10cm_1km_max` reset, the clock and stream I/O (including LBC and surface updates) run on the host.
   See [tests/gpu_test.py](../tests/gpu_test.py).
-- **Timing.** The one measurement with MPAS and CPPMPAS on the same machine is RG24 at `3ca63da`: the GPU was 4.06
-  times as fast as MPAS on one rank, and MPAS on 24 ranks was 2.84 times as fast as the GPU. On one A100-SXM4-40GB
-  VM, CPPMPAS `c072a36` ran the 6 h RG120 and RGCP120 forecasts 6.4 and 3.3 times as fast as CPPMPAS `ab21efb`.
-  Every timed CPPMPAS run matched its reference at tolerance 0.
-  See [speed measurements](VERIFICATION.md#speed) and the [timing report](../tools/timing/README.md).
-- **FP32 on one rank.** `cppmpas_fp32` (real = float) and `cppmpas_fp32_gpu` against MPAS 8.4.2 `PRECISION=single`
-  (`mpas842-sgl-*`), at tolerance 0, one rank. Verified on the CPU at `058745a` (1.1.0): MW, JW, SC, SCLES,
-  SCTKE; RG, RGR, RG24 and `mesoscale_reference`'s single changes and option sets (RGKF, RGTDK, RGNMP, RGCFT, RGSFC,
-  RGTHA, RGUGWP, RGNGW, RGCAM, RGMYNN, RGRE, RGOV, RGOFF, RGSST, RGIAU, RGOML, RGNMA .. RGNMH, RGDT, RGDEF, RGURB, RGL,
-  RGLR); RGCP, RGCP24, RGCPR and `convection_permitting`'s (RGCPKF, RGCPTDK, RGCPNTK, RGCPNMP, RGCPCFT, RGCPTHA,
-  RGCPCAM, RGCPYSU, RGCPYSO, RGCPOV, RGCPOFF, RGCPSST, RGCPRE, RGCPRRE, RGCPL, RGCPLR, RGMYL, RGMYP, RGMYM, RGMYB,
-  RGMYC, RGMYT, RGMY2). Since 1.2 also the variable-resolution RGV48 and RGV48L (x5.30210) and the year-end cases
-  RGYE, RGCPYE, RGCPNMPYE, RGCAMYE and RGSSTYE. On CUDA, every one of the 1.1.0 cases: all 409 FP32 GPU tests passed
-  at `058745a` on one NVIDIA L4 (`sm_89`) and on an RTX PRO 6000 Blackwell (`sm_120`); earlier commits passed on a
-  Tesla T4 (`sm_75`). The FP32 GPU runs of 1.2 are in the [verification results](VERIFICATION.md#cuda-at-the-120-candidate).
-  The configurations the FP32 build refuses, and those it accepts without a single-precision run of exactly that
-  configuration, are listed under [FP32 verification](VERIFICATION.md#fp32). See also the [FP32 plan](FP32_PLAN.md).
-- **FP32 on several ranks (since 1.2).** `cppmpas_fp32_mpi` (CMake `CPPMPAS_FP32` with `CPPMPAS_MPI`) against MPAS
-  `PRECISION=single` run by MPAS itself on as many ranks (`mpas842-sgl-*p2` / `*p4`, the same partitions as the FP64
-  N-rank references), at tolerance 0 (tests/fp32_mpi.cmake): MW, JW, SC, RG, RG24 and RGR24 on 2 and 4 ranks; RGCP,
-  RGCP24 / RGCPR, RGL, RGLR, RGCAM, RGOML, RGIAU, RGKF, RGNMP, RGCFT, RGSFC, RGTDK, RGTHA, RGTHAG, RGRE, RGCPRE,
-  RGCPRRE, RGSST, RGCPSST, RGOV, RGOFF, RGCPOV and RGCPOFF on 4. MPAS single's 4-rank RG differs from its one-rank run
-  from step 2 (the scalar tail of a rank's owned cells); the port follows the N-rank runs. `cppmpas_fp32_mpi_gpu`
-  runs the cases of the MPI with CUDA scope (MW, JW, SC, RG, RG24 and RGR24 on 2 and 4 ranks, RGCP on 4) with every
-  rank on one GPU (`gpu_fp32_mpi_*`, [results](VERIFICATION.md#cuda-at-the-120-candidate)). See the
-  [FP32 plan](FP32_PLAN.md#several-ranks).
+- **Timing.** See the [historical FP64 measurements](VERIFICATION.md#speed) and [timing report](../tools/timing/README.md).
+- **FP32 on one rank.** See [CPU comparisons by version](VERIFICATION.md#fp32) against MPAS
+  `PRECISION=single`, including the [year-end evidence](VERIFICATION.md#the-year-end).
+- **FP32 on several ranks (since 1.2).** See [cases and partitions](FP32_PLAN.md#several-ranks)
+  and the [single-precision archives](REFERENCES.md#single-precision-references). The CUDA subset
+  has [separate results](VERIFICATION.md#cuda-at-the-120-candidate).
 - **RG.** Both builds match `mpas842-dbl-rg-004` for the checked fields at steps 0 through 10 and all
   702 variables in the 5 forecast stream files.
 - **RGCP, RGCP24.** RG and RG24 with the `convection_permitting` suite (Thompson, Grell-Freitas, MYNN
@@ -127,12 +107,11 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   restart run from the 12:00 checkpoint (9 files, 1162 variables). RGTHAG is RGTHA with an init made by
   init_atmosphere with NCAR's GOCART aerosol climatology (`QNWFA_QNIFA_SIGMA_MONTHLY.dat`): `nwfa` and `nifa` of the
   init are non-zero, so the model keeps them (the "climatological GOCART data" branch of
-  `init_thompson_aerosols_forMPAS`); against `mpas842-dbl-rgthag-001` with the same counts. An init with GOCART
-  aerosols with `convection_permitting` (RGCPTHAG: RGCPTHA with RGTHAG's init, steps, forecast and the restart from its
-  12:10 checkpoint, `mpas842-dbl-rgcpthag-001`) and on 4 ranks (RGTHAGP4, `mpas842-dbl-rgthagp4-001`) is verified as
-  well: a restart cannot tell from its checkpoint whether the aerosols came from the climatology or from MPAS's profiles
-  (`init_thompson_aerosols_forMPAS` returns before its test on a restart), so every configuration a restart accepts
-  has a run of both kinds. A limited-area run with
+  `init_thompson_aerosols_forMPAS`), compared against `mpas842-dbl-rgthag-001` with the same counts.
+  FP64 CPU comparisons also include RGCPTHAG (`convection_permitting` with RGTHAG's init, steps,
+  forecast and restart from 12:10, `mpas842-dbl-rgcpthag-001`) and RGTHAGP4 on four ranks
+  (`mpas842-dbl-rgthagp4-001`). See [cold starts and restart limits](VERIFICATION.md#refusals-added-in-12).
+  A limited-area run with
   `mp_thompson_aerosols` stays refused (a scheme override), so `lbc_nwfa` / `lbc_nifa` are never read.
 - **RGCPTHA (aerosol-aware Thompson with `convection_permitting`).** RGCP24 with `config_microp_scheme =
   'mp_thompson_aerosols'`: RGTHA's microphysics, scalars and shortwave aerosol optics, and the MYNN PBL's mixing of
@@ -407,11 +386,9 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   several ranks RGSND's and RGCPSND's only), and `config_o3climatology = false` is refused with a physics suite (no
   reference runs it).
 - **Several MPI ranks on the GPU (`cppmpas_mpi_gpu`, CMake options `CPPMPAS_MPI` and `CPPMPAS_ENABLE_CUDA`).** The
-  N-rank checks of `cppmpas_mpi` and, on top, only the runs tests/mpi_gpu.cmake makes (`check_physics_supported_on_ranks`
-  with the GPU build): MW, JW and SC from their init files (no restart), RG's options on 2 and 4 ranks from an init or
-  a restart file (RG, RG24, RGR24) and RGCP's on 4 ranks from an init file; every single change, override set,
-  soundings run, limited-area run and `convection_permitting` restart of the CPU build's N-rank list is refused there
-  (its device halo packing and reductions have no N-rank GPU run). Each rank's kernels run on a GPU of its node (rank r on device r modulo the node's
+  GPU build adds checks to those of `cppmpas_mpi`. For example, it rejects lateral boundaries, soundings
+  and `convection_permitting` restarts. See [MPI GPU scope and gaps](VERIFICATION.md#known-gaps)
+  for the cases compared. Each rank's kernels run on a GPU of its node (rank r on device r modulo the node's
   devices; several ranks share one device). A halo exchange packs the sent elements on the device, the host waits for
   the pack kernels, passes the buffers through MPI (host memory: no CUDA-aware MPI is needed), and an unpack kernel
   writes the received values into the halo elements (src/core/halo.cpp). At 9c9ad20 all 62 tests of
@@ -469,28 +446,28 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   SC's values; the dycore options (`config_split_dynamics_transport` ... `config_print_global_minmax_sca`) other than
   one reference's whole set (RG's with a physics suite, MW's or JW's without microphysics, SC's with Kessler), and
   JW's restart; the LES surface options without an LES model, and surface values other than SCLES's and SCTKE's.
-- **Accepted without a run of exactly that configuration.** Two kinds of configuration stay accepted although no
-  reference ran them exactly. (1) A verified change on another mesh: the scheme and option changes above are
-  verified on x1.10242 (RGURB on x1.40962), and the same change on x1.40962 or on a global quasi-uniform mesh of
-  another size is accepted, because the namelist does not name the mesh and the changed code runs the same per column
-  on every mesh (the meshes themselves are verified with the suites: RG120, RGV48). The exceptions: the microphysics
-  off, refused on any mesh but x1.10242 with 55 levels (above); on a variable-resolution mesh (meshDensity other than
-  1) the schemes whose `dx = len_disp / meshDensity**0.25` site (scalar `pow` or a libmvec lane, read from the
-  reference executable per loop) or whose column use of `dx` RGV48 has not run: `convection_permitting`,
-  Grell-Freitas, Kain-Fritsch, MYNN, the MM5 and MYNN surface layers, the Thompson cloud fraction and UGWP
-  (`check_physics_on_mesh`); New Tiedtke with a cell whose `dx` is below 15 km (its `dxref` branch); and a level at
-  or above 50 km, the top of MPAS's `epssm` transition (mpas_atm_core.F:1352-1381; JW's 45 km top runs the transition
-  itself, every other reference's top is at 30 km; atm_compute_damping_coefs). Several ranks and limited-area meshes keep their own refusals. (2) The free
-  clock and time-step options with a change: `config_dt`, the start and stop times, `config_run_duration` and
-  `config_len_disp` (RGDEF, RGDT, RGLY and RGXT verify other values with the suites) are accepted with any verified
-  change; the physics' `xtime_s` is MPAS's seconds since the start modulo one day (RGXT: dt 588 s past 24 h; RGCAMYE:
-  CAM past one day with `config_dt` = 600 s; refused for a `config_dt` that is not whole minutes).
-- **CPU suites.** With the Intel `libmvec` preload, run `ctest -LE long` and `ctest -L long` for the short and
-  long suites, respectively. The CPU build skips the GPU tests. At `058745a`, the CPU workflow (runs 47775619863
-  and 47775638822, one plan in two parts) passed all 5,307 CPU tests (3,009 short, 2,298 long), FP64 and FP32, the
-  several-rank tests included. The CPU results of the 1.2.0 candidate are in the
-  [verification results](VERIFICATION.md#cpu-at-the-120-candidate).
 
-Open work includes the GPU suite of the 1.2.0 candidate's code with the year-end cases (TODO(release)), the FP64 GPU
+## Mesh and clock limits
+
+Examples of accepted configurations without exact comparisons include changes tested on one mesh
+and used on another quasi-uniform mesh. See [additional gaps](VERIFICATION.md#known-gaps).
+
+- **Mesh restrictions.** Microphysics off requires x1.10242 with 55 levels. On variable-resolution
+  meshes (`meshDensity` other than 1), `check_physics_on_mesh` excludes `convection_permitting`,
+  Grell–Freitas, Kain–Fritsch, MYNN, the original MM5 and MYNN surface layers, Thompson cloud fraction
+  and UGWP. See [spacing thresholds and rounding margins](VERIFICATION.md#refusals-added-in-12) for
+  New Tiedtke and the other schemes. The vertical mesh check excludes a level at
+  or above 50 km, the top of MPAS's `epssm` transition (mpas_atm_core.F:1352-1381; JW's 45 km top runs the transition
+  itself, every other reference's top is at 30 km; atm_compute_damping_coefs). Several ranks and limited-area meshes keep their own restrictions.
+- **Clock options.** Start and stop times, `config_run_duration`, `config_dt` and `config_len_disp`
+  can vary beyond the tested settings, subject to [calendar checks](VERIFICATION.md#the-year-end)
+  and mesh limits.
+
+## CPU and release status
+
+With the Intel `libmvec` preload, `ctest -LE long` selects the short suite and `ctest -L long` the long suite.
+See [historical CPU runs](VERIFICATION.md#cpu) and [candidate results](VERIFICATION.md#cpu-at-the-120-candidate).
+
+TODO(release): [final candidate GPU results](VERIFICATION.md#cuda-at-the-120-candidate) are pending, including year end. Other open work includes the FP64 GPU
 suite on `sm_120`, a full CPU mutant sweep, references that would lift the remaining year-end and FP32 refusals,
 larger meshes, more MPI ranks, runs on several GPUs and performance work. See the [known gaps](VERIFICATION.md#known-gaps).

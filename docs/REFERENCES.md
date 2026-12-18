@@ -3,11 +3,14 @@
 The tests use MPAS-Atmosphere 8.4.2 releases built with `PRECISION=double` and, for the FP32 build, `PRECISION=single` (below), from [Xassemblianist/cppmpas-data](https://github.com/Xassemblianist/cppmpas-data).
 MPAS was built in Debian 13 with gfortran 14.2 and the flags `-O3`, `-fdefault-real-8` and
 `-fdefault-double-8` (`PRECISION=single`: without the last two). Each run used one MPI rank, except the steps, forecast and restart runs of the multi-rank references
-(`*p2-*`, `*p4-*`: 2 or 4 ranks with the partition file named in `provenance.json`; their init ran on one rank).
+(two or four ranks with the partition named in `provenance.json`, initialization on one rank).
+Of the 31 new FP32 MPI archives, 29 use `p2` or `p4` before the version suffix.
+`mpas842-sgl-mwp-001` and `mpas842-sgl-scp-001` each contain both rank counts.
 The Intel `libmvec` preload provides the reference vector `log` and `log10` on either CPU vendor.
 
 The size and SHA-256 are for the complete compressed archive. For a split archive, verify the joined archive
 against the checksum in the release's `.sha256` asset. Each archive records its runner and build in `provenance.json`.
+Run IDs in the tables are provenance records. Independent summaries are unavailable for some historical runs.
 
 | Tag | Case | Mesh | Test coverage or status | Runner CPU vendor | Preload | Archive bytes | Archive SHA-256 |
 | --- | --- | --- | --- | --- | --- | ---: | --- |
@@ -172,8 +175,9 @@ MPAS-Atmosphere 8.4.2 built with `PRECISION=single` (the same recipe without `-f
 `RKIND` is binary32), mpas-build asset `mpas-8.4.2-single-7be24aab...`; every float of every output is 4 bytes, the
 every-step and initdump streams are written in single precision. The runs preload cppmpas-data `ci/mvec_intel_r4`
 (CPPWRF 492d33c9 `tests/phys/libmvec_intel.cpp`: Intel's `_ZGVbN4vv_powf`, `_ZGVbN2v_log`, `_ZGVbN2v_log10` and the
-rsqrtps / rcpps functions), so AMD and Intel runners give the same files. The FP32 build `cppmpas_fp32` is compared
-with them (tests/fp32.cmake, docs/FP32_PLAN.md).
+rsqrtps / rcpps functions). Cross-vendor agreement applies to the AMD and Intel pairs marked identical
+by refcompare below. See [one-rank tests](../tests/fp32.cmake), [MPI tests](../tests/fp32_mpi.cmake)
+and the [FP32 plan](FP32_PLAN.md).
 
 | Tag | Case | Mesh | Test coverage or status | Runner CPU vendor | Preload | Archive bytes | Archive SHA-256 |
 | --- | --- | --- | --- | --- | --- | ---: | --- |

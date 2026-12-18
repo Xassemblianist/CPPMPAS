@@ -1,12 +1,12 @@
 cff-version: 1.2.0
 message: "If you use CPPMPAS, please cite it as below."
-title: "CPPMPAS: a C++20/CUDA port of MPAS-Atmosphere v8.4.2 with verified FP64 and FP32 bit identity"
+title: "CPPMPAS: a C++20/CUDA port of MPAS-Atmosphere v8.4.2 with FP64 and FP32 reference comparisons"
 type: software
 authors:
   - family-names: "Yılmaz"
     given-names: "Ömer Kaan"
 version: "1.2.0"  # TODO(release): confirm at the tag
-date-released: "YYYY-MM-DD"  # TODO(release): the 1.2.0 release date
+# TODO(release): add date-released with the actual 1.2.0 release date.
 doi: 10.5281/zenodo.24886515
 license: GPL-3.0-or-later
 repository-code: "https://github.com/Xassemblianist/CPPMPAS"
