@@ -123,6 +123,11 @@ std::string noahmp_options_refused(const NoahmpIopt& o);
 void check_soundings_configuration(const PhysicsConfig& c, int nranks = 1);
 // true when every config_noahmp_iopt_* option has its Registry default
 bool noahmp_iopt_defaults(const NoahmpIopt& o);
+// RGOV's physics cadences and bucket sizes: "" at the Registry defaults, "RGOV" for its whole set, the RGCD* case
+// whose part of the set they are at RGOV's values, or "?" for any other value or combination (no verified run)
+std::string cadence_set(const PhysicsConfig& c);
+// RGOV's options off their Registry defaults, as "name = value, ..." for the refusals
+std::string cadence_changes(const PhysicsConfig& c);
 // The year-end reference whose physics configuration c is (RGYE, RGCAMYE, RGSSTYE, RGCPYE, RGCPNMPYE, RGOVLELYE), or "" (the
 // run refuses the other configurations on dates the year-end references cover: tools/cppmpas.cpp)
 std::string year_end_set(const PhysicsConfig& c);

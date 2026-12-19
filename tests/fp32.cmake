@@ -699,6 +699,17 @@ cppmpas_fp32_rg_case(RGCPTHA mpas842-sgl-rgcpcfttha-002 qv,qc,qr,qi,qs,qg,ni,nr,
 # 24 h forecast) and RGCPRRE (its restart run from the 12:10 checkpoint, mpas842-sgl-rgcpre-002)
 cppmpas_fp32_rg_case(RGCPOV mpas842-sgl-rgcpovoff-002 ${_cp} 187 16 2160 ${_r} 9 1177 7200 ARGS --thompson '@REF@/tables')
 cppmpas_fp32_rg_case(RGCPOFF mpas842-sgl-rgcpovoff-002 ${_cp} 187 16 2094 ${_r} 9 1140 7200 ARGS --thompson '@REF@/tables')
+# RGOV's cadences one part at a time (RGCD*, RGCPCD*: tests/CMakeLists.txt; mpas842-sgl-rgcd{a,b,c,d}-001,
+# rgcpcd{a,b,c,d}-001), the same files and variables as the FP64 references
+foreach(_p IN LISTS RGCD_PARTS)
+  list(GET RGCD_VARS_${_p} 0 _fv)
+  list(GET RGCD_VARS_${_p} 1 _rv)
+  cppmpas_fp32_rg_case(RGCD${_p} mpas842-sgl-rgcd${RGCD_REL_${_p}}-001 ${_s} 165 16 ${_fv} ${_r} 9 ${_rv} 7200)
+  list(GET RGCPCD_VARS_${_p} 0 _fv)
+  list(GET RGCPCD_VARS_${_p} 1 _rv)
+  cppmpas_fp32_rg_case(RGCPCD${_p} mpas842-sgl-rgcpcd${RGCD_REL_${_p}}-001 ${_cp} 187 16 ${_fv} ${_r} 9 ${_rv} 7200
+    ARGS --thompson '@REF@/tables')
+endforeach()
 cppmpas_fp32_rg_case(RGCPSST mpas842-sgl-rgcpsst-002 ${_cp} 187 28 3436 restart.2026-10-13_00.00.00.nc 17 2017 14400
   ARGS --sfc-dir '@REF@/sfc' --thompson '@REF@/tables' STEPARGS --sfc-streams '@REF@/steps/streams.atmosphere')
 cppmpas_fp32_rg_case(RGCPRE mpas842-sgl-rgcpre-002 ${_cp} 187 19 2227 "" 0 0 7200 ARGS --thompson '@REF@/tables')

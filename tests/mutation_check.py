@@ -4634,5 +4634,24 @@ MUTATIONS += [
     ("src/core_atmosphere/atm_init.cpp", "      if (cnt < 4 || cnt > 7)\n", "      if (cnt < 4)\n", ["err_fp32_nedges_8"]),
 ]
 
+# RGOV's cadences one part at a time (phys::cadence_set): each part's row of the table, against both suites' steps runs
+# (the run is refused), and the refusals of other values and of the parts on several ranks
+MUTATIONS += [
+    ("src/physics/mpas_atmphys_control.cpp", '{"RGCDLW", "01:00:00",', '{"RGCDLW", "01:00:01",',
+     ["dycore_RGCDLW_steps", "dycore_RGCPCDLW_steps"]),
+    ("src/physics/mpas_atmphys_control.cpp", '{"RGCDRAD", "01:00:00",', '{"RGCDRAD", "01:00:01",',
+     ["dycore_RGCDRAD_steps", "dycore_RGCPCDRAD_steps"]),
+    ("src/physics/mpas_atmphys_control.cpp", '"none", "00:30:00", "none", 1.0e9, 100.0, 100.0},', '"none", "00:30:01", "none", 1.0e9, 100.0, 100.0},',
+     ["dycore_RGCDCU_steps", "dycore_RGCPCDCU_steps"]),
+    ("src/physics/mpas_atmphys_control.cpp", '{"RGCDPBL", "00:30:00", "00:30:00", "none", "none", "00:24:00",', '{"RGCDPBL", "00:30:00", "00:30:00", "none", "none", "00:24:01",',
+     ["dycore_RGCDPBL_steps", "dycore_RGCPCDPBL_steps"]),
+    ("src/physics/mpas_atmphys_control.cpp", '{"RGCDBK", "00:30:00", "00:30:00", "00:50:00",', '{"RGCDBK", "00:30:00", "00:30:00", "00:50:01",',
+     ["dycore_RGCDBK_steps", "dycore_RGCPCDBK_steps"]),
+    ("src/physics/mpas_atmphys_control.cpp", '"00:50:00", "none", "none", 5.0e6, 2.0, 2.0},', '"00:50:00", "none", "none", 5.0e6, 2.0, 2.1},',
+     ["dycore_RGCDBS_steps", "dycore_RGCPCDBS_steps"]),
+    ("src/physics/mpas_atmphys_control.cpp", '    if (cad == "?")\n', '    if (false)\n', ["unit_namelist"]),
+    ("src/physics/mpas_atmphys_control.cpp", '  if (const std::string cad = cadence_set(c); !cad.empty() && cad != "RGOV")\n', '  if (false)\n', ["unit_namelist"]),
+]
+
 if __name__ == "__main__":
     raise SystemExit(main())

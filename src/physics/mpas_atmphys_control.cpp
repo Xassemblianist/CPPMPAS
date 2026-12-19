@@ -726,8 +726,9 @@ void check_physics_supported(const PhysicsConfig& c) {
   // the time-dependent surface updates (physics/mpas_atmphys_update_surface.hpp): proven by RGSST
   // (mesoscale_reference) and RGCPSST (convection_permitting, mpas842-dbl-rgcpsst-001). The physics cadences and the
   // bucket rollover (MG:467-546, 593-613, 342-361; DR:250-257; CV:1089-1097; DRV:625-629, Thompson's too): proven by
-  // RGOV and RGCPOV (mpas842-dbl-rgcpov-001; Grell-Freitas runs when l_conv rings, DR:351-361, and has no stepcu).
-  // Each set is accepted only whole and alone (below)
+  // RGOV and RGCPOV (mpas842-dbl-rgcpov-001; Grell-Freitas runs when l_conv rings, DR:351-361, and has no stepcu),
+  // and RGOV's cadences one part at a time by RGCD* and RGCPCD* (cadence_set). Each set is accepted only whole (RGOV's
+  // also in RGCD*'s parts) and alone (below)
   // config_oml1d = true (the 1-d ocean mixed layer, physics/mpas_atmphys_driver_oml.hpp): proven by RGOML
   // (mpas842-dbl-rgoml-001), RG24 with config_oml1d = true and its restart from the 12:10 checkpoint, with the
   // Registry defaults of config_oml_hml0, config_oml_gamma and config_oml_relaxation_time, as the single change to
@@ -923,7 +924,7 @@ void check_physics_supported(const PhysicsConfig& c) {
   }
   // RGSST, RGOV and RGOFF each prove one set of overrides of mesoscale_reference, and RGCPSST, RGCPOV and RGCPOFF the
   // same sets with convection_permitting, all of it at once: a part of a set (e.g. only the convection off) or two
-  // sets together have no run that verifies them. RGCPOFF has no config_ysu_pblmix, which MPAS reads only for YSU
+  // sets together have no run that verifies them, but for the seven parts of RGOV's set that RGCD* and RGCPCD* run. RGCPOFF has no config_ysu_pblmix, which MPAS reads only for YSU
   // (mpas_atmphys_driver_pbl.F:382-393): with convection_permitting its set is the other five switches. (With YSU and
   // convection_permitting, RGCPYSU and RGCPYSO, config_ysu_pblmix and every override set are refused by the pairs'
   // own check above: no run verifies them)
@@ -933,22 +934,17 @@ void check_physics_supported(const PhysicsConfig& c) {
     if (sst && !(s1 && s2 && s3))
       no("a part of RGSST's surface updates (config_sst_update, config_sstdiurn_update and config_deepsoiltemp_update "
          "are proven together)");
-    const bool o1 = c.config_radtlw_interval != "00:30:00", o2 = c.config_radtsw_interval != "00:30:00",
-               o3 = c.config_bucket_update != "none", o4 = c.config_conv_interval != "none",
-               o5 = c.config_pbl_interval != "none";
-    const bool ov = o1 || o2 || o3 || o4 || o5;
-    if (ov && !(o1 && o2 && o3 && o4 && o5))
-      no("a part of RGOV's cadences (the radiation intervals, config_bucket_update, config_conv_interval and "
-         "config_pbl_interval are proven together)");
-    // RGOV's bucket sizes (5e6 for the radiation, 2 mm for each rain bucket) belong to its set: MPAS reads them only
-    // when the bucket alarm of config_bucket_update rings (l_acradt / l_acrain: mpas_atmphys_update.F:181-252,
-    // mpas_atmphys_driver_convection.F:1082-1097, mpas_atmphys_driver_microphysics.F:625-629), and RGOV and RGCPOV
-    // run the alarm with these sizes only
-    const bool b1 = c.config_bucket_radt != 1.0e9, b2 = c.config_bucket_rainc != 100.0,
-               b3 = c.config_bucket_rainnc != 100.0;
-    if ((ov || b1 || b2 || b3) && !(ov && b1 && b2 && b3))
-      no("a part of RGOV's cadences (its bucket sizes config_bucket_radt, config_bucket_rainc and config_bucket_rainnc "
-         "are proven with its intervals and config_bucket_update together)");
+    // RGOV's cadences and bucket sizes: the Registry defaults, RGOV's whole set (RGOV, RGCPOV) or one of its parts at
+    // RGOV's values (RGCD*, RGCPCD*), each exactly as its reference ran it (cadence_set); any other value or
+    // combination has no run that verifies it. The bucket sizes count only with the bucket alarm (MPAS reads them only
+    // when it rings, l_acradt / l_acrain: mpas_atmphys_update.F:181-252, mpas_atmphys_driver_convection.F:1082-1097,
+    // mpas_atmphys_driver_microphysics.F:625-629), and only RGOV's sizes with RGOV's alarm
+    const std::string cad = cadence_set(c);
+    if (cad == "?")
+      no("the physics cadences and bucket sizes " + cadence_changes(c) +
+         " (verified: RGOV's whole set and its parts RGCDLW, RGCDRAD, RGCDCU, RGCDPBL, RGCDBK and RGCDBS, each "
+         "at RGOV's values with every other option of the set at its Registry default)");
+    const bool ov = !cad.empty();
     const bool f1 = c.config_convection_scheme == "off", f2 = c.config_gwdo_scheme == "off",
                f3 = c.config_radt_cld_scheme == "cld_incidence", f4 = !c.config_sfc_albedo,
                f5 = !c.config_sfc_snowalbedo, f6 = cp || c.config_ysu_pblmix;
@@ -1144,6 +1140,9 @@ void check_physics_supported_on_ranks(const PhysicsConfig& c, int nranks, bool l
   if (c.config_microphysics_top != real(45000.0)) no("config_microphysics_top /= 45000");
   if (c.config_n_microp != 1) no("config_n_microp = " + std::to_string(c.config_n_microp));
   if (c.config_greeness_update != "24:00:00") no("config_greeness_update = '" + c.config_greeness_update + "'");
+  // the parts of RGOV's cadences (RGCD*, RGCPCD*): one-rank runs only (RGOVP4 and RGCPOVP4 run the whole set)
+  if (const std::string cad = cadence_set(c); !cad.empty() && cad != "RGOV")
+    no("the physics cadences and bucket sizes " + cadence_changes(c) + " (" + cad + "'s part of RGOV's set)");
   // the config_noahmp_iopt_* options (Registry_noahmp.xml:52-166, every option of &physics_lsm_noahmp) other than the
   // Registry defaults: RGNMA ... RGNMH verify them on one rank only (RGNMPP4 runs Noah-MP with the defaults on 4 ranks;
   // soil 2 and 3 read soilcl1-4 / soilcomp, which no N-rank run reads). Refused whatever config_lsm_scheme says
@@ -1267,6 +1266,59 @@ void check_physics_on_mesh(const PhysicsConfig& c, bool variable_resolution, rea
 // Registry defaults (RGCPNMPYE), each with every other physics option at its default; RGOVLELYE (ci/rgovlelye: the
 // 'exponential' overlap with the latitude-varying decorrelation length from 2025-01-01, January only). The case's
 // name, or "" for any other configuration
+// RGOV's eight options (config_radtlw_interval, config_radtsw_interval, config_bucket_update, config_conv_interval,
+// config_pbl_interval, config_bucket_radt, config_bucket_rainc, config_bucket_rainnc), the intervals compared as the
+// namelist spells them: RGOV / RGCPOV (mpas842-dbl-rgov-001, rgcpov-001) run all eight; RGCD* and RGCPCD*
+// (cppmpas-data ci/rgcd: mpas842-dbl-rgcd{a,b,c,d}-001, rgcpcd{a,b,c,d}-001) run one part of them at RGOV's values,
+// the others at the Registry defaults, each with steps 0-10, the 24 h forecast and the restart run from 12:00. Not
+// RGCDSW (config_radtsw_interval '00:20:00' alone): MPAS 8.4.2 itself stops with a segmentation fault at the first
+// step where the LW alarm rings and the SW alarm does not (00:36 with dt 720 s; cppmpas-data runs 50496441327,
+// 50505902633): rrtmg_lwrad gets xlat = xlat_p (mpas_atmphys_driver_radiation_lw.F:871), which for rrtmg only
+// allocate_radiation_sw allocates (mpas_atmphys_driver_radiation_sw.F:125, called only when l_radtsw,
+// mpas_atmphys_driver.F:226-235), and deallocate_radiation_sw frees after every step (:264). So every LW step must be
+// an SW step, as in RGOV (LW 1 h, SW 20 min) and RGCDLW (LW 1 h, SW 30 min)
+std::string cadence_set(const PhysicsConfig& c) {
+  static const struct {
+    const char* name;
+    const char *lw, *sw, *bucket, *conv, *pbl;
+    double radt, rainc, rainnc;
+  } sets[] = {
+      {"", "00:30:00", "00:30:00", "none", "none", "none", 1.0e9, 100.0, 100.0},
+      {"RGOV", "01:00:00", "00:20:00", "00:50:00", "00:30:00", "00:24:00", 5.0e6, 2.0, 2.0},
+      {"RGCDLW", "01:00:00", "00:30:00", "none", "none", "none", 1.0e9, 100.0, 100.0},
+      {"RGCDRAD", "01:00:00", "00:20:00", "none", "none", "none", 1.0e9, 100.0, 100.0},
+      {"RGCDCU", "00:30:00", "00:30:00", "none", "00:30:00", "none", 1.0e9, 100.0, 100.0},
+      {"RGCDPBL", "00:30:00", "00:30:00", "none", "none", "00:24:00", 1.0e9, 100.0, 100.0},
+      {"RGCDBK", "00:30:00", "00:30:00", "00:50:00", "none", "none", 1.0e9, 100.0, 100.0},
+      {"RGCDBS", "00:30:00", "00:30:00", "00:50:00", "none", "none", 5.0e6, 2.0, 2.0},
+  };
+  for (const auto& s : sets)
+    if (c.config_radtlw_interval == s.lw && c.config_radtsw_interval == s.sw && c.config_bucket_update == s.bucket &&
+        c.config_conv_interval == s.conv && c.config_pbl_interval == s.pbl && c.config_bucket_radt == s.radt &&
+        c.config_bucket_rainc == s.rainc && c.config_bucket_rainnc == s.rainnc)
+      return s.name;
+  return "?";
+}
+
+std::string cadence_changes(const PhysicsConfig& c) {
+  std::string out;
+  auto add = [&](const std::string& x) { out += (out.empty() ? "" : ", ") + x; };
+  auto num = [](double v) {
+    std::ostringstream o;
+    o << v;
+    return o.str();
+  };
+  if (c.config_radtlw_interval != "00:30:00") add("config_radtlw_interval = '" + c.config_radtlw_interval + "'");
+  if (c.config_radtsw_interval != "00:30:00") add("config_radtsw_interval = '" + c.config_radtsw_interval + "'");
+  if (c.config_bucket_update != "none") add("config_bucket_update = '" + c.config_bucket_update + "'");
+  if (c.config_conv_interval != "none") add("config_conv_interval = '" + c.config_conv_interval + "'");
+  if (c.config_pbl_interval != "none") add("config_pbl_interval = '" + c.config_pbl_interval + "'");
+  if (c.config_bucket_radt != 1.0e9) add("config_bucket_radt = " + num(c.config_bucket_radt));
+  if (c.config_bucket_rainc != 100.0) add("config_bucket_rainc = " + num(c.config_bucket_rainc));
+  if (c.config_bucket_rainnc != 100.0) add("config_bucket_rainnc = " + num(c.config_bucket_rainnc));
+  return out;
+}
+
 std::string year_end_set(const PhysicsConfig& c) {
   const bool mr = c.config_physics_suite == "mesoscale_reference", cp = c.config_physics_suite == "convection_permitting";
   if (!mr && !cp) return "";
