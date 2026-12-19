@@ -514,8 +514,8 @@ int main(int argc, char** argv) {
              "check_physics_supported refuses RGCPOV without its SW interval");
       q = cpsst;
       q.config_sstdiurn_update = false;
-      expect(refuses_cp(q, "a part of RGSST's surface updates"),
-             "check_physics_supported refuses a part of RGCPSST");
+      expect(accepts_cp(q) && phys::surface_set(q) == "RGSUST",
+             "check_physics_supported accepts RGCPSUST's part of RGCPSST in a restart run");
       q = p;
       q.config_convection_scheme = "off";
       expect(refuses_cp(q, "a part of RGCPOFF's switches"),
@@ -830,9 +830,31 @@ int main(int argc, char** argv) {
         x.config_physics_suite = "none";
         expect(refuses_snd_only(x, "config_physics_suite = 'none'"), "the soundings refused without the physics suite");
       }
-      q = sst;
-      q.config_deepsoiltemp_update = false;
-      expect(refuses_cp(q, "a part of RGSST's surface updates"), "check_physics_supported refuses a part of RGSST");
+      {  // RGSST's surface updates one or two at a time (RGSU*, RGCPSU*: surface_set), with either suite, cold or
+         // restarted; a part with another override set refused
+        const char* names[] = {"", "RGSUS", "RGSUD", "RGSUSD", "RGSUT", "RGSUST", "RGSUDT", "RGSST"};
+        phys::PhysicsConfig cp24 = cpsst;
+        cp24.config_do_restart = false;
+        cp24.config_sst_update = cp24.config_sstdiurn_update = cp24.config_deepsoiltemp_update = false;
+        bool every = true;
+        for (int k = 0; k < 8; ++k)
+          for (const phys::PhysicsConfig& base : {r, cp24})
+            for (bool restart : {false, true}) {
+              phys::PhysicsConfig x = base;
+              x.config_sst_update = k & 1;
+              x.config_sstdiurn_update = k & 2;
+              x.config_deepsoiltemp_update = k & 4;
+              x.config_do_restart = restart;
+              every = phys::surface_set(x) == names[k] && accepts(x) && every;
+            }
+        expect(every, "check_physics_supported accepts RGSST's updates whole or one or two at a time, either suite");
+        q = ov;
+        q.config_sst_update = q.config_sstdiurn_update = true;
+        expect(refuses_cp(q, "the overrides of RGSST, RGOV and RGOFF together"),
+               "check_physics_supported refuses RGSUSD's part with RGOV's set");
+        expect(phys::surface_changes(q) == "config_sst_update = true, config_sstdiurn_update = true",
+               "surface_changes names the updates that are on");
+      }
       q = ov;
       q.config_pbl_interval = "none";
       expect(refuses_cp(q, "a part of RGOV's cadences"), "check_physics_supported refuses a part of RGOV");
@@ -1333,6 +1355,18 @@ int main(int argc, char** argv) {
         q.config_greeness_update = "05:00:00";
         expect(refuses_n(q, "config_greeness_update = '05:00:00'"),
                "check_physics_supported_on_ranks refuses the greenness cadence (RGGRN) on several ranks");
+        {  // RGSST's parts (RGSU*, RGCPSU*: one rank only); RGSST's and RGCPSST's three on 4 ranks (RGSSTP4, RGCPSSTP4)
+          phys::PhysicsConfig a = rg, b = rgcp, w = rg;
+          a.config_sstdiurn_update = true;
+          b.config_sst_update = b.config_deepsoiltemp_update = true;
+          w.config_sst_update = w.config_sstdiurn_update = w.config_deepsoiltemp_update = true;
+          expect(refuses_n(a, "the surface updates config_sstdiurn_update = true (RGSUD's part of RGSST's)") &&
+                     accepts_n(a, 1) &&
+                     refuses_n(b, "the surface updates config_sst_update = true, config_deepsoiltemp_update = true "
+                                  "(RGCPSUST's part of RGSST's)") &&
+                     accepts_n(b, 1) && accepts_n(w, 4),
+                 "check_physics_supported_on_ranks refuses RGSUD's and RGCPSUST's parts on several ranks, not RGSST's");
+        }
         expect(refuses_n(cth, "config_microp_scheme = 'mp_thompson_aerosols'"),
                "check_physics_supported_on_ranks refuses RGCPTHA on several ranks");
         // config_urban_physics = true (RGURB: one rank only)
@@ -1578,7 +1612,7 @@ int main(int argc, char** argv) {
           expect(refuses_at(q, 4, true, "config_convection_scheme = 'cu_kain_fritsch' on 4 ranks of the GPU build"),
                  "check_physics_supported_on_ranks refuses RGKFP4's change on the GPU build");
           q = rg2;
-          q.config_sst_update = true;
+          q.config_sst_update = q.config_sstdiurn_update = q.config_deepsoiltemp_update = true;
           expect(accepts_at(q, 4, false) && refuses_at(q, 4, true, "config_sst_update = true on 4 ranks of the GPU build"),
                  "check_physics_supported_on_ranks refuses RGSSTP4's override on the GPU build");
           q = dy;

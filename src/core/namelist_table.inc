@@ -183,6 +183,42 @@
 //   namelists/RGCPXMP/forecast/namelist.atmosphere
 //   namelists/RGCPXLSM/steps/namelist.atmosphere
 //   namelists/RGCPXLSM/forecast/namelist.atmosphere
+//   namelists/RGSUS/steps/namelist.atmosphere
+//   namelists/RGSUS/forecast/namelist.atmosphere
+//   namelists/RGSUS/restart/namelist.atmosphere
+//   namelists/RGSUD/steps/namelist.atmosphere
+//   namelists/RGSUD/forecast/namelist.atmosphere
+//   namelists/RGSUD/restart/namelist.atmosphere
+//   namelists/RGSUT/steps/namelist.atmosphere
+//   namelists/RGSUT/forecast/namelist.atmosphere
+//   namelists/RGSUT/restart/namelist.atmosphere
+//   namelists/RGSUSD/steps/namelist.atmosphere
+//   namelists/RGSUSD/forecast/namelist.atmosphere
+//   namelists/RGSUSD/restart/namelist.atmosphere
+//   namelists/RGSUST/steps/namelist.atmosphere
+//   namelists/RGSUST/forecast/namelist.atmosphere
+//   namelists/RGSUST/restart/namelist.atmosphere
+//   namelists/RGSUDT/steps/namelist.atmosphere
+//   namelists/RGSUDT/forecast/namelist.atmosphere
+//   namelists/RGSUDT/restart/namelist.atmosphere
+//   namelists/RGCPSUS/steps/namelist.atmosphere
+//   namelists/RGCPSUS/forecast/namelist.atmosphere
+//   namelists/RGCPSUS/restart/namelist.atmosphere
+//   namelists/RGCPSUD/steps/namelist.atmosphere
+//   namelists/RGCPSUD/forecast/namelist.atmosphere
+//   namelists/RGCPSUD/restart/namelist.atmosphere
+//   namelists/RGCPSUT/steps/namelist.atmosphere
+//   namelists/RGCPSUT/forecast/namelist.atmosphere
+//   namelists/RGCPSUT/restart/namelist.atmosphere
+//   namelists/RGCPSUSD/steps/namelist.atmosphere
+//   namelists/RGCPSUSD/forecast/namelist.atmosphere
+//   namelists/RGCPSUSD/restart/namelist.atmosphere
+//   namelists/RGCPSUST/steps/namelist.atmosphere
+//   namelists/RGCPSUST/forecast/namelist.atmosphere
+//   namelists/RGCPSUST/restart/namelist.atmosphere
+//   namelists/RGCPSUDT/steps/namelist.atmosphere
+//   namelists/RGCPSUDT/forecast/namelist.atmosphere
+//   namelists/RGCPSUDT/restart/namelist.atmosphere
 // Do not edit by hand. Columns: record, option, type, Registry default, accepted values (normalised, one
 // per line: reals as the shortest round-trip decimal, logicals true / false; "*": any value that
 // src/core/namelist.cpp free_option_error accepts).
