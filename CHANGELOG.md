@@ -4,6 +4,12 @@ The dates below are milestone commit dates.
 
 ## Unreleased (1.2)
 
+- **RGOV's physics cadences one part at a time.** New references RGCD* / RGCPCD* (both suites, FP64 and FP32, Intel
+  and AMD identical) verify each part of RGOV's set alone at RGOV's values: the LW interval `01:00:00`, both
+  radiation intervals, `config_conv_interval = '00:30:00'`, `config_pbl_interval = '00:24:00'` and
+  `config_bucket_update = '00:50:00'` with the Registry or RGOV's bucket sizes, each with its restart run, on one
+  rank. These are accepted; RGOV's whole set is now accepted only at RGOV's own values (any value of the set was
+  accepted before). The SW interval alone stays refused: MPAS 8.4.2 stops at the first LW step without an SW step.
 - **The physics across the year end.** The year-end references (RG's analysis staged at 2024-12-30, a leap year's
   day 365, into January 1 2025, each with a restart run across the year end; FP64 and FP32) verify five
   configurations across December 14 .. January 17: RGYE (`mesoscale_reference`), RGCPYE (`convection_permitting`),
