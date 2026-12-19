@@ -11,3 +11,4 @@ zstd=1.5.7+dfsg-1
 cmake
 pkgconf
 locales
+nodejs

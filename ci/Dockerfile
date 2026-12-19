@@ -3,7 +3,8 @@
 # MPAS reference builds (Xassemblianist/cppmpas-data ci/Dockerfile: the same digest, the same dated snapshot with its
 # InRelease pinned by SHA-256), so glibc 2.41 (libm, libmvec), gcc / g++ / gfortran 14.2 and netCDF are the
 # reference's. cmake, pkgconf and locales come from the same snapshot. The de_DE.UTF-8 locale is for
-# unit_namelist_locale (a locale whose decimal point is ',').
+# unit_namelist_locale (a locale whose decimal point is ','). nodejs (same snapshot) runs unit_cla_check, which
+# skips without node; the summary counts a skipped CPU test as a failure.
 FROM docker.io/library/debian@sha256:ab3b3c8c5159eebfca4376430132d53c4d425f869c765ecbe47177a030da575d
 COPY debian-packages.txt /opt/debian-packages.txt
 RUN set -eu; \
