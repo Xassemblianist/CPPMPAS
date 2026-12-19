@@ -4650,7 +4650,8 @@ MUTATIONS += [
     ("src/physics/mpas_atmphys_control.cpp", '"00:50:00", "none", "none", 5.0e6, 2.0, 2.0},', '"00:50:00", "none", "none", 5.0e6, 2.0, 2.1},',
      ["dycore_RGCDBS_steps", "dycore_RGCPCDBS_steps"]),
     ("src/physics/mpas_atmphys_control.cpp", '    if (cad == "?")\n', '    if (false)\n', ["unit_namelist"]),
-    ("src/physics/mpas_atmphys_control.cpp", '  if (const std::string cad = cadence_set(c); !cad.empty() && cad != "RGOV")\n', '  if (false)\n', ["unit_namelist"]),
+    ("src/physics/mpas_atmphys_control.cpp", '  if (const std::string cad = cadence_set(c); !cad.empty() && cad != "RGOV")\n',
+     '  if (const std::string cad = cadence_set(c); false)\n', ["unit_namelist"]),
 ]
 
 if __name__ == "__main__":
