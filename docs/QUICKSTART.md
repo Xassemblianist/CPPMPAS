@@ -1,9 +1,8 @@
 # Run and verify the RG forecast
 
 RG is a two-hour real-data forecast on the global 240 km `x1.10242` mesh with the `mesoscale_reference` physics
-suite. This guide uses the CPU FP64 build and the published MPAS-Atmosphere v8.4.2 inputs and outputs. The same
-steps apply at CPPMPAS 1.1.0 (verified code `058745a`). Sections at the end cover the GPU, several MPI ranks and the
-FP32 build.
+suite. This guide uses CPPMPAS 1.2.0, the CPU FP64 build and the published MPAS-Atmosphere v8.4.2 inputs and
+outputs. Sections at the end cover the GPU, several MPI ranks and the FP32 build.
 [RG reference release](https://github.com/Xassemblianist/cppmpas-data/releases/tag/mpas842-dbl-rg-004)
 
 ## Get the inputs
@@ -118,10 +117,15 @@ Expect the same `SAME 5 file(s), 702 variable(s)`.
 `export CPPMPAS_RRTMG_CHUNK=1024` before the run. The chunk only groups columns into launches, so the results are
 unchanged (bit-identical).
 
+**Known issue: nvcc 13.0 with g++ 13 as the host compiler.** With CUDA 13.0.88 and g++ 13.3 (for example
+Kaggle's image), the CUDA unit of the Noah LSM initialization fails to compile in libstdc++'s iterator concepts.
+Configure with an older host compiler, for example `-DCMAKE_CUDA_HOST_COMPILER=g++-12`.
+
 ## Run on several MPI ranks
 
 Configure with `-DCPPMPAS_MPI=ON` to build `cppmpas_mpi`. A run on N ranks is compared with MPAS's own run on N
-ranks, because MPAS's results depend on the number of ranks and on the partition. Only 2 and 4 ranks are accepted.
+ranks, because MPAS's results depend on the rank count and partition. Use one rank without `--partition`
+or two or four ranks with the reference partition.
 Fetch `mpas842-dbl-rgp4-001` as above for RG on 4 ranks, then run its tests. [MPI test recipes](../tests/mpi.cmake)
 
 ```bash
@@ -154,5 +158,6 @@ python3 -I tools/mpas_compare.py "$ref32/forecast" "$out32"
 ```
 
 Expect `SAME 5 file(s), 702 variable(s)`. The FP32 build reads the float RRTMG tables from the same `--rrtmg`
-directory. On CUDA, `build-cuda/cppmpas_fp32_gpu` takes the same arguments. The FP32 build runs on one rank only and
-refuses the configurations listed in its limits; a few are accepted with FP64 references only, as in FP64. [FP32 limits](VERIFICATION.md#fp32)
+directory. On CUDA, `build-cuda/cppmpas_fp32_gpu` takes the same arguments. Both examples use one rank.
+With MPI enabled, use `cppmpas_fp32_mpi` or `cppmpas_fp32_mpi_gpu` for RG on two or four ranks.
+See [FP32 limits](VERIFICATION.md#fp32) for configurations with FP64 references alone.

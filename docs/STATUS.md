@@ -17,7 +17,7 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   It compares the attribute's presence, type and position, and it compares `parent_id`.
 - **GPU.** At `058745a` (1.1.0), all 2,500 one-rank FP64 GPU tests passed on an NVIDIA A100-SXM4-40GB (`sm_80`), and the
   delayed-launch sweep passed 1,867 checks; the 1.2 GPU runs are in the
-  [verification results](VERIFICATION.md#cuda-at-the-120-candidate). Test registration alone does not
+  [verification results](VERIFICATION.md#cuda-for-the-120-release). Test registration alone does not
   establish a GPU result. See [GPU coverage gaps](VERIFICATION.md#known-gaps) and the
   [RGCPTHAG cold-start check](VERIFICATION.md#refusals-added-in-12).
   `cppmpas_gpu` has no MPI: several ranks on the GPU run `cppmpas_mpi_gpu` (below).
@@ -31,7 +31,7 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   `PRECISION=single`, including the [year-end evidence](VERIFICATION.md#the-year-end).
 - **FP32 on several ranks (since 1.2).** See [cases and partitions](FP32_PLAN.md#several-ranks)
   and the [single-precision archives](REFERENCES.md#single-precision-references). The CUDA subset
-  has [separate results](VERIFICATION.md#cuda-at-the-120-candidate).
+  has [separate results](VERIFICATION.md#cuda-for-the-120-release).
 - **RG.** Both builds match `mpas842-dbl-rg-004` for the checked fields at steps 0 through 10 and all
   702 variables in the 5 forecast stream files.
 - **RGCP, RGCP24.** RG and RG24 with the `convection_permitting` suite (Thompson, Grell-Freitas, MYNN
@@ -83,8 +83,9 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   12:00 checkpoint (9 files, 1128 variables).
 - **RGSST (surface updates).** With `config_sst_update`, `config_sstdiurn_update` and `config_deepsoiltemp_update`
   enabled, both builds match `mpas842-dbl-rgsst-001` at steps 0 through 10, in the 48 h forecast and in the restart
-  run from 24:00. The periodic `surface` stream reads `sst` and `xice` from one file at an interval that is a
-  whole multiple of the time step (6 h in the reference).
+  run from 24:00. The `surface` stream reads `sst` and `xice` from one file every 6 h in RGSST.
+  The interval need not be a multiple of the time step. With RGSSTYE's 595 s step, the stream reads on
+  the first step at or after each scheduled time.
 - **RGOV (physics intervals and buckets).** The LW radiation, SW radiation, convection and PBL intervals are
   01:00:00, 00:20:00, 00:30:00 and 00:24:00, respectively. Bucket rollover uses 00:50:00, 2 mm for each rain bucket
   and 5e6 for the radiation bucket. Both builds match `mpas842-dbl-rgov-001` at steps 0 through 10, in the 24 h
@@ -220,9 +221,8 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   read as 0. The port computes the same flat offset in the same Fortran-order array on both backends (`FView::offset`
   in managed memory on the GPU, no copy or other layout) and returns +0.0 for the element before the array without
   reading memory, so the CPU and the GPU take the same value, deterministically; the microphysics off stays accepted
-  on both (its GPU tests passed in the full GPU suite at `058745a`). On a mesh other than x1.10242 with 55 levels it is refused:
-  the array's size and the allocations before it decide whether glibc maps it, and from the heap MPAS would read the
-  end of the chunk before it.
+  on both (its GPU tests passed at `058745a`). The check requires 10,242 cells and 55 levels.
+  It does not identify the x1.10242 reference mesh. A different allocation can change what MPAS reads.
 - **RGMYL, RGMYP, RGMYM, RGMYB, RGMYC, RGMYT (the MYNN options).** The `config_mynn_*` values MPAS's MYNN PBL
   implements, with `convection_permitting` on RGCP24's set-up (`src/physics/bl_mynn.hpp`): the original and BouLac
   mixing lengths, the level-3 closure (prognostic `tsq`, `qsq`, `cov`), cloud PDFs 0 and 1, the Kansas stability
@@ -230,9 +230,10 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   TKE budget, total-water mixing, cloud and number-concentration mixing off, no scale awareness, no dissipative
   heating, and `config_mynn_tkeadvect` (MPAS takes the TKE from `qke_adv`, which it never writes). Steps 0-10 and a
   6 h forecast per set (RGMYL, closure 3.0: 2 h, as MPAS's own 6 h forecast with it stops near 03:00), RGMYT also
-  its restart run; the history also writes the MYNN fields and the TKE budget. Each set is accepted only whole, as
-  its reference ran it (a value of a set alone or a part of a set is refused); `config_mynn_edmf_dd = 1` is refused (MPAS's DDMF_JPL starts from an unset value at every
-  stratocumulus top), as are other combinations and restarts other than RGMYT's (closure 2.0: RGMY2, above). The column check
+  its restart run. History also includes the MYNN fields and the TKE budget. RGMYL, RGMY2 and RGMYT
+  each change one value. Partial sets of multiple changes are refused. Of the changed sets, RGMYT alone
+  permits restart. `config_mynn_edmf_dd = 1` is refused because MPAS's DDMF_JPL starts from an unset
+  value at every stratocumulus top. The column check
   (`tests/mynn_column`) runs the sets and single options against MPAS's own code. CTest also defines CUDA
   comparisons.
 - **RGUGWP and RGNGW (NOAA-GSL UGWP drag).** RG24 with `config_gwdo_scheme = 'bl_ugwp_gwdo'`: `bl_ugwp_run` of the
@@ -312,8 +313,9 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
 - **RGCPL, RGCPLR (limited area with `convection_permitting`).** RGL and RGLR with Thompson, MYNN and Grell-Freitas
   and the trial's Thompson tables, on RGL's lbc files (init_atmosphere writes `lbc_qv`, `lbc_qc` and `lbc_qr`; the
   boundary values of qi, qs, qg, ni and nr stay 0, with MPAS's warning). The CPU build matches steps 0 through 10
-  (187 variables) against `mpas842-dbl-rgcpl-001`; CTest compares the 24 h forecast (15 files, 1823 variables) and
-  RGCPLR's forecast (16 files, 2160 variables) and restart run from 09:00 (11 files, 1387 variables) against
+  (187 variables) against `mpas842-dbl-rgcpl-001`. CTest uses that archive for RGCPL's 24 h forecast
+  (15 files, 1823 variables). It compares RGCPLR's forecast (16 files, 2160 variables) and restart
+  from 09:00 (11 files, 1387 variables) against
   `mpas842-dbl-rgcplr-001`, and defines CUDA comparisons of RGCPL's forecast and RGCPLR's restart run. A limited-area
   run (cold start or restart) is accepted with `mesoscale_reference` or `convection_permitting` and the suite's own
   schemes only; no physics (`'none'`) and every scheme override are refused.
@@ -359,14 +361,15 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   loop 30, `_ZGVbN2vv_pow`) at cell 10230 (rank 0's last) in step 2: hfx, qfx, ust, then YSU's tendencies there, which
   the dynamics spreads within 21 cells in that step; then WSM6's diffac / venfac (mp_wsm6.F90:850-856) at cell 10236
   (rank 1's last). `updraft_helicity_max` at 00:00 differs through the vertex loop's scatter-add order
-  (mpas_convective_diagnostics.F:169-173: the block's local vertex order). Also on 4 ranks (MPAS's own 4-rank runs,
-  each with its steps, forecast and restart run): the single scheme changes of `mesoscale_reference` (Kain-Fritsch,
+  (mpas_convective_diagnostics.F:169-173: the block's local vertex order). Four-rank comparisons with
+  MPAS cover different phases by case. They include the single scheme changes of `mesoscale_reference` (Kain-Fritsch,
   Noah-MP, the Thompson cloud fraction, the MM5 surface layer, the original Tiedtke, `mp_thompson_aerosols` with the
   aerosols' initial minimum and maximum over the ranks, mpas_atmphys_init_microphysics.F:176-177, 207-208;
   `mpas842-dbl-rg{kf,nmp,cft,sfc,tdk,tha}p4-001`), `config_microp_re` with either suite (`rgrep4`, `rgcprep4`,
   `rgcprrep4`), the RGSST / RGOV / RGOFF sets with either suite (`rg{sst,ov,off}p4`, `rgcp{sst,ov,off}p4`; the
-  'surface' stream read per block element, `--sfc-streams` too) and the soundings of RGSND and RGCPSND
-  (`rgsndp4`, `rgcpsndp4`); and the dycore's restart (MW on 2 and 4 ranks from the checkpoint MPAS wrote on as many ranks,
+  'surface' stream read per block element, `--sfc-streams` too). RGCPRE covers steps and forecast,
+  RGCPRRE forecast and restart. RGSND and RGCPSND (`rgsndp4`, `rgcpsndp4`) cover forecasts and
+  soundings. Sounding restarts are refused. Tests also cover the dycore's restart (MW on 2 and 4 ranks from the checkpoint MPAS wrote on as many ranks,
   against its forecast's 01:00 history). Still refused on several ranks: LBCs with anything but RG's own options or
   without the physics suite, and every command other than `run`; and the options verified on one rank only: the
   `config_mynn_*` options (RGMY*), the cloud overlap and decorrelation length (RGOVL*), `config_microphysics_top`
@@ -394,10 +397,13 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   writes the received values into the halo elements (src/core/halo.cpp). At 9c9ad20 all 62 tests of
   tests/mpi_gpu.cmake (labels `mpi` and `gpu`) passed with every rank on one NVIDIA L4 (`sm_89`): MW, JW, SC, RG on 2
   and 4 ranks (steps, forecasts, streams), RG24 and RGR24 on 2 and 4 ranks, RGCP on 4, against MPAS's N-rank
-  references and the step runs against `cppmpas_mpi`'s, also with `CPPMPAS_ASYNC_DELAY`. Ranks sharing a GPU each
-  hold their own context, stack reservation and managed cache: two 4-rank RG runs at once filled the L4's 22.5 GB.
-  Several ranks on one device (or `CPPMPAS_COLUMN_BUDGET_MIB`): each rank keeps to its share of the device (the
-  managed cache's limit, half the share for the column work buffer, src/core/gpu_budget.hpp), and the kernels with
+  references. MW, JW, SC and RG also compare steps directly with `cppmpas_mpi`. RGCPP4 compares
+  187 step variables and 5 files (749 variables) with MPAS. The `CPPMPAS_ASYNC_DELAY` runs cover MWP2 and RGP4.
+  Each rank has its own context, stack reservation and managed cache. Two simultaneous 4-rank RG runs
+  filled the L4's 22.5 GB. On a shared GPU, a request that would take live and cached bytes above
+  90% of a rank's share flushes cached blocks before allocation. Total live memory can exceed the share.
+  The column buffer uses up to half the share, subject to a one-column minimum and any
+  `CPPMPAS_COLUMN_BUDGET_MIB` setting (`src/core/gpu_budget.hpp`). Kernels with
   the largest local-memory frames (WSM6 and its reflectivity, YSU, the GWDO, the scalar transport, the convective
   diagnostics) take their arrays from the column work buffer, sized by the launch's columns, instead of a frame the
   driver reserves for every resident thread (WSM6: 10382 MiB per rank on an A100-40GB, which 4 ranks could not hold);
@@ -452,7 +458,8 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
 Examples of accepted configurations without exact comparisons include changes tested on one mesh
 and used on another quasi-uniform mesh. See [additional gaps](VERIFICATION.md#known-gaps).
 
-- **Mesh restrictions.** Microphysics off requires x1.10242 with 55 levels. On variable-resolution
+- **Mesh restrictions.** Microphysics off requires 10,242 cells and 55 levels. The references use x1.10242.
+  On variable-resolution
   meshes (`meshDensity` other than 1), `check_physics_on_mesh` excludes `convection_permitting`,
   Grell–Freitas, Kain–Fritsch, MYNN, the original MM5 and MYNN surface layers, Thompson cloud fraction
   and UGWP. See [spacing thresholds and rounding margins](VERIFICATION.md#refusals-added-in-12) for
@@ -466,8 +473,9 @@ and used on another quasi-uniform mesh. See [additional gaps](VERIFICATION.md#kn
 ## CPU and release status
 
 With the Intel `libmvec` preload, `ctest -LE long` selects the short suite and `ctest -L long` the long suite.
-See [historical CPU runs](VERIFICATION.md#cpu) and [candidate results](VERIFICATION.md#cpu-at-the-120-candidate).
+See [historical CPU runs](VERIFICATION.md#cpu) and [1.2 results](VERIFICATION.md#cpu-for-the-120-release).
 
-TODO(release): [final candidate GPU results](VERIFICATION.md#cuda-at-the-120-candidate) are pending, including year end. Other open work includes the FP64 GPU
-suite on `sm_120`, a full CPU mutant sweep, references that would lift the remaining year-end and FP32 refusals,
-larger meshes, more MPI ranks, runs on several GPUs and performance work. See the [known gaps](VERIFICATION.md#known-gaps).
+At `4bcb73ab` on a Colab A100 (`sm_80`), the [GPU suite](VERIFICATION.md#cuda-for-the-120-release)
+passed, including 86/86 year-end tests, 456/456 FP32 tests and 65/65 more in the FP32 MPI group.
+The FP64 MPI groups passed 42/42 short, 42/42 delayed and 28/28 long tests.
+The FP32 host checks added at `0f8ff008` ran on CPU alone. See [known gaps](VERIFICATION.md#known-gaps).

@@ -5,8 +5,8 @@ type: software
 authors:
   - family-names: "Yılmaz"
     given-names: "Ömer Kaan"
-version: "1.2.0"  # TODO(release): confirm at the tag
-# TODO(release): add date-released with the actual 1.2.0 release date.
+version: "1.2.0"
+date-released: 2026-12-20
 doi: 10.5281/zenodo.24886515
 license: GPL-3.0-or-later
 repository-code: "https://github.com/Xassemblianist/CPPMPAS"

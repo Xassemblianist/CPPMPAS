@@ -1,11 +1,11 @@
 # Verification
 
-This page records the verification of the [1.2.0 candidate](#120-candidate) and of 1.1.0. The sections from
+This page records the verification of the [1.2.0 release](#120-release) and of 1.1.0. The sections from
 [CPU](#cpu) to [Speed](#speed) are 1.1.0's: its verified code is `058745a`, and 1.1.0 (`0616516`)
 differs from `058745a` in the documents, `CONSTITUTION.md`, the version number, `tests/` and `ci/`; `src/` is the
 same. Their results are for `058745a`, in FP64 and in FP32, unless a row names another commit; the [FP32](#fp32)
 section marks what 1.2 adds. The results of the FP64 1.0 release (`01e9511`) are under
-[Earlier GPU runs](#earlier-gpu-runs). The [known gaps](#known-gaps) describe the 1.2.0 candidate.
+[Earlier GPU runs](#earlier-gpu-runs). The [known gaps](#known-gaps) describe the 1.2.0 release.
 
 ## The claim
 
@@ -28,40 +28,63 @@ own bits. CPPMPAS builds the two precisions as separate executables: `cppmpas`, 
 (since 1.2) `cppmpas_fp32_mpi` on the CPU, `cppmpas_gpu`, `cppmpas_mpi_gpu`, `cppmpas_fp32_gpu` and (since 1.2)
 `cppmpas_fp32_mpi_gpu` on CUDA. See [FP32](#fp32).
 
-## 1.2.0 candidate
+## 1.2.0 release
 
-What 1.2.0 changes is in the [changelog](../CHANGELOG.md). This section records what was compared, per commit:
-`4c9682d6` is the candidate, `982757b7` its parent (`4c9682d6` adds FP32 host refusals, their tests and mutants, and
-no device code), and `eeab4b21` an earlier commit of the same line, before the year-end work and the refusals of
-`982757b7`. TODO(release): the release commit, if it is not `4c9682d6`.
+The release commit is the v1.2.0 tag. See the [changelog](../CHANGELOG.md).
+Full CPU CI ran at `0f8ff008`. The GPU suite and applicable GPU mutants ran on its parent, `4bcb73ab`.
+The code changes between them are host-side FP32 refusal checks for edge counts in the
+`atm_init.cpp` loop and minimum spacing (`min_dx` in `tools/cppmpas.cpp`). These checks also apply
+to CUDA executables. Their tests (`err_fp32_nedges_3`, `err_fp32_nedges_8` and `err_fp32_min_dx_lane`)
+ran on CPU alone. The GPU suite did not run again at `0f8ff008`. CLA commit `8bad5c65` changes no model code.
 
-### CPU at the 1.2.0 candidate
+### CPU for the 1.2.0 release
 
-Both parts of the full CPU workflow passed at `4c9682d6`. The counts combine FP64 and FP32 tests,
-including MPI. Each reference comparison used the corresponding precision. No CPU test was skipped,
-failed, missing, in error or left unrun. The CPU build skipped the GPU tests.
-
-| Run | Short CPU passed | Long CPU passed | Short GPU skipped | Long GPU skipped |
-| --- | ---: | ---: | ---: | ---: |
-| [50228038283](https://github.com/Xassemblianist/CPPMPAS/actions/runs/50228038283) | 2,183 | 1,245 | 1,782 | 390 |
-| [50228053876](https://github.com/Xassemblianist/CPPMPAS/actions/runs/50228053876) | 1,016 | 1,213 | 490 | 460 |
-| **Combined** | **3,199** | **2,458** | **2,272** | **850** |
-
-**5,657 / 5,657 CPU passed, 3,122 GPU skipped.** The candidate adds three short refusal tests to the
-parent's suite ([49888894125](https://github.com/Xassemblianist/CPPMPAS/actions/runs/49888894125) and
-[49888921799](https://github.com/Xassemblianist/CPPMPAS/actions/runs/49888921799)).
-The earlier [279-test selection](https://github.com/Xassemblianist/CPPMPAS/actions/runs/50224803625)
-overlaps the full workflow. TODO(release): record the CPU result for the release SHA separately if it changes.
+At `0f8ff008`, [50448015851](https://github.com/Xassemblianist/CPPMPAS/actions/runs/50448015851) and
+[50448027648](https://github.com/Xassemblianist/CPPMPAS/actions/runs/50448027648) passed **5,661/5,661 CPU tests**
+across FP64 and FP32, including MPI. The totals were 3,203 short and 2,458 long.
 
 The suite reads 211 reference archives (125 FP64, 86 single precision), each checked against its SHA-256 before
 use. [Data manifest](../ci/data.tsv)
 
-### CUDA at the 1.2.0 candidate
+### CUDA for the 1.2.0 release
 
-TODO(release): record GPU results for the final candidate by SHA, precision and device, including year-end
-comparisons. No year-end GPU pass is established. The pending run at `4bcb73ab` covers a separate branch
-from `982757b7` with tests, documentation and comments. It lacks the FP32 host checks added in `4c9682d6`,
-which also apply to GPU executables. The results below predate the year-end cases.
+**Full suite at `4bcb73ab` on a Colab A100 (`sm_80`).** All groups passed on December 18, 2026
+(NVIDIA A100-SXM4-40GB, driver 580.82.07, CUDA 13.0.88). The source matched the commit archive.
+The FP32 MPI group uses the name prefix `gpu_fp32_mpi_`. Other FP32 tests include static checks,
+among them the host symbol scan of the MPI executable. The groups and selections overlap.
+
+| Group | Passed |
+| --- | ---: |
+| FP32 outside the MPI name group (batches of 44, 154, 181 and 77) | 456/456 |
+| FP32 MPI on one GPU | 65/65 |
+| FP32 CPU fixtures | 81/81 |
+| FP32 extra checks | 2/2 |
+| FP64 quick checks | 6/6 |
+| FP64 small meshes, short | 1,964/1,964 |
+| FP64 small meshes, long | 485/485 |
+| FP64 MPI, short | 42/42 |
+| FP64 MPI, delayed | 42/42 |
+| FP64 MPI, long | 28/28 |
+| FP64 column budget | 604/604 |
+| FP64 delayed launches | 1,882/1,882 |
+| FP64 large meshes, runs | 10/10 |
+| FP64 large meshes, comparisons | 89/89 |
+
+The extra FP64 checks also passed. The run record gives no separate count for them.
+
+| Selection across the suite | Passed |
+| --- | ---: |
+| Year-end GPU tests across both precisions (excludes 22 CPU fixtures) | 86/86 |
+| GPU refusal and hardening tests | 17/17 |
+| GPU min/max checks | 3/3 |
+| CUDA CMake flag checks | 24/24 |
+| RG, RGCP, RGMY and RGMYB smoke tests | 370/370 |
+| FP32 MPI name group | 65/65 |
+| RG dycore, initial-state and radiation tests | 2,191/2,191 |
+| Earlier RG selection | 1,132/1,132 |
+
+See [GPU mutant results](#mutation-tests-for-the-120-release) for both A100 sessions.
+The following runs at `eeab4b21` predate the year-end cases.
 
 **`eeab4b21` on `sm_80`.** One NVIDIA A100-SXM4-40GB on Colab, driver 580.82.07, nvcc 13.0.88, both precisions in
 one session. The source on the machine was checked against `git archive eeab4b21`, and the FP64 executables were the
@@ -79,7 +102,7 @@ same after every mutant batch. No test failed and no bit differed.
 | FP64: one-rank runs under `CPPMPAS_COLUMN_BUDGET_MIB=4` (RGCP, RGRE, RGL) | 604 / 604 |
 | FP64: MPI with CUDA, 2 and 4 ranks on the one GPU | 70 / 70 |
 | FP64: MPI with CUDA, delayed launches | 42 / 42 |
-| FP32: one rank | 421 / 421 |
+| FP32 outside the MPI name group, including static checks | 421 / 421 |
 | FP32: MPI with CUDA (`gpu_fp32_mpi_*`), 2 and 4 ranks on the one GPU | 65 / 65 |
 
 The CPU fixtures these groups pull in passed (146 FP64, 76 FP32), and so did the host checks that the CUDA build
@@ -90,26 +113,32 @@ has MW, JW, SC, RG, RG24 and RGR24 on 2 and 4 ranks and RGCP on 4, their steps a
 column-budget, report and delayed-launch tests and MWP2's delayed-launch test.
 
 **`eeab4b21` on `sm_120`.** One RTX PRO 6000 Blackwell Server Edition (Colab G4), driver 580.82.07, nvcc 13.0.88.
-All 486 FP32 GPU tests passed (421 one rank, 65 MPI with CUDA), and the 830 FP64 GPU tests whose names match
+All 486 FP32 GPU tests passed (65 in `gpu_fp32_mpi_*`, 421 others including static checks), and the 830 FP64 GPU tests whose names match
 `^gpu_.*(RGCP|RGMY|mynn)`. The instruction checks `gpu_no_fp_minmax` and `gpu_no_fp_minmax_fp32` (no FP64 or float
 `min` / `max` instruction in the SASS) passed, and so did `gpu_minmax` and `gpu_cmp32_fp32` (the device's
 comparisons against the host). The name filter excludes `mpi_gpu_*`. No other FP64 GPU test ran on `sm_120` at `eeab4b21`.
 
 None of these runs used an `sm_89` or `sm_75` GPU.
 
-### Mutation tests at the 1.2.0 candidate
+### Mutation tests for the 1.2.0 release
 
 [CPU mutants](../tests/mutation_check.py) · [GPU mutants](../tests/gpu_mutation_check.py)
 
-| Set | Mutants | Result | State at `4c9682d6` |
+| Set | Mutants | Result | State |
 | --- | ---: | --- | --- |
-| CPU 1312-1436, added for 1.2 | 125 | Each, but the retired, killed by its target tests in its own GitHub run (one mutated commit per run), when it was added or renumbered | 4 retired, 10 stale (below) |
+| CPU 1312–1433 | 122 | Live entries killed by target tests when added or renumbered | 4 retired, 10 stale |
+| CPU 1434–1437 at `4bcb73ab` | 4 | Year-end refusals killed all four in runs 50216486792, 50216499824, 50216513032 and 50216526672, respectively | Same IDs at `0f8ff008` |
+| CPU 1438–1440 at `0f8ff008` | 3 | FP32 spacing and edge-count mutants killed as 1434–1436 on the `4c9682d6` line | Renumbered after the year-end entries |
 | CPU 0-1311 | 1,312 | Not swept again since 1.1.0 | 47 retired (1.1.0's 45, 601 and 1228), 18 stale (below) |
-| GPU, FP64 build: 0-97, 104-107 | 102 | At `eeab4b21` on `sm_80`: 100 killed; 48 survives and is equivalent; 10 does not build | Every fragment found once |
-| GPU, FP32 build: 98-103, 108-111 | 10 | At `eeab4b21` on `sm_80`: 10 killed; 102 also killed on `sm_120` | Every fragment found once |
+| GPU, FP64 build: 0–97, 104–107 | 102 | At `4bcb73ab` on `sm_80`, 100 killed | Mutant 48 survived as equivalent. Mutant 10 failed to build as expected at CUDA configuration. |
+| GPU, FP32 build: 98–103, 108–111 | 10 | At `4bcb73ab` on `sm_80`, all 10 killed | 112 applies to `sm_120` alone |
 | GPU 112 (FP32, `sm_120`) | 1 | At `eeab4b21` on `sm_120`: survived the instruction scan | Kept, see [known gaps](#known-gaps) |
 
-- **GPU mutants.** Of the 100 FP64 kills, 83 was killed by `gpu_cam_column` while its other target,
+- **GPU mutants at `4bcb73ab`.** The first Colab A100 session ran 97 of 102 FP64 mutants and all 10
+  applicable FP32 mutants. A reference download failed. On December 19 a second Colab A100 session
+  (`sm_80`) killed FP64 mutants 5, 6, 30, 59 and 89 on every target. The restored build matched the
+  unmutated build in each session. The second session also passed 6/6 quick checks.
+  Of the 100 FP64 kills, mutant 83 was killed by `gpu_cam_column` while its other target,
   `gpu_dycore_RGCAM_vs_cpu`, did not run behind its fixture. Mutant 10 sets `CMAKE_CUDA_FLAGS_RELEASE` in
   `CMakeLists.txt`; since 1.2 a CUDA configure refuses that, so the mutated tree does not build (CPU mutant 1356,
   the same edit, is killed by `unit_cmake_flag_vars`).
@@ -117,7 +146,7 @@ None of these runs used an `sm_89` or `sm_75` GPU.
   `_FillValue` read), 1228 and 1322 (the refusals of CAM past one day and of December 14 .. January 17, which the
   year-end references replaced), 1405 (unreachable: a year-crossing run with the non-stationary drag is refused
   first), 1416 and 1420 (equivalent: the ozone climatologies' day 365 as day 0 gives the same bits). 51 in all.
-- **Stale.** 28 CPU fragments are found 0 times at `4c9682d6`: their statements were rewritten or removed by 1.2
+- **Stale.** 28 CPU fragments are absent at `0f8ff008`: their statements were rewritten or removed by 1.2
   changes. The `STALE` table of `tests/mutation_check.py` names 15 with the reason and, where one exists, the mutant
   that took the statement over (282, 475, 611, 707, 856, 1312, 1313, 1315, 1345, 1346, 1351, 1352, 1353, 1366, 1373);
   13 are not yet marked (5, 53, 152, 217, 284, 374, 428, 671, 875, 1272, 1273, 1274, 1292). A stale mutant is not
@@ -140,7 +169,8 @@ the run. The two MYNN checks and the `o3vmr` stop for pressure increasing upward
 | An input without a dimension of an active field of an active input stream; a restart file without a field of the restart stream or without an active scalar constituent; a lateral-boundary file of the run that is missing | MPAS stops on the first; every restart file MPAS writes holds them; the run would fail after step 0 | `err_input_dim_absent`, `err_restart_field_absent`, `err_restart_scalar_absent`, `err_lbc_file_missing` |
 | An input whose `xland` is neither 1 nor 2, or whose `ivgtyp` lies outside the vegetation table at Noah cold start (all cells with `config_sfc_snowalbedo` off, land cells with it on); with `config_sst_update`, a missing 'surface' file, record or field anywhere in the run; `nMonths` other than 12 | The drivers would stop or read outside a table after step 0 | `err_input_xland_absent`, `err_input_ivgtyp_absent`, `err_surface_file_missing`, `err_nmonths_not_12` |
 | A Registry-listed attribute of a requested write that fails the writer's text or fill-value checks | See [field attributes](#field-attributes) | `err_field_atts_numeric`, `err_field_atts_numeric_later` |
-| A level count at which a scheme's driver stops (the bounds in `src/physics/mpas_atmphys_levels.cpp`: RRTMG above 127 levels or 128 longwave layers from the initial model-top pressure, `cu_tiedtke` below 12, ...); Kessler above 128 levels. RRTMG ozone climatology rejects more than 64 levels and, with longwave RRTMG, decreases in supplied `OZONE_PLEV.TBL` pressures (equality passes). CAM requires CO2 entries for the year and the next, giving a start-year range of 1869–2100, subject to the separate century check | Checked by the drivers at physics startup in MPAS | `err_rrtmg_lw_layers`, `err_tiedtke_levels`, `unit_physics_levels`, `unit_microphysics`, `err_ozone_plev_unordered`, `err_cam_year` |
+| Kessler above 128 levels | NOT-REACHED in CPPMPAS. Its fixed work arrays hold 128 levels. MPAS uses the caller's bounds. | `unit_microphysics` |
+| Scheme limits in `src/physics/mpas_atmphys_levels.cpp` include RRTMG above 127 levels or 128 longwave layers from the initial model-top pressure and `cu_tiedtke` below 12 levels. RRTMG ozone climatology rejects more than 64 levels and, with longwave RRTMG, decreases in supplied `OZONE_PLEV.TBL` pressures (equality passes). CAM requires CO2 entries for the year and the next, giving a start-year range of 1869–2100, subject to the separate century check | Driver and table limits at physics startup | `err_rrtmg_lw_layers`, `err_tiedtke_levels`, `unit_physics_levels`, `err_ozone_plev_unordered`, `err_cam_year` |
 | A physics suite on a planar mesh | Every physics reference runs on a sphere | `err_planar_physics` |
 | `meshDensity` that is not positive and finite; the mesh scaling of a variable-resolution mesh without a physics suite or with the lateral boundaries | No reference runs them | `err_mesh_density_zero`, `err_varres_scaled_no_physics`, `err_varres_scaled_lbcs` |
 | Minimum spacing in metres with `m = 1 + 1e-9` and the corresponding scheme active, `dx < 13000` (UGWP), `dx < 6100` (Grell–Freitas), `dx < 15000 × m` (New Tiedtke), `dx < 12000 × m` (MYNN) or `dx ≤ 5000 × m` (surface layer). Exact FP32 values of 15, 12 and 5 km fail their respective checks | The fine-grid branches have no reference | `err_fine_dx_5000`, `err_fine_dx_6000`, `err_fine_dx_10000`, `err_ugwp_fine_dx` |
@@ -156,7 +186,7 @@ the run. The two MYNN checks and the `o3vmr` stop for pressure increasing upward
 | During the run: MYNN's surface-layer lookup with `s = ±100 z/L` NaN or not strictly between -2147483648 and 2147483647 | NaN and out-of-range conversions are unsafe. The lower endpoint gives an invalid index and the upper risks overflow in `nzol + 1` | `hardening_sfmynn`, `gpu_hardening_sfmynn` |
 | During the run: MYNN's `topdown_cloudrad` with `kpbl + 3 > kte`, or `kpbl + 4 > kte` with a cloud | The scheme would read past the model top | `hardening_mynntd`, `gpu_hardening_mynntd` |
 
-See [CPU comparisons](#cpu-at-the-120-candidate) and [remaining gaps](#known-gaps).
+See [CPU comparisons](#cpu-for-the-120-release) and [remaining gaps](#known-gaps).
 
 ### The year end
 
@@ -267,7 +297,8 @@ every set. Its executables were the same after every mutant batch.
 Mutant 35 skips the Noah land-surface kernel on the device. Its fixture, `gpu_dycore_run_RG`, failed under it
 ("z/L outside the psim / psih lookup"), so its target tests did not run. The bug is caught, but by the fixture, so it
 is not counted as killed. 21 of the mutants 0-97 were stale in that run; they have been retargeted since (see [Known gaps](#known-gaps)).
-Under every budget run, every column call ran in chunks.
+The budget check requires at least one chunked call per rank and more launches than calls.
+It does not establish that every call ran in chunks.
 
 The device checks include `gpu_no_fp_minmax`: the device code holds no FP64 `min` / `max` instruction.
 On one rank, RGXT and RGCPTHAG have no GPU test. On several ranks, only the cases under MPI with CUDA scope have one.
@@ -301,7 +332,7 @@ instructions on `sm_120` at `058745a` (above).
 The FP32 build is compared at tolerance 0 with MPAS-Atmosphere 8.4.2 built with
 `make gfortran CORE=atmosphere PRECISION=single`, with the Intel `libmvec` preload cppmpas-data `ci/mvec_intel_r4` (4-lane
 `powf`, 2-lane `log` / `log10`, the rsqrtps / rcpps functions). The single-precision references are the `mpas842-sgl-*` releases of the
-[reference index](REFERENCES.md#single-precision-references): 48 at 1.1.0, 86 at the 1.2.0 candidate. For 42 of
+[reference index](REFERENCES.md#single-precision-references): 48 at 1.1.0, 86 for the 1.2.0 release. For 42 of
 the 86 (33 of the 48) the index records an AMD and an Intel run that are identical (refcompare); the others record no
 such run. How the build reproduces MPAS single is in [the FP32 plan](FP32_PLAN.md).
 
@@ -315,7 +346,7 @@ such run. How the build reproduces MPAS single is in [the FP32 plan](FP32_PLAN.m
 The FP64 executables are built from the same sources and do not depend on the `CPPMPAS_FP32` / `CPPMPAS_FP32_GPU`
 options.
 
-**CPU.** All rows passed in the [candidate workflow](#cpu-at-the-120-candidate). The historical results at
+**CPU.** All rows passed in the [1.2 workflow](#cpu-for-the-120-release). The historical results at
 `0616516` and `058745a` exclude variable resolution, year end and several ranks in FP32. The latter commit
 also predates `fp32_gf_satvap`.
 
@@ -329,15 +360,18 @@ also predates `fp32_gf_satvap`.
 | Year end (1.2) | RGYE, RGCPYE, RGCPNMPYE, RGCAMYE, RGSSTYE ([the year end](#the-year-end)) |
 | Several ranks (1.2) | `cppmpas_fp32_mpi` against MPAS single on the same [ranks and partitions](FP32_PLAN.md#several-ranks) |
 
-**CUDA.** Every one-rank CPU FP32 test of a real-data case and of SCLES / SCTKE has a GPU twin (`gpu_<name>`); MW, JW and
-SC have their own GPU tests. The steps and init blocks are also compared with the CPU FP32 run's
-(`gpu_fp32_*_vs_cpu`). The checks: `gpu_device_fp32` (the kernels run on the device), `gpu_libm_fp32` (the float
-libm on the device against the host), `gpu_cmp32_fp32` (the float comparisons on the device against the host, bit
-for bit), `gpu_no_fp_minmax_fp32` (no float `min` / `max` instruction), `gpu_no_approx_fp32` (no approximate PTX
-instruction other than the `div.approx` / `rcp.approx` of CUDA's exact `fmodf`) and `gpu_host_libm_fp32` (the host code imports no float libm function). At `058745a` there were 409 FP32 GPU tests:
+**CUDA.** One-rank real-data and SCLES / SCTKE comparisons have GPU counterparts. Both backends
+share the RGIAU links fixture. MW, JW and SC have separate GPU tests. Direct comparisons with CPU FP32
+include steps and, among real-data cases, the initial states of RG, RGCP and RGV48.
+`gpu_device_fp32` checks device execution. `gpu_libm_fp32` and `gpu_cmp32_fp32` compare device results
+with the host. `gpu_no_fp_minmax_fp32` checks for float `min` / `max` instructions.
+`gpu_no_approx_fp32` scans selected PTX opcodes. It skips all `div.approx` and `rcp.approx` instructions
+and cannot rule out CUDA math implemented with ordinary IEEE operations. `gpu_host_libm_fp32` screens
+[listed float and vector imports](FP32_PLAN.md#how-cppmpas-builds-it). System operations such as `sqrtf` and
+`fmodf` remain allowed. At `058745a` there were 409 FP32 GPU tests:
 6 checks, 34 MW / JW / SC tests, 14 SCLES / SCTKE twins and 355 real-data twins; the table below is 1.1.0's. Since
 1.2, `cppmpas_fp32_mpi_gpu` runs the `gpu_fp32_mpi_*` tests; the 1.2 runs are under
-[CUDA at the 1.2.0 candidate](#cuda-at-the-120-candidate).
+[CUDA for the 1.2.0 release](#cuda-for-the-120-release).
 
 | GPU | Commit | Tests | Result |
 | --- | --- | --- | --- |
@@ -365,7 +399,7 @@ be reached in isolation. 1.1.0 ran FP32 on one rank. Since 1.2
 
 | Refused | Why |
 | --- | --- |
-| MPI rank counts outside 2 and 4 | Further scheme, mesh and backend restrictions apply. See [MPI comparisons](FP32_PLAN.md#several-ranks) and [accepted gaps](#known-gaps). |
+| MPI rank counts outside 1, 2 and 4, or `--partition` on one rank | Further scheme, mesh and backend restrictions apply. See [MPI comparisons](FP32_PLAN.md#several-ranks) and [accepted gaps](#known-gaps). |
 | A variable-resolution mesh (meshDensity other than 1) without mesoscale_reference, with lateral boundaries, or on several ranks | The single references RGV48 / RGV48L run mesoscale_reference on x5.30210 on one rank without boundaries. See [additional scheme exclusions](STATUS.md#mesh-and-clock-limits). |
 | Since 1.2: with `config_h_ScaleWithMesh`, a meshDensity other than 1 in the third scalar tail cell of the mesh scaling (nCells % 4 = 3), or anywhere on a mesh of fewer than 4 cells | RGV48 (30,210 cells, tail 2) runs the 4-lane `powf` and two tail cells (`unit_fp32_mesh_scaling_tail`). |
 | Since 1.2: on a spherical mesh, a cell with fewer than 4 or more than 7 edges | The deformation weights' `cosf` / `sinf` lanes: the references run cells of 5, 6 and 7 edges (`err_fp32_nedges_3`, `err_fp32_nedges_8`). |
@@ -467,27 +501,27 @@ was taken at `058745a`, and the FP32 build has no timing.
 | GPU mutant 35 | At `058745a` caught only by its fixture's failure, not by a target test, so not counted as killed. Its target list then lacked the fixture `gpu_dycore_run_RG` (added since, below). |
 | GPU mutant 48 | The 22 retargeted GPU mutants (3, 11, 13-15, 18, 19, 22, 23, 35, 37, 38, 40, 43-45, 48-50, 53, 63, 70) ran on one NVIDIA L4 (`sm_89`) at `058745a`: 21 killed, 35 now by `gpu_dycore_run_RG`. Mutant 48 survives and is equivalent: it changes the stored `kupper` of the isobaric interpolation (`interp_tofixed_pressure`), which is only the start of the next level's scan and the `ku` of a column without a match; the output levels increase in pressure and each column's input pressures increase with `kk`, so no match moves to a lower `kk`, and a column without a match takes the above-top or below-ground branch, which does not read `ku`. A new GPU mutant on the interpolation itself is planned. |
 | GPU mutant 112 | At `eeab4b21` on `sm_120` with CUDA 13.0.88, replacing FP32 `fmax0_src` with a conditional passed `gpu_no_fp_minmax_fp32`. The catalog classifies it as equivalent for this toolchain. The scan checks instructions, leaving numerical equivalence unproven. The `sm_80` sweep omitted 112. |
-| GPU architectures of 1.2 | At `eeab4b21` the `sm_120` FP64 case results cover the [name filter](#cuda-at-the-120-candidate), excluding `mpi_gpu_*`. See that section for separate FP32 results and `sm_80` coverage. |
+| GPU architectures of 1.2 | At `eeab4b21` the `sm_120` FP64 case results cover the [name filter](#cuda-for-the-120-release), excluding `mpi_gpu_*`. See that section for separate FP32 results and `sm_80` coverage. |
 | GPU mutant 10 | It sets `CMAKE_CUDA_FLAGS_RELEASE` in `CMakeLists.txt`, which a CUDA configure refuses since 1.2, so `tests/gpu_mutation_check.py` reports it as not building rather than as killed; the harness has no marker for an expected configure failure. CPU mutant 1356, the same edit, is killed by `unit_cmake_flag_vars`. |
-| CPU mutation sweep | No full CPU sweep of mutants 0-1311 has run since 1.1.0, and 28 fragments are stale at the 1.2.0 candidate ([mutation tests](#mutation-tests-at-the-120-candidate)). |
+| CPU mutation sweep | No full CPU sweep of mutants 0-1311 has run since 1.1.0, and 28 fragments are stale for the 1.2.0 release ([mutation tests](#mutation-tests-for-the-120-release)). |
 | MYNN with NaN or signed zeros | Since 1.2 MYNN's `min` / `max` and negations take MPAS's operand order also where a NaN or a signed zero decides the result (read from the reference objects; finite results unchanged). Still different from MPAS for a NaN's sign or for which of two NaNs survives: `theta_m` and `qfx` at some levels, the FP32 `u` / `v` edge tendencies, closure 3.0 with the TKE budget, and set B. The variable-against-variable `min` / `max` sites (about 230 per precision) and the order of commutative additions and products are not audited for NaN. |
 | Internal fields in custom output | For [requested writes](#refusals-added-in-12) outside the default streams, `kPoolFieldsOutsideDefaultStreams` allows 65 pool fields when allocated. Of these, MYNN's budget fields `dqke`, `qbuoy`, `qdiss`, `qshear` and `qwt` are compared with MPAS (the RGMY* history streams, `write_fields_port_pool`), and the UGWP orographic statistics are the values read from the input; the others (radiation fluxes, `cldfrac`, `kzh` / `kzm` / `kzq`, `refl10cm`, `rre_*`, `taod*`, ...) are written by no reference stream. See [attribute handling](#field-attributes). |
 | Field-attribute refusals | The refusals of a NUL, of text longer than 512 bytes and of a `_FillValue` of the wrong type or length have no test; the refusal of a number for a text attribute has (`err_field_atts_numeric`, `err_field_atts_numeric_later`). |
-| Constitution rule 4 (from 1.2) | The [active-effect requirement](#the-claim) applies from 1.2. Version 1.1.0 is not yet audited value by value against this rule. Unproven under it: a tested change on another quasi-uniform mesh size, the free clock and time-step options, the accepted inputs below, the [stale mutants](#mutation-tests-at-the-120-candidate), and any accepted option value whose case has no mutant that fails on it. The FP32 suite's level check (55 levels) has no live mutant (1273, 1292 and 1346 are stale), and no test distinguishes CAM's FP32 four-lane rule for `lnpint` / `lnpmid` from the two-lane rule or distinguishes Thompson's FP32 reflectivity log grouping ([FP32 plan](FP32_PLAN.md)). |
+| Constitution rule 4 (from 1.2) | The [active-effect requirement](#the-claim) applies from 1.2. Version 1.1.0 is not yet audited value by value against this rule. Unproven under it: a tested change on another quasi-uniform mesh size, the free clock and time-step options, the accepted inputs below, the [stale mutants](#mutation-tests-for-the-120-release), and any accepted option value whose case has no mutant that fails on it. The FP32 suite's level check (55 levels) has no live mutant (1273, 1292 and 1346 are stale), and no test distinguishes CAM's FP32 four-lane rule for `lnpint` / `lnpmid` from the two-lane rule or distinguishes Thompson's FP32 reflectivity log grouping ([FP32 plan](FP32_PLAN.md)). |
 | Accepted inputs without exact comparisons | Examples in both precisions include a step longer than an alarm interval, variable-resolution restarts or additional allowed options, Noah with 5–8 soil levels, and Noah-MP `soil = 3` with `nSoilComps` present but `soilcomp` absent. The [year-end checks](#the-year-end) leave some other years and meshes open. |
 | IAU | With the 21,600 s window, `nsteps_iau = lround(21600 / dt)` is zero for `dt > 43200` s. At 43,200 s it rounds to one. The zero-step case remains open. |
 | Small physics ranks | FP64 can accept fewer than 18 cells on one rank. MPI checks every rank, and [FP32](#fp32) enforces the minimum even on one rank. |
-| GPU code without a mutant | The UGWP device code and the device code added for RGCPTHA and the MYNN options have no GPU mutant. Their comparisons with the references and the CPU build cover them. |
+| GPU mutation coverage | UGWP, RGCPTHA and the MYNN option arithmetic lack dedicated GPU mutants. `gpu_hardening_mynntd` targets the MYNN top-down vertical bound. It does not test sensitivity to changes in the arithmetic. |
 | GPU memory on shared or partitioned GPUs | A review lists robustness gaps in the GPU memory handling, not in the results: the RRTMG chunk buffer can exceed 2 GiB in one allocation, the per-rank share assumes ranks map to devices by local rank (MIG or per-rank `CUDA_VISIBLE_DEVICES` can break it), the managed cache is not released before some device allocations, and UGWP / NGW reserve a large CUDA stack. These can stop a run with an out-of-memory error; they do not change bits. |
 | GPU stack check | `stack_fits` refuses a stack reservation larger than a rank's share of the device. It is unit-tested, but no GPU run reaches its refusal. The managed cache's per-rank limit is unit-tested only. |
-| A 4-rank report check | `mpi_gpu_dycore_RGP4_budget` can fail its report check while its outputs are identical: the 4 ranks' report lines are not single atomic writes, so in the shared log one line can land inside another and the check misses that rank. The GPU runner reruns that test alone once. |
+| A 4-rank report check | In `mpi_gpu_dycore_RGP4_budget`, interleaved report lines can hide a rank and fail the check even when outputs match. The in-tree wrapper runs the command once and propagates failures. |
 | FP32 scope | 1, 2 or 4 ranks; the FP32 refusals are listed under [FP32](#fp32), and the open items on several ranks in the [FP32 plan](FP32_PLAN.md#several-ranks). |
 | MPI rank counts | Comparisons use the reference partition on two or four ranks. Two-rank cases are MW, JW, SC, RG, RG24 and RGR24. |
 | MPI with CUDA scope | MW, JW and SC without restart, RG, RG24 and RGR24 (`mesoscale_reference` with its own schemes) on 2 and 4 ranks, RGCP on 4 ranks; since 1.2 the same cases in FP32 (`cppmpas_fp32_mpi_gpu`). All ranks shared one GPU. No run used several GPUs. |
 | Mesh sizes | Meshes in the suite include x1.10242 (10,242 cells, 240 km), x1.40962 (40,962 cells, 120 km), x5.30210 (30,210 cells, 240-48 km), a 3,621-cell regional mesh, and the idealized mountain-wave and supercell meshes. No larger mesh is in the suite. |
 | Variable resolution | FP64 comparisons cover x5.30210 with `mesoscale_reference` on one rank. See [FP32 additions](#fp32). There is no restart reference. MPAS restarts its physics alarms at the checkpoint, so the continuous forecast cannot stand in for a restart comparison. |
 | Forecast length | See [year-end durations](#the-year-end). The 48 h group includes RGSST, RGCPSST, their four-rank runs and RG120L. |
-| GPU coverage gaps | RGXT lacks a GPU test. See the [RGCPTHAG cold-start check](#refusals-added-in-12). MPI GPU comparisons exclude RGTHAGP4 and RGCP24P4. The free clock allows RGCP24P4. TODO(release): [candidate and year-end GPU results pending](#cuda-at-the-120-candidate). |
+| GPU coverage gaps | RGXT lacks a GPU test. See the [RGCPTHAG cold-start check](#refusals-added-in-12). MPI GPU comparisons exclude RGTHAGP4 and RGCP24P4. The free clock allows RGCP24P4. The [GPU suite](#cuda-for-the-120-release) predates the FP32 host checks at `0f8ff008`. |
 | Combinations | Cases compare individual changes or specified groups. Acceptance does not establish agreement for other combinations, free clocks or different meshes. |
 | Debug outputs | `cppmpas`'s `state.*.nc` dumps (the tests' field files) carry no `config_*` attributes. `CPPMPAS_RADIATION_DUMP` (the radiation-replay test's dump) names its file by the time only, so on several ranks the ranks write the same file. Neither changes a result. |
 

@@ -44,15 +44,16 @@ FP64 build does for PRECISION=double (CONSTITUTION.md). This file is the plan an
   sources beside the FP64 ones, which are unchanged; `CPPMPAS_SINGLE_PRECISION=ON` builds the main targets in FP32
   instead (no tests). With the CUDA backend, `CPPMPAS_FP32_GPU` (default ON) also builds `cppmpas_fp32_cuda` and the
   executable `cppmpas_fp32_gpu` (FP32 on CUDA, below); `CPPMPAS_SINGLE_PRECISION` with CUDA makes `cppmpas_gpu` float.
-- Literals: every floating literal of the dycore, operator and I/O code is `real(c)` (an identity in FP64); a
-  decimal whose double is a float rounding midpoint would round twice (CPPWRF tools/fp32_double_rounding.py checks
-  for it). The FP32 compile of these sources has no `-Wdouble-promotion` / `-Wfloat-conversion` hit outside the
-  intended ones (namelist defaults, pi).
+- Stepping code generally uses `real(c)` for floating literals. A decimal can round twice if its double
+  representation lies halfway between two floats. Initialization also uses double arithmetic. In the
+  height check in `atm_init.cpp`, `1.0 / m.rdzw(k)` and `0.5 * (hw1 + hw)` promote the operands.
 - libm: src/core/libm.hpp's float overloads call CPPWRF's glibc 2.41 float ports (core/glibc_mathf.hpp, CPPWRF
   492d33c9) and one lane of libmvec's 4-lane functions (core/libmvec_f4.hpp); `libm::mvec_lane(i, n)` is the
   4-lane (FP32) or 2-lane (FP64) rule, and a site's extra guard (e.g. nVertLevels >= 33) is written there. The FP32
-  executable defines the C float functions with the ports (core/glibc_mathf_host.cpp), so nothing depends on the
-  host's libm.
+  executable defines selected C float functions in `core/glibc_mathf_host.cpp`. The host scan rejects
+  `_ZGV*` vector imports and imports of `expf`, `logf`, `powf`, `sinf`, `cosf`, `sincosf`, `tanf`, `atanf`,
+  `atan2f`, `asinf`, `acosf`, `sinhf`, `tanhf`, `log10f`, `erff` and `tgammaf`. The system library still
+  supplies operations such as `sqrtf`, `fmodf`, `roundf`, `lroundf`, `llroundf`, `fminf` and `fmaxf`.
 - I/O: `kNcReal` (NC_FLOAT in FP32), `NcFile::get_real` / `put_float` / `put_att_real`; the reader takes double
   input variables in FP32 and rounds them as MPAS does; namelist and Registry-default reals go through
   `c_strtoreal` (strtof in FP32).
@@ -98,21 +99,22 @@ Intel's rcpps in powf, the masked lanes through the scalar ports), with the same
 4). These headers are CPPWRF's, whose CUDA FP32 identity build proved them on the device against the host for every
 float input of the one-argument functions and on sampled pairs for powf and atan2f (CPPWRF docs/FP32_IDENTITY.md). The float selections are core/minmax.hpp's integer-domain selections (ptxas 13 folds a float setp + selp into FMNMX).
 The host code of
-`cppmpas_fp32_gpu` defines the C library's float functions with the same ports (core/glibc_mathf_host.cpp), as
+`cppmpas_fp32_gpu` defines selected C float functions with the same ports (core/glibc_mathf_host.cpp), as
 `cppmpas_fp32` does.
 
 Checks (tests/fp32.cmake, label gpu): `gpu_libm_fp32` (every float wrapper and the lane rule on the device against the
 host: special values, 2^22 float bit patterns, pairs for powf / atan2f), `gpu_no_fp_minmax_fp32` (no min / max
-instruction in the FP32 device code) and `gpu_no_approx_fp32` (no approximate PTX instruction, so no CUDA math
-function), `gpu_cmp32_fp32` (the float comparisons on the device against the host, `7d0d6e4`), and MW, JW and SC on the GPU as on the CPU: `gpu_dycore_fp32_<case>_mpas_compare` / `_vs_cpu` (ten steps
+instruction in the FP32 device code) and `gpu_no_approx_fp32` (selected PTX opcodes). The scan skips
+`div.approx` and `rcp.approx` regardless of caller. It cannot detect CUDA math implemented with ordinary
+IEEE operations. Numerical checks include `gpu_cmp32_fp32` (device float comparisons against the host,
+`7d0d6e4`) and MW, JW and SC on the GPU as on the CPU: `gpu_dycore_fp32_<case>_mpas_compare` / `_vs_cpu` (ten steps
 against mpas842-sgl-* and against the CPU FP32 run), `gpu_initdump_fp32_<case>_all` / `_vs_cpu`, and (label long) the
 forecasts' history and restart files and the restart runs (`gpu_dycore_fp32_*_all`).
-The real-data cases (RG, RGR, RG24, RGCP, RGCP24, RGCPR, the single changes and option sets of both suites, the
-limited area, the MYNN sets and the LES models: every case of the `fp32_` tests) have a GPU twin of every CPU FP32 test, `gpu_<name>` (tests/fp32.cmake
-`fp32_add_test` / `fp32_set_props`: the same command with `cppmpas_fp32_gpu`, outputs under `gpu_fp32_*`), and their
-steps and init blocks are compared with the CPU FP32 run's (`gpu_fp32_dycore_<case>_vs_cpu`,
-`gpu_fp32_initdump_<case>_vs_cpu`). The physics needed no device change: the schemes are the CPU FP32 build's kernels,
-their lane rules take MPAS's chunk (`its`, `ite`) on both sides, and a launch split by the column budget changes only
+One-rank real-data and LES comparisons have GPU counterparts under `gpu_fp32_*`. Setup can be shared.
+For example, both backends use `fp32_iau_links_RGIAU`. Direct comparisons with CPU FP32 include steps
+(`gpu_fp32_dycore_<case>_vs_cpu`) and, for RG, RGCP and RGV48, initial states
+(`gpu_fp32_initdump_<case>_vs_cpu`). The physics schemes use the CPU FP32 build's kernels.
+Their lane rules take MPAS's chunk (`its`, `ite`) on both sides, and a launch split by the column budget changes only
 the storage.
 
 ## Several ranks
@@ -140,10 +142,11 @@ does. CPU outputs compared at tolerance 0 (tests/fp32_mpi.cmake, `fp32_mpi_*`): 
 restart and history fields; MW's restart run from the N-rank checkpoint), RG on 2 and 4 (steps, 2 h forecast), RG24
 and RGR24 on 2 and 4 (24 h forecast, restart run from 12:10), RGCP on 4 (steps, forecast), and on 4 ranks RGCP24 /
 RGCPR, RGL, RGLR, RGCAM, RGOML, RGIAU, RGKF, RGNMP, RGCFT, RGSFC, RGTDK, RGTHA, RGTHAG, RGRE, RGCPRE, RGCPRRE, RGSST,
-RGCPSST, RGOV, RGOFF, RGCPOV, RGCPOFF (steps, forecast and restart run as their FP64 4-rank tests). The tails these runs
+RGCPSST, RGOV, RGOFF, RGCPOV, RGCPOFF. These cases collectively cover steps, forecasts and restarts.
+RGL covers steps, RGLR forecast and restart, RGCPRE steps and forecast, and RGCPRRE forecast and restart. The tails these runs
 take are 1 on RGP2, 1, 1, 0, 0 on four ranks for x1.10242 and 2, 1, 1, 1 for RGL.
 The GPU subset (`gpu_fp32_mpi_*`) covers MW, JW and SC without restart, RG, RG24 and RGR24 on two and
-four ranks and RGCP on four. See [CUDA results](VERIFICATION.md#cuda-at-the-120-candidate).
+four ranks and RGCP on four. See [CUDA results](VERIFICATION.md#cuda-for-the-120-release).
 Mutation tests of halo exchange, GOCART and budgets leave other MPI combinations unproven.
 Excluded on several ranks in FP32 are configurations that the FP64 build refuses
 there, and the soundings (refused in FP32 on any rank count). Open on several ranks: the FP32 build has no copies of
@@ -178,14 +181,14 @@ constants); the remaining compile-only physics paths. FP32 breadth equal to FP64
 | CUDA, `sm_120` | All 409 FP32 GPU tests in a sandboxed container (`CPPMPAS_RRTMG_CHUNK=1024`); `gpu_no_fp_minmax_fp32`, `gpu_no_fp_minmax` and `gpu_cmp32_fp32` pass (0 float and 0 FP64 min / max instructions); GPU mutant 102 killed; all 96 MYNN GPU tests (44 FP32, 52 FP64) pass. |
 | Device fixes | Float comparisons in the integer domain (`b3bf6a3`; ptxas folded float clamps into `FMNMX` on `sm_80` and later); FP32 CAM's `pin8` / `hybi8` in managed memory (`9b7ab59`). |
 
-**Done since 1.1.0 (the 1.2.0 candidate).** Results and runs: [verification](VERIFICATION.md#120-candidate).
+**Done since 1.1.0 (the 1.2.0 release).** Results and runs: [verification](VERIFICATION.md#120-release).
 
 | Done | Detail |
 | --- | --- |
-| CPU | The [candidate workflow](VERIFICATION.md#cpu-at-the-120-candidate) passed, including the [FP32 additions](VERIFICATION.md#fp32). |
-| CUDA | See [results by commit](VERIFICATION.md#cuda-at-the-120-candidate). TODO(release): final candidate FP32 GPU results including year end are pending. |
+| CPU | The [1.2 workflow](VERIFICATION.md#cpu-for-the-120-release) passed, including the [FP32 additions](VERIFICATION.md#fp32). |
+| CUDA | At `4bcb73ab` on a Colab A100 (`sm_80`), 456/456 tests plus 65/65 MPI tests passed. All 10 applicable FP32 mutants were killed. The [86/86 year-end tests](VERIFICATION.md#cuda-for-the-120-release) span both precisions. The later FP32 host checks at `0f8ff008` ran on CPU alone. |
 
-**Remaining at the 1.2.0 candidate.**
+**Remaining gaps in 1.2.0.**
 
 | Remaining | Detail |
 | --- | --- |
@@ -227,7 +230,7 @@ RGCPLR (rgcpl-002); the MYNN option sets RGMYL, RGMYP (rgmylp-002), RGMYM, RGMYB
 RGMYT (rgmyt2-002), each set whole; RGMY2 (closure 2.0, rgmyt2-002); the PBL / surface-layer pairs RGCPYSU and
 RGCPYSO (convection_permitting with YSU and the revised or the original MM5 surface layer, rgcpys-002) and RGMYNN
 (mesoscale_reference with MYNN, rgmynn-002), identical on their first run (CI 47609780799; no numeric change). At 1.1.0, for 33 of the 48 single
-releases an AMD and an Intel run were identical (refcompare, [REFERENCES](REFERENCES.md)) and the other 15 recorded no such run; the counts of the 1.2.0 candidate are under [FP32 verification](VERIFICATION.md#fp32). mpas842-sgl-rg-001 / -002 (RG, mesoscale_reference) exist for phase 2. Lane rules read
+releases an AMD and an Intel run were identical (refcompare, [REFERENCES](REFERENCES.md)) and the other 15 recorded no such run; the counts of the 1.2.0 release are under [FP32 verification](VERIFICATION.md#fp32). mpas842-sgl-rg-001 / -002 (RG, mesoscale_reference) exist for phase 2. Lane rules read
 from the single executable so far: atm_recover_large_step_variables, atm_init_coupled_diagnostics,
 atm_initialize_deformation_weights (sphere path), Kessler's sedimentation and production loops (n >= 4); the
 reference_u Coriolis term of atm_compute_dyn_tend_work (the double rule: second j of a pair 4-lane cosf / sinf for

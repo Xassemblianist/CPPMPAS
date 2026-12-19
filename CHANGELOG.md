@@ -1,17 +1,18 @@
 # Changelog
 
-The dates below are milestone commit dates.
+The dates below are release or milestone dates.
 
-## 1.2.0 (TODO(release): date)
+## 1.2.0 (2026-12-20)
 
-Candidate `4c9682d6` (TODO(release): record the release commit). This version adds FP32 MPI and
-variable-resolution cases, year-end comparisons and selected startup checks.
+The v1.2.0 tag adds FP32 MPI and variable-resolution cases, year-end comparisons and selected startup checks.
 
-- **CPU.** The [full candidate workflow](docs/VERIFICATION.md#cpu-at-the-120-candidate) passed.
-  FP64 output comparisons used MPAS double. FP32 comparisons used MPAS single.
-- **CUDA.** TODO(release): final candidate GPU results, including year end, are pending.
-  At `eeab4b21`, the `sm_120` FP64 cases used a [test-name filter](docs/VERIFICATION.md#cuda-at-the-120-candidate)
-  that excludes `mpi_gpu_*`. See the same record for FP32 and A100 results.
+- **CPU.** At `0f8ff008`, all [5,661 CPU tests](docs/VERIFICATION.md#cpu-for-the-120-release) passed
+  (3,203 short and 2,458 long).
+- **CUDA.** The [full GPU suite](docs/VERIFICATION.md#cuda-for-the-120-release) passed at `4bcb73ab` on a
+  Colab A100 (`sm_80`), including 86/86 year-end tests and 456/456 FP32 tests plus 65/65 FP32 MPI tests.
+  Of 102 FP64 mutants, 100 were killed, one was equivalent and one failed to build as expected.
+  All 10 applicable FP32 mutants were killed. The later FP32 host checks for edge counts and minimum
+  spacing at `0f8ff008` were tested on CPU alone.
 - **Limits.** The [known gaps](docs/VERIFICATION.md#known-gaps) include untested combinations, the FP64
   small-mesh case on one rank, zero-step IAU and variable-resolution restarts.
 - **FP32 on several ranks.** `cppmpas_fp32_mpi` (CMake `CPPMPAS_FP32` with `CPPMPAS_MPI`) and, on CUDA,
@@ -39,7 +40,7 @@ variable-resolution cases, year-end comparisons and selected startup checks.
   differed before), and `gpu_no_fp_minmax` / `gpu_no_fp_minmax_fp32` also scan the MPI with CUDA executables.
 - **Build checks.** Configure checks flag values against cache and initialization values.
   A separate [source scan](docs/VERIFICATION.md#refusals-added-in-12) looks for writes.
-- **Mutation tests.** See [candidate additions, stale fragments and GPU scan results](docs/VERIFICATION.md#mutation-tests-at-the-120-candidate).
+- **Mutation tests.** See [1.2 additions, stale fragments and GPU scan results](docs/VERIFICATION.md#mutation-tests-for-the-120-release).
 - **References.** The [reference index](docs/REFERENCES.md) adds 44 archives. Six are FP64 year-end
   archives. FP32 adds two variable-resolution, 31 MPI and five year-end archives.
 

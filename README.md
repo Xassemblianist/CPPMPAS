@@ -8,7 +8,7 @@ source tree builds `cppmpas` for the CPU with optional OpenMP, `cppmpas_mpi` for
 executables: `cppmpas_fp32` for the CPU, `cppmpas_fp32_gpu` for one GPU and, since 1.2, `cppmpas_fp32_mpi` and
 `cppmpas_fp32_mpi_gpu` for several ranks. The GPU backend is CUDA.
 
-This page describes the [1.2.0 candidate](CHANGELOG.md). It adds FP32 comparisons on two and four MPI ranks
+This page describes the [1.2.0 release](CHANGELOG.md). It adds FP32 comparisons on two and four MPI ranks
 and on a variable-resolution mesh, year-end cases and additional input checks.
 
 `cppmpas run` reads MPAS initial-condition or restart NetCDF files, `namelist.atmosphere`, and `streams.atmosphere`.
@@ -42,21 +42,21 @@ built with `PRECISION=single`.
 
 ## Status
 
-- **CPU.** The [full candidate workflow](docs/VERIFICATION.md#cpu-at-the-120-candidate) passed.
+- **CPU.** At `0f8ff008`, all [5,661 CPU tests](docs/VERIFICATION.md#cpu-for-the-120-release) passed (3,203 short and 2,458 long).
   FP64 cases are listed [below](#what-is-ported). [FP32 comparisons](docs/VERIFICATION.md#fp32) include
   RGV48, RGV48L and five year-end cases (RGYE, RGCPYE, RGCPNMPYE, RGCAMYE and RGSSTYE).
 - **MPI.** CPU comparisons use two or four ranks on the reference partition.
   See the [FP64 catalog](docs/STATUS.md) and [FP32 cases](docs/FP32_PLAN.md#several-ranks).
-- **CUDA.** TODO(release): GPU results for the final candidate, including year end, are pending.
-  See [earlier FP64 and FP32 results by commit and GPU](docs/VERIFICATION.md#cuda-at-the-120-candidate)
-  for one rank and MPI on a shared GPU.
+- **CUDA.** At `4bcb73ab` on a Colab A100 (`sm_80`), the [full GPU suite](docs/VERIFICATION.md#cuda-for-the-120-release)
+  passed, including 86/86 year-end tests. FP32 passed 456/456 tests plus 65/65 in the MPI group.
+  The later FP32 host checks for edge counts and minimum spacing ran on CPU alone.
 - **Mutation tests.** The [1.1.0 sweep](docs/VERIFICATION.md#mutation-tests) left five survivors.
-  Follow-up tests killed four and one was retired. See [candidate additions and stale fragments](docs/VERIFICATION.md#mutation-tests-at-the-120-candidate).
+  Follow-up tests killed four and one was retired. See [1.2 additions and stale fragments](docs/VERIFICATION.md#mutation-tests-for-the-120-release).
 
 ## Limits
 
 - **Mesh size.** See [mesh sizes in the suite](docs/VERIFICATION.md#known-gaps).
-- **Ranks.** MPI runs use two or four ranks. Variable resolution requires one rank.
+- **Ranks.** Use one rank without `--partition`, or two or four with a partition. Variable resolution requires one rank.
 - **GPUs.** One GPU. No run has used several GPUs. HIP is not supported.
 - **Combinations.** The [case catalog](docs/STATUS.md) describes individual changes and option sets.
   Startup checks allow some untested combinations. See [known gaps](docs/VERIFICATION.md#known-gaps).
@@ -95,8 +95,8 @@ Run a published MPAS case and compare the output at tolerance 0. [Quick start](d
 ## What is ported
 
 The table lists representative FP64 cases and [reference archives](docs/REFERENCES.md).
-See the [full CPU workflow](docs/VERIFICATION.md#cpu-at-the-120-candidate) for candidate comparisons.
-GPU rows describe test scope. See [CUDA results by revision](docs/VERIFICATION.md#cuda-at-the-120-candidate)
+See the [full CPU workflow](docs/VERIFICATION.md#cpu-for-the-120-release) for 1.2 comparisons.
+GPU rows describe test scope. See [CUDA results by revision](docs/VERIFICATION.md#cuda-for-the-120-release)
 and the [RGCPTHAG cold-start check](docs/VERIFICATION.md#refusals-added-in-12).
 [FP32 cases](docs/VERIFICATION.md#fp32) are listed separately.
 
@@ -140,7 +140,7 @@ and the [RGCPTHAG cold-start check](docs/VERIFICATION.md#refusals-added-in-12).
 | Cloud overlap and small physics options | RRTMG cloud overlap `none`, `random`, `maximum`, `exponential`, `exponential_random`, the latitude-varying decorrelation length, `config_microphysics_top`, `config_greeness_update` (with its restart), each alone with `mesoscale_reference`. RGNMIC checks compatibility with `config_n_microp = 3`, which MPAS 8.4.2 ignores | RGOVL* (`mpas842-dbl-rgovl-001`, `mpas842-dbl-rgove-001`), RGMPT, RGNMIC, RGGRN (`mpas842-dbl-rgmpg-001`) |
 | Physics intervals and buckets | Alternate physics intervals and rain and radiation bucket rollover, with either suite | RGOV (`mpas842-dbl-rgov-001`), RGCPOV (`mpas842-dbl-rgcpov-001`) |
 | Scheme and surface switches | Convection and gravity-wave drag off, `cld_incidence`, and albedo switches with either suite. RGOFF adds `config_ysu_pblmix`, which RGCPOFF omits | RGOFF (`mpas842-dbl-rgoff-001`), RGCPOFF (`mpas842-dbl-rgcpoff-001`) |
-| Single schemes off | The longwave radiation, the microphysics or the land surface `off`, each alone with either suite (cold start, one rank; the microphysics off on x1.10242 only; shortwave radiation and PBL off stop MPAS itself and stay refused) | RGXLW, RGXMP, RGXLSM, RGCPXLW, RGCPXMP, RGCPXLSM (`mpas842-dbl-rg{,cp}x*-001`) |
+| Single schemes off | The longwave radiation, the microphysics or the land surface `off`, each alone with either suite (cold start, one rank; microphysics off requires 10,242 cells and 55 levels, verified on x1.10242; shortwave radiation and PBL off stop MPAS itself and stay refused) | RGXLW, RGXMP, RGXLSM, RGCPXLW, RGCPXMP, RGCPXLSM (`mpas842-dbl-rg{,cp}x*-001`) |
 | Global meshes | Quasi-uniform 240 km `x1.10242` and 120 km `x1.40962` | RG24 (`mpas842-dbl-rg24-001`), RG120L (`mpas842-dbl-rg120l-001`) |
 | Variable-resolution mesh | 240–48 km `x5.30210` with mesh scaling | RGV48 (`mpas842-dbl-rgv48-001`), RGV48L (`mpas842-dbl-rgv48l-001`) |
 | Limited-area mesh | 3,621-cell cut of `x1.40962` with `lbc_in`, cold start, with either suite (each with its own schemes) | RGL (`mpas842-dbl-rgl-001`), RGCPL (`mpas842-dbl-rgcpl-001`) |
@@ -187,7 +187,8 @@ CPU and CUDA builds use strict floating-point settings. CUDA uses device ports o
 double and in float, and preserves the reference’s min/max operand order. The FP32 device code makes the float
 comparisons that ptxas folded in the integer domain, and `gpu_no_fp_minmax_fp32` checks that no float `min` / `max` instruction is left. The dycore, physics, radiation and diagnostics kernels run on
 the GPU. Physics initialization, scalar setup and stream I/O run on the host. CUDA pools managed allocations
-and uses a chunked device buffer for column work. Ranks that share a GPU each keep to their share of its memory.
+and uses a chunked device buffer for column work. On a shared GPU, each rank budgets its cache and
+column buffer separately. Total allocations can exceed its share and exhaust device memory.
 Where the device supports concurrent managed access, `AsyncRegion` queues kernels on one stream and waits at the
 end. [CUDA test coverage](docs/STATUS.md)
 
