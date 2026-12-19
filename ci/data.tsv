@@ -235,3 +235,8 @@ mpas842-dbl-rgcpcdb-001	mpas842-dbl-rgcpcdb-001.tar.zst	8712274797a7ab634726e82f
 mpas842-dbl-rgcpcdd-001	mpas842-dbl-rgcpcdd-001.tar.zst	bbb1931f4bd111b7d731b3ea068b3c2a92f60a313b7918d3a4ae06dcc52c5830	3094667269	parts:mpas842-dbl-rgcpcdd-001
 mpas842-dbl-rgcpcda-001	mpas842-dbl-rgcpcda-001.tar.zst	8c8f1fc11eb41041e03c3891821457731be0a000db73808fce7b9212fbabea40	3091478741	parts:mpas842-dbl-rgcpcda-001
 mpas842-dbl-rgcpcdc-001	mpas842-dbl-rgcpcdc-001.tar.zst	66e1cd4218e4eee6e245aca7d1eff724f09a3edd152121a4488a36589c9762da	6185712196	parts:mpas842-dbl-rgcpcdc-001
+mpas842-sgl-rgcda-001	mpas842-sgl-rgcda-001.tar.zst	2e6cd64093acf79ad6dab512e57fc02160101f00ec6e8fbf4d820ac483840e6e	1427081586	parts:mpas842-sgl-rgcda-001
+mpas842-sgl-rgcdb-001	mpas842-sgl-rgcdb-001.tar.zst	23b3a03d9a55a92e9ad52b3350e37b7061903fa3a89255eff2d5727e25271efa	2857447845	parts:mpas842-sgl-rgcdb-001
+mpas842-sgl-rgcdc-001	mpas842-sgl-rgcdc-001.tar.zst	ebc57fda26ce98fe4e129678ae22ed80dddf4d3213fa07ef8935dd38f39ac5c4	2858181615	parts:mpas842-sgl-rgcdc-001
+mpas842-sgl-rgcdd-001	mpas842-sgl-rgcdd-001.tar.zst	3bfeaf1976dee6a7172ca99b43e30aee4bb4f3e559595896473b9bc8698e42a1	1428538110	parts:mpas842-sgl-rgcdd-001
+mpas842-sgl-rgcpcda-001	mpas842-sgl-rgcpcda-001.tar.zst	bb5343e760e7468daaae4847dc38ec5629631261dd8e173a8960aedc85279275	1706990236	parts:mpas842-sgl-rgcpcda-001
