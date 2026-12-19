@@ -8,13 +8,16 @@
 #include <cctype>
 #include <cmath>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
+#include <sstream>
 #include <string>
 
 #include "core/column_work.hpp"
 #include "core/error.hpp"
 #include "core/libm.hpp"
 #include "core/minmax.hpp"
+#include "physics/fortran_list_read.hpp"
 #include "physics/mpas_atmphys_constants.hpp"
 #include "physics/noahmp/noahmp_glacier.hpp"
 #include "physics/noahmp/noahmp_water.hpp"
@@ -134,10 +137,10 @@ const nm::NoahmpTables* noahmp_tables_ptr(const NoahmpIoState& io) {
 // ---------------------------------------------------------------------------------------------------------------
 // LI:33-104 init_lsm_noahmp, with LI:107-216 (dimensions, namelist), NoahmpIOVarInitDefault, NoahmpReadTable and
 // LI:219-544 noahmp_init
-void check_noahmp_table_records(const std::string& path) {
+std::string noahmp_table_as_read(const std::string& path) {
   std::ifstream in(path);
-  if (!in) return;  // a missing table: read_noahmp_tables refuses it
-  std::string line;
+  if (!in) return std::string();  // a missing table: read_noahmp_tables refuses it
+  std::string line, out;
   int n = 0;
   bool in_group = false;
   auto no = [&](const std::string& why) {
@@ -149,34 +152,35 @@ void check_noahmp_table_records(const std::string& path) {
     // the comment after '!' outside quotes (the reader's own rule), then the record's items
     std::string rec;
     char q = 0;
-    for (const char c : line) {
+    std::size_t cut = line.size();
+    for (std::size_t i = 0; i < line.size(); ++i) {
+      const char c = line[i];
       if (q) {
         if (c == q) q = 0;
       } else if (c == '"' || c == '\'') {
         q = c;
       } else if (c == '!') {
+        cut = i;
         break;
       }
-      rec += c;
     }
     if (q) no("an unterminated quoted value");
+    rec = line.substr(0, cut);
     const std::size_t b = rec.find_first_not_of(" \t\r");
-    if (b == std::string::npos) continue;
-    const std::size_t e = rec.find_last_not_of(" \t\r");
-    rec = rec.substr(b, e - b + 1);
-    if (rec[0] == '&') {
-      if (rec.find_first_of(" \t,=") != std::string::npos) no("a group name followed by more on its record");
+    const std::string word =
+        b == std::string::npos ? std::string() : rec.substr(b, rec.find_last_not_of(" \t\r") + 1 - b);
+    if (!word.empty() && word[0] == '&') {
+      if (word.find_first_of(" \t,=") != std::string::npos) no("a group name followed by more on its record");
       in_group = true;
-      continue;
-    }
-    if (rec == "/") {
+    } else if (word == "/") {
       in_group = false;
+    }
+    if (word.empty() || word[0] == '&' || word == "/" || !in_group) {
+      out += line + "\n";  // blank and comment records, group starts and ends, records outside a group: as they are
       continue;
     }
-    if (!in_group) continue;  // the reader skips records outside a group
-    std::string values = rec;
     std::size_t eq = std::string::npos;
-    for (std::size_t i = 0; i < rec.size(); ++i) {
+    for (std::size_t i = b; i < rec.size(); ++i) {
       if (rec[i] == '"' || rec[i] == '\'') {
         i = rec.find(rec[i], i + 1);
       } else if (rec[i] == '=') {
@@ -184,35 +188,50 @@ void check_noahmp_table_records(const std::string& path) {
         eq = i;
       }
     }
+    std::string head, values = rec;
     if (eq != std::string::npos) {
-      std::string name = rec.substr(0, eq);
+      std::string name = rec.substr(b, eq - b);
       while (!name.empty() && (name.back() == ' ' || name.back() == '\t')) name.pop_back();
       static const char* const kNameChars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_";
       if (name.empty() || !std::isalpha(static_cast<unsigned char>(name[0])) ||
           name.find_first_not_of(kNameChars) != std::string::npos)
         no("the name '" + name + "' (a subscript, a component or another form)");
+      head = rec.substr(0, eq + 1);
       values = rec.substr(eq + 1);
     }
-    // the values, separated by blanks or commas; quoted ones are character values
+    // the values, separated by blanks or commas; quoted ones are character values, kept as they are; every other one
+    // [r*]c as the namelist read takes it (physics/fortran_list_read.hpp list_directed_real_text), written out as the
+    // reader takes it: r copies of c spelled for strtod
+    std::string body;
+    bool changed = false;
     for (std::size_t i = 0; i < values.size();) {
       const char c = values[i];
       if (c == ' ' || c == '\t' || c == ',' || c == '\r') {
         ++i;
         continue;
       }
+      std::size_t j = i;
       if (c == '"' || c == '\'') {
-        i = values.find(c, i + 1) + 1;
+        j = values.find(c, i + 1) + 1;
+        body += (body.empty() ? " " : ", ") + values.substr(i, j - i);
+        i = j;
         continue;
       }
-      std::size_t j = i;
       while (j < values.size() && values[j] != ' ' && values[j] != '\t' && values[j] != ',' && values[j] != '\r') ++j;
       const std::string tok = values.substr(i, j - i);
+      std::string text;
+      long repeat = 1;
       char* end = nullptr;
-      (void)std::strtod(tok.c_str(), &end);
-      if (end == tok.c_str() || *end != '\0') no("the value '" + tok + "'");
+      if (list_directed_real_text(tok, text, repeat)) (void)std::strtod(text.c_str(), &end);
+      if (end == nullptr || end == text.c_str() || *end != '\0' || repeat > 100000) no("the value '" + tok + "'");
+      changed = changed || repeat != 1 || text != tok;
+      for (long r = 0; r < repeat; ++r) body += (body.empty() ? " " : ", ") + text;
       i = j;
     }
+    // a record whose values need no rewriting stays as it is
+    out += (changed ? head + body + (cut < line.size() ? " " + line.substr(cut) : std::string()) : line) + "\n";
   }
+  return out;
 }
 
 void init_lsm_noahmp(bool config_do_restart, const std::string& mminlu, const std::string& table_dir, real dt,
@@ -232,8 +251,29 @@ void init_lsm_noahmp(bool config_do_restart, const std::string& mminlu, const st
   for (WorkArray* a : {&io.t2mvxy, &io.t2mbxy, &io.t2mxy, &io.q2mvxy, &io.q2mbxy, &io.q2mxy})
     a->assign(std::size_t(ite - its + 1), nm::undefined_real);
   // LI:71-74: llanduse = mminlu; NoahmpReadTable
-  check_noahmp_table_records(table_dir + "/NoahmpTable.TBL");
-  if (!nm::read_noahmp_tables(table_dir, mminlu, io.tables))
+  // the table as the namelist read takes it, in the forms CPPWRF's reader reads the same way: when it differs from the
+  // file (a D exponent, a repeat count, ...), the reader reads that rewritten copy
+  std::string read_dir = table_dir;
+  std::filesystem::path tmp;
+  {
+    const std::string file = table_dir + "/NoahmpTable.TBL";
+    const std::string as_read = noahmp_table_as_read(file);
+    std::ifstream f(file);
+    std::stringstream raw;
+    raw << f.rdbuf();
+    std::string orig = raw.str();
+    if (!orig.empty() && orig.back() != '\n') orig += '\n';
+    if (!as_read.empty() && as_read != orig) {
+      std::string t = (std::filesystem::temp_directory_path() / "cppmpas_noahmp_XXXXXX").string();
+      if (!mkdtemp(t.data())) throw Error("init_lsm_noahmp: cannot make a scratch directory for NoahmpTable.TBL");
+      tmp = t;
+      std::ofstream(tmp / "NoahmpTable.TBL") << as_read;
+      read_dir = tmp.string();
+    }
+  }
+  const bool table_read = nm::read_noahmp_tables(read_dir, mminlu, io.tables);
+  if (!tmp.empty()) std::filesystem::remove_all(tmp);
+  if (!table_read)
     throw Error("init_lsm_noahmp: NoahmpReadTable: cannot read " + table_dir +
                 "/NoahmpTable.TBL for the land-use data set '" + mminlu + "' (USGS or MODIFIED_IGBP_MODIS_NOAH)");
   const nm::NoahmpTables& tb = io.tables;

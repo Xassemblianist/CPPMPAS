@@ -4,6 +4,9 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdlib>
+#include <cstring>
+#include <iterator>
 #include <fstream>
 #include <map>
 #include <set>
@@ -17,6 +20,59 @@
 #include "io/registry.hpp"
 
 namespace cppmpas {
+
+// ezxml_decode(s, root->ent, ' ') (ezxml.c:165-224) of an attribute value, as ezxml_parse_str passes every attribute
+// of a file without a DTD (ezxml.c:532-533): CR and CR LF become LF; a character reference &#N; or &#xN; (strtol, so
+// leading blanks and a sign are taken; 0 or no ';' leaves the '&') becomes its byte (below 0x80) or its UTF-8 bytes; an
+// entity reference of the default list (ezxml.c:843-844: lt, gt, quot, apos, amp) becomes its replacement character
+// reference, decoded in turn, and any other '&' stays; every isspace character becomes a blank
+std::string ezxml_decode_attribute(std::string v) {
+  for (std::size_t i = 0; i < v.size(); ++i)  // normalise line endings
+    while (i < v.size() && v[i] == '\r') {
+      v[i++] = '\n';
+      if (i < v.size() && v[i] == '\n') v.erase(i, 1);
+    }
+  static const char* const kEnt[] = {"lt;", "&#60;", "gt;", "&#62;", "quot;", "&#34;", "apos;", "&#39;", "amp;", "&#38;"};
+  std::size_t i = 0;
+  while (true) {
+    while (i < v.size() && v[i] != '&' && !std::isspace(static_cast<unsigned char>(v[i]))) ++i;
+    if (i >= v.size()) break;
+    if (v.compare(i, 2, "&#") == 0) {  // a character reference
+      const char* p = v.c_str() + i;
+      char* e = nullptr;
+      const long c = p[2] == 'x' ? std::strtol(p + 3, &e, 16) : std::strtol(p + 2, &e, 10);
+      if (!c || *e != ';') {
+        ++i;
+        continue;
+      }
+      const std::size_t semi = std::size_t(e - v.c_str());
+      std::string bytes;
+      if (c < 0x80) {
+        bytes += static_cast<char>(c);
+      } else {  // a multi-byte UTF-8 sequence
+        long b = 0;
+        for (long d = c; d; d /= 2) ++b;
+        b = (b - 2) / 5;
+        bytes += static_cast<char>((0xFF << (7 - b)) | (c >> (6 * b)));
+        while (b) bytes += static_cast<char>(0x80 | ((c >> (6 * --b)) & 0x3F));
+      }
+      v.replace(i, semi + 1 - i, bytes);
+      i += bytes.size();
+    } else if (v[i] == '&') {  // an entity reference
+      bool found = false;
+      for (std::size_t k = 0; k < std::size(kEnt); k += 2)
+        if (v.compare(i + 1, std::strlen(kEnt[k]), kEnt[k]) == 0) {
+          v.replace(i, 1 + std::strlen(kEnt[k]), kEnt[k + 1]);  // decoded at i on the next pass
+          found = true;
+          break;
+        }
+      if (!found) ++i;
+    } else {
+      v[i++] = ' ';  // attribute normalisation
+    }
+  }
+  return v;
+}
 
 namespace {
 
@@ -80,13 +136,7 @@ std::vector<Tag> tags_of(const std::string& text, const std::string& path) {
       const char quote = body[q];
       const std::size_t qe = body.find(quote, q + 1);
       if (qe == std::string::npos) throw Error("streams: unterminated attribute " + key + " in " + path);
-      // ezxml decodes the entity and character references of an attribute value and turns tab, CR, LF, VT and FF
-      // into blanks (ezxml.c:165-224, ezxml_decode's attribute normalisation); the value is taken as written here,
-      // so those are refused
-      const std::string value = body.substr(q + 1, qe - q - 1);
-      if (value.find_first_of("&\t\r\n\v\f") != std::string::npos)
-        throw Error("streams: attribute " + key + " of <" + t.name + "> in " + path +
-                    " holds '&', a tab or a line break (ezxml decodes them); no verified port");
+      const std::string value = ezxml_decode_attribute(body.substr(q + 1, qe - q - 1));
       if (!t.attrs.emplace(key, value).second)
         throw Error("streams: attribute " + key + " given twice in " + path);
       p = qe + 1;

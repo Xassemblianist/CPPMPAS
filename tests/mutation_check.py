@@ -4634,14 +4634,15 @@ MUTATIONS += [
     ("src/core_atmosphere/atm_init.cpp", "      if (cnt < 4 || cnt > 7)\n", "      if (cnt < 4)\n", ["err_fp32_nedges_8"]),
 ]
 
-# 1441-1452: input forms of a valid MPAS run read as MPAS reads them or refused before the run (tests/test_inputs.cpp
+# 1441-1452: input forms of a valid MPAS run read as MPAS reads them or refused before the run (1442: gfortran's D / Q
+# exponent letters, 1443: Noah-MP's repeat counts written out for the shared reader) (tests/test_inputs.cpp
 # unit_inputs; unit_physics_levels; the FP32 build's RRTMG table size, radiation dump and GOCART restart)
 MUTATIONS += [
     ("src/io/mpas_streams.cpp", "    if (!o.active && o.interval > 0) {\n", "    if (false) {\n", ["unit_inputs"]),
-    ("src/physics/mpas_atmphys_radiation.cpp", "    if (end == s || (*end != '\\0' && *end != ' ' &&",
-     "    if (end == s || (false && *end != ' ' &&", ["unit_inputs"]),
-    ("src/physics/mpas_atmphys_driver_lsm_noahmp.cpp", "      if (end == tok.c_str() || *end != '\\0') no(",
-     "      if (end == tok.c_str()) no(", ["unit_inputs"]),
+    ("src/physics/fortran_list_read.hpp", "    } else if (ch == 'd' || ch == 'D' || ch == 'q' || ch == 'Q') {\n",
+     "    } else if (false) {\n", ["unit_inputs"]),
+    ("src/physics/mpas_atmphys_driver_lsm_noahmp.cpp", "      for (long r = 0; r < repeat; ++r) body +=",
+     "      for (long r = 0; r < 1; ++r) body +=", ["unit_inputs"]),
     ("src/core/par.cpp", "    if (comm().min_int(v) != comm().max_int(v)) same = false;\n",
      "    if (comm().min_int(v) != comm().max_int(v)) same = true;\n", ["unit_inputs"]),
     (NL, "    while (!text.empty() && text.back() == ' ') text.pop_back();\n", "", ["unit_inputs"]),
@@ -4675,6 +4676,12 @@ MUTATIONS += [
     ("src/physics/mpas_atmphys_levels.cpp",
      '  if (c.config_pbl_scheme == "bl_ysu" && min_h_ktem2 <= 500.0 * (1.0 + 1.e-6))\n',
      '  if (c.config_pbl_scheme == "bl_ysu" && min_h_ktem2 <= -1.0)\n', ["unit_physics_levels", "err_ysu_low_top"]),
+]
+
+# 1457: a streams file's attribute values decoded as ezxml decodes them (the entity references)
+MUTATIONS += [
+    ("src/io/mpas_streams.cpp", "        if (v.compare(i + 1, std::strlen(kEnt[k]), kEnt[k]) == 0) {\n",
+     "        if (false) {\n", ["unit_inputs"]),
 ]
 
 if __name__ == "__main__":

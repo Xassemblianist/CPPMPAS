@@ -18,6 +18,7 @@
 #include "core/libm.hpp"
 #include "core/column_work.hpp"
 #include "core/minmax.hpp"
+#include "physics/fortran_list_read.hpp"
 #include "physics/mp_thompson_cldfra3.hpp"
 #include "physics/mpas_atmphys_constants.hpp"
 #include "physics/ra_rrtmg_sw_aerosols.hpp"
@@ -69,27 +70,33 @@ void check_microp(const RadiationPools& m) {
 
 }  // namespace
 
-// list-directed READ of one real per record (OZ:107-109, 119-122, 134-143: read(10,*) of one item; gfortran's
-// list-directed real input is correctly rounded: strtod for a real(8), strtof for a real(4) in MPAS single, one
-// rounding). A blank record is skipped (list-directed input reads on); the rest of the record after the value is not
-// read. A first item that strtod does not take whole up to a value separator (a Fortran D exponent, a repeat count
-// r*, a signed exponent without its letter, a null value, a slash, text) is refused: the read would take it otherwise
+// list-directed READ of one real per record (OZ:107-109, 119-122, 134-143: read(10,*) of one item): blank records are
+// skipped (list-directed input reads on), the first item is [r*]c as gfortran reads it (physics/fortran_list_read.hpp
+// list_directed_real_text: D / Q exponents, a sign for the exponent letter, a repeat count whose first copy is the
+// item) and the rest of the record is not read. strtod (strtof in MPAS single) of the rewritten constant is gfortran's
+// value, one rounding. A null value (',', 'r*') would leave the item unchanged and a slash ends the READ without a
+// value: both refused, with hexadecimal constants and text, which gfortran's read rejects
 real read_list_real_record(std::istream& f, const std::string& name) {
   std::string line;
   while (std::getline(f, line)) {
     const std::size_t b = line.find_first_not_of(" \t\r");
     if (b == std::string::npos) continue;  // a blank record
-    const char* s = line.c_str() + b;
+    const std::size_t e = line.find_first_of(" \t\r,/", b);
+    const std::string item = line.substr(b, e == std::string::npos ? std::string::npos : e - b);
+    std::string text;
+    long repeat = 1;
     char* end = nullptr;
+    real x = 0;
+    if (!item.empty() && list_directed_real_text(item, text, repeat)) {
 #if defined(CPPMPAS_SINGLE_PRECISION)
-    const real x = std::strtof(s, &end);
+      x = std::strtof(text.c_str(), &end);
 #else
-    const double x = std::strtod(s, &end);
+      x = std::strtod(text.c_str(), &end);
 #endif
-    if (end == s || (*end != '\0' && *end != ' ' && *end != '\t' && *end != '\r' && *end != ',' && *end != '/'))
+    }
+    if (end == nullptr || end == text.c_str() || *end != '\0')
       throw Error("init_o3climatology: " + name + ": the record '" + line +
-                  "' does not start with a plain real (D exponents, repeat counts and other list-directed forms "
-                  "have no verified port)");
+                  "' does not start with a real value (a null value, a slash or text has no verified port)");
     return x;
   }
   throw Error("init_o3climatology: " + name + " ends early");

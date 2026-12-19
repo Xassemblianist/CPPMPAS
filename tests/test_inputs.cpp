@@ -2,16 +2,18 @@
 // unit_inputs: input forms a valid MPAS run may have that CPPMPAS either reads as MPAS does or refuses before the run:
 //  * an output stream whose packages are all inactive but whose alarm MPAS's diagnostics still answer to (the
 //    'diagnostics' and 'restart' streams, a diagnostic field such as mslp): refused; diag_ugwp's form accepted;
-//  * OZONE_*.TBL records (read_list_real_record): a D exponent, a repeat count, text refused; a plain real read with
-//    the rest of its record ignored and blank records skipped;
-//  * NoahmpTable.TBL records (check_noahmp_table_records): a D exponent, a repeat count, two assignments on a
-//    record, a subscripted name refused; the stock table (argument 2, when given) accepted;
+//  * OZONE_*.TBL records (read_list_real_record): D / Q exponents, a sign for the exponent letter and repeat counts
+//    read as gfortran reads them (the exact value), the rest of the record ignored, blank records skipped; null
+//    values, slashes, text and hexadecimal refused;
+//  * NoahmpTable.TBL records (noahmp_table_as_read): D exponents and repeat counts rewritten for the shared reader
+//    and read end to end to gfortran's values from the stock table (argument 2, when given), which itself is read as
+//    it is; two assignments on a record, a subscripted name and a null repeat refused;
 //  * an input that differs between the ranks (par::check_same_on_ranks), with a two-rank communicator that plays
 //    back the other rank's values: refused when the files differ, accepted when they are the same;
 //  * a character namelist value with trailing blanks: the same value without them (Fortran pads);
 //  * filename templates as mpas_expand_string expands them (a blank before a $-token dropped, a '$' at the end
 //    expanding to nothing), absolute input paths used as they are, absolute output templates refused, and stream
-//    attributes with an entity, a tab or a line break refused;
+//    attribute values decoded as ezxml decodes them (references, line ends, blanks);
 //  * an lbc_in record whose xtime goes on after the seconds: refused; blank or NUL padding accepted;
 //  * time intervals with an empty last part ("10:00:"): refused as MPAS's read of it fails.
 //
@@ -32,6 +34,7 @@
 #include "io/mpas_streams.hpp"
 #include "physics/mpas_atmphys_driver_lsm_noahmp.hpp"
 #include "physics/mpas_atmphys_radiation.hpp"
+#include "physics/noahmp/noahmp_tables.hpp"
 
 using namespace cppmpas;
 
@@ -126,44 +129,83 @@ int main(int argc, char** argv) {
            "an inactive stream listing mslp without an output alarm is accepted");
   }
 
-  {  // OZONE_*.TBL records
+  {  // OZONE_*.TBL records: gfortran's value (strtod of the constant with 'e' as its exponent letter), the first copy
+     // of a repeat count, the rest of the record unread; null values, slashes, text and hexadecimal refused
     auto rd = [](const std::string& text) {
       std::istringstream f(text);
       return phys::read_list_real_record(f, "OZONE_DAT.TBL");
     };
-    expect(throws_with([&] { rd("1.0D-6\n"); }, "does not start with a plain real"), "OZONE: D exponent refused");
-    expect(throws_with([&] { rd("1*1.0E-6\n"); }, "does not start with a plain real"), "OZONE: repeat count refused");
-    expect(throws_with([&] { rd("1.0-6\n"); }, "does not start with a plain real"),
-           "OZONE: signed exponent without its letter refused");
-    expect(throws_with([&] { rd("abc\n"); }, "does not start with a plain real"), "OZONE: text refused");
-    expect(throws_with([&] { rd(", 1.0\n"); }, "does not start with a plain real"), "OZONE: null value refused");
+    const real v6 = real(std::strtod("1.0e-6", nullptr)), v7 = real(std::strtod("2.5E-07", nullptr));
     real x = 0;
-    expect(runs([&] { x = rd("\n   \n  2.5E-07  9.0\n"); }) && x == real(2.5E-07),
+    expect(runs([&] { x = rd("1.0D-6\n"); }) && x == v6, "OZONE: 1.0D-6 read as 1.0e-6");
+    expect(runs([&] { x = rd("1.0d-6\n"); }) && x == v6, "OZONE: 1.0d-6 read as 1.0e-6");
+    expect(runs([&] { x = rd("1.0Q-6\n"); }) && x == v6, "OZONE: 1.0Q-6 read as 1.0e-6");
+    expect(runs([&] { x = rd("1.0-6\n"); }) && x == v6, "OZONE: 1.0-6 (a sign for the letter) read as 1.0e-6");
+    expect(runs([&] { x = rd("3*1.0E-6 9.\n"); }) && x == v6, "OZONE: 3*1.0E-6 read as 1.0e-6");
+    expect(runs([&] { x = rd("\n   \n  2.5E-07  9.0\n"); }) && x == v7,
            "OZONE: blank records skipped, the rest of the record ignored");
     expect(runs([&] { x = rd("3.0,4.0\n"); }) && x == real(3.0), "OZONE: a comma after the value");
+    expect(throws_with([&] { rd("abc\n"); }, "does not start with a real value"), "OZONE: text refused");
+    expect(throws_with([&] { rd(", 1.0\n"); }, "does not start with a real value"), "OZONE: null value refused");
+    expect(throws_with([&] { rd("2* 1.0\n"); }, "does not start with a real value"), "OZONE: null repeat refused");
+    expect(throws_with([&] { rd("/\n"); }, "does not start with a real value"), "OZONE: slash refused");
+    expect(throws_with([&] { rd("0x1p3\n"); }, "does not start with a real value"), "OZONE: hexadecimal refused");
   }
 
-  {  // NoahmpTable.TBL records
+  {  // NoahmpTable.TBL records as the namelist read takes them, rewritten for the shared reader; read end to end from
+     // the stock table with CSOIL_DATA = 2.00D+6 and SLOPE_DATA's first two values as 2*0.1
     auto tbl = [&](const std::string& name, const std::string& rec) {
       return write(name, "&noahmp_usgs_veg_categories\n VEG_DATASET_DESCRIPTION = \"USGS\"   ! comment\n NVEG = 27\n/\n"
                          "&noahmp_global_parameters\n" + rec + "\n/\n");
     };
-    expect(throws_with([&] { phys::check_noahmp_table_records(tbl("nm1.TBL", " CSOIL_DATA = 2.00D+6")); },
-                       "the value '2.00D+6'"),
-           "Noah-MP: D exponent refused");
-    expect(throws_with([&] { phys::check_noahmp_table_records(tbl("nm2.TBL", " SLOPE_DATA = 1*0.1, 0.6, 1.0")); },
-                       "the value '1*0.1'"),
-           "Noah-MP: repeat count refused");
-    expect(throws_with([&] { phys::check_noahmp_table_records(tbl("nm3.TBL", " A = 1, CSOIL_DATA = 2.E6")); },
+    const std::string tail = "\n/\n";
+    std::string got;
+    expect(runs([&] { got = phys::noahmp_table_as_read(tbl("nm1.TBL", " CSOIL_DATA = 2.00D+6 ! c")); }) &&
+               got.find(" CSOIL_DATA = 2.00e+6 ! c\n") != std::string::npos,
+           "Noah-MP: 2.00D+6 written as 2.00e+6 (got: " + got + ")");
+    expect(runs([&] { got = phys::noahmp_table_as_read(tbl("nm2.TBL", " SLOPE_DATA = 2*0.1, 0.6")); }) &&
+               got.find(" SLOPE_DATA = 0.1, 0.1, 0.6\n") != std::string::npos,
+           "Noah-MP: 2*0.1 written as two copies (got: " + got + ")");
+    expect(throws_with([&] { phys::noahmp_table_as_read(tbl("nm3.TBL", " A = 1, CSOIL_DATA = 2.E6")); },
                        "a second assignment on one record"),
            "Noah-MP: two assignments on a record refused");
-    expect(throws_with([&] { phys::check_noahmp_table_records(tbl("nm4.TBL", " MAXSMC(1) = 0.32")); },
+    expect(throws_with([&] { phys::noahmp_table_as_read(tbl("nm4.TBL", " MAXSMC(1) = 0.32")); },
                        "the name 'MAXSMC(1)'"),
            "Noah-MP: subscripted name refused");
-    expect(runs([&] { phys::check_noahmp_table_records(tbl("nm5.TBL", " CSOIL_DATA = 2.00E+6\n Z0SNO = 0.002")); }),
-           "Noah-MP: plain records accepted");
-    if (argc > 2)
-      expect(runs([&] { phys::check_noahmp_table_records(argv[2]); }), "Noah-MP: the stock NoahmpTable.TBL accepted");
+    expect(throws_with([&] { phys::noahmp_table_as_read(tbl("nm6.TBL", " SLOPE_DATA = 2*, 0.6")); }, "the value '2*'"),
+           "Noah-MP: null repeat refused");
+    const std::string plain = tbl("nm5.TBL", " CSOIL_DATA = 2.00E+6\n Z0SNO = 0.002");
+    std::ifstream pf(plain);
+    std::stringstream ps;
+    ps << pf.rdbuf();
+    expect(phys::noahmp_table_as_read(plain) == ps.str(), "Noah-MP: plain records stay as they are");
+    if (argc > 2) {
+      std::ifstream sf(argv[2]);
+      std::stringstream ss;
+      ss << sf.rdbuf();
+      const std::string stock = ss.str();
+      expect(runs([&] { got = phys::noahmp_table_as_read(argv[2]); }) && got == stock,
+             "Noah-MP: the stock NoahmpTable.TBL is read as it is");
+      std::string edited;
+      std::istringstream lines(stock);
+      std::string l;
+      while (std::getline(lines, l)) {
+        if (l.rfind(" SLOPE_DATA", 0) == 0) l = " SLOPE_DATA   = 2*0.1, 0.6, 1.0, 0.35, 0.55, 0.8, 0.63, 0.0    ! c";
+        if (l.rfind(" CSOIL_DATA", 0) == 0) l = " CSOIL_DATA   = 2.00D+6   ! c";
+        edited += l + "\n";
+      }
+      const std::string ed = write("NoahmpTable_edited.TBL", edited);
+      const std::string rdir = dir + "/noahmp_read";
+      (void)std::system(("mkdir -p '" + rdir + "'").c_str());
+      std::ofstream(rdir + "/NoahmpTable.TBL") << phys::noahmp_table_as_read(ed);
+      auto t = std::make_unique<phys::noahmp::NoahmpTables>();
+      const bool ok = phys::noahmp::read_noahmp_tables(rdir, "USGS", *t);
+      expect(ok && t->csoil == real(std::strtod("2.00e+6", nullptr)), "Noah-MP: CSOIL_DATA = 2.00D+6 read as 2.0e6");
+      expect(ok && t->slope[1] == real(std::strtod("0.1", nullptr)) && t->slope[2] == t->slope[1] &&
+                 t->slope[3] == real(std::strtod("0.6", nullptr)) && t->slope[9] == real(0.0),
+             "Noah-MP: SLOPE_DATA = 2*0.1, 0.6, ... read as 0.1, 0.1, 0.6, ...");
+    }
+    (void)tail;
   }
 
   {  // an input that differs between the ranks
@@ -214,14 +256,20 @@ int main(int argc, char** argv) {
     expect(throws_with([&] { make_stream_manager(read_streams_file(streams("g5a.xml", abs_out)), pk, {"qv"}, false); },
                        "with the absolute filename_template"),
            "an absolute output template refused");
+    // attribute values as ezxml decodes them
+    expect(ezxml_decode_attribute("a&amp;b.$Y.nc") == "a&b.$Y.nc", "ezxml: &amp; decoded");
+    expect(ezxml_decode_attribute("&lt;&gt;&quot;&apos;") == "<>\"'", "ezxml: the other default entities decoded");
+    expect(ezxml_decode_attribute("&#65;&#x42;") == "AB", "ezxml: character references decoded");
+    expect(ezxml_decode_attribute("&#233;") == "\xC3\xA9", "ezxml: a character reference above 0x7F as UTF-8");
+    expect(ezxml_decode_attribute("a\tb\r\nc\rd") == "a b c d", "ezxml: tab, CR LF and CR become blanks");
+    expect(ezxml_decode_attribute("&foo;&#0;&amp") == "&foo;&#0;&amp", "ezxml: unknown references stay");
+    expect(ezxml_decode_attribute("&amp;lt;") == "&lt;", "ezxml: a replacement is not decoded twice");
     const std::string amp = "<stream name=\"output\" type=\"output\" filename_template=\"a&amp;b.$Y.nc\" "
                             "output_interval=\"6:00:00\" >\n<var name=\"u\"/>\n</stream>\n";
-    expect(throws_with([&] { read_streams_file(streams("g5b.xml", amp)); }, "holds '&', a tab or a line break"),
-           "an entity in an attribute refused");
-    const std::string tab = "<stream name=\"output\" type=\"output\" filename_template=\"a\tb.$Y.nc\" "
-                            "output_interval=\"6:00:00\" >\n<var name=\"u\"/>\n</stream>\n";
-    expect(throws_with([&] { read_streams_file(streams("g5c.xml", tab)); }, "holds '&', a tab or a line break"),
-           "a tab in an attribute refused");
+    std::vector<StreamSpec> sp;
+    expect(runs([&] { sp = read_streams_file(streams("g5b.xml", amp)); }) && !sp.empty() &&
+               sp[0].filename_template == "a&b.$Y.nc",
+           "a streams file's &amp; read as '&'");
   }
 
   {  // an lbc_in record's xtime

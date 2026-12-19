@@ -108,12 +108,13 @@ struct NoahmpIoState {
 };
 
 // NoahmpTable.TBL's records as NoahmpReadTableMod.F90's namelist reads take them (read(15, noahmp_*_parameters),
-// NoahmpReadTableMod.F90:95-98, 788-833), restricted to the forms CPPWRF's table reader (noahmp/noahmp_tables.cpp,
-// shared with CPPWRF) takes the same way: one 'NAME = values' assignment per record, NAME without a subscript, every
-// unquoted value a plain real or integer that strtod takes whole. A Fortran D exponent, a repeat count r*c, a second
-// assignment on a record, a subscripted name (MAXSMC(1) = ...) and the other namelist forms are refused: the reader
-// would take another value
-void check_noahmp_table_records(const std::string& path);
+// NoahmpReadTableMod.F90:95-98, 788-833), written in the forms CPPWRF's table reader (noahmp/noahmp_tables.cpp, shared
+// with CPPWRF) takes the same way: every unquoted value [r*]c as r copies of c spelled for strtod (D / Q exponents and
+// a sign for the exponent letter as 'e': gfortran's value, physics/fortran_list_read.hpp list_directed_real_text);
+// records outside the values, comments and quoted values unchanged. Refused: a second assignment on one record, a
+// subscripted or component name (MAXSMC(1) = ...), a null value, text and the other namelist forms. Empty for a
+// missing file
+std::string noahmp_table_as_read(const std::string& path);
 
 // mpas_atmphys_lsm_noahmpinit.F:33-104 (init_lsm_noahmp). mminlu: the land-use data set; table_dir holds
 // NoahmpTable.TBL; dt the clock's time step.

@@ -47,6 +47,8 @@ std::string expand_filename(const std::string& filename_template, const std::str
 // directory or absolute (mpas_stream_manager.F:3697-3714, MPAS_createStream); CPPMPAS's run directory for an input
 // stream is dir (the streams file's directory or the --*-dir option), so an absolute name is used as it is
 std::string stream_file_path(const std::string& dir, const std::string& name);
+// an attribute value of a streams file as ezxml decodes it (references, line ends, blanks; mpas_streams.cpp)
+std::string ezxml_decode_attribute(std::string value);
 
 struct OutputStream {
   StreamSpec spec;
