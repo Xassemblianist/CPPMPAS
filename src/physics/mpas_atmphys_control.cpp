@@ -1240,8 +1240,9 @@ void check_physics_on_mesh(const PhysicsConfig& c, bool variable_resolution, rea
        "(the tapered drag of bl_ugwp_run, UG:286-297)");
   // New Tiedtke's scale factor for dx < dxref = 15 km (MMM-physics cu_ntiedtke.F90:232-234: the log, the cube and
   // scale_fac**0.5, physics/cu_ntiedtke.hpp): no reference has a cell that fine (x5.30210's finest is 48 km). The
-  // margin keeps a cell within rounding of 15 km out as well
-  if (c.config_convection_scheme == "cu_ntiedtke" && min_dx < 15000.0 * (1.0 + 1.e-9))
+  // margin (1e-6: about 16 float steps at 15 km in the FP32 build, where 1e-9 was below one) keeps a cell within
+  // rounding of 15 km out as well
+  if (c.config_convection_scheme == "cu_ntiedtke" && min_dx < 15000.0 * (1.0 + 1.e-6))
     no("config_convection_scheme = 'cu_ntiedtke' with a cell whose dx (config_len_disp / meshDensity**0.25) is below "
        "15 km (the dxref branch of cu_ntiedtke.F90:232-234)");
   // the other schemes' fine-grid branches, which no reference reaches (its finest physics cell is 48 km): the
@@ -1250,13 +1251,13 @@ void check_physics_on_mesh(const PhysicsConfig& c, bool variable_resolution, rea
   // fraction frh = 3.14 * radius**2 / dx**2 at 0.7 below about 6.05 km (GF:752-768, physics/cu_gf.hpp); MYNN's
   // mass flux scales its pressure term by dxsa below 12 km (BS:5130) and caps the plume width at dx * 1.2 below 833 m
   // (BS:4963). The margins keep a dx within rounding of a threshold out as well
-  if (c.config_sfclayer_scheme != "off" && min_dx <= 5000.0 * (1.0 + 1.e-9))
+  if (c.config_sfclayer_scheme != "off" && min_dx <= 5000.0 * (1.0 + 1.e-6))
     no("config_sfclayer_scheme = '" + c.config_sfclayer_scheme + "' with a cell whose dx (config_len_disp / "
        "meshDensity**0.25) is 5 km or below (the subgrid wind's max(dx / 5000 - 1, 0))");
   if (c.config_convection_scheme == "cu_grell_freitas" && min_dx < 6100.0)
     no("config_convection_scheme = 'cu_grell_freitas' with a cell whose dx (config_len_disp / meshDensity**0.25) is "
        "below 6.1 km (the plume's area fraction cap, GF:752-768)");
-  if (c.config_pbl_scheme == "bl_mynn" && min_dx < 12000.0 * (1.0 + 1.e-9))
+  if (c.config_pbl_scheme == "bl_mynn" && min_dx < 12000.0 * (1.0 + 1.e-6))
     no("config_pbl_scheme = 'bl_mynn' with a cell whose dx (config_len_disp / meshDensity**0.25) is below 12 km (the "
        "scale-aware mass flux's dxsa, BS:5130)");
 }

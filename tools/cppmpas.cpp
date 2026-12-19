@@ -688,6 +688,16 @@ int run(int argc, char** argv) {
 #endif
       }
       phys::check_physics_on_mesh(pr.cfg, par::comm().max_int(varres) != 0, par::comm().min_real(min_dx));
+      // the column heights the drivers read past their arrays at (phys::check_physics_column_heights)
+      double max_bottom_dz = 0., min_h_ktem2 = std::numeric_limits<double>::infinity();
+      const int kz = in.mesh.nVertLevels - 2;
+      for (int iCell = 1; iCell <= in.mesh.nCellsSolve(); ++iCell) {
+        const double z1 = in.mesh.zgrid(1, iCell);
+        max_bottom_dz = std::max(max_bottom_dz, double(in.mesh.zgrid(2, iCell)) - z1);
+        if (kz >= 1) min_h_ktem2 = std::min(min_h_ktem2, double(in.mesh.zgrid(kz, iCell)) - z1);
+      }
+      phys::check_physics_column_heights(pr.cfg, par::comm().max_real(max_bottom_dz),
+                                         par::comm().min_real(min_h_ktem2));
     }
     // the input stream, too, is read at the start time (the restart reader checks its own)
     if (!cfg.config_do_restart) check_stream_time(a.pos[0], xtime_read, atm_start_time_stamp(cfg));

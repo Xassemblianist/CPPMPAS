@@ -184,15 +184,15 @@ void atm_initialize_deformation_weights(Mesh& m, int nCells, bool on_a_sphere, r
   // the sphere path's cos / sin loop over a cell's cnt = nEdgesOnCell edges (:1776-1779) in the single executable:
   // up to six unrolled groups of four _ZGVbN4v_cosf / _ZGVbN4v_sinf lanes, then up to three sincosf@plt, and a
   // scalar loop for cnt <= 3 (+0x1ec1). The single references' meshes have cnt 5 and 6 (x1.10242, x1.40962) and 7
-  // (x5.30210's 41 heptagons, RGV48): the first group and the three remainder calls. The scalar loop (cnt <= 3) and
-  // the second to sixth groups (cnt >= 8) no reference runs
+  // (x5.30210's 41 heptagons, RGV48): the first group and one to three remainder calls. The scalar loop (cnt <= 3),
+  // the first group alone (cnt = 4, no remainder call) and the second to sixth groups (cnt >= 8) no reference runs
   if (on_a_sphere)
     for (int iCell = 1; iCell <= nCells; ++iCell) {
       const int cnt = m.nEdgesOnCell(iCell);
-      if (cnt < 4 || cnt > 7)
+      if (cnt < 5 || cnt > 7)
         throw Error("atm_initialize_deformation_weights: nEdgesOnCell = " + std::to_string(cnt) + " (cell " +
                     std::to_string(iCell) + ") on a spherical mesh has no verified port in the FP32 build (MPAS "
-                    "PRECISION=single): its cosf / sinf lanes (verified: 4 to 7 edges, one group of four and up to "
+                    "PRECISION=single): its cosf / sinf lanes (verified: 5 to 7 edges, one group of four and one to "
                     "three sincosf)");
     }
 #endif

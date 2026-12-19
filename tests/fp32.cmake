@@ -508,9 +508,14 @@ add_test(NAME err_fp32_kessler_levels COMMAND ${ERR32}
 # the 4-lane powf gives dx 14999.999 and the scalar powf, like the double pow rounded to float, 15000.001
 add_test(NAME err_fp32_min_dx_lane COMMAND ${ERR32}
   "d='${W}/err_fp32_min_dx_lane' && rm -rf \"$d\" && mkdir -p \"$d/out\" && '${Python3_EXECUTABLE}' -I '${T}/fp32_edit_init.py' '${INIT32_RG}' \"$d/init.nc\" set meshDensity 65576.9609 && ${EDIT_NML_S} '${REF32_RG}/steps/namelist.atmosphere' \"$d/namelist.atmosphere\" nhyd_model config_len_disp 240037.5 && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"physics: config_convection_scheme = 'cu_ntiedtke' with a cell whose dx (config_len_disp / meshDensity**0.25) is below 15 km\" '${EXE32}' run \"$d/init.nc\" \"$d/out\" --namelist \"$d/namelist.atmosphere\" ${RG32_ARGS} && entries=$(ls -A \"$d/out\") && test -z \"$entries\"")
+# New Tiedtke's 15 km margin (phys::check_physics_on_mesh, 1e-6 of 15 km): RG's uniform init with config_len_disp =
+# 15000.0078125 (8 float steps above 15 km), within the margin
+add_test(NAME err_fp32_min_dx_margin COMMAND ${ERR32}
+  "d='${W}/err_fp32_min_dx_margin' && rm -rf \"$d\" && mkdir -p \"$d/out\" && ${EDIT_NML_S} '${REF32_RG}/steps/namelist.atmosphere' \"$d/namelist.atmosphere\" nhyd_model config_len_disp 15000.0078125 && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"physics: config_convection_scheme = 'cu_ntiedtke' with a cell whose dx (config_len_disp / meshDensity**0.25) is below 15 km\" '${EXE32}' run '${INIT32_RG}' \"$d/out\" --namelist \"$d/namelist.atmosphere\" ${RG32_ARGS} && entries=$(ls -A \"$d/out\") && test -z \"$entries\"")
 # the sphere path's cosf / sinf lanes of atm_initialize_deformation_weights (core_atmosphere/atm_init.cpp): RG's init
-# with 3 edges on its first cell (the single executable's scalar loop) and with 8 (its second group of four lanes)
-foreach(n 3 8)
+# with 3 edges on its first cell (the single executable's scalar loop), with 4 (the first group alone, no remainder
+# call) and with 8 (its second group of four lanes)
+foreach(n 3 4 8)
   add_test(NAME err_fp32_nedges_${n} COMMAND ${ERR32}
     "d='${W}/err_fp32_nedges_${n}' && rm -rf \"$d\" && mkdir -p \"$d/out\" && '${Python3_EXECUTABLE}' -I '${T}/fp32_edit_init.py' '${INIT32_RG}' \"$d/init.nc\" degree ${n} && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"atm_initialize_deformation_weights: nEdgesOnCell = ${n} (cell 1) on a spherical mesh has no verified port in the FP32 build\" '${EXE32}' run \"$d/init.nc\" \"$d/out\" --namelist '${REF32_RG}/steps/namelist.atmosphere' ${RG32_ARGS} && entries=$(ls -A \"$d/out\") && test -z \"$entries\"")
 endforeach()

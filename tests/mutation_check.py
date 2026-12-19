@@ -4661,5 +4661,21 @@ MUTATIONS += [
     (X, "        if (!(rmin >= 0.5 && rmax <= 2.))\n", "        if (false)\n", ["err_fp32_gocart_restart"]),
 ]
 
+# 1453-1456: the column heights (New Tiedtke's lowest layer, YSU's interface kte-2), the FP32 15 km margin, the FP32
+# spherical cells of four edges
+MUTATIONS += [
+    ("src/physics/mpas_atmphys_levels.cpp", '  if (c.config_convection_scheme == "cu_ntiedtke" && max_bottom_dz >= 300.0)\n',
+     '  if (c.config_convection_scheme == "cu_ntiedtke" && max_bottom_dz >= 1e30)\n',
+     ["unit_physics_levels", "err_ntiedtke_bottom_layer"]),
+    ("src/physics/mpas_atmphys_control.cpp",
+     '  if (c.config_convection_scheme == "cu_ntiedtke" && min_dx < 15000.0 * (1.0 + 1.e-6))\n',
+     '  if (c.config_convection_scheme == "cu_ntiedtke" && min_dx < 15000.0 * (1.0 + 1.e-9))\n',
+     ["err_fp32_min_dx_margin"]),
+    (A, "      if (cnt < 5 || cnt > 7)\n", "      if (cnt < 4 || cnt > 7)\n", ["err_fp32_nedges_4"]),
+    ("src/physics/mpas_atmphys_levels.cpp",
+     '  if (c.config_pbl_scheme == "bl_ysu" && min_h_ktem2 <= 500.0 * (1.0 + 1.e-6))\n',
+     '  if (c.config_pbl_scheme == "bl_ysu" && min_h_ktem2 <= -1.0)\n', ["unit_physics_levels", "err_ysu_low_top"]),
+]
+
 if __name__ == "__main__":
     raise SystemExit(main())
