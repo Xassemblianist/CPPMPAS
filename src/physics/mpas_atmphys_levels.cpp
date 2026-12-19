@@ -67,6 +67,15 @@ void check_physics_levels(const PhysicsConfig& c, int nVertLevels, int nOznLevel
           no("rrtmg_lw with config_o3climatology and OZONE_PLEV.TBL's pressures not ordered (vinterp_ozn's "
              "multi-column search in the o3vmr diagnostic)");
   }
+  // CAM's radozn (module_ra_cam.F:7825-7866) searches the interval of every column from the smallest kupper of the
+  // columns and stops when each has one (kount = ncol); cam/cam_rad.cpp Column::radozn searches each column from its
+  // own kupper, which is the same interval for non-decreasing OZONE_PLEV.TBL pressures only (pin, read by
+  // camradinit's init_o3climatology before the run)
+  const bool cam = c.config_radt_lw_scheme == "cam_lw" || c.config_radt_sw_scheme == "cam_sw";
+  if (cam && pin)
+    for (int k = 1; k < nOznLevels; ++k)
+      if (pin[k] < pin[k - 1])
+        no("CAM radiation with OZONE_PLEV.TBL's pressures not ordered (radozn's multi-column search)");
   // the convective diagnostics' device loops (mpas_convective_diagnostics.cpp, GPU build): at most 256 layer
   // interfaces
   if (gpu && kte + 1 > 256) no("the GPU build with nVertLevels = " + std::to_string(kte) + " (more than 255)");

@@ -43,6 +43,10 @@ long long interval_seconds(const std::string& s);
 
 // mpas_expand_string for $Y $M $D $h $m $s; stamp is "YYYY-MM-DD_hh:mm:ss".
 std::string expand_filename(const std::string& filename_template, const std::string& stamp);
+// the path of an input stream's file: MPAS opens the expanded filename_template as given, relative to the run
+// directory or absolute (mpas_stream_manager.F:3697-3714, MPAS_createStream); CPPMPAS's run directory for an input
+// stream is dir (the streams file's directory or the --*-dir option), so an absolute name is used as it is
+std::string stream_file_path(const std::string& dir, const std::string& name);
 
 struct OutputStream {
   StreamSpec spec;

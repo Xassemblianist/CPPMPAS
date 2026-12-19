@@ -64,6 +64,14 @@ void mpas_atm_diag_reset(DiagnosticsContext& c);    // MG:134-146
 // (io/mpas_reader.hpp check_field_writable); mpas_atm_diag_compute refuses the first two groups again.
 const char* unported_diagnostic_field(const std::string& name);
 
+// The fields whose output MPAS's diagnostics ask the stream manager about: MPAS_field_will_be_written (UT:79-121) in
+// isobaric_diagnostics_compute (IS:62-306), convective_diagnostics_compute / _reset (CV:227-487, 501-525),
+// cloud_diagnostics_compute and pv_diagnostics_compute, and mpas_stream_inclusion_count (UT:130-213) in
+// convective_diagnostics_setup (CV:53-85). Both look at a stream's own 'active' property and its alarms only, not at
+// its packages (UT:107-110, 192-209), so a stream whose packages are all inactive still makes the diagnostic run;
+// io/mpas_streams.cpp make_stream_manager refuses such a stream when it lists one of these fields.
+bool queried_by_diagnostics(const std::string& name);
+
 // mpas_isobaric_diagnostics.F isobaric_diagnostics_compute (IS:62-...)
 void isobaric_diagnostics_compute(DiagnosticsContext& c);
 

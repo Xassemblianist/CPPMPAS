@@ -51,6 +51,30 @@ const char* unported_diagnostic_field(const std::string& name) {
   return nullptr;
 }
 
+bool queried_by_diagnostics(const std::string& name) {
+  for (const char* f : kCloudFields)
+    if (name == f) return true;
+  for (const char* f : kPvFields)
+    if (name == f) return true;
+  // IS:62-306 (mpas_isobaric_diagnostics.cpp isobaric_diagnostics_compute)
+  static const char* const kIsoGroups[] = {"relhum", "dewpoint",    "temperature", "height",
+                                           "uzonal", "umeridional", "w",           "vorticity"};
+  static const char* const kIsoLevels[] = {"50", "100", "200", "250", "500", "700", "850", "925"};
+  for (const char* g : kIsoGroups)
+    for (const char* l : kIsoLevels)
+      if (name == std::string(g) + "_" + l + "hPa") return true;
+  // IS:62-306, CV:227-487 (convective_diagnostics_compute), CV:53-85 and 501-525 (setup's inclusion counts, reset)
+  static const char* const kOther[] = {
+      "mslp",           "t_isobaric",          "z_isobaric",      "meanT_500_300",       "cape",
+      "cin",            "lcl",                 "lfc",             "srh_0_1km",           "srh_0_3km",
+      "uzonal_surface", "uzonal_1km",          "uzonal_6km",      "umeridional_surface", "umeridional_1km",
+      "umeridional_6km", "temperature_surface", "dewpoint_surface", "updraft_helicity_max", "w_velocity_max",
+      "wind_speed_level1_max"};
+  for (const char* f : kOther)
+    if (name == f) return true;
+  return false;
+}
+
 void mpas_atm_diag_setup(DiagnosticsContext& c, const std::string& config_sounding_interval) {
   // MG:51-61: diagnostic_template_setup and isobaric / cloud / pv_diagnostics_setup only keep pool pointers
   convective_diagnostics_setup(c);

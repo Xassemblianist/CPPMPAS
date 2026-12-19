@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // unit_physics_levels: the drivers' refusals that a run asks before it starts (physics/mpas_atmphys_levels.cpp):
-// every scheme's column bounds just inside and just outside, the ozone levels and table order, the GPU build's 255
-// levels and the CAM radiation's co2 years. No reference has a column or a year outside these bounds, so only this
-// test reaches the refusals.
+// every scheme's column bounds just inside and just outside, the ozone levels and table order (RRTMG and CAM), the
+// GPU build's 255 levels and the CAM radiation's co2 years. No reference has a column or a year outside these bounds,
+// so only this test reaches the refusals.
 #include <cstdio>
 #include <functional>
 #include <string>
@@ -133,6 +133,19 @@ int main() {
   expect(true, "GPU 256 levels", [&] { check_physics_levels(base(), 256, 59, nullptr, true); },
          "the GPU build with nVertLevels = 256");
   expect(false, "CPU 256 levels", [&] { check_physics_levels(base(), 256, 59, nullptr, false); });
+  // CAM's radozn: OZONE_PLEV.TBL ordered (cam_lw or cam_sw, whatever config_o3climatology says)
+  for (const char* which : {"lw", "sw"}) {
+    PhysicsConfig c = base();
+    if (std::string(which) == "lw") c.config_radt_lw_scheme = "cam_lw";
+    else c.config_radt_sw_scheme = "cam_sw";
+    c.config_o3climatology = false;
+    const std::vector<real> ordered = {10, 20, 20, 30}, unordered = {10, 30, 20, 40};
+    expect(false, std::string("cam_") + which + " ordered pin",
+           [&] { check_physics_levels(c, 55, 4, ordered.data(), false); });
+    expect(true, std::string("cam_") + which + " unordered pin",
+           [&] { check_physics_levels(c, 55, 4, unordered.data(), false); },
+           "CAM radiation with OZONE_PLEV.TBL's pressures not ordered");
+  }
   // CAM's co2 years 1869 .. 2100 (cam_lw or cam_sw); RRTMG reads no year
   for (const char* which : {"lw", "sw"}) {
     PhysicsConfig c = base();

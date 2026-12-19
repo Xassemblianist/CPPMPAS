@@ -107,6 +107,14 @@ struct NoahmpIoState {
   KernelCopy<NoahmpPools> pools_k;
 };
 
+// NoahmpTable.TBL's records as NoahmpReadTableMod.F90's namelist reads take them (read(15, noahmp_*_parameters),
+// NoahmpReadTableMod.F90:95-98, 788-833), restricted to the forms CPPWRF's table reader (noahmp/noahmp_tables.cpp,
+// shared with CPPWRF) takes the same way: one 'NAME = values' assignment per record, NAME without a subscript, every
+// unquoted value a plain real or integer that strtod takes whole. A Fortran D exponent, a repeat count r*c, a second
+// assignment on a record, a subscripted name (MAXSMC(1) = ...) and the other namelist forms are refused: the reader
+// would take another value
+void check_noahmp_table_records(const std::string& path);
+
 // mpas_atmphys_lsm_noahmpinit.F:33-104 (init_lsm_noahmp). mminlu: the land-use data set; table_dir holds
 // NoahmpTable.TBL; dt the clock's time step.
 void init_lsm_noahmp(bool config_do_restart, const std::string& mminlu, const std::string& table_dir, real dt,

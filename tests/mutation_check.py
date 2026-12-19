@@ -4634,5 +4634,32 @@ MUTATIONS += [
     ("src/core_atmosphere/atm_init.cpp", "      if (cnt < 4 || cnt > 7)\n", "      if (cnt < 4)\n", ["err_fp32_nedges_8"]),
 ]
 
+# 1441-1452: input forms of a valid MPAS run read as MPAS reads them or refused before the run (tests/test_inputs.cpp
+# unit_inputs; unit_physics_levels; the FP32 build's RRTMG table size, radiation dump and GOCART restart)
+MUTATIONS += [
+    ("src/io/mpas_streams.cpp", "    if (!o.active && o.interval > 0) {\n", "    if (false) {\n", ["unit_inputs"]),
+    ("src/physics/mpas_atmphys_radiation.cpp", "    if (end == s || (*end != '\\0' && *end != ' ' &&",
+     "    if (end == s || (false && *end != ' ' &&", ["unit_inputs"]),
+    ("src/physics/mpas_atmphys_driver_lsm_noahmp.cpp", "      if (end == tok.c_str() || *end != '\\0') no(",
+     "      if (end == tok.c_str()) no(", ["unit_inputs"]),
+    ("src/core/par.cpp", "    if (comm().min_int(v) != comm().max_int(v)) same = false;\n",
+     "    if (comm().min_int(v) != comm().max_int(v)) same = true;\n", ["unit_inputs"]),
+    (NL, "    while (!text.empty() && text.back() == ' ') text.pop_back();\n", "", ["unit_inputs"]),
+    ("src/io/mpas_streams.cpp", "    rtrim(out);  // outString = trim(outString) // trim(timePart)\n", "", ["unit_inputs"]),
+    ("src/physics/mpas_atmphys_levels.cpp",
+     '  const bool cam = c.config_radt_lw_scheme == "cam_lw" || c.config_radt_sw_scheme == "cam_sw";\n',
+     "  const bool cam = false;\n", ["unit_physics_levels"]),
+    ("src/core_atmosphere/atm_boundaries.cpp",
+     '  if (xt.find_first_not_of(std::string(" \\0", 2), 19) != std::string::npos)\n', "  if (false)\n",
+     ["unit_inputs"]),
+    ("src/io/mpas_streams.cpp", "    if (c == std::string::npos) break;\n",
+     "    if (c == std::string::npos || c + 1 == rest.size()) break;\n", ["unit_inputs"]),
+    ("src/physics/mpas_atmphys_radiation.cpp", '  check_r4(lw_tables_bin, sizeof(rrtmg::RrtmgLwTables), "lw");\n', "",
+     ["err_fp32_rrtmg_r8_as_r4"]),
+    ("src/physics/mpas_atmphys_radiation.cpp", "    reals(name, x);\n  };\n",
+     "    rec(name, 0, a.data(), std::int64_t(a.a.size()), 8);\n  };\n", ["fp32_radiation_dump_RG"]),
+    (X, "        if (!(rmin >= 0.5 && rmax <= 2.))\n", "        if (false)\n", ["err_fp32_gocart_restart"]),
+]
+
 if __name__ == "__main__":
     raise SystemExit(main())

@@ -5,7 +5,10 @@
 // CO / FO / EO / WO / BO = drivers/mpas/{Config,Forcing,Energy,Water,Biochem}Var{In,Out}TransferMod.F90.
 #include "physics/mpas_atmphys_driver_lsm_noahmp.hpp"
 
+#include <cctype>
 #include <cmath>
+#include <cstdlib>
+#include <fstream>
 #include <string>
 
 #include "core/column_work.hpp"
@@ -131,6 +134,87 @@ const nm::NoahmpTables* noahmp_tables_ptr(const NoahmpIoState& io) {
 // ---------------------------------------------------------------------------------------------------------------
 // LI:33-104 init_lsm_noahmp, with LI:107-216 (dimensions, namelist), NoahmpIOVarInitDefault, NoahmpReadTable and
 // LI:219-544 noahmp_init
+void check_noahmp_table_records(const std::string& path) {
+  std::ifstream in(path);
+  if (!in) return;  // a missing table: read_noahmp_tables refuses it
+  std::string line;
+  int n = 0;
+  bool in_group = false;
+  auto no = [&](const std::string& why) {
+    throw Error("init_lsm_noahmp: " + path + " line " + std::to_string(n) + ": " + why +
+                " has no verified port (CPPWRF's table reader would not read it as the Fortran namelist read does)");
+  };
+  while (std::getline(in, line)) {
+    ++n;
+    // the comment after '!' outside quotes (the reader's own rule), then the record's items
+    std::string rec;
+    char q = 0;
+    for (const char c : line) {
+      if (q) {
+        if (c == q) q = 0;
+      } else if (c == '"' || c == '\'') {
+        q = c;
+      } else if (c == '!') {
+        break;
+      }
+      rec += c;
+    }
+    if (q) no("an unterminated quoted value");
+    const std::size_t b = rec.find_first_not_of(" \t\r");
+    if (b == std::string::npos) continue;
+    const std::size_t e = rec.find_last_not_of(" \t\r");
+    rec = rec.substr(b, e - b + 1);
+    if (rec[0] == '&') {
+      if (rec.find_first_of(" \t,=") != std::string::npos) no("a group name followed by more on its record");
+      in_group = true;
+      continue;
+    }
+    if (rec == "/") {
+      in_group = false;
+      continue;
+    }
+    if (!in_group) continue;  // the reader skips records outside a group
+    std::string values = rec;
+    std::size_t eq = std::string::npos;
+    for (std::size_t i = 0; i < rec.size(); ++i) {
+      if (rec[i] == '"' || rec[i] == '\'') {
+        i = rec.find(rec[i], i + 1);
+      } else if (rec[i] == '=') {
+        if (eq != std::string::npos) no("a second assignment on one record");
+        eq = i;
+      }
+    }
+    if (eq != std::string::npos) {
+      std::string name = rec.substr(0, eq);
+      while (!name.empty() && (name.back() == ' ' || name.back() == '\t')) name.pop_back();
+      static const char* const kNameChars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_";
+      if (name.empty() || !std::isalpha(static_cast<unsigned char>(name[0])) ||
+          name.find_first_not_of(kNameChars) != std::string::npos)
+        no("the name '" + name + "' (a subscript, a component or another form)");
+      values = rec.substr(eq + 1);
+    }
+    // the values, separated by blanks or commas; quoted ones are character values
+    for (std::size_t i = 0; i < values.size();) {
+      const char c = values[i];
+      if (c == ' ' || c == '\t' || c == ',' || c == '\r') {
+        ++i;
+        continue;
+      }
+      if (c == '"' || c == '\'') {
+        i = values.find(c, i + 1) + 1;
+        continue;
+      }
+      std::size_t j = i;
+      while (j < values.size() && values[j] != ' ' && values[j] != '\t' && values[j] != ',' && values[j] != '\r') ++j;
+      const std::string tok = values.substr(i, j - i);
+      char* end = nullptr;
+      (void)std::strtod(tok.c_str(), &end);
+      if (end == tok.c_str() || *end != '\0') no("the value '" + tok + "'");
+      i = j;
+    }
+  }
+}
+
 void init_lsm_noahmp(bool config_do_restart, const std::string& mminlu, const std::string& table_dir, real dt,
                      NoahmpPools& p, NoahmpIoState& io) {
   // LI:107-141 noahmp_read_dimensions
@@ -148,6 +232,7 @@ void init_lsm_noahmp(bool config_do_restart, const std::string& mminlu, const st
   for (WorkArray* a : {&io.t2mvxy, &io.t2mbxy, &io.t2mxy, &io.q2mvxy, &io.q2mbxy, &io.q2mxy})
     a->assign(std::size_t(ite - its + 1), nm::undefined_real);
   // LI:71-74: llanduse = mminlu; NoahmpReadTable
+  check_noahmp_table_records(table_dir + "/NoahmpTable.TBL");
   if (!nm::read_noahmp_tables(table_dir, mminlu, io.tables))
     throw Error("init_lsm_noahmp: NoahmpReadTable: cannot read " + table_dir +
                 "/NoahmpTable.TBL for the land-use data set '" + mminlu + "' (USGS or MODIFIED_IGBP_MODIS_NOAH)");

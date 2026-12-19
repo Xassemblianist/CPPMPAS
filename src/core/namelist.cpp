@@ -93,9 +93,14 @@ std::string normalise(const NmlOption& o, const NmlValue& v, const std::string& 
   };
   if (t == "character") {
     if (!v.quoted) throw bad("a quoted character value");
+    // the variable is blank-padded to its length and MPAS uses it through trim() or comparisons, which ignore
+    // trailing blanks (mpas_block_decomp.F:109-110 trim(config_block_decomp_file_prefix)): Fortran cannot tell
+    // 'x ' from 'x', so trailing blanks are dropped
+    std::string text = v.text;
+    while (!text.empty() && text.back() == ' ') text.pop_back();
     // character(len=StrKIND) (gen_inc.c:824, StrKIND = 512): a longer value is cut by the read; not handled
-    if (v.text.size() > 512) throw bad("at most StrKIND = 512 characters long");
-    return v.text;
+    if (text.size() > 512) throw bad("at most StrKIND = 512 characters long");
+    return text;
   }
   if (v.quoted) throw bad(t == "real" ? "a real (it is quoted)" : t == "integer" ? "an integer (it is quoted)"
                                                                                 : "a logical (it is quoted)");

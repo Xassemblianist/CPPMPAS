@@ -526,8 +526,23 @@ add_test(NAME err_fp32_restart_fp64 COMMAND ${PY} ${T}/expect_error.py
   "an FP64 (double-precision) checkpoint has no verified port as the restart file of the FP32 build"
   ${EXE32} run ${REF_MW}/forecast/restart.0000-01-01_00.30.06.nc ${W}/err_fp32_restart_fp64 --namelist
   ${CMAKE_SOURCE_DIR}/tests/namelists/MW_restart/namelist.atmosphere --steps 1 --every 0)
-set_tests_properties(err_fp32_len_disp err_fp32_gocart err_fp32_restart_fp64 PROPERTIES
-  FIXTURES_REQUIRED inputs)
+# a restart on one rank from RGTHAGP4's single-precision checkpoint of a GOCART cold start (12:00, made on 4 ranks):
+# its nwfa2d is not that of MPAS's aerosol profiles, refused as the GOCART cold start is (tools/cppmpas.cpp run)
+set(_g ${CPPMPAS_REFS_DIR}/mpas842-sgl-rgthagp4-001/RGTHAGP4)
+add_test(NAME err_fp32_gocart_restart COMMAND ${ERR32}
+  "d='${W}/err_fp32_gocart_restart' && rm -rf \"$d\" && mkdir -p \"$d/out\" && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"a restart with mp_thompson_aerosols from a checkpoint whose nwfa2d is not that of MPAS's aerosol profiles\" '${EXE32}' run '${_g}/forecast/restart.2026-10-12_12.00.00.nc' \"$d/out\" --namelist '${_g}/restart/namelist.atmosphere' --scalars qv,qc,qr,qi,qs,qg,ni,nr,nc,nifa,nwfa --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' --thompson '${_g}/tables' --steps 1 --every 0")
+# a real*8 RRTMG table image under the real*4 name (CPPWRF's rrtmg_lw_tables.bin as rrtmg_lw_tables_r4.bin): the shared
+# reader would narrow it after the read, which is not MPAS single's table (physics/mpas_atmphys_radiation.cpp
+# init_radiation_rrtmg)
+add_test(NAME err_fp32_rrtmg_r8_as_r4 COMMAND ${ERR32}
+  "d='${W}/err_fp32_rrtmg_r8_as_r4' && rm -rf \"$d\" && mkdir -p \"$d/out\" \"$d/rrtmg\" && ln -s '${CPPMPAS_CPPWRF_RRTMG}/rrtmg_lw_tables.bin' \"$d/rrtmg/rrtmg_lw_tables_r4.bin\" && ln -s '${CPPMPAS_CPPWRF_RRTMG}/rrtmg_sw_tables_r4.bin' \"$d/rrtmg/rrtmg_sw_tables_r4.bin\" && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"bytes, not the\" '${EXE32}' run '${INIT32_RG}' \"$d/out\" --namelist '${REF32_RG}/steps/namelist.atmosphere' --scalars qv,qc,qr,qi,qs,qg --steps 1 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg \"$d/rrtmg\"")
+# the radiation-replay dump of the FP32 build (CPPMPAS_RADIATION_DUMP, RG's single-precision steps for one step): every
+# real record holds the build's floats widened to doubles (tests/check_radiation_dump.py), the physics arrays (@...)
+# included
+add_test(NAME fp32_radiation_dump_RG COMMAND ${ERR32}
+  "d='${W}/fp32_radiation_dump_RG' && rm -rf \"$d\" && mkdir -p \"$d/run\" && CPPMPAS_RADIATION_DUMP=\"$d\" '${EXE32}' run '${INIT32_RG}' \"$d/run\" --namelist '${REF32_RG}/steps/namelist.atmosphere' --scalars qv,qc,qr,qi,qs,qg --steps 1 --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' && '${Python3_EXECUTABLE}' -I '${T}/check_radiation_dump.py' \"$d/radiation.0.bin\" @pres_p @t_p @qv_p @dz_p glw")
+set_tests_properties(err_fp32_len_disp err_fp32_gocart err_fp32_restart_fp64 err_fp32_gocart_restart
+  err_fp32_rrtmg_r8_as_r4 fp32_radiation_dump_RG PROPERTIES FIXTURES_REQUIRED inputs)
 # a variable-resolution limited-area run: RGL's init with one cell of meshDensity 0.5 and RGL's steps namelist
 # (mesoscale_reference, config_apply_lbcs = true): the relaxation zones with meshScalingRegional* other than 1. With
 # config_h_ScaleWithMesh = false: with it true (MPAS's default, RGL's namelist) the refusal of both builds,

@@ -16,6 +16,18 @@
 
 namespace cppmpas {
 
+void check_lbc_record_time(const std::string& xt, const std::string& stamp, const std::string& path) {
+  if (xt.substr(0, 19) != stamp)
+    throw Error(path + ": its record is '" + xt.substr(0, 19) + "', the lbc_in stream reads " + stamp);
+  // MPAS takes the record's whole xtime as the read time, a fraction of a second included (actualWhen and
+  // mpas_set_time, mpas_atm_boundaries.F:155-167, mpas_timekeeping.F:1176-1186), and the interval's S_n / S_d enter
+  // the tendencies (mpas_atm_boundaries.F:266-269), which CPPMPAS takes as 0: only blank or NUL padding may follow
+  // the 19 characters
+  if (xt.find_first_not_of(std::string(" \0", 2), 19) != std::string::npos)
+    throw Error(path + ": its record's xtime '" + xt.substr(0, xt.find_last_not_of(std::string(" \0", 2)) + 1) +
+                "' goes on after the seconds (a fraction of a second has no verified port)");
+}
+
 namespace {
 
 // src/framework/mpas_constants.F:47-48, rvord = rv / rgas folded (one correctly rounded division, as gfortran)
@@ -51,13 +63,11 @@ std::string stamp_at(const LbcFields& l, long long s) {
 // the Registry default 0, which is what MPAS's memory holds there (every write to it below is 0).
 void read_lbc(const Mesh& m, LbcFields& l, long long t_s, std::vector<std::string>& warnings, int level = 2) {
   const std::string stamp = stamp_at(l, t_s);
-  const std::string path = l.dir + "/" + expand_filename(l.filename_template, stamp);
+  const std::string path = stream_file_path(l.dir, expand_filename(l.filename_template, stamp));
   const NcFile f = NcFile::open_read(path);
   {
     const std::vector<char> x = f.get_char("xtime", 0);
-    std::string xt(x.begin(), x.end());
-    if (xt.substr(0, 19) != stamp)
-      throw Error(path + ": its record is '" + xt.substr(0, 19) + "', the lbc_in stream reads " + stamp);
+    check_lbc_record_time(std::string(x.begin(), x.end()), stamp, path);
   }
   read_registry_field(f, m, "lbc_u", l.u[level]);
   read_registry_field(f, m, "lbc_w", l.w[level]);

@@ -15,6 +15,7 @@
 // (mpas_atmphys_microphysics.cpp); mp_gt_driver (__module_mp_thompson_MOD_mp_gt_driver: no libm call, no FMA;
 // its 22 comisd / 6 divsd / 18 addsd ... are the copies, rho, nc1d = Nt_c/rho, the precipitation sums and th = t1d/pii;
 // the standalone build differs from the reference only in the mpas_log_write call set-up, same arithmetic counts).
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <string>
@@ -60,6 +61,26 @@ void init_thompson_clouddroplets_forMPAS(int nCellsSolve, FView<const int> landm
     const real a = real(1000.e6) / nt_c(iCell) + real(2.);
     mu_c(iCell) = CPPMPAS_LT32(real(15.), a) ? real(15.) : a;  // MIN(15., (1000.e6/nt_c(iCell) + 2.))
   });
+}
+
+void aerosol_emission_profile_ratio(int nCellsSolve, FView<const real> zgrid, FView<const real> zz,
+                                    FView<const real> areaCell, FView<const real> rho_zz, FView<const real> nwfa2d,
+                                    double& ratio_min, double& ratio_max) {
+  const double na0 = double(thompson::naCCN0), na1 = double(thompson::naCCN1);
+  double mn = 1e300, mx = -1e300;
+  for (int iCell = 1; iCell <= nCellsSolve; ++iCell) {
+    const double h1 = 0.5 * (double(zgrid(1, iCell)) + double(zgrid(2, iCell)));
+    const double h2 = 0.5 * (double(zgrid(2, iCell)) + double(zgrid(3, iCell)));
+    const double h_01 = h1 <= 1000.0 ? 0.8 : h1 >= 2500.0 ? 0.01 : 0.8 * libm::cos(h1 * 0.001 - 1.0);  // IM:185-191
+    const double nwfa1 = na1 + na0 * libm::exp(-((h2 - h1) / 1000.) * (-libm::log(na1 / na0) / h_01));  // IM:193
+    const double airmass = double(rho_zz(1, iCell)) * double(zz(1, iCell)) *
+                           (double(zgrid(2, iCell)) - double(zgrid(1, iCell))) * double(areaCell(iCell));
+    const double r = double(nwfa2d(iCell)) / (nwfa1 * 0.000196 * airmass * 0.5e-10);
+    mn = std::min(mn, r);
+    mx = std::max(mx, r);
+  }
+  ratio_min = par::comm().min_real(mn);
+  ratio_max = par::comm().max_real(mx);
 }
 
 bool init_thompson_aerosols_forMPAS(int nCellsSolve, int nVertLevels, FView<const real> zgrid, FView<const real> zz,
