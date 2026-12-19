@@ -138,4 +138,22 @@ run, every selected CPU test to pass and GPU tests to skip.
 
 ## License for contributions
 
-By contributing you agree that your contribution is licensed under GPL-3.0-or-later.
+Contributions are licensed under GPL-3.0-or-later, CPPMPAS's licence, and every external contributor also accepts the
+[Contributor License Agreement](#contributor-license-agreement) (CLA.md); a contribution stays available under the
+GPL-3.0-or-later.
+
+## Contributor License Agreement
+
+Every external contributor must accept the [Contributor License Agreement](CLA.md) (version 1.0) before their contribution can be merged. You keep the copyright to your work; the CLA is a license grant, not a copyright assignment.
+
+The CLA allows the project maintainer, Ömer Kaan Yılmaz, to use, modify, distribute and sublicense your contribution under any terms, including commercial or proprietary licenses, in CPPMPAS and other products. Contributions included in CPPMPAS remain publicly available under GPL-3.0-or-later.
+
+If your employer has rights to your work, make sure you meet the requirements in Section 3(c) of the CLA. Submit third-party material separately and identify its source, license and restrictions as described in Section 3(d).
+
+To sign, post a separate comment on the pull request, from your own GitHub account, containing only the following text:
+
+```text
+I have read the CLA Document version 1.0 and I hereby sign the CLA
+```
+
+The CLA check records your signature (your GitHub username and numeric user ID, the CLA version and the SHA-256 checksum of its text, the pull request, the comment and its timestamps) in `signatures/cla-1.0.json` on the repository's public `cla-signatures` branch, and updates the pull request's `CLA` status. Every author of the pull request's commits needs a GitHub account linked to the commit e-mail address, including co-authors named in `Co-authored-by:` trailers, and each of them signs. You only need to sign once per repository for this version of the CLA. If you have already signed and another pull request still shows a failing CLA check, comment `/cla recheck` on that pull request. If you are contributing on behalf of an employer or organization, email [omer@cppwrf.org](mailto:omer@cppwrf.org) before submitting.

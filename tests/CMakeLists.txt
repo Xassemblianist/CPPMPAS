@@ -47,6 +47,10 @@ foreach(flag Ofast ffast-math)
     "rm -rf '${W}/cmake_${flag}'; out=$(${CMAKE_COMMAND} -S '${CMAKE_SOURCE_DIR}' -B '${W}/cmake_${flag}' -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS_RELEASE='-O2 -${flag}' 2>&1); rc=$?; rm -rf '${W}/cmake_${flag}'; echo \"$out\" | tail -5; [ $rc -ne 0 ] && echo \"$out\" | grep -q 'changes the floating-point results'")
   set_tests_properties(cmake_rejects_${flag} PROPERTIES FIXTURES_REQUIRED work_dir)
 endforeach()
+# tools/ci/cla_check.js (the CLA workflow's decision logic) through node with mutants, and .github/workflows/cla.yml's
+# hardening (no checkout, no run: step, pinned actions); skipped (77) without node, the workflow checks still run first
+add_test(NAME unit_cla_check COMMAND ${PY} ${CMAKE_SOURCE_DIR}/tests/tools/test_cla_check.py WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+set_tests_properties(unit_cla_check PROPERTIES SKIP_RETURN_CODE 77)
 # no CMake file of the project writes CMAKE_<LANG>_FLAGS[_<CONFIG>] (the user's and CMake's: the project's flags are
 # compile options after them): a set(CMAKE_CUDA_FLAGS_RELEASE ...) in the CUDA branch holds no refused flag for the
 # checks of the values to see, and runs only in a CUDA build; this scan of the source runs in every build
