@@ -183,6 +183,42 @@
 //   namelists/RGCPXMP/forecast/namelist.atmosphere
 //   namelists/RGCPXLSM/steps/namelist.atmosphere
 //   namelists/RGCPXLSM/forecast/namelist.atmosphere
+//   namelists/RGCDLW/steps/namelist.atmosphere
+//   namelists/RGCDLW/forecast/namelist.atmosphere
+//   namelists/RGCDLW/restart/namelist.atmosphere
+//   namelists/RGCDRAD/steps/namelist.atmosphere
+//   namelists/RGCDRAD/forecast/namelist.atmosphere
+//   namelists/RGCDRAD/restart/namelist.atmosphere
+//   namelists/RGCDCU/steps/namelist.atmosphere
+//   namelists/RGCDCU/forecast/namelist.atmosphere
+//   namelists/RGCDCU/restart/namelist.atmosphere
+//   namelists/RGCDPBL/steps/namelist.atmosphere
+//   namelists/RGCDPBL/forecast/namelist.atmosphere
+//   namelists/RGCDPBL/restart/namelist.atmosphere
+//   namelists/RGCDBK/steps/namelist.atmosphere
+//   namelists/RGCDBK/forecast/namelist.atmosphere
+//   namelists/RGCDBK/restart/namelist.atmosphere
+//   namelists/RGCDBS/steps/namelist.atmosphere
+//   namelists/RGCDBS/forecast/namelist.atmosphere
+//   namelists/RGCDBS/restart/namelist.atmosphere
+//   namelists/RGCPCDLW/steps/namelist.atmosphere
+//   namelists/RGCPCDLW/forecast/namelist.atmosphere
+//   namelists/RGCPCDLW/restart/namelist.atmosphere
+//   namelists/RGCPCDRAD/steps/namelist.atmosphere
+//   namelists/RGCPCDRAD/forecast/namelist.atmosphere
+//   namelists/RGCPCDRAD/restart/namelist.atmosphere
+//   namelists/RGCPCDCU/steps/namelist.atmosphere
+//   namelists/RGCPCDCU/forecast/namelist.atmosphere
+//   namelists/RGCPCDCU/restart/namelist.atmosphere
+//   namelists/RGCPCDPBL/steps/namelist.atmosphere
+//   namelists/RGCPCDPBL/forecast/namelist.atmosphere
+//   namelists/RGCPCDPBL/restart/namelist.atmosphere
+//   namelists/RGCPCDBK/steps/namelist.atmosphere
+//   namelists/RGCPCDBK/forecast/namelist.atmosphere
+//   namelists/RGCPCDBK/restart/namelist.atmosphere
+//   namelists/RGCPCDBS/steps/namelist.atmosphere
+//   namelists/RGCPCDBS/forecast/namelist.atmosphere
+//   namelists/RGCPCDBS/restart/namelist.atmosphere
 // Do not edit by hand. Columns: record, option, type, Registry default, accepted values (normalised, one
 // per line: reals as the shortest round-trip decimal, logicals true / false; "*": any value that
 // src/core/namelist.cpp free_option_error accepts).
