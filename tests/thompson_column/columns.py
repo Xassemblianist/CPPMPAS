@@ -130,8 +130,11 @@ def make(path, nC, nV, nsteps, mp_top, dt, seed, depth=None):
         if reg == 1 and i % 14 == 1 and cold.size > 1:  # large ice at the end of the ice table
             k = cold[1]
             sc[i, k, 3], sc[i, k, 6] = 0.02, 1e3
-        if reg == 0 and i % 14 == 0:  # very large cloud drops and a drizzle of many small drops
-            sc[i, 2, 1] = 0.08
+        if reg == 0 and i % 14 == 0:  # large cloud drops and a drizzle of many small drops
+            # qc = 0.005 gives a median volume diameter near 48.5 um (bin 48 of t_Efrw / t_Efsw). The earlier 0.08 gave
+            # bin 122 of the (100, 100) tables, an out-of-bounds read in MPAS's mp_thompson as well, so its bytes were
+            # undefined on both sides (gpu_thompson_column_phased case 2 differed at byte 81 from it).
+            sc[i, 2, 1] = 0.005
             sc[i, 4, 2], sc[i, 4, 7] = 1e-5, 1e8
         if reg == 3 and i % 14 == 3:  # hydrometeors at the model top: the ksed1 = kte sedimentation starts
             sc[i, nV - 1, 2:6] = 1e-6
