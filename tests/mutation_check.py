@@ -4639,18 +4639,18 @@ MUTATIONS += [("tests/mutation_check.py", "", "", [])] * (1470 - len(MUTATIONS))
 RETIRED.update({i: "reserved for another branch's mutants (renumbered at merge)" for i in range(1441, 1470)})
 
 # 1470-1476: RGSST's surface updates one or two at a time (phys::surface_set): each part's row of the table, against
-# both suites' steps runs (the run is refused), and the refusal of the parts on several ranks
+# both suites' 10-step runs (the run is refused before its first step), and the refusal of the parts on several ranks
 _SU = "src/physics/mpas_atmphys_control.cpp"
 MUTATIONS += [
-    (_SU, '{"RGSUS", true, false, false}', '{"RGSUS", true, false, true}', ["dycore_RGSUS_steps", "dycore_RGCPSUS_steps"]),
-    (_SU, '{"RGSUD", false, true, false}', '{"RGSUD", false, true, true}', ["dycore_RGSUD_steps", "dycore_RGCPSUD_steps"]),
-    (_SU, '{"RGSUT", false, false, true}', '{"RGSUT", true, false, true}', ["dycore_RGSUT_steps", "dycore_RGCPSUT_steps"]),
+    (_SU, '{"RGSUS", true, false, false}', '{"RGSUS", true, false, true}', ["dycore_run_RGSUS", "dycore_run_RGCPSUS"]),
+    (_SU, '{"RGSUD", false, true, false}', '{"RGSUD", false, true, true}', ["dycore_run_RGSUD", "dycore_run_RGCPSUD"]),
+    (_SU, '{"RGSUT", false, false, true}', '{"RGSUT", true, false, true}', ["dycore_run_RGSUT", "dycore_run_RGCPSUT"]),
     (_SU, '{"RGSUSD", true, true, false}', '{"RGSUSD", true, true, true}',
-     ["dycore_RGSUSD_steps", "dycore_RGCPSUSD_steps"]),
+     ["dycore_run_RGSUSD", "dycore_run_RGCPSUSD"]),
     (_SU, '{"RGSUST", true, false, true}', '{"RGSUST", true, true, true}',
-     ["dycore_RGSUST_steps", "dycore_RGCPSUST_steps"]),
+     ["dycore_run_RGSUST", "dycore_run_RGCPSUST"]),
     (_SU, '{"RGSUDT", false, true, true}', '{"RGSUDT", true, true, true}',
-     ["dycore_RGSUDT_steps", "dycore_RGCPSUDT_steps"]),
+     ["dycore_run_RGSUDT", "dycore_run_RGCPSUDT"]),
     (_SU, '  if (const std::string su = surface_set(c); !su.empty() && su != "RGSST")\n', "  if (false)\n",
      ["unit_namelist"]),
 ]
