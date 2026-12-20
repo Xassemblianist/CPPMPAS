@@ -77,6 +77,10 @@ void check_lbc_physics_supported(const std::string& physics_suite,
 // (name, true when it differs from the suite's default) is refused
 void check_lbc_options_supported(const std::vector<std::pair<std::string, bool>>& changed);
 
+// the xtime of an lbc_in record against the time the stream reads (YYYY-MM-DD_hh:mm:ss): the same 19 characters and
+// only blank or NUL padding after them
+void check_lbc_record_time(const std::string& xtime, const std::string& stamp, const std::string& path);
+
 // Every read of the lbc_in stream a run of steps time steps of dt_s seconds makes (the first one at the start and
 // those of the steps whose alarm rings), read once into the scratch level 0 and discarded: a file the run would fail
 // to read is refused before the run writes anything. No field of the run changes

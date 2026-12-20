@@ -4,6 +4,9 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdlib>
+#include <cstring>
+#include <iterator>
 #include <fstream>
 #include <map>
 #include <set>
@@ -11,11 +14,81 @@
 
 #include "core/error.hpp"
 #include "core/mpas_timekeeping.hpp"
+#include "core_atmosphere/diagnostics/mpas_atm_diagnostics.hpp"
 #include "io/mpas_reader.hpp"
 #include "io/netcdf_file.hpp"
 #include "io/registry.hpp"
 
 namespace cppmpas {
+
+// the packages of MPAS-Atmosphere's Registry (Registry.xml with Registry_diagnostics.xml and Registry_noahmp.xml;
+// unit_inputs pins the list against the MPAS source)
+const char* const kAtmospherePackages[] = {
+    "bl_mynn_in",     "bl_ysu_in",      "cu_grell_freitas_in", "cu_kain_fritsch_in", "cu_ntiedtke_in",
+    "iau",            "jedi_da",        "les",                 "limited_area",       "mp_kessler_in",
+    "mp_thompson_aers_in", "mp_thompson_in", "mp_wsm6_in",     "no_invariant_stream", "sfclayer",
+    "sf_noahmp_in",   "ugwp_diags_stream", "ugwp_ngw_stream",  "ugwp_orog_stream"};
+
+std::vector<std::string> atmosphere_packages() {
+  return std::vector<std::string>(std::begin(kAtmospherePackages), std::end(kAtmospherePackages));
+}
+
+// ezxml_decode(s, root->ent, ' ') (ezxml.c:165-224) of an attribute value, as ezxml_parse_str passes every attribute
+// of a file without a DTD (ezxml.c:532-533): CR and CR LF become LF; a character reference &#N; or &#xN; (strtol, so
+// leading blanks and a sign are taken; 0 or no ';' leaves the '&') becomes its byte (below 0x80) or its UTF-8 bytes; an
+// entity reference of the default list (ezxml.c:843-844: lt, gt, quot, apos, amp) becomes its replacement character
+// reference, decoded in turn, and any other '&' stays; every isspace character becomes a blank
+std::string ezxml_decode_attribute(std::string v) {
+  for (std::size_t i = 0; i < v.size(); ++i)  // normalise line endings
+    while (i < v.size() && v[i] == '\r') {
+      v[i++] = '\n';
+      if (i < v.size() && v[i] == '\n') v.erase(i, 1);
+    }
+  static const char* const kEnt[] = {"lt;", "&#60;", "gt;", "&#62;", "quot;", "&#34;", "apos;", "&#39;", "amp;", "&#38;"};
+  std::size_t i = 0;
+  while (true) {
+    while (i < v.size() && v[i] != '&' && !std::isspace(static_cast<unsigned char>(v[i]))) ++i;
+    if (i >= v.size()) break;
+    if (v.compare(i, 2, "&#") == 0) {  // a character reference
+      const char* p = v.c_str() + i;
+      char* e = nullptr;
+      const long c = p[2] == 'x' ? std::strtol(p + 3, &e, 16) : std::strtol(p + 2, &e, 10);
+      if (!c || *e != ';') {
+        ++i;
+        continue;
+      }
+      // above 2^31 - 1 ezxml's UTF-8 shifts (0xFF << (7 - b), c >> (6 * b)) leave their defined range: refused
+      if (c > 0x7FFFFFFFL)
+        throw Error("streams: the character reference " + v.substr(i, std::size_t(e - p) + 1) +
+                    " is above 2^31 - 1 (ezxml's decoding is undefined there)");
+      const std::size_t semi = std::size_t(e - v.c_str());
+      std::string bytes;
+      if (c < 0x80) {
+        bytes += static_cast<char>(c);
+      } else {  // a multi-byte UTF-8 sequence
+        long b = 0;
+        for (long d = c; d; d /= 2) ++b;
+        b = (b - 2) / 5;
+        bytes += static_cast<char>((0xFF << (7 - b)) | (c >> (6 * b)));
+        while (b) bytes += static_cast<char>(0x80 | ((c >> (6 * --b)) & 0x3F));
+      }
+      v.replace(i, semi + 1 - i, bytes);
+      i += bytes.size();
+    } else if (v[i] == '&') {  // an entity reference
+      bool found = false;
+      for (std::size_t k = 0; k < std::size(kEnt); k += 2)
+        if (v.compare(i + 1, std::strlen(kEnt[k]), kEnt[k]) == 0) {
+          v.replace(i, 1 + std::strlen(kEnt[k]), kEnt[k + 1]);  // decoded at i on the next pass
+          found = true;
+          break;
+        }
+      if (!found) ++i;
+    } else {
+      v[i++] = ' ';  // attribute normalisation
+    }
+  }
+  return v;
+}
 
 namespace {
 
@@ -49,8 +122,18 @@ std::vector<Tag> tags_of(const std::string& text, const std::string& path) {
       if (i == std::string::npos) throw Error("streams: bad declaration in " + path);
       continue;
     }
-    const std::size_t e = text.find('>', i);
-    if (e == std::string::npos) throw Error("streams: unterminated tag in " + path);
+    // the tag ends at the first '>' outside a quoted attribute value (ezxml.c:522-532 reads a value to its quote)
+    std::size_t e = i + 1;
+    for (char q = 0; e < text.size(); ++e) {
+      if (q) {
+        if (text[e] == q) q = 0;
+      } else if (text[e] == '"' || text[e] == '\'') {
+        q = text[e];
+      } else if (text[e] == '>') {
+        break;
+      }
+    }
+    if (e >= text.size()) throw Error("streams: unterminated tag in " + path);
     std::string body = text.substr(i + 1, e - i - 1);
     i = e + 1;
     Tag t;
@@ -79,7 +162,8 @@ std::vector<Tag> tags_of(const std::string& text, const std::string& path) {
       const char quote = body[q];
       const std::size_t qe = body.find(quote, q + 1);
       if (qe == std::string::npos) throw Error("streams: unterminated attribute " + key + " in " + path);
-      if (!t.attrs.emplace(key, body.substr(q + 1, qe - q - 1)).second)
+      const std::string value = ezxml_decode_attribute(body.substr(q + 1, qe - q - 1));
+      if (!t.attrs.emplace(key, value).second)
         throw Error("streams: attribute " + key + " given twice in " + path);
       p = qe + 1;
     }
@@ -104,13 +188,20 @@ std::vector<std::string> read_field_list(const std::string& path) {
   return out;
 }
 
+// a stream's packages attribute: each name strsep gives that the core defines is added to the stream's package pool,
+// an unrecognized one only warned about (xml_stream_parser.c:1697-1716, stream_mgr_add_pkg_c); the stream is active
+// when one of its recognized packages is, or when it has none (mpas_stream_manager.F stream_active_pkg_check,
+// npkgs == 0)
 bool any_active(const std::string& packages, const ActivePackages& ap) {
-  if (packages.empty()) return true;
   std::stringstream ss(packages);
   std::string p;
-  while (std::getline(ss, p, ';'))
+  bool any = false;
+  while (std::getline(ss, p, ';')) {
+    if (!std::count(std::begin(kAtmospherePackages), std::end(kAtmospherePackages), p)) continue;
+    any = true;
     if (ap.on.count(p)) return true;
-  return false;
+  }
+  return !any;
 }
 
 }  // namespace
@@ -195,7 +286,8 @@ std::vector<StreamSpec> read_streams_file(const std::string& path, const std::st
     } else if (t.name == "file") {
       if (t.attrs.size() != 1 || !t.attrs.count("name"))
         throw Error("streams: <file> of stream '" + cur->name + "' needs exactly a name");
-      for (auto& f : read_field_list(dir + "/" + t.attrs.at("name"))) add_field(f);
+      // fopen(varfile) on the name as given: relative to the run directory or absolute (xml_stream_parser.c:1729)
+      for (auto& f : read_field_list(stream_file_path(dir, t.attrs.at("name")))) add_field(f);
     } else {
       throw Error("streams: <" + t.name + "> in stream '" + cur->name + "' has no verified port");
     }
@@ -206,22 +298,37 @@ std::vector<StreamSpec> read_streams_file(const std::string& path, const std::st
 long long interval_seconds(const std::string& s) {
   // mpas_timekeeping.F mpas_set_timeInterval(timeString): [D_]h:m:s, [D_]m:s? -- MPAS reads "DD_hh:mm:ss",
   // "hh:mm:ss", "mm:ss" and "ss" (mpas_timekeeping.F:1435-1520)
+  // each part is read with a list-directed integer READ (read(subStrings(i),*), :1531-1559): blanks around the
+  // value are skipped, the value ends at a blank, comma or slash and the rest of the part is not read; a part with
+  // no value (blank) is a read error and MPAS stops. Negative values and a null value (a leading comma) are refused
   auto num = [&](const std::string& x) {
-    if (x.empty() || x.find_first_not_of("0123456789") != std::string::npos)
+    const std::size_t b = x.find_first_not_of(" \t");
+    const std::size_t e = b == std::string::npos ? b : x.find_first_of(" \t,/", b);
+    std::string v = b == std::string::npos ? std::string() : x.substr(b, e == std::string::npos ? e : e - b);
+    if (!v.empty() && v[0] == '+') v.erase(0, 1);
+    if (v.empty() || v.find_first_not_of("0123456789") != std::string::npos)
       throw Error("time interval '" + s + "' is not of the form [D_]hh:mm:ss");
-    return std::stoll(x);
+    return std::stoll(v);
   };
   if (s.find('.') != std::string::npos) throw Error("time interval '" + s + "': fractions have no verified port");
+  // mpas_split_string trims the string's trailing blanks first (mpas_string_utils.F:49)
+  std::string t = s;
+  while (!t.empty() && t.back() == ' ') t.pop_back();
   long long days = 0;
-  std::string rest = s;
-  if (const auto u = s.find('_'); u != std::string::npos) {
-    days = num(s.substr(0, u));
-    rest = s.substr(u + 1);
+  std::string rest = t;
+  if (const auto u = t.find('_'); u != std::string::npos) {
+    days = num(t.substr(0, u));
+    rest = t.substr(u + 1);
   }
+  // the parts between the colons, an empty last one included (mpas_split_string, mpas_string_utils.F:60-67, keeps
+  // it: "10:00:" has three, the last blank, and mpas_set_timeInterval's read of it fails, mpas_timekeeping.F:1549-1552)
   std::vector<std::string> parts;
-  std::stringstream ss(rest);
-  std::string p;
-  while (std::getline(ss, p, ':')) parts.push_back(p);
+  for (std::size_t b = 0;;) {
+    const std::size_t c = rest.find(':', b);
+    parts.push_back(rest.substr(b, c == std::string::npos ? std::string::npos : c - b));
+    if (c == std::string::npos) break;
+    b = c + 1;
+  }
   if (parts.empty() || parts.size() > 3) throw Error("time interval '" + s + "' is not of the form [D_]hh:mm:ss");
   long long h = 0, m = 0, sec = 0;
   if (parts.size() == 3) {
@@ -237,15 +344,31 @@ long long interval_seconds(const std::string& s) {
   return ((days * 24 + h) * 60 + m) * 60 + sec;
 }
 
+// mpas_expand_string (mpas_timekeeping.F:2251-2322), character by character over len_trim(inString): a literal is
+// stored after the last one (outString(curLen+1:curLen+1)), an expansion is appended to trim(outString), so blanks
+// right before a $-token are dropped; a '$' sets the expansion flag, so '$' at the end expands to nothing. The file
+// name is used trimmed (trim(temp_filename), mpas_stream_manager.F:3700-3714)
 std::string expand_filename(const std::string& tmpl, const std::string& stamp) {
   if (stamp.size() < 19) throw Error("expand_filename: bad time stamp '" + stamp + "'");
+  auto rtrim = [](std::string& x) {
+    while (!x.empty() && x.back() == ' ') x.pop_back();
+  };
+  std::string in = tmpl;
+  rtrim(in);  // len_trim(inString)
   std::string out;
-  for (std::size_t i = 0; i < tmpl.size(); ++i) {
-    if (tmpl[i] != '$' || i + 1 >= tmpl.size()) {
-      out += tmpl[i];
+  bool expand = false;
+  for (std::size_t i = 0; i < in.size(); ++i) {
+    if (in[i] == '$') {
+      expand = true;
       continue;
     }
-    const char c = tmpl[++i];
+    if (!expand) {
+      out += in[i];
+      continue;
+    }
+    expand = false;
+    const char c = in[i];
+    rtrim(out);  // outString = trim(outString) // trim(timePart)
     switch (c) {
       case 'Y': out += stamp.substr(0, 4); break;
       case 'M': out += stamp.substr(5, 2); break;
@@ -256,7 +379,19 @@ std::string expand_filename(const std::string& tmpl, const std::string& stamp) {
       default: throw Error("filename_template '" + tmpl + "': $" + std::string(1, c) + " has no verified port");
     }
   }
+  rtrim(out);
   return out;
+}
+
+std::string stream_file_path(const std::string& dir, const std::string& name) {
+  if (!name.empty() && name[0] == '/') return name;
+  return dir + "/" + name;
+}
+
+std::string untimed_file_name(const std::string& tmpl) {
+  if (tmpl.find('$') != std::string::npos)
+    throw Error("filename_template '" + tmpl + "': a $-token where one file is read has no verified port");
+  return expand_filename(tmpl, "0000-01-01_00:00:00");
 }
 
 bool StreamManager::field_will_be_written(const std::string& field, long long now) const {
@@ -340,6 +475,25 @@ StreamManager make_stream_manager(const std::vector<StreamSpec>& specs, const Ac
       o.interval = interval_seconds(s.output_interval);
       if (o.interval <= 0) throw Error("streams: stream '" + s.name + "' has a zero output interval");
     }
+    // a stream whose packages are all inactive keeps its output alarm (xml_stream_parser.c:1671-1693 adds it before
+    // the packages are looked at) and only its write is skipped (mpas_stream_manager.F:3135-3138). MPAS's tests of a
+    // ringing alarm do not look at the packages: MPAS_field_will_be_written and mpas_stream_inclusion_count
+    // (mpas_atm_diagnostics_utils.F:107-119, 192-209) make the diagnostics compute and reset the fields such a stream
+    // lists, and atm_core_run resets refl10cm_1km_max when the 'diagnostics' alarm rings and writes restart_timestamp
+    // when the 'restart' alarm rings (mpas_atm_core.F:879-906). CPPMPAS keeps no alarm for such a stream: refused
+    if (!o.active && o.interval > 0) {
+      if (s.name == "diagnostics" || s.name == "restart")
+        throw Error("streams: the '" + s.name + "' stream with its packages '" + s.packages +
+                    "' all inactive and output_interval '" + s.output_interval +
+                    "' has no verified port (MPAS's atm_core_run still acts on its ringing alarm)");
+      for (const auto& f : s.fields) {
+        const RegistryVar* rv = find_registry_var(f);
+        if (rv && packages.active(*rv) && diag::queried_by_diagnostics(f))
+          throw Error("streams: stream '" + s.name + "' with its packages '" + s.packages +
+                      "' all inactive lists the diagnostic field '" + f +
+                      "', which MPAS's diagnostics still compute or reset at its alarm; no verified port");
+      }
+    }
     if (!o.active || o.interval == 0) {
       sm.outputs.push_back(std::move(o));
       continue;
@@ -350,6 +504,15 @@ StreamManager make_stream_manager(const std::vector<StreamSpec>& specs, const Ac
     if (s.immutable && s.name != "restart")
       throw Error("streams: immutable output stream '" + s.name + "' has no verified port");
     if (s.filename_template.empty()) throw Error("streams: output stream '" + s.name + "' has no filename_template");
+    // MPAS creates the file at the template's path, relative to the run directory or absolute; CPPMPAS writes every
+    // output file in the run's output directory (its second argument), so an absolute template has no port
+    // a template that expands to no name (blank, '$' alone): MPAS would create a file named '' (no port)
+    if (expand_filename(s.filename_template, "0000-01-01_00:00:00").empty())
+      throw Error("streams: output stream '" + s.name + "' with the filename_template '" + s.filename_template +
+                  "' names no file; no verified port");
+    if (s.filename_template[0] == '/')
+      throw Error("streams: output stream '" + s.name + "' with the absolute filename_template '" +
+                  s.filename_template + "' has no verified port (the files are written in the output directory)");
     std::set<std::string> seen;
     for (const auto& f : s.fields) {
       const RegistryVar* rv = find_registry_var(f);
@@ -452,7 +615,7 @@ long latest_record_before(const std::vector<std::string>& xtimes, const std::str
 
 void read_surface_stream(const SurfaceStream& s, const Mesh& m, RegistryPools& p, const std::string& now_stamp,
                          std::vector<std::string>& log) {
-  const std::string path = s.dir + "/" + s.spec.filename_template;
+  const std::string path = stream_file_path(s.dir, untimed_file_name(s.spec.filename_template));
   const NcFile f = NcFile::open_read(path);
   const std::size_t nrec = f.dim_len("Time");
   std::vector<std::string> xtimes;
@@ -489,7 +652,7 @@ void check_surface_reads(const SurfaceStream& s, const Mesh& m, const RegistryPo
     }
   }
   if (times.empty()) return;
-  const std::string path = s.dir + "/" + s.spec.filename_template;
+  const std::string path = stream_file_path(s.dir, untimed_file_name(s.spec.filename_template));
   const NcFile f = NcFile::open_read(path);
   const std::size_t nrec = f.dim_len("Time");
   std::vector<std::string> xtimes;

@@ -49,4 +49,12 @@ inline bool root() { return comm().rank() == 0; }
 void set_partition_file(const std::string& path);
 const std::string& partition_file();
 
+// MPAS reads its text and table inputs on the IO rank and broadcasts them (the namelist, the partition file,
+// mpas_block_decomp.F:165-210; sounding_locations.txt, mpas_soundings.F:120-123, 192-196; CCN_ACTIVATE_DATA,
+// mpas_atmphys_init_microphysics.F:301-310; the other physics tables likewise); CPPMPAS reads them on every rank. A
+// file (or, for a directory, the names and contents of its regular files) that is missing on some ranks or differs
+// between them would give the ranks different inputs, where MPAS gives every rank rank 0's: refused before anything
+// is read. Collective: every rank calls it with the same path. One rank: nothing to compare.
+void check_same_on_ranks(const std::string& path, const std::string& what);
+
 }  // namespace cppmpas::par

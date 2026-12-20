@@ -47,6 +47,7 @@
 // the dx_p loop of CL:122-127 (len_disp / meshDensity**0.25), vectorised over i (pairs from its, the last cell of an
 // odd count scalar). dx_p is used only by 'cld_fraction_thompson' and deallocate_cloudiness frees it before any
 // other scheme reads it (the surface layer computes its own), so it is computed only for that scheme, in its kernel.
+#include <istream>
 #include <string>
 #include <vector>
 
@@ -132,6 +133,9 @@ void physics_radiation_time_update(RadiationVars& r, int yr, int doy, int h, int
 void radconst(real& declin, real& solcon, real julian, real degrad, real dpd);
 
 // OZ:62-180: reads OZONE_PLEV.TBL, OZONE_LAT.TBL, OZONE_DAT.TBL from dir, fills pin and ozmixm on cells 1..nCells
+// one list-directed real record of the OZONE_*.TBL files (init_o3climatology's reads); anything but a plain real
+// first item is refused
+real read_list_real_record(std::istream& f, const std::string& name);
 void init_o3climatology(const std::string& dir, RadiationPools& m, int nCells);
 // OZ:228-325 on cells 1..nCellsSolve
 void o3climatology_from_MPAS(real julian, RadiationPools& m, int nCellsSolve);

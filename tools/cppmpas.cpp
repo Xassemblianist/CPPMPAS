@@ -117,6 +117,7 @@
 #include "io/netcdf_file.hpp"
 #include "io/registry.hpp"
 #include "physics/mpas_atmphys_driver.hpp"
+#include "physics/mpas_atmphys_microphysics.hpp"
 #include "physics/mpas_atmphys_update_surface.hpp"
 #include "physics/mpas_atmphys_control.hpp"
 #include "core_atmosphere/diagnostics/mpas_atm_diagnostics.hpp"
@@ -370,6 +371,9 @@ int run(int argc, char** argv) {
     std::optional<timers::Scope> t_total(std::in_place, "total time");
     std::optional<timers::Scope> t_init(std::in_place, "initialize");
     a.init = true;
+    // several ranks: the namelist MPAS reads on rank 0 and broadcasts must be the same on every rank before any rank
+    // reads it (par::check_same_on_ranks; the other such inputs once the partition file is known)
+    if (par::size() > 1) par::check_same_on_ranks(a.namelist, "the namelist " + a.namelist);
     InitConfig cfg = read_init_config(a.namelist);
     // config_start_time = 'file' reads restart_timestamp in MPAS's run directory (mpas_atm_core.F:329-334): by
     // default the namelist's directory, or the file --restart-timestamp names
@@ -416,6 +420,19 @@ int run(int argc, char** argv) {
         throw Error("run: --partition " + a.partition + ": MPAS on " + std::to_string(par::size()) + " ranks reads " +
                     want_name + " (config_block_decomp_file_prefix + N)");
       par::set_partition_file(a.partition);
+      // the inputs MPAS reads on rank 0 and broadcasts: the same on every rank (par::check_same_on_ranks)
+      par::check_same_on_ranks(a.partition, "the partition file " + a.partition);
+      for (const std::string* sp : {&a.streams, &a.lbc_streams, &a.sfc_streams, &a.iau_streams, &a.ugwp_streams})
+        if (!sp->empty()) par::check_same_on_ranks(*sp, "the streams file " + *sp);
+      if (effective_namelist(a.namelist).at("config_sounding_interval") != "none") {
+        const std::size_t sl = a.namelist.find_last_of('/');
+        const std::string sf =
+            (sl == std::string::npos ? std::string(".") : a.namelist.substr(0, sl)) + "/sounding_locations.txt";
+        par::check_same_on_ranks(sf, "the sounding file " + sf);
+      }
+      for (const auto& [opt, dir] : {std::pair<const char*, const std::string*>{"--tables", &a.tables},
+                                     {"--rrtmg", &a.rrtmg}, {"--thompson", &a.thompson}})
+        if (!dir->empty()) par::check_same_on_ranks(*dir, std::string("the table directory ") + opt + " " + *dir);
       std::vector<std::string> unused_log;
       const phys::PhysicsConfig pcfg = phys::read_physics_config(a.namelist, cfg, unused_log);
       const std::string& suite = pcfg.config_physics_suite;
@@ -528,7 +545,7 @@ int run(int argc, char** argv) {
             if (x.name == name) {
               if (x.filename_template.empty() || x.filename_template.find('$') != std::string::npos)
                 throw Error(std::string("run: the ") + name + " stream's filename_template has no verified port");
-              return (dir.empty() ? sdir : dir) + "/" + x.filename_template;
+              return stream_file_path(dir.empty() ? sdir : dir, untimed_file_name(x.filename_template));
             }
           throw Error(std::string("run: ") + us + " has no " + name + " stream");
         };
@@ -719,6 +736,17 @@ int run(int argc, char** argv) {
           phys::check_rrtmg_lw_layers(pr.cfg, par::comm().max_int(max_nl));
         }
         phys::check_cam_co2_year(pr.cfg, std::stoi(start.substr(0, 4)));
+        // after the drivers' own level refusals: the column heights the drivers read past their arrays at
+        // (phys::check_physics_column_heights)
+        double max_bottom_dz = 0., min_h_ktem2 = std::numeric_limits<double>::infinity();
+        const int kz = in.mesh.nVertLevels - 2;
+        for (int iCell = 1; iCell <= in.mesh.nCellsSolve(); ++iCell) {
+          const double z1 = in.mesh.zgrid(1, iCell);
+          max_bottom_dz = std::max(max_bottom_dz, double(in.mesh.zgrid(2, iCell)) - z1);
+          if (kz >= 1) min_h_ktem2 = std::min(min_h_ktem2, double(in.mesh.zgrid(kz, iCell)) - z1);
+        }
+        phys::check_physics_column_heights(pr.cfg, par::comm().max_real(max_bottom_dz),
+                                           par::comm().min_real(min_h_ktem2));
       }
       pa.rthdynten = &f.rthdynten;
       pa.tend_ru_physics = &f.tend_ru_physics;
@@ -766,6 +794,29 @@ int run(int argc, char** argv) {
       if (kGpuBuild && pr.cfg.config_physics_suite == "convection_permitting")
         throw Error("run: mp_thompson_aerosols with the init's GOCART aerosols and convection_permitting (RGCPTHAG) has "
                     "no verified port in the GPU build (no GPU run)");
+    }
+    // a restart in those two configurations from a checkpoint of a GOCART cold start (made where it is accepted): the
+    // checkpoint's nwfa2d is not the profile's (phys::aerosol_emission_profile_ratio; a profile's checkpoint gives the
+    // ratio of two densities of the lowest level, a climatology a ratio of aerosol numbers). The bounds 1/2 .. 2 only
+    // tell the two apart: RGTHA's and RGCPTHA's profile checkpoints restart in them
+    {
+#if defined(CPPMPAS_SINGLE_PRECISION)
+      const bool fp32_one_rank = par::size() == 1;
+#else
+      const bool fp32_one_rank = false;
+#endif
+      if (physics && cfg.config_do_restart && pr.cfg.config_microp_scheme == "mp_thompson_aerosols" &&
+          (fp32_one_rank || (kGpuBuild && pr.cfg.config_physics_suite == "convection_permitting"))) {
+        double rmin = 0., rmax = 0.;
+        phys::aerosol_emission_profile_ratio(in.mesh.nCellsSolve(), in.mesh.zgrid.cview(), in.mesh.zz.cview(),
+                                             in.mesh.areaCell.cview(), in.state.rho_zz.cview(),
+                                             in.pools.R("nwfa2d").cview(), rmin, rmax);
+        if (!(rmin >= 0.5 && rmax <= 2.))
+          throw Error("run: a restart with mp_thompson_aerosols from a checkpoint whose nwfa2d is not that of MPAS's "
+                      "aerosol profiles (the init's GOCART aerosols: nwfa2d over the profile's is " +
+                      std::to_string(rmin) + " .. " + std::to_string(rmax) + ") has no verified port in this build " +
+                      "and rank count (as the GOCART cold start)");
+      }
     }
     // the microphysics top below the model top (mp_top_level < nVertLevels, physics_init IN:202-212: a model top
     // above config_microphysics_top): the Thompson drivers' levels above mp_top_level (PI:938-946, 1000-1014,

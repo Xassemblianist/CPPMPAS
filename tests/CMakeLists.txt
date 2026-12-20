@@ -614,6 +614,20 @@ cppmpas_error_test(dycore_write_fields "variable 'relhum' has no CPPMPAS port" r
 # (tests/wsm6_column/run_check.sh). Needs gfortran 14.2, the MPAS v8.4.2 source tree and MMM-physics a4baf7f
 # (cppmpas-data `inputs` release, mmm-physics-a4baf7f.tar.gz, extracted); without them the test fails.
 set(CPPMPAS_MPAS_SRC "" CACHE PATH "MPAS-Model v8.4.2 source tree")
+# input forms of a valid MPAS run that are read as MPAS reads them or refused before the run (tests/test_inputs.cpp:
+# inactive-package streams with diagnostic fields, OZONE_*.TBL and NoahmpTable.TBL records, inputs that differ between
+# the ranks, character namelist values with trailing blanks, filename templates and stream attributes, lbc_in xtime,
+# time intervals); the stock NoahmpTable.TBL, NoahmpReadTableMod.F90's INTEGER variables and the Registry's packages
+# of the MPAS source when it is given
+add_executable(test_inputs test_inputs.cpp)
+target_link_libraries(test_inputs PRIVATE cppmpas)
+target_compile_options(test_inputs PRIVATE -Wall -Wextra)
+if(CPPMPAS_MPAS_SRC)
+  add_test(NAME unit_inputs COMMAND test_inputs ${W} ${CPPMPAS_MPAS_SRC})
+else()
+  add_test(NAME unit_inputs COMMAND test_inputs ${W})
+endif()
+set_tests_properties(unit_inputs PROPERTIES FIXTURES_REQUIRED work_dir)
 set(CPPMPAS_MMM_PHYSICS "" CACHE PATH "extracted MMM-physics a4baf7f (mmm-physics-a4baf7f.tar.gz)")
 add_executable(test_wsm6_column wsm6_column/test_wsm6_column.cpp)
 target_link_libraries(test_wsm6_column PRIVATE cppmpas)

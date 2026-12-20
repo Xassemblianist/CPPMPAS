@@ -117,7 +117,7 @@ void read_iau_stream(const std::string& streams_path, const std::string& dir, co
       !dir.empty() ? dir
                    : (streams_path.find('/') == std::string::npos ? "." : streams_path.substr(0, streams_path.rfind('/')));
   // mpas_stream_manager.F:3688-3695: the template expanded at the read time
-  const std::string path = d + "/" + expand_filename(s.filename_template, now_stamp);
+  const std::string path = stream_file_path(d, expand_filename(s.filename_template, now_stamp));
   const NcFile f = NcFile::open_read(path);
   // MPAS_STREAM_NEAREST (mpas_atm_core.F:227): the record whose xtime is nearest the read time; RGIAU's file has one
   if (!f.has_var("xtime") || !f.has_dim("Time") || f.dim_len("Time") != 1)

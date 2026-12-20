@@ -15,6 +15,7 @@
 // (mpas_atmphys_microphysics.cpp); mp_gt_driver (__module_mp_thompson_MOD_mp_gt_driver: no libm call, no FMA;
 // its 22 comisd / 6 divsd / 18 addsd ... are the copies, rho, nc1d = Nt_c/rho, the precipitation sums and th = t1d/pii;
 // the standalone build differs from the reference only in the mpas_log_write call set-up, same arithmetic counts).
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <string>
@@ -60,6 +61,44 @@ void init_thompson_clouddroplets_forMPAS(int nCellsSolve, FView<const int> landm
     const real a = real(1000.e6) / nt_c(iCell) + real(2.);
     mu_c(iCell) = CPPMPAS_LT32(real(15.), a) ? real(15.) : a;  // MIN(15., (1000.e6/nt_c(iCell) + 2.))
   });
+}
+
+void aerosol_emission_profile_ratio(int nCellsSolve, FView<const real> zgrid, FView<const real> zz,
+                                    FView<const real> areaCell, FView<const real> rho_zz, FView<const real> nwfa2d,
+                                    double& ratio_min, double& ratio_max) {
+  using thompson::naCCN0;
+  using thompson::naCCN1;
+  // the cold start's nwfa(1) in the build's real, statement by statement as init_thompson_aerosols_forMPAS computes it
+  // (IM:166, 184-193: hgt, h_01, niCCN3, the scalar exp of level 2's argument): h_01 jumps at hgt(1) = 2500 m, so
+  // hgt(1) is rounded as MPAS rounds it (in MPAS single a float sum can reach 2500 where the double sum stays below)
+  const real c = -real(1.0) * libm::log(naCCN1 / naCCN0);
+  double mn = 1e300, mx = -1e300;
+  for (int iCell = 1; iCell <= nCellsSolve; ++iCell) {
+    const real h1 = real(0.5) * (zgrid(1, iCell) + zgrid(2, iCell));
+    const real h2 = real(0.5) * (zgrid(2, iCell) + zgrid(3, iCell));
+    real h_01;
+    if (h1 <= real(1000.0)) {
+      h_01 = real(0.8);
+    } else if (h1 >= real(2500.0)) {
+      h_01 = real(0.01);
+    } else {
+      h_01 = real(0.8) * libm::cos(h1 * real(0.001) - real(1.0));
+    }
+    const real ni3 = c / h_01;
+    const real nwfa1 = naCCN1 + naCCN0 * libm::exp(-((h2 - h1) / real(1000.)) * ni3);
+    // the airmass of IM:241-242 with the checkpoint's rho_zz in place of the cold start's
+    const double airmass = double(rho_zz(1, iCell)) * double(zz(1, iCell)) *
+                           (double(zgrid(2, iCell)) - double(zgrid(1, iCell))) * double(areaCell(iCell));
+    const double r = double(nwfa2d(iCell)) / (double(nwfa1) * 0.000196 * airmass * 0.5e-10);
+    if (!(r == r)) {  // a NaN (nwfa2d NaN, a zero airmass over a zero nwfa2d): outside every bound
+      mn = -1e300;
+      mx = 1e300;
+    }
+    mn = std::min(mn, r);
+    mx = std::max(mx, r);
+  }
+  ratio_min = par::comm().min_real(mn);
+  ratio_max = par::comm().max_real(mx);
 }
 
 bool init_thompson_aerosols_forMPAS(int nCellsSolve, int nVertLevels, FView<const real> zgrid, FView<const real> zz,

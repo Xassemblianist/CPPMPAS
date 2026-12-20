@@ -4634,9 +4634,9 @@ MUTATIONS += [
     ("src/core_atmosphere/atm_init.cpp", "      if (cnt < 4 || cnt > 7)\n", "      if (cnt < 4)\n", ["err_fp32_nedges_8"]),
 ]
 
-# 1441-1448 (1442-1449 on opm139/alarms): RGOV's cadences one part at a time (phys::cadence_set): each part's row
-# of the table, against both suites' steps runs (the run is refused), and the refusals of other values and of the
-# parts on several ranks
+# 1441-1448 (the same indices on opm139/alarms): RGOV's cadences one part at a time (phys::cadence_set): each
+# part's row of the table, against both suites' steps runs (the run is refused), and the refusals of other values and
+# of the parts on several ranks
 MUTATIONS += [
     ("src/physics/mpas_atmphys_control.cpp", '{"RGCDLW", "01:00:00",', '{"RGCDLW", "01:00:01",',
      ["dycore_RGCDLW_steps", "dycore_RGCPCDLW_steps"]),
@@ -4669,6 +4669,99 @@ MUTATIONS += [
     (_OS, _OSN, _OSN.replace("int(!cp && f6)", "2 * int(!cp && f6)"), ["dycore_run_RGOSYSU"]),
     (_OS, "    if (n_off == 1) no(\"one of RGOFF's switches alone", "    if (false) no(\"one of RGOFF's switches alone",
      ["unit_namelist"]),
+]
+
+# 1456-1467 (1441-1452 on opm137/inputs): input forms of a valid MPAS run read as MPAS reads them or refused before
+# the run (1457: gfortran's D / Q exponent letters, 1458: Noah-MP's repeat counts written out for the shared reader)
+# (tests/test_inputs.cpp unit_inputs; unit_physics_levels; the FP32 build's RRTMG table size, radiation dump and
+# GOCART restart)
+MUTATIONS += [
+    ("src/io/mpas_streams.cpp", "    if (!o.active && o.interval > 0) {\n", "    if (false) {\n", ["unit_inputs"]),
+    ("src/physics/fortran_list_read.hpp", "    } else if (ch == 'd' || ch == 'D' || ch == 'q' || ch == 'Q') {\n",
+     "    } else if (false) {\n", ["unit_inputs"]),
+    ("src/physics/mpas_atmphys_driver_lsm_noahmp.cpp", "    for (long r = 0; r < repeat; ++r) put(val);\n",
+     "    for (long r = 0; r < 1; ++r) put(val);\n", ["unit_inputs"]),
+    ("src/core/par.cpp", "    if (comm().min_int(v) != comm().max_int(v)) same = false;\n",
+     "    if (comm().min_int(v) != comm().max_int(v)) same = true;\n", ["unit_inputs"]),
+    (NL, "    while (!text.empty() && text.back() == ' ') text.pop_back();\n", "", ["unit_inputs"]),
+    ("src/io/mpas_streams.cpp", "    rtrim(out);  // outString = trim(outString) // trim(timePart)\n", "", ["unit_inputs"]),
+    ("src/physics/mpas_atmphys_levels.cpp",
+     '  const bool cam = c.config_radt_lw_scheme == "cam_lw" || c.config_radt_sw_scheme == "cam_sw";\n',
+     "  const bool cam = false;\n", ["unit_physics_levels"]),
+    ("src/core_atmosphere/atm_boundaries.cpp",
+     '  if (xt.find_first_not_of(std::string(" \\0", 2), 19) != std::string::npos)\n', "  if (false)\n",
+     ["unit_inputs"]),
+    ("src/io/mpas_streams.cpp", "    if (c == std::string::npos) break;\n",
+     "    if (c == std::string::npos || c + 1 == rest.size()) break;\n", ["unit_inputs"]),
+    ("src/physics/mpas_atmphys_radiation.cpp", '  check_r4(lw_tables_bin, sizeof(rrtmg::RrtmgLwTables), "lw");\n', "",
+     ["err_fp32_rrtmg_r8_as_r4"]),
+    ("src/physics/mpas_atmphys_radiation.cpp", "    reals(name, x);\n  };\n",
+     "    rec(name, 0, a.data(), std::int64_t(a.a.size()), 8);\n  };\n", ["fp32_radiation_dump_RG"]),
+    (X, "        if (!(rmin >= 0.5 && rmax <= 2.))\n", "        if (false)\n", ["err_fp32_gocart_restart"]),
+]
+
+# 1468-1471 (1453-1456 on opm137/inputs): the column heights (New Tiedtke's lowest layer, YSU's interface kte-2), the
+# FP32 15 km margin, the FP32 spherical cells of four edges
+MUTATIONS += [
+    ("src/physics/mpas_atmphys_levels.cpp", '  if (c.config_convection_scheme == "cu_ntiedtke" && max_bottom_dz >= 300.0)\n',
+     '  if (c.config_convection_scheme == "cu_ntiedtke" && max_bottom_dz >= 1e30)\n',
+     ["unit_physics_levels", "err_ntiedtke_bottom_layer"]),
+    ("src/physics/mpas_atmphys_control.cpp",
+     '  if (c.config_convection_scheme == "cu_ntiedtke" && min_dx < 15000.0 * (1.0 + 1.e-6))\n',
+     '  if (c.config_convection_scheme == "cu_ntiedtke" && min_dx < 15000.0 * (1.0 + 1.e-9))\n',
+     ["err_fp32_min_dx_margin"]),
+    (A, "      if (cnt < 5 || cnt > 7)\n", "      if (cnt < 4 || cnt > 7)\n", ["err_fp32_nedges_4"]),
+    ("src/physics/mpas_atmphys_levels.cpp",
+     '  if (c.config_pbl_scheme == "bl_ysu" && min_h_ktem2 <= 500.0 * (1.0 + 1.e-6))\n',
+     '  if (c.config_pbl_scheme == "bl_ysu" && min_h_ktem2 <= -1.0)\n', ["unit_physics_levels", "err_ysu_low_top"]),
+]
+
+# 1472 (1457 on opm137/inputs): a streams file's attribute values decoded as ezxml decodes them (the entity references)
+MUTATIONS += [
+    ("src/io/mpas_streams.cpp", "        if (v.compare(i + 1, std::strlen(kEnt[k]), kEnt[k]) == 0) {\n",
+     "        if (false) {\n", ["unit_inputs"]),
+]
+
+# 1473-1492 (1458-1477 on opm137/inputs): the review round of the input fixes (NoahmpTable.TBL as gfortran's namelist
+# read assigns it, the list- directed reals' refusals, the GOCART check's profile in the build's real, the namelist
+# compared before any rank reads it, one-file stream names, <file> lists, interval parts, the Noah-MP rewrite glue,
+# the SW table image, directories and file boundaries in the rank check, '>' in attribute values, large references,
+# empty output names, undefined package names)
+LSMN = "src/physics/mpas_atmphys_driver_lsm_noahmp.cpp"
+MS = "src/io/mpas_streams.cpp"
+MUTATIONS += [
+    (LSMN, "      if (last == '=' || last == ',') {  // a null value\n", "      if (false) {\n", ["unit_inputs"]),
+    (LSMN, "    if (ints.count(cur)) {\n", "    if (false) {\n", ["unit_inputs"]),
+    (LSMN, '      if (cur == "NROOT") {\n', "      if (false) {\n", ["unit_inputs"]),
+    (LSMN, "        g->v[cur];\n", "        g->v[cur].clear();\n", ["unit_inputs"]),
+    ("src/physics/fortran_list_read.hpp",
+     '  if (c.empty() || c.find_first_not_of("0123456789.+-eEdDqQ") != std::string::npos) return false;\n',
+     "  if (c.empty()) return false;\n", ["unit_inputs"]),
+    ("src/physics/fortran_list_read.hpp",
+     "  return !text.empty() && end != text.c_str() && *end == '\\0' && std::isfinite(out);\n",
+     "  return !text.empty() && end != text.c_str() && *end == '\\0';\n", ["unit_inputs"]),
+    ("src/physics/mpas_atmphys_microphysics_thompson.cpp",
+     "    const real h1 = real(0.5) * (zgrid(1, iCell) + zgrid(2, iCell));\n",
+     "    const double h1 = 0.5 * (double(zgrid(1, iCell)) + double(zgrid(2, iCell)));\n", ["unit_fp32_inputs"]),
+    ("src/physics/mpas_atmphys_microphysics_thompson.cpp", "    if (!(r == r)) {", "    if (false) {", ["unit_inputs"]),
+    (X, '    if (par::size() > 1) par::check_same_on_ranks(a.namelist, "the namelist " + a.namelist);\n', "",
+     ["mpi_err_namelist_rank_local"]),
+    (MS, '  return expand_filename(tmpl, "0000-01-01_00:00:00");\n', "  return tmpl;\n", ["unit_inputs"]),
+    (MS, '      for (auto& f : read_field_list(stream_file_path(dir, t.attrs.at("name")))) add_field(f);\n',
+     '      for (auto& f : read_field_list(dir + "/" + t.attrs.at("name"))) add_field(f);\n', ["unit_inputs"]),
+    (MS, '    const std::size_t b = x.find_first_not_of(" \\t");\n', '    const std::size_t b = x.find_first_not_of("");\n',
+     ["unit_inputs"]),
+    (LSMN, "    if (!as_read.empty() && as_read != orig) {\n", "    if (false) {\n", ["dycore_RGNMP_table_forms"]),
+    ("src/physics/mpas_atmphys_radiation.cpp", '  check_r4(sw_tables_bin, sizeof(rrtmg::RrtmgSwTables), "sw");\n', "",
+     ["err_fp32_rrtmg_sw_r8_as_r4"]),
+    ("src/core/par.cpp", "  if (fs::is_directory(path, ec)) {\n", "  if (false) {\n", ["unit_inputs"]),
+    (MS, "      } else if (text[e] == '\"' || text[e] == '\\'') {\n", "      } else if (false) {\n", ["unit_inputs"]),
+    (MS, "      if (c > 0x7FFFFFFFL)\n", "      if (false)\n", ["unit_inputs"]),
+    (MS, '    if (expand_filename(s.filename_template, "0000-01-01_00:00:00").empty())\n', "    if (false)\n",
+     ["unit_inputs"]),
+    ("src/core/par.cpp", "  fnv(h, reinterpret_cast<const char*>(&len), sizeof len);\n", "", ["unit_inputs"]),
+    (MS, "    if (!std::count(std::begin(kAtmospherePackages), std::end(kAtmospherePackages), p)) continue;\n", "",
+     ["unit_inputs"]),
 ]
 
 if __name__ == "__main__":

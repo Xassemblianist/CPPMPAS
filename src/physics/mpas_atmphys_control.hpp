@@ -107,6 +107,10 @@ void check_physics_on_mesh(const PhysicsConfig& c, bool variable_resolution, rea
 // RRTMG's ozone climatology and of an unordered OZONE_PLEV.TBL (pin, nOznLevels values; nullptr: not read), and the
 // GPU build's convective diagnostics past 255 levels: asked before a run starts (mpas_atmphys_levels.cpp)
 void check_physics_levels(const PhysicsConfig& c, int nVertLevels, int nOznLevels, const real* pin, bool gpu);
+// The column heights where the drivers read outside their arrays in MPAS (refused before the run): max_bottom_dz, the
+// largest lowest-layer thickness zgrid(2) - zgrid(1), and min_h_ktem2, the smallest height of interface
+// nVertLevels - 2 above the ground, over every rank's owned cells
+void check_physics_column_heights(const PhysicsConfig& c, double max_bottom_dz, double min_h_ktem2);
 // RRTMG LW's per-column layer count (module_ra_rrtmg.cpp lw_nlayers: kte + max(nint(p8w_top / 400), 1) <= 128):
 // refused before the run when the initial state's top interface pressure (MPAS_to_physics, PI:494-506) gives a column
 // more than 128 layers: the first radiation call would stop (MPAS allocates the column, the port's arrays hold 128)

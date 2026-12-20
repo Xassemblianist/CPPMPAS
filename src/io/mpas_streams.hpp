@@ -43,6 +43,18 @@ long long interval_seconds(const std::string& s);
 
 // mpas_expand_string for $Y $M $D $h $m $s; stamp is "YYYY-MM-DD_hh:mm:ss".
 std::string expand_filename(const std::string& filename_template, const std::string& stamp);
+// the path of an input stream's file: MPAS opens the expanded filename_template as given, relative to the run
+// directory or absolute (mpas_stream_manager.F:3697-3714, MPAS_createStream); CPPMPAS's run directory for an input
+// stream is dir (the streams file's directory or the --*-dir option), so an absolute name is used as it is
+std::string stream_file_path(const std::string& dir, const std::string& name);
+// the file name of a stream read from one file (filename_interval 'none': 'surface', the UGWP streams): MPAS expands
+// the template all the same (mpas_stream_manager.F:3695-3699, mpas_expand_string: trailing blanks dropped) and opens
+// the trimmed name; a $-token (a name that changes with the read time) is refused
+std::string untimed_file_name(const std::string& tmpl);
+// the package names MPAS-Atmosphere's Registry defines (a stream's other package names are ignored, as MPAS does)
+std::vector<std::string> atmosphere_packages();
+// an attribute value of a streams file as ezxml decodes it (references, line ends, blanks; mpas_streams.cpp)
+std::string ezxml_decode_attribute(std::string value);
 
 struct OutputStream {
   StreamSpec spec;

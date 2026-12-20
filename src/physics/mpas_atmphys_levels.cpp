@@ -67,9 +67,42 @@ void check_physics_levels(const PhysicsConfig& c, int nVertLevels, int nOznLevel
           no("rrtmg_lw with config_o3climatology and OZONE_PLEV.TBL's pressures not ordered (vinterp_ozn's "
              "multi-column search in the o3vmr diagnostic)");
   }
+  // CAM's radozn (module_ra_cam.F:7825-7866) searches the interval of every column from the smallest kupper of the
+  // columns and stops when each has one (kount = ncol); cam/cam_rad.cpp Column::radozn searches each column from its
+  // own kupper, which is the same interval for non-decreasing OZONE_PLEV.TBL pressures only (pin, read by
+  // camradinit's init_o3climatology before the run)
+  const bool cam = c.config_radt_lw_scheme == "cam_lw" || c.config_radt_sw_scheme == "cam_sw";
+  if (cam && pin)
+    for (int k = 1; k < nOznLevels; ++k)
+      if (pin[k] < pin[k - 1])
+        no("CAM radiation with OZONE_PLEV.TBL's pressures not ordered (radozn's multi-column search)");
   // the convective diagnostics' device loops (mpas_convective_diagnostics.cpp, GPU build): at most 256 layer
   // interfaces
   if (gpu && kte + 1 > 256) no("the GPU build with nVertLevels = " + std::to_string(kte) + " (more than 255)");
+}
+
+void check_physics_column_heights(const PhysicsConfig& c, double max_bottom_dz, double min_h_ktem2) {
+  auto no = [](const std::string& what) {
+    throw Error("physics: " + what + " has no verified port (refused before the run; MPAS reads outside its arrays)");
+  };
+  // New Tiedtke's downdraft detrainment (cu_ntiedtke.F90:2616-2621): itopde is set only at a level within 60 hPa of
+  // the surface and is undefined otherwise (read at :2643-2648). A lowest layer below 300 m is thinner than 60 hPa
+  // (60 hPa in 300 m needs an air density above 2 kg/m3)
+  if (c.config_convection_scheme == "cu_ntiedtke" && max_bottom_dz >= 300.0)
+    no("config_convection_scheme = 'cu_ntiedtke' with a lowest layer 300 m or thicker (" +
+       std::to_string(max_bottom_dz) + " m: itopde of the downdraft, cu_ntiedtke.F90:2616-2648, may be undefined)");
+  // Kain-Fritsch's KLCL = 1 (module_cu_kfeta.F:646-668, 716-730: the LCL at or below the lowest level reads Z0(0)) needs
+  // a lowest layer thicker than DPMIN = 50 hPa: 250 m or more at an air density of 2 kg/m3 at most; the column kernel
+  // stops there (physics/cu_kf.hpp), refused here before the run
+  if (c.config_convection_scheme == "cu_kain_fritsch" && max_bottom_dz >= 250.0)
+    no("config_convection_scheme = 'cu_kain_fritsch' with a lowest layer 250 m or thicker (" +
+       std::to_string(max_bottom_dz) + " m: KLCL = 1, module_cu_kfeta.F:646-730)");
+  // YSU's get_pblh (bl_ysu.F90:1625-1686): kthv and ktke are levels with zw1d <= 500 m; the searches start one above
+  // them and stop at the exit safeguard k = kte-1, which a start at or above kte-1 never meets (they then read past
+  // the column). Reached only when interface kte-2 is at most 500 m above the ground; the margin covers zq's rounding
+  if (c.config_pbl_scheme == "bl_ysu" && min_h_ktem2 <= 500.0 * (1.0 + 1.e-6))
+    no("config_pbl_scheme = 'bl_ysu' with interface nVertLevels-2 at most 500 m above the ground (" +
+       std::to_string(min_h_ktem2) + " m: get_pblh's searches pass its exit safeguard, bl_ysu.F90:1625-1686)");
 }
 
 void check_rrtmg_lw_layers(const PhysicsConfig& c, int max_lw_layers) {

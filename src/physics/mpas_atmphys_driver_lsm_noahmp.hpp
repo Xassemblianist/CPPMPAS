@@ -39,6 +39,7 @@
 // it, so iri_urban keeps the module variable's 0. The option is accepted with the Registry defaults of the
 // config_noahmp_iopt_* options only (RGURB, mpas842-dbl-rgurb-001).
 #include <string>
+#include <vector>
 
 #include "core/field.hpp"
 #include "core/precision.hpp"
@@ -106,6 +107,18 @@ struct NoahmpIoState {
   KernelCopy<noahmp::NoahmpTables> tables_k;
   KernelCopy<NoahmpPools> pools_k;
 };
+
+// NoahmpTable.TBL as NoahmpReadTableMod.F90's namelist reads take it (read(15, noahmp_*_parameters), :95-98, 788-833;
+// gfortran 14.2.0's namelist input), for CPPWRF's shared table reader (noahmp/noahmp_tables.cpp, unchanged): the
+// file itself when the reader takes it the same way, else the groups written out with one 'NAME = values' record per
+// name: values [r*]c spelled for strtod (physics/fortran_list_read.hpp), null values and later assignments merged as
+// gfortran assigns them (a later assignment overrides the elements it gives), MPAS's INTEGER variables in integer
+// form only, NROOT (REAL, used truncated) as its truncation. Refused: subscripted or component names, a null element
+// that no assignment sets, Inf / NaN, \v / \f and the forms gfortran rejects. Empty for a missing file
+std::string noahmp_table_as_read(const std::string& path);
+// the INTEGER namelist variables of NoahmpReadTableMod.F90 the check above uses (upper case; unit_inputs pins them
+// against the MPAS source)
+std::vector<std::string> noahmp_integer_keys();
 
 // mpas_atmphys_lsm_noahmpinit.F:33-104 (init_lsm_noahmp). mminlu: the land-use data set; table_dir holds
 // NoahmpTable.TBL; dt the clock's time step.

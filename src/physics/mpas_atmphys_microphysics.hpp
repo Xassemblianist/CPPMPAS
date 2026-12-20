@@ -110,6 +110,16 @@ bool init_thompson_aerosols_forMPAS(int nCellsSolve, int nVertLevels, FView<cons
                                     int index_nifa, int index_nwfa, FView<real> nwfa2d, FView<real> nifa2d,
                                     std::vector<std::string>& log);
 
+// A restart cannot tell the GOCART aerosols of the init from MPAS's profiles (init_thompson_aerosols_forMPAS returns at
+// do_restart, IM:140-142), but nwfa2d, which the run never changes, keeps the lowest level's nwfa of the cold start
+// (IM:239-247: nwfa(1) * 0.000196 * airmass * 0.5e-10). With MPAS's profile, nwfa(1) is a function of the mesh alone
+// (zgrid), so nwfa2d over the same expression with the checkpoint's airmass is the ratio of the cold start's airmass
+// to the checkpoint's, which stays near 1 (the lowest level's density). Returns that ratio's minimum and maximum over
+// cells 1..nCellsSolve of every rank (the profile in double; it only has to tell a profile from a climatology).
+void aerosol_emission_profile_ratio(int nCellsSolve, FView<const real> zgrid, FView<const real> zz,
+                                    FView<const real> areaCell, FView<const real> rho_zz, FView<const real> nwfa2d,
+                                    double& ratio_min, double& ratio_max);
+
 // DRV:317-500 for mp_wsm6 on cells its..ite. params: module_mp_wsm6::mpas_wsm6_params() (init_microphysics).
 void driver_microphysics_wsm6(const wsm6::Wsm6Params<real>& params, MicrophysicsPools& m, int its, int ite);
 

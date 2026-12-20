@@ -18,6 +18,7 @@
 #include "core/libm.hpp"
 #include "core/column_work.hpp"
 #include "core/minmax.hpp"
+#include "physics/fortran_list_read.hpp"
 #include "physics/mp_thompson_cldfra3.hpp"
 #include "physics/mpas_atmphys_constants.hpp"
 #include "physics/ra_rrtmg_sw_aerosols.hpp"
@@ -67,26 +68,33 @@ void check_microp(const RadiationPools& m) {
     throw Error("config_microp_re = true: the radiation has no re_cloud / re_ice / re_snow");
 }
 
-// list-directed READ of one real per record (gfortran's list-directed real input is correctly rounded: strtod for a
-// real(8), strtof for a real(4) in MPAS single, one rounding)
-real read_real(std::ifstream& f, const std::string& name) {
+}  // namespace
+
+// list-directed READ of one real per record (OZ:107-109, 119-122, 134-143: read(10,*) of one item): blank records are
+// skipped (list-directed input reads on), the first item is [r*]c as gfortran reads it (physics/fortran_list_read.hpp
+// list_directed_real_text: D / Q exponents, a sign for the exponent letter, a repeat count whose first copy is the
+// item) and the rest of the record is not read. strtod (strtof in MPAS single) of the rewritten constant is gfortran's
+// value, one rounding. A null value (',', 'r*') would leave the item unchanged and a slash ends the READ without a
+// value: both refused, with Inf / NaN (unverified table values), and hexadecimal constants, \v / \f and text, which
+// gfortran's read rejects
+real read_list_real_record(std::istream& f, const std::string& name) {
   std::string line;
   while (std::getline(f, line)) {
-    const char* s = line.c_str();
-    char* end = nullptr;
-    errno = 0;
-#if defined(CPPMPAS_SINGLE_PRECISION)
-    const real x = std::strtof(s, &end);
-#else
-    const double x = std::strtod(s, &end);
-#endif
-    if (end == s) continue;  // a blank record: list-directed input reads on
+    const std::size_t b = line.find_first_not_of(" \t\r");
+    if (b == std::string::npos) continue;  // a blank record
+    const std::size_t e = line.find_first_of(" \t\r,/", b);
+    const std::string item = line.substr(b, e == std::string::npos ? std::string::npos : e - b);
+    std::string text;
+    long repeat = 1;
+    real x = 0;
+    if (item.empty() || !list_directed_real_text(item, text, repeat) || !c_strtoreal_whole(text, x))
+      throw Error("init_o3climatology: " + name + ": the record '" + line +
+                  "' does not start with a finite real value (a null value, a slash, Inf / NaN, \\v, \\f or text "
+                  "has no verified port)");
     return x;
   }
   throw Error("init_o3climatology: " + name + " ends early");
 }
-
-}  // namespace
 
 void init_radiation_rrtmg(const std::string& lw_tables_bin, const std::string& sw_tables_bin, RrtmgTables& t) {
   t.lw_store.resize(0);  // value-initialised in place (the table structs are large)
@@ -95,6 +103,21 @@ void init_radiation_rrtmg(const std::string& lw_tables_bin, const std::string& s
   t.sw_store.resize(1);
   t.k_store.resize(0);
   t.k_store.resize(1);
+#if defined(CPPMPAS_SINGLE_PRECISION)
+  // MPAS single builds RRTMG's tables from RRTMG_LW_DATA / RRTMG_SW_DATA in single precision (module_ra_rrtmg_lw.F:
+  // 8071-8075, module_ra_rrtmg_sw.F:4766-4771); CPPWRF's _r4.bin images hold exactly those. The shared reader
+  // (rrtmg/table_dump.hpp) also takes a real*8 image and narrows it, which is not MPAS single's table: only a file of
+  // the real*4 image's size is accepted
+  const auto check_r4 = [](const std::string& path, std::size_t bytes, const char* which) {
+    std::ifstream f(path, std::ios::binary | std::ios::ate);
+    if (f && static_cast<std::size_t>(f.tellg()) != bytes)
+      throw Error(std::string("init_radiation_") + which + ": " + path + " has " + std::to_string(f.tellg()) +
+                  " bytes, not the " + std::to_string(bytes) + " of the real*4 table image (a real*8 image narrowed "
+                  "after the read is not MPAS single's table; no verified port)");
+  };
+  check_r4(lw_tables_bin, sizeof(rrtmg::RrtmgLwTables), "lw");
+  check_r4(sw_tables_bin, sizeof(rrtmg::RrtmgSwTables), "sw");
+#endif
   if (!rrtmg::load_rrtmg_lw_tables(lw_tables_bin, t.lw_store[0]))
     throw Error("init_radiation_lw: cannot read the RRTMG LW tables " + lw_tables_bin);
   if (!rrtmg::load_rrtmg_sw_tables(sw_tables_bin, t.sw_store[0]))
@@ -155,12 +178,12 @@ void init_o3climatology(const std::string& dir, RadiationPools& m, int nCells) {
   };
   {
     std::ifstream f = open("OZONE_PLEV.TBL");
-    for (int k = 1; k <= levsiz; ++k) m.pin(k) = read_real(f, "OZONE_PLEV.TBL");  // OZ:107-109
+    for (int k = 1; k <= levsiz; ++k) m.pin(k) = read_list_real_record(f, "OZONE_PLEV.TBL");  // OZ:107-109
   }
   FStorage<real> lat_s(latsiz);
   {
     std::ifstream f = open("OZONE_LAT.TBL");
-    for (int j = 1; j <= latsiz; ++j) lat_s[std::size_t(j - 1)] = read_real(f, "OZONE_LAT.TBL");  // OZ:119-122
+    for (int j = 1; j <= latsiz; ++j) lat_s[std::size_t(j - 1)] = read_list_real_record(f, "OZONE_LAT.TBL");  // OZ:119-122
   }
   // ozmixin(lonsiz, levsiz, latsiz, num_months) (OZ:134-143)
   FStorage<real> ozmixin(static_cast<std::size_t>(lonsiz) * levsiz * latsiz * num_months);
@@ -170,7 +193,7 @@ void init_o3climatology(const std::string& dir, RadiationPools& m, int nCells) {
     for (int mm = 1; mm <= num_months; ++mm)
       for (int j = 1; j <= latsiz; ++j)
         for (int k = 1; k <= levsiz; ++k)
-          for (int i = 1; i <= lonsiz; ++i) OZI(i, k, j, mm) = read_real(f, "OZONE_DAT.TBL");
+          for (int i = 1; i <= lonsiz; ++i) OZI(i, k, j, mm) = read_list_real_record(f, "OZONE_DAT.TBL");
   }
   const real* const lat_ozone = lat_s.data();  // lat_ozone(j) at [j - 1]
   const FView<const real> latCell = m.latCell;
@@ -858,7 +881,11 @@ void write_radiation_dump(const std::string& path, real xtime_s, const Radiation
     reals("ozmixm_nm", om);
     reals("ozmixm_np", op);
   }
-  auto parr = [&](const char* name, const PArray& a) { rec(name, 0, a.data(), std::int64_t(a.a.size()), 8); };
+  auto parr = [&](const char* name, const PArray& a) {  // as doubles, like every other real record (FP32: widened)
+    std::vector<double> x(a.a.size());
+    for (std::size_t n = 0; n < x.size(); ++n) x[n] = a.a[n];
+    reals(name, x);
+  };
   parr("@pres_hyd_p", v.pres_hyd_p); parr("@pres2_hyd_p", v.pres2_hyd_p); parr("@pi_p", v.pi_p);
   parr("@t_p", v.t_p); parr("@t2_p", v.t2_p); parr("@dz_p", v.dz_p); parr("@pres_p", v.pres_p);
   parr("@qv_p", v.qv_p); parr("@qc_p", v.qc_p); parr("@qi_p", v.qi_p); parr("@qs_p", v.qs_p);
