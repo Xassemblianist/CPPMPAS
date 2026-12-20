@@ -227,3 +227,6 @@ mpas842-sgl-rgsstye-001	mpas842-sgl-rgsstye-001.tar.zst	0c6ccbfcea017e93dae1fede
 mpas842-dbl-rgcpye-001	mpas842-dbl-rgcpye-001.tar.zst	a41b7be8858119021f2f542eada21d494dfd18c5091affd0b0f0258359ffb48e	2852508757	parts:mpas842-dbl-rgcpye-001
 mpas842-dbl-rgcpnmpye-001	mpas842-dbl-rgcpnmpye-001.tar.zst	33d3aececb538bce713495890bc3d38e2dad122e311019d92e79c725818395c6	2854304771	parts:mpas842-dbl-rgcpnmpye-001
 mpas842-dbl-rgsstye-001	mpas842-dbl-rgsstye-001.tar.zst	117ba6e4573e8df658b76a1b7b850ee1c8e25e8c8e3f1cce08dc266659445f1d	2668624785	parts:mpas842-dbl-rgsstye-001
+mpas842-dbl-rgsus-001	mpas842-dbl-rgsus-001.tar.zst	27bee1dd79b32f39a4515913534e14871fa0eade0b326d4451b46da68be4c61f	3542300672	parts:mpas842-dbl-rgsus-001
+mpas842-dbl-rgsusd-001	mpas842-dbl-rgsusd-001.tar.zst	ce757ba0d619c289030602e2b89d005635ff974bc6aa7c796c9301d823b92c19	3543427441	parts:mpas842-dbl-rgsusd-001
+mpas842-dbl-rgcpsusd-001	mpas842-dbl-rgcpsusd-001.tar.zst	d166bbc71816d581bdd5704aa3a20b93aba434803f829978cbb772324f3430d7	3893251065	parts:mpas842-dbl-rgcpsusd-001
