@@ -371,6 +371,9 @@ int run(int argc, char** argv) {
     std::optional<timers::Scope> t_total(std::in_place, "total time");
     std::optional<timers::Scope> t_init(std::in_place, "initialize");
     a.init = true;
+    // several ranks: the namelist MPAS reads on rank 0 and broadcasts must be the same on every rank before any rank
+    // reads it (par::check_same_on_ranks; the other such inputs once the partition file is known)
+    if (par::size() > 1) par::check_same_on_ranks(a.namelist, "the namelist " + a.namelist);
     InitConfig cfg = read_init_config(a.namelist);
     // config_start_time = 'file' reads restart_timestamp in MPAS's run directory (mpas_atm_core.F:329-334): by
     // default the namelist's directory, or the file --restart-timestamp names
@@ -418,7 +421,6 @@ int run(int argc, char** argv) {
                     want_name + " (config_block_decomp_file_prefix + N)");
       par::set_partition_file(a.partition);
       // the inputs MPAS reads on rank 0 and broadcasts: the same on every rank (par::check_same_on_ranks)
-      par::check_same_on_ranks(a.namelist, "the namelist " + a.namelist);
       par::check_same_on_ranks(a.partition, "the partition file " + a.partition);
       for (const std::string* sp : {&a.streams, &a.lbc_streams, &a.sfc_streams, &a.iau_streams, &a.ugwp_streams})
         if (!sp->empty()) par::check_same_on_ranks(*sp, "the streams file " + *sp);
@@ -543,7 +545,7 @@ int run(int argc, char** argv) {
             if (x.name == name) {
               if (x.filename_template.empty() || x.filename_template.find('$') != std::string::npos)
                 throw Error(std::string("run: the ") + name + " stream's filename_template has no verified port");
-              return stream_file_path(dir.empty() ? sdir : dir, x.filename_template);
+              return stream_file_path(dir.empty() ? sdir : dir, untimed_file_name(x.filename_template));
             }
           throw Error(std::string("run: ") + us + " has no " + name + " stream");
         };

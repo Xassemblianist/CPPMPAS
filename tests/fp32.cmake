@@ -87,6 +87,15 @@ target_link_libraries(test_mesh_scaling_tail_fp32 PRIVATE cppmpas_fp32)
 add_test(NAME unit_fp32_mesh_scaling_tail COMMAND test_mesh_scaling_tail_fp32)
 # the owned-cell tails (nCellsSolve % 4 per rank) and Kessler's mesh that the FP32 build accepts: exactly the rank
 # counts, tails and lateral-boundary runs of the single references (core_atmosphere/atm_dycore.hpp)
+# unit_inputs against the FP32 library (real = float: strtof's values, the GOCART check's float hgt at 2500 m)
+add_executable(test_fp32_inputs test_inputs.cpp)
+target_link_libraries(test_fp32_inputs PRIVATE cppmpas_fp32)
+if(CPPMPAS_MPAS_SRC)
+  add_test(NAME unit_fp32_inputs COMMAND test_fp32_inputs ${W} ${CPPMPAS_MPAS_SRC})
+else()
+  add_test(NAME unit_fp32_inputs COMMAND test_fp32_inputs ${W})
+endif()
+set_tests_properties(unit_fp32_inputs PROPERTIES FIXTURES_REQUIRED work_dir)
 add_executable(test_fp32_owned_cells test_fp32_owned_cells.cpp)
 target_link_libraries(test_fp32_owned_cells PRIVATE cppmpas_fp32)
 add_test(NAME unit_fp32_owned_cells COMMAND test_fp32_owned_cells)
@@ -503,11 +512,12 @@ endforeach()
 # levels then ends in a scalar tail of 3, core_atmosphere/atm_dycore.cpp fp32_kessler_mesh_verified)
 add_test(NAME err_fp32_kessler_levels COMMAND ${ERR32}
   "mkdir -p '${W}' && rm -f '${W}/err_fp32_kessler_levels.nc' && '${Python3_EXECUTABLE}' -I '${T}/fp32_edit_init.py' '${INIT32_SC}' '${W}/err_fp32_kessler_levels.nc' levels 39 && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"Kessler (config_microp_scheme = 'mp_kessler') on a mesh without SC's owned cells % 4, nVertLevels (nCellsSolve 28080, nVertLevels 39, 1 rank\" '${EXE32}' run '${W}/err_fp32_kessler_levels.nc' '${W}/err_fp32_kessler_levels' --namelist '${REF32_SC}/steps/namelist.atmosphere' --scalars qv,qc,qr --steps 1")
-# New Tiedtke's 15 km with the drivers' float dx_p (tools/cppmpas.cpp run, phys::check_physics_on_mesh): RG's init with
-# meshDensity 65576.9609 in its first cell (a vector lane of driver_convection) and config_len_disp = 240037.5, where
-# the 4-lane powf gives dx 14999.999 and the scalar powf, like the double pow rounded to float, 15000.001
+# New Tiedtke's 15 km with the drivers' float dx_p (tools/cppmpas.cpp run, phys::check_physics_on_mesh, whose margin
+# refuses dx < 15000 * (1 + 1e-6) = 15000.015): RG's init with meshDensity 65576.9609 in its first cell (a vector lane
+# of driver_convection) and config_len_disp = 240037.734, where the 4-lane powf gives dx 15000.0137 (inside the
+# margin) and the scalar powf, like the double pow rounded to float, 15000.0156 (outside it): only the lane refuses
 add_test(NAME err_fp32_min_dx_lane COMMAND ${ERR32}
-  "d='${W}/err_fp32_min_dx_lane' && rm -rf \"$d\" && mkdir -p \"$d/out\" && '${Python3_EXECUTABLE}' -I '${T}/fp32_edit_init.py' '${INIT32_RG}' \"$d/init.nc\" set meshDensity 65576.9609 && ${EDIT_NML_S} '${REF32_RG}/steps/namelist.atmosphere' \"$d/namelist.atmosphere\" nhyd_model config_len_disp 240037.5 && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"physics: config_convection_scheme = 'cu_ntiedtke' with a cell whose dx (config_len_disp / meshDensity**0.25) is below 15 km\" '${EXE32}' run \"$d/init.nc\" \"$d/out\" --namelist \"$d/namelist.atmosphere\" ${RG32_ARGS} && entries=$(ls -A \"$d/out\") && test -z \"$entries\"")
+  "d='${W}/err_fp32_min_dx_lane' && rm -rf \"$d\" && mkdir -p \"$d/out\" && '${Python3_EXECUTABLE}' -I '${T}/fp32_edit_init.py' '${INIT32_RG}' \"$d/init.nc\" set meshDensity 65576.9609 && ${EDIT_NML_S} '${REF32_RG}/steps/namelist.atmosphere' \"$d/namelist.atmosphere\" nhyd_model config_len_disp 240037.734 && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"physics: config_convection_scheme = 'cu_ntiedtke' with a cell whose dx (config_len_disp / meshDensity**0.25) is below 15 km\" '${EXE32}' run \"$d/init.nc\" \"$d/out\" --namelist \"$d/namelist.atmosphere\" ${RG32_ARGS} && entries=$(ls -A \"$d/out\") && test -z \"$entries\"")
 # New Tiedtke's 15 km margin (phys::check_physics_on_mesh, 1e-6 of 15 km): RG's uniform init with config_len_disp =
 # 15000.0078125 (8 float steps above 15 km), within the margin
 add_test(NAME err_fp32_min_dx_margin COMMAND ${ERR32}
@@ -541,13 +551,16 @@ add_test(NAME err_fp32_gocart_restart COMMAND ${ERR32}
 # init_radiation_rrtmg)
 add_test(NAME err_fp32_rrtmg_r8_as_r4 COMMAND ${ERR32}
   "d='${W}/err_fp32_rrtmg_r8_as_r4' && rm -rf \"$d\" && mkdir -p \"$d/out\" \"$d/rrtmg\" && ln -s '${CPPMPAS_CPPWRF_RRTMG}/rrtmg_lw_tables.bin' \"$d/rrtmg/rrtmg_lw_tables_r4.bin\" && ln -s '${CPPMPAS_CPPWRF_RRTMG}/rrtmg_sw_tables_r4.bin' \"$d/rrtmg/rrtmg_sw_tables_r4.bin\" && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"bytes, not the\" '${EXE32}' run '${INIT32_RG}' \"$d/out\" --namelist '${REF32_RG}/steps/namelist.atmosphere' --scalars qv,qc,qr,qi,qs,qg --steps 1 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg \"$d/rrtmg\"")
+# the same with the SW image (rrtmg_sw_tables.bin as rrtmg_sw_tables_r4.bin, the LW image the real*4 one)
+add_test(NAME err_fp32_rrtmg_sw_r8_as_r4 COMMAND ${ERR32}
+  "d='${W}/err_fp32_rrtmg_sw_r8_as_r4' && rm -rf \"$d\" && mkdir -p \"$d/out\" \"$d/rrtmg\" && ln -s '${CPPMPAS_CPPWRF_RRTMG}/rrtmg_lw_tables_r4.bin' \"$d/rrtmg/rrtmg_lw_tables_r4.bin\" && ln -s '${CPPMPAS_CPPWRF_RRTMG}/rrtmg_sw_tables.bin' \"$d/rrtmg/rrtmg_sw_tables_r4.bin\" && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"init_radiation_sw: \" '${EXE32}' run '${INIT32_RG}' \"$d/out\" --namelist '${REF32_RG}/steps/namelist.atmosphere' --scalars qv,qc,qr,qi,qs,qg --steps 1 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg \"$d/rrtmg\"")
 # the radiation-replay dump of the FP32 build (CPPMPAS_RADIATION_DUMP, RG's single-precision steps for one step): every
 # real record holds the build's floats widened to doubles (tests/check_radiation_dump.py), the physics arrays (@...)
 # included
 add_test(NAME fp32_radiation_dump_RG COMMAND ${ERR32}
   "d='${W}/fp32_radiation_dump_RG' && rm -rf \"$d\" && mkdir -p \"$d/run\" && CPPMPAS_RADIATION_DUMP=\"$d\" '${EXE32}' run '${INIT32_RG}' \"$d/run\" --namelist '${REF32_RG}/steps/namelist.atmosphere' --scalars qv,qc,qr,qi,qs,qg --steps 1 --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' && '${Python3_EXECUTABLE}' -I '${T}/check_radiation_dump.py' \"$d/radiation.0.bin\" @pres_p @t_p @qv_p @dz_p glw")
 set_tests_properties(err_fp32_len_disp err_fp32_gocart err_fp32_restart_fp64 err_fp32_gocart_restart
-  err_fp32_rrtmg_r8_as_r4 fp32_radiation_dump_RG PROPERTIES FIXTURES_REQUIRED inputs)
+  err_fp32_rrtmg_r8_as_r4 err_fp32_rrtmg_sw_r8_as_r4 fp32_radiation_dump_RG PROPERTIES FIXTURES_REQUIRED inputs)
 # a variable-resolution limited-area run: RGL's init with one cell of meshDensity 0.5 and RGL's steps namelist
 # (mesoscale_reference, config_apply_lbcs = true): the relaxation zones with meshScalingRegional* other than 1. With
 # config_h_ScaleWithMesh = false: with it true (MPAS's default, RGL's namelist) the refusal of both builds,

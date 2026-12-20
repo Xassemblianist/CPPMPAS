@@ -75,7 +75,8 @@ void check_microp(const RadiationPools& m) {
 // list_directed_real_text: D / Q exponents, a sign for the exponent letter, a repeat count whose first copy is the
 // item) and the rest of the record is not read. strtod (strtof in MPAS single) of the rewritten constant is gfortran's
 // value, one rounding. A null value (',', 'r*') would leave the item unchanged and a slash ends the READ without a
-// value: both refused, with hexadecimal constants and text, which gfortran's read rejects
+// value: both refused, with Inf / NaN (unverified table values), and hexadecimal constants, \v / \f and text, which
+// gfortran's read rejects
 real read_list_real_record(std::istream& f, const std::string& name) {
   std::string line;
   while (std::getline(f, line)) {
@@ -85,18 +86,11 @@ real read_list_real_record(std::istream& f, const std::string& name) {
     const std::string item = line.substr(b, e == std::string::npos ? std::string::npos : e - b);
     std::string text;
     long repeat = 1;
-    char* end = nullptr;
     real x = 0;
-    if (!item.empty() && list_directed_real_text(item, text, repeat)) {
-#if defined(CPPMPAS_SINGLE_PRECISION)
-      x = std::strtof(text.c_str(), &end);
-#else
-      x = std::strtod(text.c_str(), &end);
-#endif
-    }
-    if (end == nullptr || end == text.c_str() || *end != '\0')
+    if (item.empty() || !list_directed_real_text(item, text, repeat) || !c_strtoreal_whole(text, x))
       throw Error("init_o3climatology: " + name + ": the record '" + line +
-                  "' does not start with a real value (a null value, a slash or text has no verified port)");
+                  "' does not start with a finite real value (a null value, a slash, Inf / NaN, \\v, \\f or text "
+                  "has no verified port)");
     return x;
   }
   throw Error("init_o3climatology: " + name + " ends early");

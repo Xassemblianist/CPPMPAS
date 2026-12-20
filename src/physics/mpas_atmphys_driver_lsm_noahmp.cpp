@@ -11,6 +11,11 @@
 #include <filesystem>
 #include <fstream>
 #include <sstream>
+#include <map>
+#include <optional>
+#include <set>
+#include <vector>
+#include <iterator>
 #include <string>
 
 #include "core/column_work.hpp"
@@ -137,99 +142,240 @@ const nm::NoahmpTables* noahmp_tables_ptr(const NoahmpIoState& io) {
 // ---------------------------------------------------------------------------------------------------------------
 // LI:33-104 init_lsm_noahmp, with LI:107-216 (dimensions, namelist), NoahmpIOVarInitDefault, NoahmpReadTable and
 // LI:219-544 noahmp_init
+namespace {
+
+// NoahmpReadTableMod.F90's INTEGER namelist variables (:46-47, 85, 125, 131-132, 172-173), upper case: gfortran's
+// integer read takes [sign]digits only (a real form such as 4.0 or 1.2D+2 is a read error, MPAS stops)
+const char* const kNoahmpIntegerKeys[] = {
+    "NVEG",  "ISURBAN", "ISWATER", "ISBARREN", "ISICE",  "ISCROP", "EBLFOREST", "NATURAL",     "URBTYPE_BEG",
+    "LCZ_1", "LCZ_2",   "LCZ_3",   "LCZ_4",    "LCZ_5",  "LCZ_6",  "LCZ_7",     "LCZ_8",       "LCZ_9",
+    "LCZ_10", "LCZ_11", "SLCATS",  "IRR_HAR",  "DEFAULT_CROP", "PLTDAY", "HSDAY", "NSOILTYPE", "DRAIN_LAYER_OPT",
+    "TD_DEPTH"};
+
+std::string upper(std::string x) {
+  for (auto& c : x) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+  return x;
+}
+
+// a record of the shared reader's own form (noahmp_tables.cpp parse_table_file): '&group' or '/' alone, or at most one
+// 'NAME =' followed by values, with no '/' among them (comments already removed)
+bool reader_form(const std::string& rec) {
+  const std::size_t b = rec.find_first_not_of(" \t\r");
+  if (b == std::string::npos) return true;
+  const std::size_t e = rec.find_last_not_of(" \t\r");
+  const std::string w = rec.substr(b, e + 1 - b);
+  if (w[0] == '&') return w.find_first_of(" \t,=/") == std::string::npos;
+  if (w == "/") return true;
+  int eq = 0;
+  for (std::size_t i = 0; i < w.size(); ++i) {
+    if (w[i] == '"' || w[i] == '\'') {
+      i = w.find(w[i], i + 1);
+      if (i == std::string::npos) return false;
+    } else if (w[i] == '=') {
+      ++eq;
+    } else if (w[i] == '/') {
+      return false;
+    }
+  }
+  return eq <= 1;
+}
+
+}  // namespace
+
+std::vector<std::string> noahmp_integer_keys() {
+  return std::vector<std::string>(std::begin(kNoahmpIntegerKeys), std::end(kNoahmpIntegerKeys));
+}
+
 std::string noahmp_table_as_read(const std::string& path) {
   std::ifstream in(path);
   if (!in) return std::string();  // a missing table: read_noahmp_tables refuses it
-  std::string line, out;
-  int n = 0;
-  bool in_group = false;
+  std::stringstream raw;
+  raw << in.rdbuf();
+  std::string orig = raw.str();
+  if (!orig.empty() && orig.back() != '\n') orig += '\n';
+  int n = 0;  // the record (line) being read
   auto no = [&](const std::string& why) {
     throw Error("init_lsm_noahmp: " + path + " line " + std::to_string(n) + ": " + why +
-                " has no verified port (CPPWRF's table reader would not read it as the Fortran namelist read does)");
+                " has no verified port (the Fortran namelist read of NoahmpReadTableMod.F90 differs or stops)");
   };
-  while (std::getline(in, line)) {
-    ++n;
-    // the comment after '!' outside quotes (the reader's own rule), then the record's items
-    std::string rec;
-    char q = 0;
-    std::size_t cut = line.size();
-    for (std::size_t i = 0; i < line.size(); ++i) {
-      const char c = line[i];
-      if (q) {
-        if (c == q) q = 0;
-      } else if (c == '"' || c == '\'') {
-        q = c;
-      } else if (c == '!') {
-        cut = i;
-        break;
+  // the records without their comments ('!' outside quotes, the reader's rule), joined by '\n'
+  std::string text;
+  std::vector<int> rec_of;  // the record of each character of text
+  bool rewrite = false;
+  {
+    std::istringstream ls(orig);
+    std::string line;
+    bool in_group = false;
+    while (std::getline(ls, line)) {
+      ++n;
+      char q = 0;
+      std::size_t cut = line.size();
+      for (std::size_t i = 0; i < line.size(); ++i) {
+        const char c = line[i];
+        if (q) {
+          if (c == q) q = 0;
+        } else if (c == '"' || c == '\'') {
+          q = c;
+        } else if (c == '!') {
+          cut = i;
+          break;
+        }
       }
+      if (q) no("an unterminated quoted value");
+      const std::string rec = line.substr(0, cut);
+      const std::size_t b = rec.find_first_not_of(" \t\r");
+      if (b != std::string::npos && rec[b] == '&') in_group = true;
+      if (in_group && !reader_form(rec)) rewrite = true;  // the reader would take this record differently
+      if (b != std::string::npos && rec.substr(b, rec.find_last_not_of(" \t\r") + 1 - b) == "/") in_group = false;
+      text += rec + "\n";
+      rec_of.insert(rec_of.end(), rec.size() + 1, n);
     }
-    if (q) no("an unterminated quoted value");
-    rec = line.substr(0, cut);
-    const std::size_t b = rec.find_first_not_of(" \t\r");
-    const std::string word =
-        b == std::string::npos ? std::string() : rec.substr(b, rec.find_last_not_of(" \t\r") + 1 - b);
-    if (!word.empty() && word[0] == '&') {
-      if (word.find_first_of(" \t,=") != std::string::npos) no("a group name followed by more on its record");
-      in_group = true;
-    } else if (word == "/") {
-      in_group = false;
-    }
-    if (word.empty() || word[0] == '&' || word == "/" || !in_group) {
-      out += line + "\n";  // blank and comment records, group starts and ends, records outside a group: as they are
+  }
+  // the groups as gfortran's namelist read assigns them (libgfortran io/list_read.c namelist_read, checked against
+  // gfortran 14.2.0): items separated by blanks or a comma; a comma right after '=' or after another comma is a null
+  // value (the element keeps its value, the next item goes to the next element); r* is r null values; r*c is r
+  // copies; a later assignment of a name overrides only the elements it gives
+  struct Group {
+    std::string name;
+    std::vector<std::string> order;
+    std::map<std::string, std::vector<std::optional<std::string>>> v;
+  };
+  std::vector<Group> groups;
+  Group* g = nullptr;
+  std::string cur;
+  std::size_t idx = 0;
+  char last = 0;  // '=', ',' or 'v' (a value) since the last name
+  const std::set<std::string> ints(std::begin(kNoahmpIntegerKeys), std::end(kNoahmpIntegerKeys));
+  auto put = [&](const std::string& val) {
+    auto& vec = g->v[cur];
+    if (vec.size() <= idx) vec.resize(idx + 1);
+    vec[idx++] = val;
+  };
+  for (std::size_t p = 0; p < text.size();) {
+    n = rec_of[p];
+    const char c = text[p];
+    if (!g) {  // outside a group: only a group start counts
+      if (c == '&') {
+        std::size_t e = p + 1;
+        while (e < text.size() && (std::isalnum(static_cast<unsigned char>(text[e])) || text[e] == '_')) ++e;
+        groups.push_back(Group{text.substr(p + 1, e - p - 1), {}, {}});
+        g = &groups.back();
+        cur.clear();
+        last = 0;
+        p = e;
+      } else {
+        ++p;
+      }
       continue;
     }
-    std::size_t eq = std::string::npos;
-    for (std::size_t i = b; i < rec.size(); ++i) {
-      if (rec[i] == '"' || rec[i] == '\'') {
-        i = rec.find(rec[i], i + 1);
-      } else if (rec[i] == '=') {
-        if (eq != std::string::npos) no("a second assignment on one record");
-        eq = i;
+    if (c == ' ' || c == '\t' || c == '\n' || c == '\r') {
+      ++p;
+      continue;
+    }
+    if (c == '\v' || c == '\f') no("a vertical tab or form feed (a read error in gfortran)");
+    if (c == '/') {  // the end of the group
+      g = nullptr;
+      ++p;
+      continue;
+    }
+    if (c == '&') no("a group start inside a group");
+    if (c == ',') {
+      if (cur.empty()) no("a value separator before the first name");
+      if (last == '=' || last == ',') {  // a null value
+        ++idx;
+        rewrite = true;
       }
+      last = ',';
+      ++p;
+      continue;
     }
-    std::string head, values = rec;
-    if (eq != std::string::npos) {
-      std::string name = rec.substr(b, eq - b);
-      while (!name.empty() && (name.back() == ' ' || name.back() == '\t')) name.pop_back();
-      static const char* const kNameChars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_";
-      if (name.empty() || !std::isalpha(static_cast<unsigned char>(name[0])) ||
-          name.find_first_not_of(kNameChars) != std::string::npos)
-        no("the name '" + name + "' (a subscript, a component or another form)");
-      head = rec.substr(0, eq + 1);
-      values = rec.substr(eq + 1);
+    std::string word;
+    bool quoted = false;
+    if (c == '"' || c == '\'') {
+      const std::size_t e = text.find(c, p + 1);
+      word = text.substr(p, e + 1 - p);
+      quoted = true;
+      p = e + 1;
+    } else {
+      std::size_t e = p;
+      while (e < text.size() && std::string(" \t\n\r,/=\"'\v\f").find(text[e]) == std::string::npos) ++e;
+      word = text.substr(p, e - p);
+      p = e;
     }
-    // the values, separated by blanks or commas; quoted ones are character values, kept as they are; every other one
-    // [r*]c as the namelist read takes it (physics/fortran_list_read.hpp list_directed_real_text), written out as the
-    // reader takes it: r copies of c spelled for strtod
-    std::string body;
-    bool changed = false;
-    for (std::size_t i = 0; i < values.size();) {
-      const char c = values[i];
-      if (c == ' ' || c == '\t' || c == ',' || c == '\r') {
-        ++i;
+    if (!quoted) {  // a name when '=' follows
+      std::size_t q = p;
+      while (q < text.size() && (text[q] == ' ' || text[q] == '\t' || text[q] == '\n' || text[q] == '\r')) ++q;
+      if (q < text.size() && text[q] == '=') {
+        static const char* const kNameChars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_";
+        if (word.empty() || !std::isalpha(static_cast<unsigned char>(word[0])) ||
+            word.find_first_not_of(kNameChars) != std::string::npos)
+          no("the name '" + word + "' (a subscript, a component or another form)");
+        cur = upper(word);
+        if (g->v.count(cur)) rewrite = true;  // a second assignment: merged below, the later values win
+        else g->order.push_back(cur);
+        g->v[cur];
+        idx = 0;
+        last = '=';
+        p = q + 1;
         continue;
       }
-      std::size_t j = i;
-      if (c == '"' || c == '\'') {
-        j = values.find(c, i + 1) + 1;
-        body += (body.empty() ? " " : ", ") + values.substr(i, j - i);
-        i = j;
-        continue;
-      }
-      while (j < values.size() && values[j] != ' ' && values[j] != '\t' && values[j] != ',' && values[j] != '\r') ++j;
-      const std::string tok = values.substr(i, j - i);
-      std::string text;
-      long repeat = 1;
-      char* end = nullptr;
-      if (list_directed_real_text(tok, text, repeat)) (void)std::strtod(text.c_str(), &end);
-      if (end == nullptr || end == text.c_str() || *end != '\0' || repeat > 100000) no("the value '" + tok + "'");
-      changed = changed || repeat != 1 || text != tok;
-      for (long r = 0; r < repeat; ++r) body += (body.empty() ? " " : ", ") + text;
-      i = j;
+      if (word.empty()) no("an '=' without a name");
     }
-    // a record whose values need no rewriting stays as it is
-    out += (changed ? head + body + (cut < line.size() ? " " + line.substr(cut) : std::string()) : line) + "\n";
+    if (cur.empty()) no("a value before the first name");
+    last = 'v';
+    if (quoted) {
+      put(word);
+      continue;
+    }
+    // r* alone: r null values
+    if (const std::size_t star = word.find('*'); star + 1 == word.size() && star > 0 &&
+                                                  word.find_first_not_of("0123456789") == star) {
+      const long r = std::strtol(word.c_str(), nullptr, 10);
+      if (r <= 0 || r > 100000) no("the value '" + word + "'");
+      idx += std::size_t(r);
+      rewrite = true;
+      continue;
+    }
+    std::string val;
+    long repeat = 1;
+    if (!list_directed_real_text(word, val, repeat) || repeat > 100000) no("the value '" + word + "'");
+    const std::string cpart = word.substr(word.find('*') == std::string::npos ? 0 : word.find('*') + 1);
+    if (ints.count(cur)) {
+      // an INTEGER: [sign]digits only
+      const std::size_t d0 = (cpart[0] == '+' || cpart[0] == '-') ? 1 : 0;
+      if (d0 == cpart.size() || cpart.find_first_not_of("0123456789", d0) != std::string::npos)
+        no("the value '" + word + "' of the INTEGER " + cur);
+      val = cpart;
+    } else {
+      real x = 0;
+      if (!c_strtoreal_whole(val, x)) no("the value '" + word + "'");
+      if (cur == "NROOT") {
+        // NROOT is REAL in MPAS (NoahmpReadTableMod.F90:55) and used only through an integer assignment, which
+        // truncates (WaterVarInTransferMod.F90:146 NumSoilLayerRoot = NROOT_TABLE(VegType)); the shared reader
+        // takes it with strtol: written as that integer
+        if (!(std::fabs(double(x)) < 2147483648.0)) no("the value '" + word + "' of NROOT");
+        val = std::to_string(static_cast<long>(std::trunc(double(x))));
+      }
+    }
+    if (repeat != 1 || val != word) rewrite = true;
+    for (long r = 0; r < repeat; ++r) put(val);
+  }
+  if (g) no("a group without its closing '/'");
+  if (!rewrite) return orig;  // the reader takes the file as it is
+  std::string out;
+  for (const auto& gr : groups) {
+    out += "&" + gr.name + "\n";
+    for (const auto& k : gr.order) {
+      const auto& vec = gr.v.at(k);
+      std::string line = " " + k + " =";
+      for (std::size_t i = 0; i < vec.size(); ++i) {
+        if (!vec[i])
+          no("a null value of " + k + " (element " + std::to_string(i + 1) + ") that no earlier assignment set");
+        line += (i ? ", " : " ") + *vec[i];
+      }
+      out += line + "\n";
+    }
+    out += "/\n";
   }
   return out;
 }

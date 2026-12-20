@@ -46,17 +46,22 @@ void fnv(std::uint64_t& h, const char* p, std::size_t n) {
     h *= 0x100000001b3ULL;
   }
 }
+// a file as its kind, its contents and its length (the length framing keeps file and name boundaries apart)
 void fnv_file(std::uint64_t& h, const std::filesystem::path& p) {
   std::ifstream f(p, std::ios::binary);
   if (!f) {
-    fnv(h, "\1unreadable", 11);
+    fnv(h, "U", 1);  // unreadable
     return;
   }
+  fnv(h, "F", 1);
   std::vector<char> buf(1 << 20);
+  std::uint64_t len = 0;
   while (f) {
     f.read(buf.data(), std::streamsize(buf.size()));
     fnv(h, buf.data(), std::size_t(f.gcount()));
+    len += std::uint64_t(f.gcount());
   }
+  fnv(h, reinterpret_cast<const char*>(&len), sizeof len);
 }
 }  // namespace
 
@@ -66,6 +71,7 @@ void check_same_on_ranks(const std::string& path, const std::string& what) {
   std::uint64_t h = 0xcbf29ce484222325ULL;
   std::error_code ec;
   if (fs::is_directory(path, ec)) {
+    fnv(h, "D", 1);
     std::vector<std::string> names;
     for (const auto& e : fs::directory_iterator(path, ec))
       if (e.is_regular_file(ec)) names.push_back(e.path().filename().string());
@@ -77,7 +83,7 @@ void check_same_on_ranks(const std::string& path, const std::string& what) {
   } else if (fs::is_regular_file(path, ec)) {
     fnv_file(h, path);
   } else {
-    fnv(h, "\2missing", 8);
+    fnv(h, "M", 1);  // missing
   }
   // the 64 bits in four 16-bit pieces, each the same on every rank when its minimum is its maximum
   bool same = true;

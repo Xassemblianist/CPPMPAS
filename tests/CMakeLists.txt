@@ -605,13 +605,13 @@ set(CPPMPAS_MPAS_SRC "" CACHE PATH "MPAS-Model v8.4.2 source tree")
 # input forms of a valid MPAS run that are read as MPAS reads them or refused before the run (tests/test_inputs.cpp:
 # inactive-package streams with diagnostic fields, OZONE_*.TBL and NoahmpTable.TBL records, inputs that differ between
 # the ranks, character namelist values with trailing blanks, filename templates and stream attributes, lbc_in xtime,
-# time intervals); the stock NoahmpTable.TBL of the MPAS source when it is given
+# time intervals); the stock NoahmpTable.TBL, NoahmpReadTableMod.F90's INTEGER variables and the Registry's packages
+# of the MPAS source when it is given
 add_executable(test_inputs test_inputs.cpp)
 target_link_libraries(test_inputs PRIVATE cppmpas)
 target_compile_options(test_inputs PRIVATE -Wall -Wextra)
 if(CPPMPAS_MPAS_SRC)
-  add_test(NAME unit_inputs COMMAND test_inputs ${W}
-    ${CPPMPAS_MPAS_SRC}/src/core_atmosphere/physics/physics_noahmp/parameters/NoahmpTable.TBL)
+  add_test(NAME unit_inputs COMMAND test_inputs ${W} ${CPPMPAS_MPAS_SRC})
 else()
   add_test(NAME unit_inputs COMMAND test_inputs ${W})
 endif()

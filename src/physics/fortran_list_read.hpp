@@ -4,6 +4,9 @@
 // list-directed READs and the A edit descriptor, as the table readers of mpas_atmphys_lsm_noahinit.F and
 // mpas_atmphys_landuse.F use them.
 #include <cerrno>
+#include <clocale>
+#include <cmath>
+#include <locale.h>
 #include <cstdlib>
 #include <fstream>
 #include <string>
@@ -17,9 +20,12 @@ namespace cppmpas::phys {
 // parse_repeat): repeat is r (1 without it) and text the constant c spelled as strtod reads it. gfortran builds the
 // digits and exponent of c into a buffer with 'e' as the exponent letter, whether the input has e, E, d, D, q or Q or
 // only a sign after the mantissa (1.0-6 is 1.0e-6), and converts it with strtod (strtof for a real(4)): strtod of
-// the rewritten text is the value gfortran reads. Returns false for what is not handled: a null value (r* with no
-// constant), a repeat count that is not a positive integer, a hexadecimal constant; the caller refuses those and any
-// text strtod does not take whole.
+// the rewritten text is the value gfortran reads (checked against gfortran 14.2.0: 1.0D-6, 1.0-6, 3*1.0E-6, 0.4D+1,
+// 40-1 read as strtod of the 'e' spelling). Returns false for what is not handled: a null value (r* with no
+// constant), a repeat count that is not a positive integer, and any constant with a character other than digits,
+// '.', signs and exponent letters: Inf / NaN (gfortran reads NaN(...) as the canonical NaN, which a table value of
+// this port is not verified with), hexadecimal, and the control blanks \v and \f, which gfortran rejects ("Bad real
+// number"; strtod would skip them). The caller refuses those and any text c_strtoreal does not take whole.
 inline bool list_directed_real_text(const std::string& item, std::string& text, long& repeat) {
   repeat = 1;
   std::string c = item;
@@ -31,7 +37,7 @@ inline bool list_directed_real_text(const std::string& item, std::string& text, 
     if (errno || repeat <= 0) return false;
     c = item.substr(star + 1);
   }
-  if (c.empty() || c.find_first_of("xX") != std::string::npos) return false;
+  if (c.empty() || c.find_first_not_of("0123456789.+-eEdDqQ") != std::string::npos) return false;
   text.clear();
   bool exponent = false;
   for (std::size_t i = 0; i < c.size(); ++i) {
@@ -52,6 +58,20 @@ inline bool list_directed_real_text(const std::string& item, std::string& text, 
     }
   }
   return true;
+}
+
+// strtod (double) or strtof (float) in the "C" locale, as libgfortran converts (it reads with the C locale whatever
+// the process's LC_NUMERIC): true when the whole text is taken and the value is finite (an overflow is Infinity in
+// gfortran too, refused here with NaN as unverified table values)
+template <class T>
+bool c_strtoreal_whole(const std::string& text, T& out) {
+  static const locale_t c_loc = newlocale(LC_ALL_MASK, "C", static_cast<locale_t>(nullptr));
+  char* end = nullptr;
+  if constexpr (sizeof(T) == 4)
+    out = strtof_l(text.c_str(), &end, c_loc);
+  else
+    out = strtod_l(text.c_str(), &end, c_loc);
+  return !text.empty() && end != text.c_str() && *end == '\0' && std::isfinite(out);
 }
 
 // A formatted sequential file as gfortran reads it: records are lines; a list-directed READ (fmt = *) starts at

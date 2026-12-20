@@ -4641,8 +4641,8 @@ MUTATIONS += [
     ("src/io/mpas_streams.cpp", "    if (!o.active && o.interval > 0) {\n", "    if (false) {\n", ["unit_inputs"]),
     ("src/physics/fortran_list_read.hpp", "    } else if (ch == 'd' || ch == 'D' || ch == 'q' || ch == 'Q') {\n",
      "    } else if (false) {\n", ["unit_inputs"]),
-    ("src/physics/mpas_atmphys_driver_lsm_noahmp.cpp", "      for (long r = 0; r < repeat; ++r) body +=",
-     "      for (long r = 0; r < 1; ++r) body +=", ["unit_inputs"]),
+    ("src/physics/mpas_atmphys_driver_lsm_noahmp.cpp", "    for (long r = 0; r < repeat; ++r) put(val);\n",
+     "    for (long r = 0; r < 1; ++r) put(val);\n", ["unit_inputs"]),
     ("src/core/par.cpp", "    if (comm().min_int(v) != comm().max_int(v)) same = false;\n",
      "    if (comm().min_int(v) != comm().max_int(v)) same = true;\n", ["unit_inputs"]),
     (NL, "    while (!text.empty() && text.back() == ' ') text.pop_back();\n", "", ["unit_inputs"]),
@@ -4682,6 +4682,48 @@ MUTATIONS += [
 MUTATIONS += [
     ("src/io/mpas_streams.cpp", "        if (v.compare(i + 1, std::strlen(kEnt[k]), kEnt[k]) == 0) {\n",
      "        if (false) {\n", ["unit_inputs"]),
+]
+
+# 1458-1477: the review round of the input fixes (NoahmpTable.TBL as gfortran's namelist read assigns it, the list-
+# directed reals' refusals, the GOCART check's profile in the build's real, the namelist compared before any rank reads
+# it, one-file stream names, <file> lists, interval parts, the Noah-MP rewrite glue, the SW table image, directories
+# and file boundaries in the rank check, '>' in attribute values, large references, empty output names, undefined
+# package names)
+LSMN = "src/physics/mpas_atmphys_driver_lsm_noahmp.cpp"
+MS = "src/io/mpas_streams.cpp"
+MUTATIONS += [
+    (LSMN, "      if (last == '=' || last == ',') {  // a null value\n", "      if (false) {\n", ["unit_inputs"]),
+    (LSMN, "    if (ints.count(cur)) {\n", "    if (false) {\n", ["unit_inputs"]),
+    (LSMN, '      if (cur == "NROOT") {\n', "      if (false) {\n", ["unit_inputs"]),
+    (LSMN, "        g->v[cur];\n", "        g->v[cur].clear();\n", ["unit_inputs"]),
+    ("src/physics/fortran_list_read.hpp",
+     '  if (c.empty() || c.find_first_not_of("0123456789.+-eEdDqQ") != std::string::npos) return false;\n',
+     "  if (c.empty()) return false;\n", ["unit_inputs"]),
+    ("src/physics/fortran_list_read.hpp",
+     "  return !text.empty() && end != text.c_str() && *end == '\\0' && std::isfinite(out);\n",
+     "  return !text.empty() && end != text.c_str() && *end == '\\0';\n", ["unit_inputs"]),
+    ("src/physics/mpas_atmphys_microphysics_thompson.cpp",
+     "    const real h1 = real(0.5) * (zgrid(1, iCell) + zgrid(2, iCell));\n",
+     "    const double h1 = 0.5 * (double(zgrid(1, iCell)) + double(zgrid(2, iCell)));\n", ["unit_fp32_inputs"]),
+    ("src/physics/mpas_atmphys_microphysics_thompson.cpp", "    if (!(r == r)) {", "    if (false) {", ["unit_inputs"]),
+    (X, '    if (par::size() > 1) par::check_same_on_ranks(a.namelist, "the namelist " + a.namelist);\n', "",
+     ["mpi_err_namelist_rank_local"]),
+    (MS, '  return expand_filename(tmpl, "0000-01-01_00:00:00");\n', "  return tmpl;\n", ["unit_inputs"]),
+    (MS, '      for (auto& f : read_field_list(stream_file_path(dir, t.attrs.at("name")))) add_field(f);\n',
+     '      for (auto& f : read_field_list(dir + "/" + t.attrs.at("name"))) add_field(f);\n', ["unit_inputs"]),
+    (MS, '    const std::size_t b = x.find_first_not_of(" \\t");\n', '    const std::size_t b = x.find_first_not_of("");\n',
+     ["unit_inputs"]),
+    (LSMN, "    if (!as_read.empty() && as_read != orig) {\n", "    if (false) {\n", ["dycore_RGNMP_table_forms"]),
+    ("src/physics/mpas_atmphys_radiation.cpp", '  check_r4(sw_tables_bin, sizeof(rrtmg::RrtmgSwTables), "sw");\n', "",
+     ["err_fp32_rrtmg_sw_r8_as_r4"]),
+    ("src/core/par.cpp", "  if (fs::is_directory(path, ec)) {\n", "  if (false) {\n", ["unit_inputs"]),
+    (MS, "      } else if (text[e] == '\"' || text[e] == '\\'') {\n", "      } else if (false) {\n", ["unit_inputs"]),
+    (MS, "      if (c > 0x7FFFFFFFL)\n", "      if (false)\n", ["unit_inputs"]),
+    (MS, '    if (expand_filename(s.filename_template, "0000-01-01_00:00:00").empty())\n', "    if (false)\n",
+     ["unit_inputs"]),
+    ("src/core/par.cpp", "  fnv(h, reinterpret_cast<const char*>(&len), sizeof len);\n", "", ["unit_inputs"]),
+    (MS, "    if (!std::count(std::begin(kAtmospherePackages), std::end(kAtmospherePackages), p)) continue;\n", "",
+     ["unit_inputs"]),
 ]
 
 if __name__ == "__main__":

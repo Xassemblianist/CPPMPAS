@@ -253,6 +253,13 @@ add_test(NAME mpi_err_tiny_rank COMMAND ${CMAKE_COMMAND} -E env ${MPI_ENV} ${PY}
   "d='${W}/mpi_err_tiny_rank' && rm -rf \"$d\" && mkdir -p \"$d/out\" && awk 'BEGIN { for (i = 1; i <= 10242; ++i) print (i <= 10 ? 0 : 1) }' > \"$d/x1.10242.graph.info.part.2\" && ${MPIRUN} 2 '${MPI_EXE}' run '${MPI_REF_RGP2}/init/x1.10242.init.nc' \"$d/out\" --namelist '${MPI_REF_RGP2}/steps/namelist.atmosphere' ${MPI_RG_ARGS} --steps 1 --every 0 --partition \"$d/x1.10242.graph.info.part.2\" || exit 1")
 set_tests_properties(mpi_err_tiny_rank PROPERTIES LABELS mpi PROCESSORS 2 FIXTURES_REQUIRED work_dir)
 
+# a namelist missing on rank 1 (each rank in its own directory, the namelist named relative to it): refused as an
+# input MPAS reads on rank 0 only, before any rank reads it (tools/cppmpas.cpp run, par::check_same_on_ranks)
+add_test(NAME mpi_err_namelist_rank_local COMMAND ${CMAKE_COMMAND} -E env ${MPI_ENV} ${PY} ${T}/expect_error.py
+  "the namelist namelist.atmosphere is missing on some ranks or differs between them" sh -c
+  "d='${W}/mpi_err_namelist_rank_local' && rm -rf \"$d\" && mkdir -p \"$d/d0\" \"$d/d1\" \"$d/out\" && cp '${MPI_REF_RGP2}/steps/namelist.atmosphere' \"$d/d0/\" && ${MPIRUN} 2 sh -c \"cd '$d/d'\\$OMPI_COMM_WORLD_RANK && exec '${MPI_EXE}' run '${MPI_REF_RGP2}/init/x1.10242.init.nc' '$d/out' --namelist namelist.atmosphere ${MPI_RG_ARGS} --steps 1 --every 0 --partition '${MPI_REF_RGP2}/package/x1.10242.graph.info.part.2'\" || exit 1")
+set_tests_properties(mpi_err_namelist_rank_local PROPERTIES LABELS mpi PROCESSORS 2 FIXTURES_REQUIRED work_dir)
+
 # physics_compatibility_check on several ranks (mpas_atmphys_control.F:459-533): var2d's maximum over the ranks
 # (mpas_dmpar_max_real, :498). RG's init with var2d = 0 on the cells of block 1 (tests/mpi_var2d.py): MPAS runs it, as
 # block 0 holds var2d > 0; the start (no step) must pass on both ranks.
