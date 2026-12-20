@@ -591,8 +591,9 @@ void check_physics_supported(const PhysicsConfig& c) {
   // The FP32 build: the options the single-precision references run (RG, RGR, RG24 and the option sets: the SST /
   // skin / deep-soil updates RGSST, mpas842-sgl-rgsst-002; config_microp_re RGRE, rgre-002; the buckets and the
   // convection / PBL intervals RGOV, rgov-002; config_sfc_albedo, config_sfc_snowalbedo and config_ysu_pblmix RGOFF,
-  // rgoff-002). The soundings, the sea-ice fraction off, the ozone climatology off and the DA cycling run code no
-  // single-precision reference verifies.
+  // rgoff-002, and each of RGOFF's switches alone RGOS*, RGCPOS*, rgos{a,b,c}-001, rgcpos{a,b,c}-001). The
+  // soundings, the sea-ice fraction off, the ozone climatology off and the DA cycling run code no single-precision
+  // reference verifies.
   if (c.config_sounding_interval != "none" || !c.config_frac_seaice || !c.config_o3climatology || c.config_do_DAcycling)
     throw Error("physics: config_sounding_interval, config_frac_seaice, config_o3climatology or config_do_DAcycling "
                 "off RG's value has no verified port in the FP32 build");
@@ -954,11 +955,11 @@ void check_physics_supported(const PhysicsConfig& c) {
                f5 = !c.config_sfc_snowalbedo, f6 = cp || c.config_ysu_pblmix;
     const bool off = f1 || f2 || f3 || f4 || f5 || (!cp && f6);
     // and each switch alone, the others at the suite's schemes and the Registry defaults (RGOS*, RGCPOS*: cppmpas-data
-    // ci/rgos; mpas842-dbl-rgos{a,b,c}-001, rgcpos{a,b,c}-001, with steps 0-10, the 24 h forecast and the restart run
-    // from 12:00). Each switch is a gate of its own in MPAS: the convection (mpas_atmphys_driver.F:343-370), the GWDO
-    // (:333-342), the cloud fraction (mpas_atmphys_driver_cloudiness.F:202-232), the albedos (mpas_atmphys_landuse.F:
-    // 273-283, mpas_atmphys_lsm_noahinit.F:146) and YSU's top-down mixing (mpas_atmphys_driver_pbl.F:381-393). Two to
-    // five of them together have no run that verifies them
+    // ci/rgos; mpas842-dbl/sgl-rgos{a,b,c}-001, rgcpos{a,b,c}-001, with steps 0-10, the 24 h forecast and the
+    // restart run from 12:00). Each switch is a gate of its own in MPAS: the convection (mpas_atmphys_driver.F:
+    // 343-370), the GWDO (:333-342), the cloud fraction (mpas_atmphys_driver_cloudiness.F:202-232), the albedos
+    // (mpas_atmphys_landuse.F:273-283, mpas_atmphys_lsm_noahinit.F:146) and YSU's top-down mixing
+    // (mpas_atmphys_driver_pbl.F:381-393). Two to five of them together have no run that verifies them
     const int n_off = int(f1) + int(f2) + int(f3) + int(f4) + int(f5) + int(!cp && f6);
     if (off && n_off != 1 && !(f1 && f2 && f3 && f4 && f5 && f6))
       no(cp ? "a part of RGCPOFF's switches (the convection, the GWDO and the cloud fraction off, config_sfc_albedo and "

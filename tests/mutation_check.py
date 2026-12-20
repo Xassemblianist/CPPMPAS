@@ -4639,16 +4639,17 @@ MUTATIONS += [("tests/mutation_check.py", "", "", [])] * (1490 - len(MUTATIONS))
 RETIRED.update({i: "reserved for another branch's mutants (renumbered at merge)" for i in range(1441, 1490)})
 
 # 1490-1496: RGOFF's switches one at a time (RGOS*, RGCPOS*): each switch counted twice (the switch alone refused as a
-# part of the set), against both suites' steps runs, and the refusal of one switch alone on several ranks
+# part of the set), against both suites' steps runs (the refused run fails; its compare then does not run), and the
+# refusal of one switch alone on several ranks
 _OS = "src/physics/mpas_atmphys_control.cpp"
 _OSN = "    const int n_off = int(f1) + int(f2) + int(f3) + int(f4) + int(f5) + int(!cp && f6);\n"
 MUTATIONS += [
-    (_OS, _OSN, _OSN.replace("int(f1)", "2 * int(f1)"), ["dycore_RGOSCU_steps", "dycore_RGCPOSCU_steps"]),
-    (_OS, _OSN, _OSN.replace("int(f2)", "2 * int(f2)"), ["dycore_RGOSGW_steps", "dycore_RGCPOSGW_steps"]),
-    (_OS, _OSN, _OSN.replace("int(f3)", "2 * int(f3)"), ["dycore_RGOSCLD_steps", "dycore_RGCPOSCLD_steps"]),
-    (_OS, _OSN, _OSN.replace("int(f4)", "2 * int(f4)"), ["dycore_RGOSALB_steps", "dycore_RGCPOSALB_steps"]),
-    (_OS, _OSN, _OSN.replace("int(f5)", "2 * int(f5)"), ["dycore_RGOSSNO_steps", "dycore_RGCPOSSNO_steps"]),
-    (_OS, _OSN, _OSN.replace("int(!cp && f6)", "2 * int(!cp && f6)"), ["dycore_RGOSYSU_steps"]),
+    (_OS, _OSN, _OSN.replace("int(f1)", "2 * int(f1)"), ["dycore_run_RGOSCU", "dycore_run_RGCPOSCU"]),
+    (_OS, _OSN, _OSN.replace("int(f2)", "2 * int(f2)"), ["dycore_run_RGOSGW", "dycore_run_RGCPOSGW"]),
+    (_OS, _OSN, _OSN.replace("int(f3)", "2 * int(f3)"), ["dycore_run_RGOSCLD", "dycore_run_RGCPOSCLD"]),
+    (_OS, _OSN, _OSN.replace("int(f4)", "2 * int(f4)"), ["dycore_run_RGOSALB", "dycore_run_RGCPOSALB"]),
+    (_OS, _OSN, _OSN.replace("int(f5)", "2 * int(f5)"), ["dycore_run_RGOSSNO", "dycore_run_RGCPOSSNO"]),
+    (_OS, _OSN, _OSN.replace("int(!cp && f6)", "2 * int(!cp && f6)"), ["dycore_run_RGOSYSU"]),
     (_OS, "    if (n_off == 1) no(\"one of RGOFF's switches alone", "    if (false) no(\"one of RGOFF's switches alone",
      ["unit_namelist"]),
 ]
