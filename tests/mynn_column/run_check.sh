@@ -26,7 +26,8 @@
 # MYNN state's injections are read, but :N11): the NaN's
 # way through each MIN / MAX (the compiled MPAS returns the source operand of minsd / maxsd) and each negation.
 # Before the cases, `test_mynn_column nanpoints` against nan_points.c (MPAS's own phim, phih, scale_aware, get_pblh
-# from the reference objects) on NaN inputs.
+# from the reference objects) on NaN inputs, and `test_mynn_column nanpoints_mynn` against nan_points_mynn_ref.cpp
+# (mym_predict, mynn_tendencies, mym_condensation, DMP_mf: nan_points_mynn.hpp).
 set -euo pipefail
 [ $# -ge 4 ] || { echo "FAIL: usage: run_check.sh <mpas src> <mmm-physics> <work dir> <test_mynn_column> (CPPMPAS_MPAS_SRC / CPPMPAS_MMM_PHYSICS unset?)"; exit 1; }
 mpas=$1; mmm=$2; work=$3; cpp=$4; shift 4
@@ -59,6 +60,27 @@ if ${CC:-cc} -O1 $np_def -o "$work/nan_points_ref" "$here/nan_points.c" "$work/r
   fi
 else
   cat "$work/nan_points_build.log"; echo "FAIL: nan points did not run"; rc=1
+fi
+# the MYNN NaN points (nan_points_mynn.hpp): MPAS's mym_predict, mynn_tendencies, mym_condensation and DMP_mf from
+# the reference objects (nan_points_mynn_ref.cpp, nan_points_mynn.F90) against the port, line by line
+r8="-fdefault-real-8 -fdefault-double-8"; [ "$prec" = single ] && r8=""
+rm -f "$work/nan_points_mynn_ref" "$work/npm_ref.txt" "$work/npm_cpp.txt"
+if (cd "$work/ref" && gfortran -O1 -ffree-line-length-none $r8 -c "$here/nan_points_mynn.F90" -o nan_points_mynn.o) \
+     > "$work/nan_points_mynn_build.log" 2>&1 &&
+   ${CXX:-c++} -std=c++20 -O1 -ffp-contract=off $np_def -o "$work/nan_points_mynn_ref" "$here/nan_points_mynn_ref.cpp" \
+     "$work/ref/nan_points_mynn.o" "$work/ref/bl_mynn.o" "$work/ref/bl_mynn_subroutines.o" "$work/ref/mynn_shared.o" \
+     "$work/ref/ccpp_kind_types.o" "$work/ref/mpas_atmphys_constants.o" "$work/ref/mpas_constants.o" \
+     "$work/ref/mpas_kind_types.o" -lgfortran -lm >> "$work/nan_points_mynn_build.log" 2>&1 &&
+   "$work/nan_points_mynn_ref" > "$work/npm_ref.txt" && "$cpp" nanpoints_mynn > "$work/npm_cpp.txt" && [ -s "$work/npm_ref.txt" ]; then
+  if [ "$(wc -l < "$work/npm_ref.txt")" -ne 2995 ]; then
+    echo "FAIL: mynn nan points: $(wc -l < "$work/npm_ref.txt") lines, 2995 expected"; rc=1
+  elif cmp -s "$work/npm_ref.txt" "$work/npm_cpp.txt"; then
+    echo "mynn nan points: $(wc -l < "$work/npm_ref.txt") lines IDENTICAL"
+  else
+    diff "$work/npm_ref.txt" "$work/npm_cpp.txt" | head -20; echo "FAIL: mynn nan points differ"; rc=1
+  fi
+else
+  cat "$work/nan_points_mynn_build.log"; echo "FAIL: mynn nan points did not run"; rc=1
 fi
 for c in $cases; do
   IFS=: read -r nc nv ns seed rs da cu rad sa dh ld my ae inj <<< "$c"

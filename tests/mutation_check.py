@@ -4764,5 +4764,35 @@ MUTATIONS += [
      ["unit_inputs"]),
 ]
 
+# 1493-1500 (1500-1507 on pro16/mynnnan): MYNN's NaN points of mym_predict, mynn_tendencies, mym_condensation and DMP_mf
+# (tests/mynn_column/nan_points_mynn.hpp against MPAS's own routines): BS:2237-2241 and BS:3122-3126 (the scalar last
+# iteration's bound and MAX operand), the a(k) = Q - P of the solvers, BS:3873, BS:2813 / 2823, BS:5733 and BS:3279
+MUTATIONS += [
+    (BLM, "    const real bound = vec ? -real(0.5) * (s_aw[k] - s_aw[k + 1]) : -(real(0.5) * (s_aw[k] - s_aw[k + 1]));\n"
+          "    kqdz[k] = fmx(kqdz[k], half);",
+     "    const real bound = -real(0.5) * (s_aw[k] - s_aw[k + 1]);\n    kqdz[k] = fmx(kqdz[k], half);", MC2),
+    (BLM, "    khdz[k] = fmx(khdz[k], bound);\n    kmdz[k] = vec ? fmx(kmdz[k], half) : fmx(half, kmdz[k]);",
+     "    khdz[k] = fmx(khdz[k], bound);\n    kmdz[k] = fmx(kmdz[k], half);", MC2),
+    (BLM, "      a[k] = real(0.5) * dtz[k] * rhoinv[k] * s_aw[k] * nonloc - dtz[k] * khdz[k] * rhoinv[k];\n"
+          "      b[k] = real(1.) + dtz[k] * (khdz[k] + khdz[k + 1]) * rhoinv[k] +\n"
+          "             real(0.5) * dtz[k] * rhoinv[k] * (s_aw[k] - s_aw[k + 1]) * nonloc;\n"
+          "      c[k] = -(dtz[k] * khdz[k + 1] * rhoinv[k]) - real(0.5) * dtz[k] * rhoinv[k] * s_aw[k + 1] * nonloc;\n"
+          "      d[k] = I.qni[k] +",
+     "      a[k] = -dtz[k] * khdz[k] * rhoinv[k] + real(0.5) * dtz[k] * rhoinv[k] * s_aw[k] * nonloc;\n"
+          "      b[k] = real(1.) + dtz[k] * (khdz[k] + khdz[k + 1]) * rhoinv[k] +\n"
+          "             real(0.5) * dtz[k] * rhoinv[k] * (s_aw[k] - s_aw[k + 1]) * nonloc;\n"
+          "      c[k] = -(dtz[k] * khdz[k + 1] * rhoinv[k]) - real(0.5) * dtz[k] * rhoinv[k] * s_aw[k + 1] * nonloc;\n"
+          "      d[k] = I.qni[k] +", MC2),
+    (BLM, "        sqv2[k] = fmn(qsat, sqw2[k]);", "        sqv2[k] = fmn(sqw2[k], qsat);", MC2),
+    (BLM, "    sgm[k] = fmn(qsat_tk * real(0.666), sgm[k]);", "    sgm[k] = fmn(sgm[k], qsat_tk * real(0.666));", MC2),
+    (BLM, "    sgm[k] = fmx(qsat_tk * qpct, sgm[k]);", "    sgm[k] = fmx(sgm[k], qsat_tk * qpct);", MC2),
+    (BLM, "      for (int k = k0; k <= ktop; ++k) maxqc = fmx(O.edmf_qc[k], maxqc);",
+     "      for (int k = k0; k <= ktop; ++k) maxqc = fmx(maxqc, O.edmf_qc[k]);", MC2),
+    # BS:3279's sum, the destination of its tcd term (case :N0: a NaN flt and NaN tcd in one cell)
+    (BLM, "add_dst(add_dst(dtz[k] * rhosfc * I.flt * rhoinv[k], thl[k]), I.tcd[k] * delt)",
+     "add_dst(I.tcd[k] * delt, add_dst(dtz[k] * rhosfc * I.flt * rhoinv[k], thl[k]))", MC2),
+]
+
+
 if __name__ == "__main__":
     raise SystemExit(main())

@@ -43,6 +43,7 @@
 //  * MAX(a, b) and MIN(a, b) are maxsd / minsd with a as the destination: a > b ? a : b, a < b ? a : b.
 #include <cmath>
 #include <cstdio>
+#include <limits>
 
 #include "core/backend.hpp"
 #include "core/column_work.hpp"
@@ -121,6 +122,8 @@ CPPMPAS_HD inline real add_dst(real a, real b) {
 // the libmvec rule (CPPWRF 7fac5bf src/core/backend.hpp:197): lanes for the pairs from the loop start, the scalar
 // libm for an odd last iteration and a 1-trip loop; i is the 0-based iteration, n the trip count
 CPPMPAS_HD inline bool lane(int i, int n) { return n > 1 && !((n & 1) && i == n - 1); }
+// +Inf in the working precision (gfortran's MAXVAL scan and seed, dmp_mf)
+inline constexpr real kInf = std::numeric_limits<real>::infinity();
 // the FP32 build (MPAS PRECISION=single), where MPAS single's object orders an operand pair differently
 inline constexpr bool kSingle = sizeof(real) == 4;
 // MPAS single's clamps of BS:2321 and BS:2386: the loop in fours, the rest (n % 4 iterations) a scalar epilogue
@@ -859,15 +862,19 @@ CPPMPAS_HD inline void tridiag2(int n, const real* a, const real* b, const real*
     CPPMPAS_COLUMN_CURSOR) {
   CPPMPAS_COLUMN_ARRAY(real, cp, KM)
   CPPMPAS_COLUMN_ARRAY(real, dp, KM)
+  // BS:4380-4412, one out-of-line copy in the object that all 30 calls share (FP64 0x5f0, FP32 0x900): its products
+  // are `mulsd a(i),cp(i-1)`, `mulsd dp(i-1),a(i)` and `mulsd x(i+1),cp(i)`, so of two NaN operands cp(i-1), a(i)
+  // and cp(i) give theirs; mul_dst keeps that order in every inlined copy (GCC picks the destination of a plain
+  // product per call site: two builds of these lines gave either sign)
   cp[1] = c[1] / b[1];
   dp[1] = d[1] / b[1];
   for (int i = 2; i <= n; ++i) {
-    const real m = b[i] - cp[i - 1] * a[i];
+    const real m = b[i] - mul_dst(cp[i - 1], a[i]);
     cp[i] = c[i] / m;
-    dp[i] = (d[i] - dp[i - 1] * a[i]) / m;
+    dp[i] = (d[i] - mul_dst(a[i], dp[i - 1])) / m;
   }
   x[n] = dp[n];
-  for (int i = n - 1; i >= 1; --i) x[i] = dp[i] - cp[i] * x[i + 1];
+  for (int i = n - 1; i >= 1; --i) x[i] = dp[i] - mul_dst(cp[i], x[i + 1]);
 }
 
 // BS:2156-2526 (closure > 2.5: prognostic qsq; closure >= 3: prognostic tsq and cov)
@@ -921,10 +928,18 @@ CPPMPAS_HD inline void mym_predict(const Const& C, int kte, real closure, real d
   kqdz[kte + 1] = rhoz[kte + 1] * df3q[kte];
   kmdz[kte + 1] = rhoz[kte + 1] * dfq[kte];
   for (int k = kts + 1; k <= kte - 1; ++k) {  // BS:2237
-    kqdz[k] = fmx(kqdz[k], real(0.5) * s_aw[k]);
-    kqdz[k] = fmx(kqdz[k], -real(0.5) * (s_aw[k] - s_aw[k + 1]));
-    kmdz[k] = fmx(kmdz[k], real(0.5) * s_aw[k]);
-    kmdz[k] = fmx(kmdz[k], -real(0.5) * (s_aw[k] - s_aw[k + 1]));
+    // BS:2238-2241 in the object (FP64 and FP32 alike): the vectorised iterations (lane(i, n): maxpd / maxps, a pair
+    // or a four with a pair) multiply the difference by -0.5 and have the new bound the source of all four MAXes;
+    // the odd last iteration and a 1-trip loop are scalar (mym_predict 0x1b8e7-0x1b934 FP64, 0x1ec0e-0x1ec6a FP32):
+    // 0.5*(..) then xorpd (a NaN difference comes out flipped), and BS:2240 is `maxsd kmdz(k),%xmm1` on
+    // %xmm1 = 0.5*s_aw(k): kmdz(k) is the source there (a NaN kmdz is kept, then lost to the bound at BS:2241)
+    const bool vec = lane(k - (kts + 1), kte - kts - 1);
+    const real half = real(0.5) * s_aw[k];
+    const real bound = vec ? -real(0.5) * (s_aw[k] - s_aw[k + 1]) : -(real(0.5) * (s_aw[k] - s_aw[k + 1]));
+    kqdz[k] = fmx(kqdz[k], half);
+    kqdz[k] = fmx(kqdz[k], bound);
+    kmdz[k] = vec ? fmx(kmdz[k], half) : fmx(half, kmdz[k]);
+    kmdz[k] = fmx(kmdz[k], bound);
   }
   const real pdk1 = real(2.0) * (ust * ust * ust) * pmz / (vkz);  // BS:2245
   const real phm = real(2.0) / ust * phh / (vkz);
@@ -944,7 +959,10 @@ CPPMPAS_HD inline void mym_predict(const Const& C, int kte, real closure, real d
     rp[k] = pdk[k + 1] + pdk[k];
   }
   for (int k = kts; k <= kte - 1; ++k) {  // BS:2275
-    a[k] = -dtz[k] * kqdz[k] * rhoinv[k] + real(0.5) * dtz[k] * rhoinv[k] * s_aw[k] * onoff;
+    // BS:2287-2288 a(k) = -P + Q: the object subtracts, Q - P (subpd / subsd with Q the destination, FP64 and FP32,
+    // packed and scalar), so of two NaNs Q's is the result; the same at the ten interior a(k) of mynn_tendencies
+    // (BS:3153, 3214, 3285, 3353, 3420, 3485, 3623, 3664, 3705, 3747), each further term added after
+    a[k] = real(0.5) * dtz[k] * rhoinv[k] * s_aw[k] * onoff - dtz[k] * kqdz[k] * rhoinv[k];
     b[k] = real(1.) + dtz[k] * (kqdz[k] + kqdz[k + 1]) * rhoinv[k] +
            real(0.5) * dtz[k] * rhoinv[k] * (s_aw[k] - s_aw[k + 1]) * onoff + bp[k] * delt;
     // the tridiagonal coefficients' -dtz(k)*k*rhoinv(k) are -(dtz(k)*k*rhoinv(k)) in the object: the product, then
@@ -1191,12 +1209,14 @@ CPPMPAS_HD inline void mym_condensation(const Const& C, int kte, real dx, const 
     const real qmq = qw_pert - qsat_tk;
     const real r3sq = fmx(qsq[k], real(0.0));  // BS:2809
     sgm[k] = msqrt(r3sq);
-    sgm[k] = fmn(sgm[k], qsat_tk * real(0.666));
+    // BS:2813 min(sgm(k), qsat_tk*0.666) and BS:2823 max(sgm(k), qsat_tk*qpct): in all four object copies (FP64 and
+    // FP32) `minsd sgm, x` and `maxsd sgm, x`, sgm the source (a NaN qsat_tk leaves sgm, and so ql_water, finite)
+    sgm[k] = fmn(qsat_tk * real(0.666), sgm[k]);
     real wt = fmx(real(500.) - fmx(dz[k] - real(100.), real(0.0)), real(0.0)) / real(500.);  // BS:2817
     sgm[k] = sgm[k] + sgm[k] * real(0.2) * (real(1.0) - wt);
     real qpct = qpct_pbl * wt + qpct_trp * (real(1.0) - wt);  // BS:2821
     qpct = fmn(qpct, fmx(qpct_pbl * zagl / real(500.), qpct_sfc));  // BS:2822 maxsd qpct_sfc, x (qpct_sfc wins on a NaN)
-    sgm[k] = fmx(sgm[k], qsat_tk * qpct);
+    sgm[k] = fmx(qsat_tk * qpct, sgm[k]);
     q1[k] = qmq / sgm[k];  // BS:2825
     real rh_hack = RH[k];
     (void)rh_hack;
@@ -1411,10 +1431,15 @@ CPPMPAS_HD inline void mynn_tendencies(const Const& C, int kte, const TendIn& I,
   khdz[kte + 1] = rhoz[kte + 1] * I.dfh[kte];
   kmdz[kte + 1] = rhoz[kte + 1] * I.dfm[kte];
   for (int k = kts + 1; k <= kte - 1; ++k) {  // BS:3122
-    khdz[k] = fmx(khdz[k], real(0.5) * s_aw[k]);
-    khdz[k] = fmx(khdz[k], -real(0.5) * (s_aw[k] - s_aw[k + 1]));
-    kmdz[k] = fmx(kmdz[k], real(0.5) * s_aw[k]);
-    kmdz[k] = fmx(kmdz[k], -real(0.5) * (s_aw[k] - s_aw[k + 1]));
+    // BS:3123-3126 as BS:2238-2241 (mym_predict above): the scalar odd last iteration (mynn_tendencies
+    // 0x108a3-0x1090b FP64) has the bound -(0.5*(..)) (xorpd) and kmdz(k) the source of BS:3125's MAX
+    const bool vec = lane(k - (kts + 1), kte - kts - 1);
+    const real half = real(0.5) * s_aw[k];
+    const real bound = vec ? -real(0.5) * (s_aw[k] - s_aw[k + 1]) : -(real(0.5) * (s_aw[k] - s_aw[k + 1]));
+    khdz[k] = fmx(khdz[k], half);
+    khdz[k] = fmx(khdz[k], bound);
+    kmdz[k] = vec ? fmx(kmdz[k], half) : fmx(half, kmdz[k]);
+    kmdz[k] = fmx(kmdz[k], bound);
   }
   const real ust = I.ust, wspd = I.wspd;
   for (int k = kts; k <= kte; ++k) O.dth[k] = real(0.0);  // BS:3131
@@ -1431,7 +1456,7 @@ CPPMPAS_HD inline void mynn_tendencies(const Const& C, int kte, const TendIn& I,
            dtz[k] * rhoinv[k] * I.sd_awu[k + 1] * onoff + I.sub_u[k] * delt + I.det_u[k] * delt;
   }
   for (int k = kts + 1; k <= kte - 1; ++k) {
-    a[k] = -dtz[k] * kmdz[k] * rhoinv[k] + real(0.5) * dtz[k] * rhoinv[k] * s_aw[k] * onoff +
+    a[k] = real(0.5) * dtz[k] * rhoinv[k] * s_aw[k] * onoff - dtz[k] * kmdz[k] * rhoinv[k] +
            real(0.5) * dtz[k] * rhoinv[k] * sd_aw[k] * onoff;
     b[k] = real(1.) + dtz[k] * (kmdz[k] + kmdz[k + 1]) * rhoinv[k] +
            real(0.5) * dtz[k] * rhoinv[k] * (s_aw[k] - s_aw[k + 1]) * onoff +
@@ -1460,7 +1485,7 @@ CPPMPAS_HD inline void mynn_tendencies(const Const& C, int kte, const TendIn& I,
            dtz[k] * rhoinv[k] * I.sd_awv[k + 1] * onoff + I.sub_v[k] * delt + I.det_v[k] * delt;
   }
   for (int k = kts + 1; k <= kte - 1; ++k) {
-    a[k] = -dtz[k] * kmdz[k] * rhoinv[k] + real(0.5) * dtz[k] * rhoinv[k] * s_aw[k] * onoff +
+    a[k] = real(0.5) * dtz[k] * rhoinv[k] * s_aw[k] * onoff - dtz[k] * kmdz[k] * rhoinv[k] +
            real(0.5) * dtz[k] * rhoinv[k] * sd_aw[k] * onoff;
     b[k] = real(1.) + dtz[k] * (kmdz[k] + kmdz[k + 1]) * rhoinv[k] +
            real(0.5) * dtz[k] * rhoinv[k] * (s_aw[k] - s_aw[k + 1]) * onoff +
@@ -1485,12 +1510,18 @@ CPPMPAS_HD inline void mynn_tendencies(const Const& C, int kte, const TendIn& I,
            real(0.5) * dtz[k] * rhoinv[k] * sd_aw[k + 1];
     c[k] = -(dtz[k] * khdz[k + 1] * rhoinv[k]) - real(0.5) * dtz[k] * rhoinv[k] * s_aw[k + 1] -
            real(0.5) * dtz[k] * rhoinv[k] * sd_aw[k + 1];
-    d[k] = thl[k] + dtz[k] * rhosfc * I.flt * rhoinv[k] + I.tcd[k] * delt - dtz[k] * rhoinv[k] * I.s_awthl[k + 1] -
-           dtz[k] * rhoinv[k] * I.sd_awthl[k + 1] + I.diss_heat[k] * delt + I.sub_thl[k] * delt +
-           I.det_thl[k] * delt;
+    // BS:3279 in the object (mynn_tendencies 0x1180e-0x118ab FP64, 0x13992-0x13a2e FP32): the surface term first,
+    // `addsd thl(1)` onto it, then each term added to or subtracted from the sum (the destination): of two NaNs the
+    // flux term's, then the sum's survives. add_dst keeps that order (GCC picks the destination of a plain + per
+    // build: a NaN flt with a NaN tcd gave either sign)
+    d[k] = add_dst(add_dst(add_dst(add_dst(add_dst(dtz[k] * rhosfc * I.flt * rhoinv[k], thl[k]), I.tcd[k] * delt) -
+                                       dtz[k] * rhoinv[k] * I.s_awthl[k + 1] - dtz[k] * rhoinv[k] * I.sd_awthl[k + 1],
+                                   I.diss_heat[k] * delt),
+                           I.sub_thl[k] * delt),
+                   I.det_thl[k] * delt);
   }
   for (int k = kts + 1; k <= kte - 1; ++k) {
-    a[k] = -dtz[k] * khdz[k] * rhoinv[k] + real(0.5) * dtz[k] * rhoinv[k] * s_aw[k] + real(0.5) * dtz[k] * rhoinv[k] * sd_aw[k];
+    a[k] = real(0.5) * dtz[k] * rhoinv[k] * s_aw[k] - dtz[k] * khdz[k] * rhoinv[k] + real(0.5) * dtz[k] * rhoinv[k] * sd_aw[k];
     b[k] = real(1.) + dtz[k] * (khdz[k] + khdz[k + 1]) * rhoinv[k] + real(0.5) * dtz[k] * rhoinv[k] * (s_aw[k] - s_aw[k + 1]) +
            real(0.5) * dtz[k] * rhoinv[k] * (sd_aw[k] - sd_aw[k + 1]);
     c[k] = -(dtz[k] * khdz[k + 1] * rhoinv[k]) - real(0.5) * dtz[k] * rhoinv[k] * s_aw[k + 1] -
@@ -1519,7 +1550,7 @@ CPPMPAS_HD inline void mynn_tendencies(const Const& C, int kte, const TendIn& I,
              dtz[k] * rhoinv[k] * I.sd_awqt[k + 1];
     }
     for (int k = kts + 1; k <= kte - 1; ++k) {  // BS:3364
-      a[k] = -dtz[k] * khdz[k] * rhoinv[k] + real(0.5) * dtz[k] * rhoinv[k] * s_aw[k] + real(0.5) * dtz[k] * rhoinv[k] * sd_aw[k];
+      a[k] = real(0.5) * dtz[k] * rhoinv[k] * s_aw[k] - dtz[k] * khdz[k] * rhoinv[k] + real(0.5) * dtz[k] * rhoinv[k] * sd_aw[k];
       b[k] = real(1.) + dtz[k] * (khdz[k] + khdz[k + 1]) * rhoinv[k] + real(0.5) * dtz[k] * rhoinv[k] * (s_aw[k] - s_aw[k + 1]) +
              real(0.5) * dtz[k] * rhoinv[k] * (sd_aw[k] - sd_aw[k + 1]);
       c[k] = -(dtz[k] * khdz[k + 1] * rhoinv[k]) - real(0.5) * dtz[k] * rhoinv[k] * s_aw[k + 1] -
@@ -1548,7 +1579,7 @@ CPPMPAS_HD inline void mynn_tendencies(const Const& C, int kte, const TendIn& I,
            dtz[k] * rhoinv[k] * I.sd_awqc[k + 1] + I.det_sqc[k] * delt;
     for (int kk = kts + 1; kk <= kte - 1; ++kk) {
       const int q = kk;
-      a[q] = -dtz[q] * khdz[q] * rhoinv[q] + real(0.5) * dtz[q] * rhoinv[q] * s_aw[q] + real(0.5) * dtz[q] * rhoinv[q] * sd_aw[q];
+      a[q] = real(0.5) * dtz[q] * rhoinv[q] * s_aw[q] - dtz[q] * khdz[q] * rhoinv[q] + real(0.5) * dtz[q] * rhoinv[q] * sd_aw[q];
       b[q] = real(1.) + dtz[q] * (khdz[q] + khdz[q + 1]) * rhoinv[q] +
              real(0.5) * dtz[q] * rhoinv[q] * (s_aw[q] - s_aw[q + 1]) + real(0.5) * dtz[q] * rhoinv[q] * (sd_aw[q] - sd_aw[q + 1]);
       c[q] = -dtz[q] * khdz[q + 1] * rhoinv[q] - real(0.5) * dtz[q] * rhoinv[q] * s_aw[q + 1] -
@@ -1582,7 +1613,7 @@ CPPMPAS_HD inline void mynn_tendencies(const Const& C, int kte, const TendIn& I,
            dtz[k] * rhoinv[k] * I.sd_awqv[k + 1] + I.sub_sqv[k] * delt + I.det_sqv[k] * delt;
   }
   for (int k = kts + 1; k <= kte - 1; ++k) {
-    a[k] = -dtz[k] * khdz[k] * rhoinv[k] + real(0.5) * dtz[k] * rhoinv[k] * s_aw[k] + real(0.5) * dtz[k] * rhoinv[k] * sd_aw[k];
+    a[k] = real(0.5) * dtz[k] * rhoinv[k] * s_aw[k] - dtz[k] * khdz[k] * rhoinv[k] + real(0.5) * dtz[k] * rhoinv[k] * sd_aw[k];
     b[k] = real(1.) + dtz[k] * (khdz[k] + khdz[k + 1]) * rhoinv[k] + real(0.5) * dtz[k] * rhoinv[k] * (s_aw[k] - s_aw[k + 1]) +
            real(0.5) * dtz[k] * rhoinv[k] * (sd_aw[k] - sd_aw[k + 1]);
     c[k] = -(dtz[k] * khdz[k + 1] * rhoinv[k]) - real(0.5) * dtz[k] * rhoinv[k] * s_aw[k + 1] -
@@ -1633,7 +1664,7 @@ CPPMPAS_HD inline void mynn_tendencies(const Const& C, int kte, const TendIn& I,
       d[k] = I.qni[k] - dtz[k] * rhoinv[k] * I.s_awqni[k + 1] * nonloc;
     }
     for (int k = kts + 1; k <= kte - 1; ++k) {
-      a[k] = -dtz[k] * khdz[k] * rhoinv[k] + real(0.5) * dtz[k] * rhoinv[k] * s_aw[k] * nonloc;
+      a[k] = real(0.5) * dtz[k] * rhoinv[k] * s_aw[k] * nonloc - dtz[k] * khdz[k] * rhoinv[k];
       b[k] = real(1.) + dtz[k] * (khdz[k] + khdz[k + 1]) * rhoinv[k] +
              real(0.5) * dtz[k] * rhoinv[k] * (s_aw[k] - s_aw[k + 1]) * nonloc;
       c[k] = -(dtz[k] * khdz[k + 1] * rhoinv[k]) - real(0.5) * dtz[k] * rhoinv[k] * s_aw[k + 1] * nonloc;
@@ -1661,7 +1692,7 @@ CPPMPAS_HD inline void mynn_tendencies(const Const& C, int kte, const TendIn& I,
       d[k] = I.qnc[k] - dtz[k] * rhoinv[k] * I.s_awqnc[k + 1] * nonloc;
     }
     for (int k = kts + 1; k <= kte - 1; ++k) {
-      a[k] = -dtz[k] * khdz[k] * rhoinv[k] + real(0.5) * dtz[k] * rhoinv[k] * s_aw[k] * nonloc;
+      a[k] = real(0.5) * dtz[k] * rhoinv[k] * s_aw[k] * nonloc - dtz[k] * khdz[k] * rhoinv[k];
       b[k] = real(1.) + dtz[k] * (khdz[k] + khdz[k + 1]) * rhoinv[k] +
              real(0.5) * dtz[k] * rhoinv[k] * (s_aw[k] - s_aw[k + 1]) * nonloc;
       c[k] = -(dtz[k] * khdz[k + 1] * rhoinv[k]) - real(0.5) * dtz[k] * rhoinv[k] * s_aw[k + 1] * nonloc;
@@ -1686,7 +1717,7 @@ CPPMPAS_HD inline void mynn_tendencies(const Const& C, int kte, const TendIn& I,
       d[k] = I.qnwfa[k] - dtz[k] * rhoinv[k] * I.s_awqnwfa[k + 1] * nonloc;
     }
     for (int k = kts + 1; k <= kte - 1; ++k) {
-      a[k] = -dtz[k] * khdz[k] * rhoinv[k] + real(0.5) * dtz[k] * rhoinv[k] * s_aw[k] * nonloc;
+      a[k] = real(0.5) * dtz[k] * rhoinv[k] * s_aw[k] * nonloc - dtz[k] * khdz[k] * rhoinv[k];
       b[k] = real(1.) + dtz[k] * (khdz[k] + khdz[k + 1]) * rhoinv[k] +
              real(0.5) * dtz[k] * rhoinv[k] * (s_aw[k] - s_aw[k + 1]) * nonloc;
       c[k] = -(dtz[k] * khdz[k + 1] * rhoinv[k]) - real(0.5) * dtz[k] * rhoinv[k] * s_aw[k + 1] * nonloc;
@@ -1711,7 +1742,7 @@ CPPMPAS_HD inline void mynn_tendencies(const Const& C, int kte, const TendIn& I,
       d[k] = I.qnifa[k] - dtz[k] * rhoinv[k] * I.s_awqnifa[k + 1] * nonloc;
     }
     for (int k = kts + 1; k <= kte - 1; ++k) {
-      a[k] = -dtz[k] * khdz[k] * rhoinv[k] + real(0.5) * dtz[k] * rhoinv[k] * s_aw[k] * nonloc;
+      a[k] = real(0.5) * dtz[k] * rhoinv[k] * s_aw[k] * nonloc - dtz[k] * khdz[k] * rhoinv[k];
       b[k] = real(1.) + dtz[k] * (khdz[k] + khdz[k + 1]) * rhoinv[k] +
              real(0.5) * dtz[k] * rhoinv[k] * (s_aw[k] - s_aw[k + 1]) * nonloc;
       c[k] = -(dtz[k] * khdz[k + 1] * rhoinv[k]) - real(0.5) * dtz[k] * rhoinv[k] * s_aw[k + 1] * nonloc;
@@ -1734,7 +1765,7 @@ CPPMPAS_HD inline void mynn_tendencies(const Const& C, int kte, const TendIn& I,
       const real t = th_new * I.exner[k];
       const real qsat = qsat_blend(t, C.t0c, tice, p[k]);
       if (cmp_gt(I.sqc[k], real(0.0)) || cmp_gt(I.sqi[k], real(0.0))) {  // initially saturated
-        sqv2[k] = fmn(sqw2[k], qsat);
+        sqv2[k] = fmn(qsat, sqw2[k]);  // BS:3873 MIN(sqw2(k),qsat): minsd sqw2, qsat (sqw2 wins on a NaN qsat)
         const real portion_qc = I.sqc[k] / (I.sqc[k] + I.sqi[k]);
         const real portion_qi = I.sqi[k] / (I.sqc[k] + I.sqi[k]);
         const real condensate = fmx(sqw2[k] - qsat, real(0.0));
@@ -2435,9 +2466,17 @@ CPPMPAS_HD inline void dmp_mf(const Const& C, int kte, const MfIn& I, const MfOu
   (void)UPTHV;    // BS:5307: not read (momentum / scalar options)
   (void)edmf_th;  // BS:5586: read by no statement in the options ported
   if (ktop > 0) {  // BS:5732
-    real maxqc = O.edmf_qc[1];
-    for (int k = 2; k <= ktop; ++k) maxqc = fmx(maxqc, O.edmf_qc[k]);
-    if (maxqc < real(1.E-8)) maxmf = -real(1.0) * maxmf;
+    // BS:5733 MAXVAL(edmf_qc(1:ktop)) as gfortran expands it (dmp_mf 0xd8f6-0xd993 FP64, 0xe653-0xe6f2 FP32): a scan
+    // for the first element >= -Inf (comisd: a NaN is not), none found (all NaN): MAXVAL is NaN and BS:5734 false;
+    // else from that element `maxsd acc, x` with acc = -Inf, acc the source (a later NaN and an equal value keep the
+    // maximum so far): the maximum of the ordered elements
+    int k0 = 1;
+    while (k0 <= ktop && !(O.edmf_qc[k0] >= -kInf)) ++k0;
+    if (k0 <= ktop) {
+      real maxqc = -kInf;
+      for (int k = k0; k <= ktop; ++k) maxqc = fmx(O.edmf_qc[k], maxqc);
+      if (maxqc < real(1.E-8)) maxmf = -real(1.0) * maxmf;  // BS:5734
+    }
   }
   if (O.edmf_w[1] > real(4.0)) {  // BS:5740 (debugging print; edmf_w(1) <= rhoz(1)*wmax <= 0.5*rho)
     printf(" flq: %g fltv: %g\n pblh: %g\n", flq, fltv2, pblh);

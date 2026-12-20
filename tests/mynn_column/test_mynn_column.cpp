@@ -19,6 +19,10 @@
 using cppmpas::FView;
 using cppmpas::real;
 namespace ph = cppmpas::phys;
+namespace nan_points_mynn {
+using R = cppmpas::real;  // the working precision of nan_points_mynn.hpp
+}
+#include "nan_points_mynn.hpp"
 
 namespace {
 
@@ -286,11 +290,120 @@ int nanpoints() {
   return 0;
 }
 
+// test_mynn_column nanpoints_mynn: the points of nan_points_mynn.hpp on CPPMPAS's mym_predict, mynn_tendencies,
+// mym_condensation and dmp_mf (the constants of init_pbl), in the format of nan_points_mynn_ref.cpp (MPAS's own)
+struct PortPoints {
+  cppmpas::phys::mynn::Const C = ph::mynn_init_pbl();
+  using Arr = nan_points_mynn::Arr;
+  static constexpr int N = nan_points_mynn::N;
+  std::vector<real> pred(nan_points_mynn::Pred p) {
+    namespace my = cppmpas::phys::mynn;
+    const int kte = p.kte;
+    Arr wt(N, 0), di(N, 0);
+    my::mym_predict(C, kte, p.closure, p.delt, p.dz.data(), p.ust, p.flt, p.flq, p.pmz, p.phh, p.el.data(),
+                    p.dfq.data(), p.rho.data(), p.pdk.data(), p.pdt.data(), p.pdq.data(), p.pdc.data(), p.qke.data(),
+                    p.tsq.data(), p.qsq.data(), p.cov.data(), p.s_aw.data(), p.s_awqke.data(), p.edmf_tke != 0,
+                    wt.data(), di.data(), p.tkebudget != 0, cppmpas::ColumnSlots());
+    std::vector<real> o;
+    for (Arr* a : {&p.qke, &p.tsq, &p.qsq, &p.cov, &wt})
+      for (int k = 1; k <= kte; ++k) o.push_back((*a)[k]);
+    return o;
+  }
+  std::vector<real> tend(nan_points_mynn::Tend t) {
+    namespace my = cppmpas::phys::mynn;
+    const int kte = t.kte;
+    Arr du(N, 0), dv(N, 0), dth(N, 0), dqv(N, 0), dqc(N, 0), dqi(N, 0), dqs(N, 0), dqnc(N, 0), dqni(N, 0),
+        dqnwfa(N, 0), dqnifa(N, 0), dqnbca(N, 0), doz(N, 0);
+    my::TendIn I{};
+    I.dz = t.dz.data(); I.rho = t.rho.data(); I.u = t.u.data(); I.v = t.v.data(); I.th = t.th.data();
+    I.tk = t.tk.data(); I.qv = t.qv.data(); I.qc = t.qc.data(); I.qi = t.qi.data(); I.qs = t.qs.data();
+    I.qnc = t.qnc.data(); I.qni = t.qni.data(); I.p = t.p.data(); I.exner = t.exner.data();
+    I.sqv = t.sqv.data(); I.sqc = t.sqc.data(); I.sqi = t.sqi.data(); I.sqs = t.sqs.data();
+    I.qnwfa = t.qnwfa.data(); I.qnifa = t.qnifa.data(); I.qnbca = t.qnbca.data(); I.ozone = t.ozone.data();
+    I.tcd = t.tcd.data(); I.qcd = t.qcd.data(); I.dfm = t.dfm.data(); I.dfh = t.dfh.data();
+    I.diss_heat = t.diss_heat.data();
+    I.s_aw = t.s_aw.data(); I.s_awthl = t.s_awthl.data(); I.s_awqt = t.s_awqt.data(); I.s_awqv = t.s_awqv.data();
+    I.s_awqc = t.s_awqc.data(); I.s_awu = t.s_awu.data(); I.s_awv = t.s_awv.data(); I.s_awqnc = t.s_awqnc.data();
+    I.s_awqni = t.s_awqni.data(); I.s_awqnwfa = t.s_awqnwfa.data(); I.s_awqnifa = t.s_awqnifa.data();
+    I.s_awqnbca = t.s_awqnbca.data();
+    I.sd_aw = t.sd_aw.data(); I.sd_awthl = t.sd_awthl.data(); I.sd_awqt = t.sd_awqt.data();
+    I.sd_awqv = t.sd_awqv.data(); I.sd_awqc = t.sd_awqc.data(); I.sd_awu = t.sd_awu.data();
+    I.sd_awv = t.sd_awv.data();
+    I.sub_thl = t.sub_thl.data(); I.sub_sqv = t.sub_sqv.data(); I.sub_u = t.sub_u.data(); I.sub_v = t.sub_v.data();
+    I.det_thl = t.det_thl.data(); I.det_sqv = t.det_sqv.data(); I.det_sqc = t.det_sqc.data();
+    I.det_u = t.det_u.data(); I.det_v = t.det_v.data();
+    I.delt = t.delt; I.psfc = t.psfc; I.ust = t.ust; I.flt = t.flt; I.flq = t.flq; I.flqv = t.flqv;
+    I.flqc = t.flqc; I.wspd = t.wspd; I.uoce = t.uoce; I.voce = t.voce;
+    I.FLAG_QC = I.FLAG_QI = I.FLAG_QNI = I.FLAG_QS = I.FLAG_QNC = I.FLAG_QNWFA = I.FLAG_QNIFA = true;
+    I.bl_mynn_edmf_mom = t.edmf_mom; I.bl_mynn_mixscalars = t.mixscalars; I.bl_mynn_cloudmix = t.cloudmix;
+    I.bl_mynn_mixqt = t.mixqt;
+    my::TendOut O{};
+    O.thl = t.thl.data(); O.sqw = t.sqw.data();
+    O.du = du.data(); O.dv = dv.data(); O.dth = dth.data(); O.dqv = dqv.data(); O.dqc = dqc.data();
+    O.dqi = dqi.data(); O.dqs = dqs.data(); O.dqni = dqni.data(); O.dqnc = dqnc.data(); O.dqnwfa = dqnwfa.data();
+    O.dqnifa = dqnifa.data(); O.dqnbca = dqnbca.data(); O.dozone = doz.data();
+    my::mynn_tendencies(C, kte, I, O, cppmpas::ColumnSlots());
+    std::vector<real> o;
+    for (Arr* a : {&du, &dv, &dth, &dqv, &dqc, &dqi, &dqs, &dqnc, &dqni, &dqnwfa, &dqnifa, &t.thl, &t.sqw})
+      for (int k = 1; k <= kte; ++k) o.push_back((*a)[k]);
+    return o;
+  }
+  std::vector<real> cond(nan_points_mynn::Cond c) {
+    namespace my = cppmpas::phys::mynn;
+    const int kte = c.kte;
+    Arr qcbl(N, 0), qibl(N, 0), cf(N, 0);
+    my::mym_condensation(C, kte, c.dx, c.dz.data(), c.zw.data(), c.xland, c.thl.data(), c.qw.data(), c.qv.data(),
+                         c.qc.data(), c.qi.data(), c.qs.data(), c.p.data(), c.exner.data(), c.tsq.data(),
+                         c.qsq.data(), c.cov.data(), c.sh.data(), c.el.data(), qcbl.data(), qibl.data(), cf.data(),
+                         c.pblh, c.hfx, c.vt.data(), c.vq.data(), c.th.data(), c.sgm.data(), c.rmo, 0,
+                         c.rstoch.data(), c.pdf, cppmpas::ColumnSlots());
+    std::vector<real> o;
+    for (Arr* a : {&qcbl, &qibl, &cf, &c.vt, &c.vq, &c.sgm})
+      for (int k = 1; k <= kte; ++k) o.push_back((*a)[k]);
+    return o;
+  }
+  std::vector<real> mf(nan_points_mynn::Mf m) {
+    namespace my = cppmpas::phys::mynn;
+    const int kte = m.kte;
+    Arr ea(N, 0), ew(N, 0), eqt(N, 0), ethl(N, 0), eent(N, 0), eqc(N, 0), saw(N, 0), sthl(N, 0), sqt(N, 0),
+        sqv(N, 0), sqc(N, 0), su(N, 0), sv(N, 0), sqke(N, 0), sqnc(N, 0), sqni(N, 0), sqnwfa(N, 0), sqnifa(N, 0),
+        sqnbca(N, 0), subthl(N, 0), subsqv(N, 0), subu(N, 0), subv(N, 0), dthl(N, 0), dsqv(N, 0), dsqc(N, 0),
+        du(N, 0), dv(N, 0);
+    real maxwidth = 0, maxmf = 0, ztop = 0;
+    int ktop = 0;
+    my::MfIn mi{m.zw.data(), m.dz.data(), m.p.data(), m.rho.data(), m.u.data(), m.v.data(), m.w.data(),
+                m.th.data(), m.thl.data(), m.thv.data(), m.tk.data(), m.qt.data(), m.qv.data(), m.qc.data(),
+                m.qke.data(), m.qnc.data(), m.qni.data(), m.qnwfa.data(), m.qnifa.data(), m.qnbca.data(),
+                m.exner.data(), m.dt, m.ust, m.flt, m.fltv, m.flq, m.flqv, m.pblh, m.dx, m.landsea, m.ts, m.psig,
+                m.kpbl, m.scal != 0, m.rstoch.data(), m.mom != 0, m.tke != 0};
+    my::MfOut mo{m.vt.data(), m.vq.data(), m.sgm.data(), ea.data(), ew.data(), eqt.data(), ethl.data(),
+                 eent.data(), eqc.data(), saw.data(), sthl.data(), sqt.data(), sqv.data(), sqc.data(), su.data(),
+                 sv.data(), sqke.data(), sqnc.data(), sqni.data(), sqnwfa.data(), sqnifa.data(), sqnbca.data(),
+                 subthl.data(), subsqv.data(), subu.data(), subv.data(), dthl.data(), dsqv.data(), dsqc.data(),
+                 du.data(), dv.data(), m.qc_bl.data(), m.cldfra_bl.data(), &maxwidth, &maxmf, &ztop, &ktop};
+    my::dmp_mf(C, kte, mi, mo, cppmpas::ColumnSlots());
+    std::vector<real> o = {maxmf, real(ktop), ztop, maxwidth};
+    for (Arr* a : {&ea, &ew, &eqt, &ethl, &eent, &eqc})
+      for (int k = 1; k <= kte; ++k) o.push_back((*a)[k]);
+    for (Arr* a : {&saw, &sthl, &sqt, &sqv, &sqc})
+      for (int k = 1; k <= kte + 1; ++k) o.push_back((*a)[k]);
+    for (Arr* a : {&subthl, &subsqv, &dthl, &dsqv, &dsqc, &m.vt, &m.vq, &m.qc_bl, &m.cldfra_bl})
+      for (int k = 1; k <= kte; ++k) o.push_back((*a)[k]);
+    return o;
+  }
+};
+int nanpoints_mynn() {
+  PortPoints pp;
+  nan_points_mynn::mynn_points(pp);
+  return 0;
+}
+
 int main(int argc, char** argv) {
   if (argc == 2 && std::strcmp(argv[1], "guards") == 0) return guards();
   if (argc == 2 && std::strcmp(argv[1], "nanpoints") == 0) return nanpoints();
+  if (argc == 2 && std::strcmp(argv[1], "nanpoints_mynn") == 0) return nanpoints_mynn();
   if (argc != 3) {
-    std::fprintf(stderr, "usage: test_mynn_column <in.bin> <out.bin> | guards | nanpoints\n");
+    std::fprintf(stderr, "usage: test_mynn_column <in.bin> <out.bin> | guards | nanpoints | nanpoints_mynn\n");
     return 2;
   }
   try {
