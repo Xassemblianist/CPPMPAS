@@ -294,6 +294,7 @@ int nanpoints() {
 // mym_condensation and dmp_mf (the constants of init_pbl), in the format of nan_points_mynn_ref.cpp (MPAS's own)
 struct PortPoints {
   cppmpas::phys::mynn::Const C = ph::mynn_init_pbl();
+  std::vector<real> len(nan_points_mynn::Len l);
   using Arr = nan_points_mynn::Arr;
   static constexpr int N = nan_points_mynn::N;
   std::vector<real> pred(nan_points_mynn::Pred p) {
@@ -392,6 +393,18 @@ struct PortPoints {
     return o;
   }
 };
+std::vector<real> PortPoints::len(nan_points_mynn::Len l) {
+  namespace my = cppmpas::phys::mynn;
+  Arr el(N, 0), qkw(N, 0);
+  my::mym_length(C, l.kte, l.xland, l.dz.data(), l.dx, l.zw.data(), l.rmo, l.flt, l.fltv, l.flq, l.vt.data(),
+                 l.vq.data(), l.u1.data(), l.v1.data(), l.qke.data(), l.dtv.data(), el.data(), l.zi, l.theta.data(),
+                 qkw.data(), l.psig, l.cldfra.data(), l.mixlength, l.edmf_w1.data(), l.edmf_a1.data(),
+                 cppmpas::ColumnSlots());
+  std::vector<real> o;
+  for (Arr* a : {&el, &qkw})
+    for (int k = 1; k <= l.kte; ++k) o.push_back((*a)[k]);
+  return o;
+}
 int nanpoints_mynn() {
   PortPoints pp;
   nan_points_mynn::mynn_points(pp);

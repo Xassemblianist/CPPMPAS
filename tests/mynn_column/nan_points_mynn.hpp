@@ -9,7 +9,10 @@
 //   mym_predict BS:2237-2241 and mynn_tendencies BS:3122-3126 (an odd trip count's scalar last iteration: the bound
 //   -(0.5*(..)), kmdz(k) the source of the second MAX), the a(k) = Q - P of the tridiagonal solvers (BS:2287, 3153 ..
 //   3747), tridiag2's products (BS:4401-4409, NaNs of both signs in one solve), BS:3873 MIN(sqw2(k),qsat) (mixqt 1),
-//   BS:2813 / 2823 (cloudpdf 2: sgm the source) and BS:5733 MAXVAL (NaNs skipped, an all-NaN MAXVAL fails the test).
+//   BS:2813 / 2823 (cloudpdf 2: sgm the source) and BS:5733 MAXVAL (NaNs skipped; all NaN at mfs:kte=3:rho(2), BS:5734 skipped); DMP_mf's maxwidth clamps
+//   BS:4968 / 4970 (cloud_base's product the destination) and BS:4981 (width_flx the destination in double, maxwidth
+//   in single), over land and water; mym_length's BS:1126 MAX (mixlength 2: the loop copy of rmo > 0 takes alp2*qkw(k)
+//   as the source, the other copy the mass-flux term).
 #pragma once
 #include <cstdint>
 #include <cstdio>
@@ -287,6 +290,36 @@ inline Mf make_mf(int kte, std::uint64_t seed) {
   m.zw[kte + 1] = R(z);
   return m;
 }
+// mym_length (BS:808), bl_mynn_mixlength 2: a stable column (dtv > 0) with a mass-flux area and velocity at every level
+struct Len {
+  int kte = 12, mixlength = 2;
+  R xland = R(1.), dx = R(240000.), rmo = R(0.01), flt = R(0.01), fltv = R(0.01), flq = R(1e-5), zi = R(300.),
+    psig = R(1.);
+  Arr dz, zw, vt, vq, u1, v1, qke, dtv, theta, cldfra, edmf_w1, edmf_a1;
+};
+inline Len make_len(R rmo) {
+  Len l;
+  l.rmo = rmo;
+  for (Arr* a : {&l.dz, &l.zw, &l.vt, &l.vq, &l.u1, &l.v1, &l.qke, &l.dtv, &l.theta, &l.cldfra, &l.edmf_w1, &l.edmf_a1})
+    a->assign(N, R(0));
+  double z = 0;
+  for (int k = 1; k <= l.kte; ++k) {
+    const double dz = 40. + 10. * k;
+    l.dz[k] = R(dz);
+    l.zw[k] = R(z);
+    l.theta[k] = R(300. + 0.003 * z);
+    z += dz;
+    l.qke[k] = R(0.5);
+    l.dtv[k] = R(1e-4);
+    l.edmf_w1[k] = R(1.0);
+    l.edmf_a1[k] = R(0.05);
+  }
+  l.zw[l.kte + 1] = R(z);
+  for (int k = l.kte + 2; k < N; ++k) l.zw[k] = R(1e9);  // past the column
+  return l;
+}
+inline const char* const kLenOut[] = {"el", "qkw"};  // kte each
+
 // Impl::mf returns maxmf, ktop, ztop, maxwidth, then these (kte each, s_aw* kte + 1)
 inline const char* const kMfOut[] = {"edmf_a", "edmf_w",  "edmf_qt", "edmf_thl", "edmf_ent", "edmf_qc", "s_aw",
                                      "s_awthl", "s_awqt", "s_awqv", "s_awqc",   "sub_thl",  "sub_sqv", "det_thl",
@@ -302,7 +335,7 @@ void put_arrays(const std::string& tag, const V& out, const char* const* names, 
   }
 }
 
-// every point, in order. Impl: std::vector<R> pred(Pred), tend(Tend), cond(Cond), mf(Mf) (the outputs above)
+// every point, in order. Impl: std::vector<R> pred(Pred), tend(Tend), cond(Cond), mf(Mf), len(Len) (the outputs above)
 template <class Impl>
 void mynn_points(Impl& im) {
   char tag[160];
@@ -368,6 +401,53 @@ void mynn_points(Impl& im) {
       const std::vector<R> rest(o.begin() + 4, o.end());
       put_arrays(tag, rest, kMfOut, 20, km, 1);
     }
+  // DMP_mf's maxwidth (BS:4963-4981): pblh 500 m (1.1*pblh below width_flx), a cloud base at the first level above
+  // 500 m (qc_bl, cldfra_bl), over land and water; a NaN zw at the cloud base's upper face (cloud_base NaN) or a NaN
+  // pblh
+  for (int sea = 0; sea < 2; ++sea)
+    for (int what = 1; what <= 2; ++what)
+      for (int neg = 0; neg < 2; ++neg) {
+        Mf m = make_mf(km, 500);
+        m.landsea = sea ? R(2.) : R(1.);
+        m.pblh = R(500.);
+        int kc = 1;
+        while (m.zw[kc] <= R(500.)) ++kc;
+        m.qc_bl[kc] = R(1e-4);
+        m.cldfra_bl[kc] = R(0.8);
+        if (what == 1) m.zw[kc + 1] = qnan(neg);
+        if (what == 2) m.pblh = qnan(neg);
+        std::snprintf(tag, sizeof tag, "mfw:kte=%d:landsea=%d:%s=%s", km, sea + 1, what == 1 ? "zw(kc+1)" : "pblh",
+                      neg ? "-N" : "+N");
+        const std::vector<R> o = im.mf(m);
+        put(tag, "maxmf:ktop:ztop:maxwidth", &o[0], 4);
+        const std::vector<R> rest(o.begin() + 4, o.end());
+        put_arrays(tag, rest, kMfOut, 20, km, 1);
+      }
+  // BS:5733's all-NaN MAXVAL: a shallow column (the plume's top at level 2) with a NaN rho at one level (rhoz of both
+  // faces NaN: edmf_qc(1:ktop) all NaN, MPAS skips BS:5734)
+  for (int km2 : {3, 4})
+    for (int j = 1; j <= km2; ++j)
+      for (int neg = 0; neg < 2; ++neg) {
+        Mf m = make_mf(km2, 700 + km2);
+        m.rho[j] = qnan(neg);
+        std::snprintf(tag, sizeof tag, "mfs:kte=%d:rho(%d)=%s", km2, j, neg ? "-N" : "+N");
+        const std::vector<R> o = im.mf(m);
+        put(tag, "maxmf:ktop:ztop:maxwidth", &o[0], 4);
+        const std::vector<R> rest(o.begin() + 4, o.end());
+        put_arrays(tag, rest, kMfOut, 20, km2, 1);
+      }
+  // mym_length, mixlength 2, rmo > 0 and < 0: a NaN edmf_a1 or edmf_w1 at level 5 (BS:1126's k-1 at k = 6)
+  for (int pos = 0; pos < 2; ++pos)
+    for (int what = 0; what < 3; ++what)
+      for (int neg = 0; neg < 2; ++neg) {
+        if (what == 0 && neg) continue;
+        Len l = make_len(pos ? R(-0.01) : R(0.01));
+        if (what == 1) l.edmf_a1[5] = qnan(neg);
+        if (what == 2) l.edmf_w1[5] = qnan(neg);
+        std::snprintf(tag, sizeof tag, "len:rmo=%s:%s(5)=%s", pos ? "-0.01" : "+0.01",
+                      what == 0 ? "none" : what == 1 ? "edmf_a1" : "edmf_w1", neg ? "-N" : "+N");
+        put_arrays(tag, im.len(l), kLenOut, 2, l.kte, 0);
+      }
 }
 
 }  // namespace nan_points_mynn

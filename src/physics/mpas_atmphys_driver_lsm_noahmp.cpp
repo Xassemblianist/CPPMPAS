@@ -169,8 +169,9 @@ bool reader_form(const std::string& rec) {
   int eq = 0;
   for (std::size_t i = 0; i < w.size(); ++i) {
     if (w[i] == '"' || w[i] == '\'') {
-      i = w.find(w[i], i + 1);
-      if (i == std::string::npos) return false;
+      const std::size_t e = w.find(w[i], i + 1);
+      if (e == std::string::npos || w.find('=', i) < e) return false;  // the shared reader's find('=') is not quote-aware
+      i = e;
     } else if (w[i] == '=') {
       ++eq;
     } else if (w[i] == '/') {
@@ -258,6 +259,11 @@ std::string noahmp_table_as_read(const std::string& path) {
       if (c == '&') {
         std::size_t e = p + 1;
         while (e < text.size() && (std::isalnum(static_cast<unsigned char>(text[e])) || text[e] == '_')) ++e;
+        // NoahmpReadTableMod.F90 reads each group from the file's start (open, read, close: :819-838), so only the
+        // first of two groups of one name; the shared reader would merge them
+        for (const Group& o : groups)
+          if (upper(o.name) == upper(text.substr(p + 1, e - p - 1)))
+            no("a second group &" + text.substr(p + 1, e - p - 1));
         groups.push_back(Group{text.substr(p + 1, e - p - 1), {}, {}});
         g = &groups.back();
         cur.clear();
@@ -291,8 +297,12 @@ std::string noahmp_table_as_read(const std::string& path) {
     }
     std::string word;
     bool quoted = false;
+    const std::size_t p0 = p;  // the item's start
     if (c == '"' || c == '\'') {
       const std::size_t e = text.find(c, p + 1);
+      // a doubled delimiter is one quote character in the value (gfortran: "A""B" is A"B); the shared reader ends
+      // the value there
+      if (e + 1 < text.size() && text[e + 1] == c) no("a doubled quote in a quoted value");
       word = text.substr(p, e + 1 - p);
       quoted = true;
       p = e + 1;
@@ -311,6 +321,11 @@ std::string noahmp_table_as_read(const std::string& path) {
             word.find_first_not_of(kNameChars) != std::string::npos)
           no("the name '" + word + "' (a subscript, a component or another form)");
         cur = upper(word);
+        // the shared reader takes the name from a record that starts with it and has its '=' (noahmp_tables.cpp
+        // parse_table_file: line.find('=')); a name after values on its record, or its '=' on the next record, is
+        // written out in that form
+        const std::size_t bol = p0 == 0 ? 0 : text.rfind('\n', p0 - 1) + 1;
+        if (text.find_first_not_of(" \t\r", bol) != p0 || rec_of[p0] != rec_of[q]) rewrite = true;
         if (g->v.count(cur)) rewrite = true;  // a second assignment: merged below, the later values win
         else g->order.push_back(cur);
         g->v[cur];
@@ -323,17 +338,31 @@ std::string noahmp_table_as_read(const std::string& path) {
     }
     if (cur.empty()) no("a value before the first name");
     last = 'v';
+    // the CHARACTER variables of the namelists (NoahmpReadTableMod.F90:42-43, 84); a quoted value of a REAL or an
+    // INTEGER stops gfortran's read
+    const bool chr = cur == "DATASET_IDENTIFIER" || cur == "VEG_DATASET_DESCRIPTION" || cur == "SLTYPE";
     if (quoted) {
+      if (!chr) no("the quoted value " + word + " of " + cur);
       put(word);
       continue;
     }
-    // r* alone: r null values
+    // r* alone: r null values; r* right before a quoted value: r copies of it (gfortran: SLTYPE = 1*"STAS")
     if (const std::size_t star = word.find('*'); star + 1 == word.size() && star > 0 &&
                                                   word.find_first_not_of("0123456789") == star) {
       const long r = std::strtol(word.c_str(), nullptr, 10);
       if (r <= 0 || r > 100000) no("the value '" + word + "'");
-      idx += std::size_t(r);
       rewrite = true;
+      if (p < text.size() && (text[p] == '"' || text[p] == '\'')) {
+        const char d = text[p];
+        const std::size_t e = text.find(d, p + 1);
+        if (e + 1 < text.size() && text[e + 1] == d) no("a doubled quote in a quoted value");
+        const std::string qv = text.substr(p, e + 1 - p);
+        if (!chr) no("the quoted value " + qv + " of " + cur);
+        p = e + 1;
+        for (long k = 0; k < r; ++k) put(qv);
+        continue;
+      }
+      idx += std::size_t(r);
       continue;
     }
     std::string val;
@@ -345,6 +374,12 @@ std::string noahmp_table_as_read(const std::string& path) {
       const std::size_t d0 = (cpart[0] == '+' || cpart[0] == '-') ? 1 : 0;
       if (d0 == cpart.size() || cpart.find_first_not_of("0123456789", d0) != std::string::npos)
         no("the value '" + word + "' of the INTEGER " + cur);
+      // a default INTEGER: a value outside it stops gfortran's read (Integer overflow); the shared reader would wrap
+      std::size_t nz0 = cpart.find_first_not_of('0', d0);
+      if (nz0 == std::string::npos) nz0 = cpart.size();
+      if (cpart.size() - nz0 > 10 ||
+          (cpart.size() - nz0 == 10 && cpart.compare(nz0, 10, cpart[0] == '-' ? "2147483648" : "2147483647") > 0))
+        no("the value '" + word + "' of the INTEGER " + cur + " (outside a default INTEGER)");
       val = cpart;
     } else {
       real x = 0;

@@ -180,6 +180,20 @@ int main(int argc, char** argv) {
     expect(throws_with([&] { make_stream_manager(read_streams_file(streams("g1g.xml", out + mix)), pk, {"qv"}, false); },
                        "lists the diagnostic field 'mslp'"),
            "a stream with an undefined and an inactive package is inactive");
+    // a package name with trailing blanks (a line break in the attribute) is that package (Fortran trim); with leading
+    // blanks it is no package MPAS defines
+    const std::string trail = "<stream name=\"extra\" type=\"output\" filename_template=\"extra.$Y.nc\" "
+                              "packages=\"ugwp_diags_stream\n\" output_interval=\"6:00:00\" >\n<var name=\"mslp\"/>\n"
+                              "</stream>\n";
+    expect(throws_with([&] { make_stream_manager(read_streams_file(streams("g1h.xml", out + trail)), pk, {"qv"}, false); },
+                       "lists the diagnostic field 'mslp'"),
+           "a package name with a trailing line break is that (inactive) package");
+    const std::string lead = "<stream name=\"extra\" type=\"output\" filename_template=\"extra.$Y.nc\" "
+                             "packages=\" ugwp_diags_stream\" output_interval=\"6:00:00\" >\n<var name=\"mslp\"/>\n"
+                             "</stream>\n";
+    expect(runs([&] { sm = make_stream_manager(read_streams_file(streams("g1i.xml", out + lead)), pk, {"qv"}, false); }) &&
+               sm.find("extra") && sm.find("extra")->active,
+           "a package name with a leading blank is no package (the stream active)");
     if (!mpas.empty()) {  // the package list against the Registry files
       std::set<std::string> reg;
       const std::regex re("<package\\s+name=\"([^\"]+)\"");
@@ -257,6 +271,36 @@ int main(int argc, char** argv) {
            "Noah-MP: NaN refused");
     expect(throws_with([&] { as_read("nm13.TBL", " CSOIL_DATA = \v2.0E6"); }, "a vertical tab or form feed"),
            "Noah-MP: a vertical tab refused");
+    // the forms the shared reader (noahmp_tables.cpp, a line-wise find('=')) takes otherwise than gfortran 14.2.0
+    // (INT121 review: probe p1.f90 g1, g2, cat1, cat2, A""B, a quoted REAL, a second group, an INTEGER overflow)
+    expect(runs([&] { got = as_read("nm15.TBL", " SLOPE_DATA = 0.1,\n 0.2, CSOIL_DATA = 2.0E6"); }) &&
+               has(got, " SLOPE_DATA = 0.1, 0.2\n") && has(got, " CSOIL_DATA = 2.0E6\n"),
+           "Noah-MP: a name after values on a continuation record written apart (got: " + got + ")");
+    expect(runs([&] { got = as_read("nm16.TBL", " CSOIL_DATA\n = 2.0E6"); }) && has(got, " CSOIL_DATA = 2.0E6\n"),
+           "Noah-MP: a name with its '=' on the next record written on one (got: " + got + ")");
+    auto soil = [&](const std::string& name, const std::string& rec) {
+      return phys::noahmp_table_as_read(write(name, "&noahmp_stas_soil_categories\n" + rec + "\n/\n"));
+    };
+    expect(runs([&] { got = soil("nm17.TBL", " SLTYPE = 1*\"STAS\"\n SLCATS = 19"); }) &&
+               has(got, " SLTYPE = \"STAS\"\n") && !has(got, "1*"),
+           "Noah-MP: r* before a quoted value written as its copies (got: " + got + ")");
+    expect(runs([&] { got = soil("nm18.TBL", " SLTYPE =\n \"A=B\"\n SLCATS = 19"); }) && has(got, " SLTYPE = \"A=B\"\n"),
+           "Noah-MP: a quoted value with an '=' on its own record written after its name (got: " + got + ")");
+    expect(throws_with([&] { soil("nm19.TBL", " SLTYPE = \"ST\"\"AS\""); }, "a doubled quote in a quoted value"),
+           "Noah-MP: a doubled quote refused");
+    expect(throws_with([&] { as_read("nm20.TBL", " CSOIL_DATA = \"2.0E6\""); }, "the quoted value \"2.0E6\" of CSOIL_DATA"),
+           "Noah-MP: a quoted REAL refused (gfortran stops)");
+    expect(throws_with([&] { as_read("nm21.TBL", " CSOIL_DATA = 2.0E6\n/\n&noahmp_global_parameters\n CSOIL_DATA = 3.0E6"); },
+                       "a second group &noahmp_global_parameters"),
+           "Noah-MP: a second group of one name refused (MPAS reads the first)");
+    expect(throws_with([&] { soil("nm22.TBL", " SLCATS = 2147483648"); }, "(outside a default INTEGER)"),
+           "Noah-MP: an INTEGER above HUGE refused (gfortran stops)");
+    expect(throws_with([&] { soil("nm23.TBL", " SLCATS = 4294967315"); }, "(outside a default INTEGER)"),
+           "Noah-MP: an INTEGER that would wrap refused");
+    expect(runs([&] { got = soil("nm24.TBL", " SLCATS = -2147483648"); }) && has(got, " SLCATS = -2147483648\n"),
+           "Noah-MP: the default INTEGER's least value kept (got: " + got + ")");
+    expect(runs([&] { got = soil("nm25.TBL", " SLCATS = 0002147483647"); }) && has(got, "2147483647"),
+           "Noah-MP: leading zeros before HUGE kept (got: " + got + ")");
     const std::string plain = tbl("nm14.TBL", " CSOIL_DATA = 2.00E+6\n Z0SNO = 0.002,\n RSURF_EXP = 5.0");
     expect(phys::noahmp_table_as_read(plain) == slurp(plain), "Noah-MP: the reader's own forms stay as they are");
     if (!mpas.empty()) {
@@ -453,6 +497,18 @@ int main(int argc, char** argv) {
     expect(throws_with([&] { interval_seconds("10:00: "); }, "is not of the form"), "interval: '10:00: ' refused");
     expect(throws_with([&] { interval_seconds("6: :00"); }, "is not of the form"), "interval: a blank part refused");
     expect(throws_with([&] { interval_seconds("6:,5:00"); }, "is not of the form"), "interval: a null value refused");
+    // MPAS splits the date part at '-' (months and days, or years, months and days) and errs on two '_'
+    // (mpas_timekeeping.F:1505-1570): refused, not read as days
+    expect(throws_with([&] { interval_seconds("1 -2_00:00:00"); }, "a date part with '-'"),
+           "interval: '1 -2_00:00:00' (1 month 2 days in MPAS) refused");
+    expect(throws_with([&] { interval_seconds("1_2 _00:00:00"); }, "more than one '_'"),
+           "interval: '1_2 _00:00:00' (an error in MPAS) refused");
+    expect(throws_with([&] { interval_seconds("1_00:00:00 _x"); }, "more than one '_'"),
+           "interval: '1_00:00:00 _x' (an error in MPAS) refused");
+    expect(throws_with([&] { interval_seconds("99999999999999999999"); }, "a part above 999999999"),
+           "interval: a part beyond a default INTEGER refused");
+    expect(runs([&] { v = interval_seconds("000000000000086400"); }) && v == 86400,
+           "interval: leading zeros of a part are no digits of its value");
   }
 
   {  // the GOCART restart check at hgt(1) = 2500 m: zgrid(1) + zgrid(2) = 4999.999755859375 is 5000 in float (h_01 =

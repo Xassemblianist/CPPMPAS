@@ -539,6 +539,9 @@ void canonical_physics(std::map<std::string, std::string>& out, const std::strin
     if (resolve(v.suite, v.schemes) != have) continue;
     out["config_physics_suite"] = v.suite;
     for (int i = 0; i < 9; ++i) out[kSchemes[i]] = v.schemes[i];
+    // an explicit 'cld_incidence' stays as the namelist spells it: the same scheme as 'off' with radiation, but
+    // physics_namelist_check logs the switch for 'off' only (mpas_atmphys_control.F:255-267)
+    if (x[kCld] == "cld_incidence" && v.schemes[kCld] == "off") out[kSchemes[kCld]] = "cld_incidence";
     return;
   }
   std::string got, list;

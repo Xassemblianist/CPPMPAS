@@ -14,6 +14,7 @@
 #include "core/mpas_timekeeping.hpp"
 #include "core/par.hpp"
 #include "core/timers.hpp"
+#include "io/mpas_streams.hpp"
 #include "physics/module_mp_wsm6.hpp"
 #include "physics/mpas_atmphys_constants.hpp"
 #include "physics/mpas_atmphys_convection.hpp"
@@ -36,30 +37,10 @@ template <class T> FView<const T> cv(const FArray<T>& a) { return a.view(); }
 // A time interval string of the namelist ("DD_hh:mm:ss", "hh:mm:ss", "mm:ss" or "ss"; mpas_set_timeInterval) in
 // whole seconds. Fractions are refused.
 long long interval_seconds(const std::string& t) {
-  std::string s = t;
-  long long days = 0;
-  const auto us = s.find('_');
-  if (us != std::string::npos) {
-    days = std::atoll(s.substr(0, us).c_str());
-    s = s.substr(us + 1);
-  }
-  long long v[3] = {0, 0, 0};
-  int n = 0;
-  std::size_t pos = 0;
-  while (pos <= s.size() && n < 3) {
-    const auto c = s.find(':', pos);
-    const std::string part = s.substr(pos, c == std::string::npos ? std::string::npos : c - pos);
-    if (part.empty() || part.find_first_not_of("0123456789") != std::string::npos)
-      throw Error("time interval '" + t + "' is not [DD_]hh:mm:ss in whole seconds");
-    v[n++] = std::atoll(part.c_str());
-    if (c == std::string::npos) break;
-    pos = c + 1;
-  }
-  long long sec = 0;
-  if (n == 3) sec = v[0] * 3600 + v[1] * 60 + v[2];
-  else if (n == 2) sec = v[0] * 60 + v[1];
-  else sec = v[0];
-  sec += days * 86400;
+  // the streams' reader of the same MPAS routine (io/mpas_streams.cpp, mpas_set_timeInterval's forms: blanks around a
+  // part, a '+', the parts' list-directed reads), so that the 'surface' stream's input_interval it accepted there is
+  // the same interval here (MG:557-562 sets the sfcbdy alarm from it)
+  const long long sec = ::cppmpas::interval_seconds(t);
   if (sec <= 0) throw Error("time interval '" + t + "' is not positive");
   return sec;
 }

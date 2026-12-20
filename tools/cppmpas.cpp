@@ -593,6 +593,7 @@ int run(int argc, char** argv) {
                                    {"config_pbl_interval /= 'none'", pr.cfg.config_pbl_interval != "none"},
                                    {"config_sfc_albedo = false", !pr.cfg.config_sfc_albedo},
                                    {"config_sfc_snowalbedo = false", !pr.cfg.config_sfc_snowalbedo},
+                                   {"config_ysu_pblmix = true", pr.cfg.config_ysu_pblmix},
                                    {"config_radt_cld_overlap /= 'maximum_random'",
                                     pr.cfg.config_radt_cld_overlap != "maximum_random"},
                                    {"config_radt_cld_dcorrlen /= 'constant'", pr.cfg.config_radt_cld_dcorrlen != "constant"},

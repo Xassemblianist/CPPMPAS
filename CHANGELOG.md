@@ -16,6 +16,14 @@ The dates below are release or milestone dates.
   `config_sfc_snowalbedo = false` and (with `mesoscale_reference`) `config_ysu_pblmix = true`, each with its restart
   run, on one rank. These are accepted; two to five of the switches together and the single switches on several ranks
   stay refused (no run verifies them).
+- **Review fixes.** RGOV's cadences and their parts are refused at a `config_dt` other than 720 and on a
+  variable-resolution mesh (every reference runs x1.10242 at 720 s). `config_ysu_pblmix = true` with LBCs is refused.
+  YSU's top-down mixing is refused where MPAS reads outside the column (it was clamped). An explicit
+  `config_radt_cld_scheme = 'cld_incidence'` is kept as written. `NoahmpTable.TBL` follows gfortran's namelist read
+  for names after values, names split from `=`, `r*` before a quoted value and `=` inside quotes. Doubled quotes,
+  quoted numbers, a second group and INTEGER overflow are refused. Stream package names drop trailing blanks, and
+  the physics intervals use the streams' interval reader. Out-of-range interval parts are refused. MYNN's `maxwidth`
+  clamps and `mym_length`'s mass-flux MAX now take MPAS's NaN operand order in each compiled loop copy.
 
 ## 1.2.0 (2026-12-20)
 

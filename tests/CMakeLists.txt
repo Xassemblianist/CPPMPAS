@@ -1400,6 +1400,12 @@ set_tests_properties(dycore_run_RGSST PROPERTIES FIXTURES_SETUP dycore_RGSST TIM
 add_test(NAME dycore_RGSST_steps COMMAND ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE} ${REF_RGSST}/steps
   ${W}/dycore_RGSST ${W}/dycore_RGSST_compare.json 165)
 set_tests_properties(dycore_RGSST_steps PROPERTIES FIXTURES_REQUIRED dycore_RGSST)
+# RGSST's steps 0-2 with its 'surface' stream's input_interval written with blanks around it (MPAS's list-directed
+# reads of the parts skip them, mpas_timekeeping.F:1531-1559): the stream reader and the physics' sfcbdy alarm take
+# the same interval (io/mpas_streams.cpp interval_seconds), so the steps are rgsst-001's
+add_test(NAME dycore_RGSST_interval_forms COMMAND ${CMAKE_COMMAND} -E env sh -c
+  "set -e; d='${W}/dycore_RGSST_interval_forms'; rm -rf \"$d\"; mkdir -p \"$d/out\"; sed '/name=\"surface\"/,/>/ s/input_interval=\"\\([^\"]*\\)\"/input_interval=\" \\1 \"/' '${REF_RGSST}/steps/streams.atmosphere' > \"$d/streams.atmosphere\"; grep -q 'input_interval=\" [^\"]* \"' \"$d/streams.atmosphere\"; '${EXE}' run '${REF_RGSST}/init/x1.10242.init.nc' \"$d/out\" --namelist '${REF_RGSST}/steps/namelist.atmosphere' --sfc-streams \"$d/streams.atmosphere\" --sfc-dir '${REF_RGSST}/sfc' --scalars qv,qc,qr,qi,qs,qg --steps 2 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'; '${Python3_EXECUTABLE}' -I '${T}/dycore_compare.py' '${CPPMPAS_MPAS_COMPARE}' '${REF_RGSST}/steps' \"$d/out\" \"$d/compare.json\" 165 --first 3")
+set_tests_properties(dycore_RGSST_interval_forms PROPERTIES FIXTURES_REQUIRED inputs)
 set(RGSST_FILES restart.2026-10-13_00.00.00 restart.2026-10-14_00.00.00)
 set(RGSST_RESTART_FILES restart.2026-10-14_00.00.00)
 foreach(d 2026-10-12 2026-10-13)
@@ -2507,7 +2513,7 @@ cppmpas_gpu_props(gpu_backend)
 # reach what MPAS leaves undefined or the port's capacities end at, on the CPU build (hardening_*) and the same
 # source built by nvcc (gpu_hardening_*): the same Errors on both builds, the same values (kernel against host) where
 # the input is valid; the column programs of both builds on ordinary columns give the same bytes.
-set(HARDENING_CHECKS views sfclayrev sfmynn mynntd ntclamp raw thin seaice capacity radius prep)
+set(HARDENING_CHECKS views sfclayrev sfmynn mynntd ntclamp raw thin seaice capacity radius prep ysutop)
 add_executable(test_hardening test_hardening.cpp)
 target_link_libraries(test_hardening PRIVATE cppmpas)
 foreach(c IN LISTS HARDENING_CHECKS)

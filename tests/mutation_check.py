@@ -4635,21 +4635,21 @@ MUTATIONS += [
 ]
 
 # 1441-1448 (the same indices on opm139/alarms): RGOV's cadences one part at a time (phys::cadence_set): each
-# part's row of the table, against both suites' steps runs (the run is refused), and the refusals of other values and
-# of the parts on several ranks
+# part's row of the table, against both suites' runs (the run is refused: the fixture fails, its steps test does not
+# run; retargeted in the INT121 review), and the refusals of other values and of the parts on several ranks
 MUTATIONS += [
     ("src/physics/mpas_atmphys_control.cpp", '{"RGCDLW", "01:00:00",', '{"RGCDLW", "01:00:01",',
-     ["dycore_RGCDLW_steps", "dycore_RGCPCDLW_steps"]),
+     ["dycore_run_RGCDLW", "dycore_run_RGCPCDLW"]),
     ("src/physics/mpas_atmphys_control.cpp", '{"RGCDRAD", "01:00:00",', '{"RGCDRAD", "01:00:01",',
-     ["dycore_RGCDRAD_steps", "dycore_RGCPCDRAD_steps"]),
+     ["dycore_run_RGCDRAD", "dycore_run_RGCPCDRAD"]),
     ("src/physics/mpas_atmphys_control.cpp", '"none", "00:30:00", "none", 1.0e9, 100.0, 100.0},', '"none", "00:30:01", "none", 1.0e9, 100.0, 100.0},',
-     ["dycore_RGCDCU_steps", "dycore_RGCPCDCU_steps"]),
+     ["dycore_run_RGCDCU", "dycore_run_RGCPCDCU"]),
     ("src/physics/mpas_atmphys_control.cpp", '{"RGCDPBL", "00:30:00", "00:30:00", "none", "none", "00:24:00",', '{"RGCDPBL", "00:30:00", "00:30:00", "none", "none", "00:24:01",',
-     ["dycore_RGCDPBL_steps", "dycore_RGCPCDPBL_steps"]),
+     ["dycore_run_RGCDPBL", "dycore_run_RGCPCDPBL"]),
     ("src/physics/mpas_atmphys_control.cpp", '{"RGCDBK", "00:30:00", "00:30:00", "00:50:00",', '{"RGCDBK", "00:30:00", "00:30:00", "00:50:01",',
-     ["dycore_RGCDBK_steps", "dycore_RGCPCDBK_steps"]),
+     ["dycore_run_RGCDBK", "dycore_run_RGCPCDBK"]),
     ("src/physics/mpas_atmphys_control.cpp", '"00:50:00", "none", "none", 5.0e6, 2.0, 2.0},', '"00:50:00", "none", "none", 5.0e6, 2.0, 2.1},',
-     ["dycore_RGCDBS_steps", "dycore_RGCPCDBS_steps"]),
+     ["dycore_run_RGCDBS", "dycore_run_RGCPCDBS"]),
     ("src/physics/mpas_atmphys_control.cpp", '    if (cad == "?")\n', '    if (false)\n', ["unit_namelist"]),
     ("src/physics/mpas_atmphys_control.cpp", '  if (const std::string cad = cadence_set(c); !cad.empty() && cad != "RGOV")\n',
      '  if (const std::string cad = cadence_set(c); false)\n', ["unit_namelist"]),
@@ -4791,6 +4791,105 @@ MUTATIONS += [
     # BS:3279's sum, the destination of its tcd term (case :N0: a NaN flt and NaN tcd in one cell)
     (BLM, "add_dst(add_dst(dtz[k] * rhosfc * I.flt * rhoinv[k], thl[k]), I.tcd[k] * delt)",
      "add_dst(I.tcd[k] * delt, add_dst(dtz[k] * rhosfc * I.flt * rhoinv[k], thl[k]))", MC2),
+]
+
+
+# 1501-1542 (INT121 review): each part of RGOV's cadences and each of RGOFF's switches reaches the compared output
+# (the value swapped to its Registry default, or the code path that reads it broken), and each fix of the review
+_PD = "src/physics/mpas_atmphys_driver.cpp"
+_NM = "src/physics/mpas_atmphys_driver_lsm_noahmp.cpp"
+_ST = "src/io/mpas_streams.cpp"
+_CT = "src/physics/mpas_atmphys_control.cpp"
+MUTATIONS += [
+    # 1501-1508 RGCD* / RGCPCD*: the LW and SW intervals at the default 00:30:00, the convection and PBL intervals
+    # at 'none' (every step), no bucket alarm, the three bucket sizes at their defaults
+    (_PD, "  alarm(c.config_radtlw_interval, r.radtlw_alarm, r.rad.dt_radtlw);\n",
+     "  alarm(std::string(\"00:30:00\"), r.radtlw_alarm, r.rad.dt_radtlw);\n",
+     ["dycore_RGCDLW_steps", "dycore_RGCPCDLW_steps"]),
+    (_PD, "  alarm(c.config_radtsw_interval, r.radtsw_alarm, r.rad.dt_radtsw);\n",
+     "  alarm(std::string(\"00:30:00\"), r.radtsw_alarm, r.rad.dt_radtsw);\n",
+     ["dycore_RGCDRAD_steps", "dycore_RGCPCDRAD_steps"]),
+    (_PD, "  alarm(c.config_conv_interval, r.conv_alarm, r.dt_cu);\n",
+     "  alarm(std::string(\"none\"), r.conv_alarm, r.dt_cu);\n", ["dycore_RGCDCU_steps", "dycore_RGCPCDCU_steps"]),
+    (_PD, "  alarm(c.config_pbl_interval, r.pbl_alarm, r.dt_pbl);\n",
+     "  alarm(std::string(\"none\"), r.pbl_alarm, r.dt_pbl);\n", ["dycore_RGCDPBL_steps", "dycore_RGCPCDPBL_steps"]),
+    (_PD, "  if (c.config_bucket_update != \"none\") {  // MG:593-613", "  if (false) {  // MG:593-613",
+     ["dycore_RGCDBK_streams_all", "dycore_RGCPCDBK_streams_all"]),
+    (_PD, "  q.config_bucket_rainc = r.cfg.config_bucket_rainc;\n", "  q.config_bucket_rainc = 100.0;\n",
+     ["dycore_RGCDBS_streams_all", "dycore_RGCPCDBS_streams_all"]),
+    (_PD, "  q.config_bucket_rainnc = c.config_bucket_rainnc;\n", "  q.config_bucket_rainnc = 100.0;\n",
+     ["dycore_RGCDBS_streams_all", "dycore_RGCPCDBS_streams_all"]),
+    (_PD, "    update_radiation_diagnostics(p, c.config_bucket_radt, r.dt_dyn,",
+     "    update_radiation_diagnostics(p, real(1.0e9), r.dt_dyn,",
+     ["dycore_RGCDBS_streams_all", "dycore_RGCPCDBS_streams_all"]),
+    # 1509-1515 RGOS* / RGCPOS*: each switch at its Registry default ('suite', true, false) or its code path off,
+    # and the count of switches (#941, stale since opm141/offswitch, stays listed)
+    (_CT, "  c.config_convection_scheme = get(\"config_convection_scheme\");\n",
+     "  c.config_convection_scheme = \"suite\";\n", ["dycore_RGOSCU_steps", "dycore_RGCPOSCU_steps"]),
+    (_CT, "  c.config_gwdo_scheme = get(\"config_gwdo_scheme\");\n", "  c.config_gwdo_scheme = \"suite\";\n",
+     ["dycore_RGOSGW_steps", "dycore_RGCPOSGW_steps"]),
+    (_CT, "  c.config_radt_cld_scheme = get(\"config_radt_cld_scheme\");\n", "  c.config_radt_cld_scheme = \"suite\";\n",
+     ["dycore_RGOSCLD_steps", "dycore_RGCPOSCLD_steps"]),
+    ("src/physics/mpas_atmphys_landuse.cpp", "    if (!cfg.config_sfc_albedo) albbck(iCell) =", "    if (false) albbck(iCell) =",
+     ["dycore_RGOSALB_steps", "dycore_RGCPOSALB_steps"]),
+    ("src/physics/mpas_atmphys_driver_lsm.cpp", "      if (!cfg.config_sfc_snowalbedo) p.snoalb(iCell) =",
+     "      if (false) p.snoalb(iCell) =", ["dycore_RGOSSNO_steps", "dycore_RGCPOSSNO_steps"]),
+    ("src/physics/mpas_atmphys_pbl.cpp", "  const int ysu_pblmix = m.config_ysu_pblmix ? 1 : 0;",
+     "  const int ysu_pblmix = 0;", ["dycore_RGOSYSU_steps"]),
+    (_CT, "    if (off && n_off != 1 && !(f1 && f2 && f3 && f4 && f5 && f6))\n", "    if (false)\n", ["unit_namelist"]),
+    # 1516-1519 RGOV's cadences: other time steps and variable-resolution meshes refused (opm139rev M2), the parts
+    # on 4 ranks through the CLI (M3), config_ysu_pblmix with LBCs refused (opm141rev H1)
+    (_CT, "    if (ov && c.config_dt != 720.)\n", "    if (false)\n", ["unit_namelist"]),
+    (_CT, "    if (const std::string cad = cadence_set(c); !cad.empty())\n      no(\"the physics cadences and bucket sizes of \" + cad + w",
+     "    if (const std::string cad = cadence_set(c); false)\n      no(\"the physics cadences and bucket sizes of \" + cad + w",
+     ["unit_namelist"]),
+    (_CT, "  if (const std::string cad = cadence_set(c); !cad.empty() && cad != \"RGOV\")\n",
+     "  if (const std::string cad = cadence_set(c); false)\n", ["mpi_err_rgcdcu", "mpi_err_rgcpcdbk"]),
+    ("tools/cppmpas.cpp", "                                   {\"config_ysu_pblmix = true\", pr.cfg.config_ysu_pblmix},\n", "",
+     ["err_lbc_ysu_pblmix"]),
+    # 1520-1521 YSU's top-down mixing where MPAS reads outside the column (opm141rev M2): refused, not clamped
+    ("src/physics/bl_ysu.hpp", "      if (kpbl <= 0)\n        kernel_fail(", "      if (false)\n        kernel_fail(",
+     ["hardening_ysutop"]),
+    ("src/physics/bl_ysu.hpp", "          if (k + 2 >= nz)\n", "          if (false)\n", ["hardening_ysutop"]),
+    # 1522 an explicit 'cld_incidence' kept as spelt (opm141rev M1)
+    (NL, "    if (x[kCld] == \"cld_incidence\" && v.schemes[kCld] == \"off\") out[kSchemes[kCld]] = \"cld_incidence\";\n", "",
+     ["unit_namelist"]),
+    # 1523-1529 NoahmpTable.TBL as gfortran reads it (opm137rev2 H1, H4, M3)
+    (_NM, "      if (e == std::string::npos || w.find('=', i) < e) return false;", "      if (e == std::string::npos) return false;",
+     ["unit_inputs"]),
+    (_NM, "          if (upper(o.name) == upper(text.substr(p + 1, e - p - 1)))\n", "          if (false)\n", ["unit_inputs"]),
+    (_NM, "      if (e + 1 < text.size() && text[e + 1] == c) no(\"a doubled quote in a quoted value\");\n", "",
+     ["unit_inputs"]),
+    (_NM, "        if (text.find_first_not_of(\" \\t\\r\", bol) != p0 || rec_of[p0] != rec_of[q]) rewrite = true;\n", "",
+     ["unit_inputs"]),
+    (_NM, "      if (!chr) no(\"the quoted value \" + word + \" of \" + cur);\n", "", ["unit_inputs"]),
+    (_NM, "      if (p < text.size() && (text[p] == '\"' || text[p] == '\\'')) {\n", "      if (false) {\n", ["unit_inputs"]),
+    (_NM, "          (cpart.size() - nz0 == 10 && cpart.compare(nz0, 10, cpart[0] == '-' ? \"2147483648\" : \"2147483647\") > 0))\n",
+     "          false)\n", ["unit_inputs"]),
+    # 1530-1535 the streams' packages and intervals (opm137rev2 H2, H3), the physics' intervals read by the same
+    # routine (M1), the MODIS NROOT of RGNMP's table forms (M2)
+    (_ST, "    while (!p.empty() && p.back() == ' ') p.pop_back();\n", "", ["unit_inputs"]),
+    (_ST, "    if (v.find_first_not_of('0') != std::string::npos && v.size() - v.find_first_not_of('0') > 9)\n",
+     "    if (false)\n", ["unit_inputs"]),
+    (_ST, "    if (t.find('_', u + 1) != std::string::npos)\n", "    if (false)\n", ["unit_inputs"]),
+    (_ST, "    if (t.substr(0, u).find('-') != std::string::npos)\n", "    if (false)\n", ["unit_inputs"]),
+    (_PD, "  const long long sec = ::cppmpas::interval_seconds(t);\n",
+     "  const long long sec = ::cppmpas::interval_seconds(t.substr(0, t.find(' ')));\n",
+     ["dycore_RGSST_interval_forms"]),
+    ("src/physics/fortran_list_read.hpp", "    } else if (ch == 'd' || ch == 'D' || ch == 'q' || ch == 'Q') {\n",
+     "    } else if (false) {\n", ["dycore_RGNMP_table_forms"]),
+    # 1536-1542 MYNN's NaN operand orders (pro16rev H-1: DMP_mf's maxwidth BS:4968 / 4970 / 4981, M-1: mym_length's
+    # BS:1126 per loop copy, M-2: BS:5733's all-NaN MAXVAL, M-3: tridiag2's mul_dst)
+    (BLM, "maxwidth = fmn(real(0.5) * cloud_base, maxwidth);", "maxwidth = fmn(maxwidth, real(0.5) * cloud_base);", MC2),
+    (BLM, "maxwidth = fmn(real(0.9) * cloud_base, maxwidth);", "maxwidth = fmn(maxwidth, real(0.9) * cloud_base);", MC2),
+    (BLM, "maxwidth = kSingle ? fmn(maxwidth, width_flx) : fmn(width_flx, maxwidth);", "maxwidth = fmn(maxwidth, width_flx);",
+     ["mynn_column"]),
+    (BLM, "maxwidth = kSingle ? fmn(maxwidth, width_flx) : fmn(width_flx, maxwidth);", "maxwidth = fmn(width_flx, maxwidth);",
+     ["fp32_mynn_column"]),
+    (BLM, "(rmo > real(0.0) ? fmx(mf_term, alp2 * qkw[k]) : fmx(alp2 * qkw[k], mf_term))", "fmx(alp2 * qkw[k], mf_term)",
+     MC2),
+    (BLM, "    while (k0 <= ktop && !(O.edmf_qc[k0] >= -kInf)) ++k0;\n", "", MC2),
+    (BLM, "mul_dst(a[i], dp[i - 1])", "mul_dst(dp[i - 1], a[i])", MC2),
 ]
 
 

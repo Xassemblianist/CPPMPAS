@@ -581,10 +581,12 @@ struct YSUKernel {
       } else {
         brint = (brcr - brdn) / (brup - brdn);
       }
-      // kpbl = 0 (the first unstable level of the theta-li loop is its last, kte-1): WRF reads za(i, 0), below
-      // its kts:kte array; the ground (0) instead, which gives hpbl < zq(2) and kpbl = 0 as below
-      const real za_below = kpbl > 0 ? za[kpbl - 1] : real(0.0);
-      hpbl(i, j) = za_below + brint * (za[kpbl] - za_below);
+      // kpbl = 0 (the first unstable level of the theta-li loop is its last, kte-1, from the first guess's kpbl 1):
+      // MPAS reads za(i, 0) (bl_ysu.F90:765), below its kts:kte array, so its hpbl is undefined: refused
+      if (kpbl <= 0)
+        kernel_fail("bl_ysu: the top-down mixing's PBL top below the first level (MPAS reads za(i,0) below the column, "
+                    "bl_ysu.F90:765)");
+      hpbl(i, j) = za[kpbl - 1] + brint * (za[kpbl] - za[kpbl - 1]);
       if (hpbl(i, j) < zq[1]) kpbl = 0;
       if (kpbl <= 0) pblflg = false;
     }
@@ -658,8 +660,12 @@ struct YSUKernel {
           rvls = real(100.0) * real(6.112) * libm::exp(real(17.67) * (temps - real(273.15)) / (temps - real(29.65))) * (ep2 / p2di(i, j, k + 1));
           real rcldb = c_max((qvx(i, j, k) + qcxl[k]) - rvls, real(0.0));
 
-          // WRF reads level k+2 unguarded (past the column when kpbl reaches the top); clamped here
-          const int k2 = k + 2 < nz ? k + 2 : nz - 1;
+          // MPAS reads level k+2 unguarded (bl_ysu.F90:851-852): with kpbl = kte, level kte+1 past the column, so
+          // its entrainment is undefined there: refused
+          if (k + 2 >= nz)
+            kernel_fail("bl_ysu: the top-down mixing's cloud at the level below the model top (MPAS reads level kte+1 "
+                        "past the column, bl_ysu.F90:851-852)");
+          const int k2 = k + 2;
           real dthvx_cloud = (thlix[k2] + thx[k2] * ep1 * (qvx(i, j, k2) + qcxl[k2])) -
                              (thlix[k] + thx[k] * ep1 * (qvx(i, j, k) + qcxl[k]));
           dthvx_cloud = c_max(dthvx_cloud, real(0.1));

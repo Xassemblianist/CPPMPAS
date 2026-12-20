@@ -197,6 +197,9 @@ bool any_active(const std::string& packages, const ActivePackages& ap) {
   std::string p;
   bool any = false;
   while (std::getline(ss, p, ';')) {
+    // stream_mgr_add_pkg_c takes trim(package)//'Active' (mpas_stream_manager.F:6319-6320): trailing blanks (a tab or
+    // a line break is one after ezxml's decoding) do not count; leading ones do
+    while (!p.empty() && p.back() == ' ') p.pop_back();
     if (!std::count(std::begin(kAtmospherePackages), std::end(kAtmospherePackages), p)) continue;
     any = true;
     if (ap.on.count(p)) return true;
@@ -308,6 +311,9 @@ long long interval_seconds(const std::string& s) {
     if (!v.empty() && v[0] == '+') v.erase(0, 1);
     if (v.empty() || v.find_first_not_of("0123456789") != std::string::npos)
       throw Error("time interval '" + s + "' is not of the form [D_]hh:mm:ss");
+    // a default INTEGER read: 9 digits stay below its 2^31 - 1 (a longer value stops gfortran or has no run)
+    if (v.find_first_not_of('0') != std::string::npos && v.size() - v.find_first_not_of('0') > 9)
+      throw Error("time interval '" + s + "': a part above 999999999 has no verified port");
     return std::stoll(v);
   };
   if (s.find('.') != std::string::npos) throw Error("time interval '" + s + "': fractions have no verified port");
@@ -317,6 +323,12 @@ long long interval_seconds(const std::string& s) {
   long long days = 0;
   std::string rest = t;
   if (const auto u = t.find('_'); u != std::string::npos) {
+    // more than one '_' is an error in MPAS (mpas_set_timeInterval: size(subStrings) /= 2, :1505-1570); a date part
+    // with '-' is months and days, or years, months and days (:1513-1530): no run has one
+    if (t.find('_', u + 1) != std::string::npos)
+      throw Error("time interval '" + s + "' is not of the form [D_]hh:mm:ss (more than one '_')");
+    if (t.substr(0, u).find('-') != std::string::npos)
+      throw Error("time interval '" + s + "': a date part with '-' (months or years) has no verified port");
     days = num(t.substr(0, u));
     rest = t.substr(u + 1);
   }

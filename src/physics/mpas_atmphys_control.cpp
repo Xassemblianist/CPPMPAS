@@ -947,6 +947,14 @@ void check_physics_supported(const PhysicsConfig& c) {
          " (verified: RGOV's whole set and its parts RGCDLW, RGCDRAD, RGCDCU, RGCDPBL, RGCDBK and RGCDBS, each "
          "at RGOV's values with every other option of the set at its Registry default)");
     const bool ov = !cad.empty();
+    // every one of these references (RGOV, RGCPOV, RGCD*, RGCPCD*) runs config_dt = 720 s: at another time step the
+    // alarms ring at other steps against the intervals (an interval that is not a whole number of steps rings at the
+    // first step past it, MPAS's mpas_in_ringing_envelope) and dt_cu, dt_pbl and the bucket steps change, with no run
+    // that verifies it (their mesh, x1.10242, is quasi-uniform: check_physics_on_mesh refuses them on a
+    // variable-resolution mesh)
+    if (ov && c.config_dt != 720.)
+      no("the physics cadences and bucket sizes of " + cad + " with a config_dt other than 720 (RGOV, RGCPOV, RGCD* and "
+         "RGCPCD* run config_dt = 720)");
     const bool f1 = c.config_convection_scheme == "off", f2 = c.config_gwdo_scheme == "off",
                f3 = c.config_radt_cld_scheme == "cld_incidence", f4 = !c.config_sfc_albedo,
                f5 = !c.config_sfc_snowalbedo, f6 = cp || c.config_ysu_pblmix;
@@ -1247,6 +1255,9 @@ void check_physics_on_mesh(const PhysicsConfig& c, bool variable_resolution, rea
     refuse(c.config_sfclayer_scheme, "config_sfclayer_scheme", {"sf_mynn", "sf_monin_obukhov"});
     refuse(c.config_radt_cld_scheme, "config_radt_cld_scheme", {"cld_fraction_thompson"});
     refuse(c.config_gwdo_scheme, "config_gwdo_scheme", {"bl_ugwp_gwdo"});
+    // RGOV's cadences and bucket sizes, whole or a part (cadence_set): every reference of them runs x1.10242
+    if (const std::string cad = cadence_set(c); !cad.empty())
+      no("the physics cadences and bucket sizes of " + cad + w + " (RGOV, RGCPOV, RGCD* and RGCPCD* run x1.10242)");
   }
   // UGWP's tapered drag for dx_p < 13 km (bl_ugwp_run, UG:286-297; mpas_atmphys_driver_ugwp.cpp refuses it in its
   // column loop): no UGWP reference has a cell that fine (RGUGWP and RGNGW run x1.10242, 240 km). UGWP is refused on a

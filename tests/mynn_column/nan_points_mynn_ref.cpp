@@ -36,9 +36,13 @@ void __bl_mynn_subroutines_MOD_mynn_tendencies(
 void __bl_mynn_subroutines_MOD_mym_condensation(int*, int*, R*, R*, R*, R*, R*, R*, R*, R*, R*, R*, R*, R*, R*,
                                                 R*, R*, R*, R*, int*, R*, R*, R*, R*, R*, R*, R*, R*, R*, R*, int*,
                                                 R*);
+// a local symbol of the object, made global for this program by run_check.sh (objcopy --globalize-symbol)
+void __bl_mynn_subroutines_MOD_mym_length(int*, int*, R*, R*, R*, R*, R*, R*, R*, R*, R*, R*, R*, R*, R*, R*, R*,
+                                          R*, R*, R*, R*, R*, int*, R*, R*);
 }
 
 struct Ref {
+  std::vector<R> len(Len l);
   std::vector<R> pred(Pred p) {
     int kts = 1, kte = p.kte;
     Arr wt(N, 0), di(N, 0);
@@ -111,6 +115,18 @@ struct Ref {
   }
 };
 
+std::vector<R> Ref::len(Len l) {
+  int kts = 1, kte = l.kte;
+  Arr el(N, 0), qkw(N, 0);
+  __bl_mynn_subroutines_MOD_mym_length(&kts, &kte, &l.xland, &l.dz[1], &l.dx, &l.zw[1], &l.rmo, &l.flt, &l.fltv, &l.flq,
+                                       &l.vt[1], &l.vq[1], &l.u1[1], &l.v1[1], &l.qke[1], &l.dtv[1], &el[1], &l.zi,
+                                       &l.theta[1], &qkw[1], &l.psig, &l.cldfra[1], &l.mixlength, &l.edmf_w1[1],
+                                       &l.edmf_a1[1]);
+  std::vector<R> o;
+  for (Arr* a : {&el, &qkw})
+    for (int k = 1; k <= kte; ++k) o.push_back((*a)[k]);
+  return o;
+}
 int main() {
   npm_init();
   Ref r;

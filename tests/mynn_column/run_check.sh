@@ -65,15 +65,17 @@ fi
 # the reference objects (nan_points_mynn_ref.cpp, nan_points_mynn.F90) against the port, line by line
 r8="-fdefault-real-8 -fdefault-double-8"; [ "$prec" = single ] && r8=""
 rm -f "$work/nan_points_mynn_ref" "$work/npm_ref.txt" "$work/npm_cpp.txt"
-if (cd "$work/ref" && gfortran -O1 -ffree-line-length-none $r8 -c "$here/nan_points_mynn.F90" -o nan_points_mynn.o) \
+# mym_length is a local symbol of the object: a copy with it global (the code unchanged) for nan_points_mynn_ref
+if (cd "$work/ref" && gfortran -O1 -ffree-line-length-none $r8 -c "$here/nan_points_mynn.F90" -o nan_points_mynn.o &&
+    objcopy --globalize-symbol=__bl_mynn_subroutines_MOD_mym_length bl_mynn_subroutines.o bl_mynn_subroutines_g.o) \
      > "$work/nan_points_mynn_build.log" 2>&1 &&
    ${CXX:-c++} -std=c++20 -O1 -ffp-contract=off $np_def -o "$work/nan_points_mynn_ref" "$here/nan_points_mynn_ref.cpp" \
-     "$work/ref/nan_points_mynn.o" "$work/ref/bl_mynn.o" "$work/ref/bl_mynn_subroutines.o" "$work/ref/mynn_shared.o" \
+     "$work/ref/nan_points_mynn.o" "$work/ref/bl_mynn.o" "$work/ref/bl_mynn_subroutines_g.o" "$work/ref/mynn_shared.o" \
      "$work/ref/ccpp_kind_types.o" "$work/ref/mpas_atmphys_constants.o" "$work/ref/mpas_constants.o" \
      "$work/ref/mpas_kind_types.o" -lgfortran -lm >> "$work/nan_points_mynn_build.log" 2>&1 &&
    "$work/nan_points_mynn_ref" > "$work/npm_ref.txt" && "$cpp" nanpoints_mynn > "$work/npm_cpp.txt" && [ -s "$work/npm_ref.txt" ]; then
-  if [ "$(wc -l < "$work/npm_ref.txt")" -ne 2995 ]; then
-    echo "FAIL: mynn nan points: $(wc -l < "$work/npm_ref.txt") lines, 2995 expected"; rc=1
+  if [ "$(wc -l < "$work/npm_ref.txt")" -ne 3477 ]; then
+    echo "FAIL: mynn nan points: $(wc -l < "$work/npm_ref.txt") lines, 3477 expected"; rc=1
   elif cmp -s "$work/npm_ref.txt" "$work/npm_cpp.txt"; then
     echo "mynn nan points: $(wc -l < "$work/npm_ref.txt") lines IDENTICAL"
   else

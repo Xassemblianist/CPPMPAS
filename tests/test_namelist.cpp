@@ -196,6 +196,14 @@ int main(int argc, char** argv) {
     variant("config_zd = 10500.0", "config_zd = 1.05d4");
     expect(effective_namelist(path).at("config_zd") == "10500.0", "effective_namelist: 1.05d4 -> 10500.0");
   }
+  // --- an explicit config_radt_cld_scheme = 'cld_incidence' (RGOSCLD's scheme, which its namelist spells 'off') kept
+  // as spelt: MPAS logs the switch to cld_incidence for 'off' only (mpas_atmphys_control.F:255-267)
+  for (const char* cld : {"cld_incidence", "off"}) {
+    std::ofstream(path) << "&physics\n    config_physics_suite = 'mesoscale_reference'\n    config_radt_cld_scheme = '"
+                        << cld << "'\n/\n";
+    expect(effective_namelist(path).at("config_radt_cld_scheme") == cld,
+           std::string("effective_namelist keeps config_radt_cld_scheme = '") + cld + "'");
+  }
   // --- active scalars
   {
     InitConfig c;
@@ -237,6 +245,7 @@ int main(int argc, char** argv) {
       p.config_les_model = "none";
       p.config_bucket_update = p.config_conv_interval = p.config_pbl_interval = p.config_sounding_interval = "none";
       p.config_radtlw_interval = p.config_radtsw_interval = "00:30:00";
+      p.config_dt = 720.0;  // RG's and RGCP's (RGOV's cadences are proven at it only)
       bool ok = true;
       try {
         phys::check_physics_supported(p);
@@ -753,10 +762,13 @@ int main(int argc, char** argv) {
         expect(accepts(rgkfsnd), "check_physics_supported accepts RGKFSND's soundings with cu_kain_fritsch");
         // the configurations check_physics_supported accepted with the soundings before RGCPSND's check
         expect(refuses_snd(with_snd(sst), "config_sst_update = true"), "the soundings refused with RGSST's set");
-        expect(refuses_snd(with_snd(ov), "config_radtlw_interval = '01:00:00'"), "the soundings refused with RGOV's set");
+        // RGOV's set with the soundings' config_dt 600: refused for its dt first (INT121 review), and by the
+        // soundings' check alone
+        expect(refuses_snd_only(with_snd(ov), "config_radtlw_interval = '01:00:00'"),
+               "the soundings refused with RGOV's set");
         expect(refuses_snd(with_snd(off), "config_convection_scheme = 'off'"), "the soundings refused with RGOFF's set");
         expect(refuses_snd(with_snd(cpsst), "config_sst_update = true"), "the soundings refused with RGCPSST's set");
-        expect(refuses_snd(with_snd(cpov), "config_radtlw_interval = '01:00:00'"),
+        expect(refuses_snd_only(with_snd(cpov), "config_radtlw_interval = '01:00:00'"),
                "the soundings refused with RGCPOV's set");
         expect(refuses_snd(with_snd(cpoff), "config_convection_scheme = 'off'"),
                "the soundings refused with RGCPOFF's set");
@@ -899,6 +911,35 @@ int main(int argc, char** argv) {
         q.config_pbl_interval = "00:24:00";  // two parts together (RGCDCU's and RGCDPBL's)
         refused = refuses_cp(q, "config_conv_interval = '00:30:00', config_pbl_interval = '00:24:00'") && refused;
         expect(refused, "check_physics_supported refuses other cadence values, parts together and sizes alone");
+        // at a time step other than the references' 720 s, and on a variable-resolution mesh
+        bool dt = true;
+        for (int k = 0; k < 8; ++k)
+          if (k != 1)
+            for (const phys::PhysicsConfig& base : {r, cp24}) {
+              phys::PhysicsConfig x = k == 7 ? (base.config_physics_suite == "convection_permitting" ? cpov : ov)
+                                             : part(base, k);
+              const std::string n = phys::cadence_set(x);
+              for (real d : {600.0, 360.0, 721.0}) {
+                x.config_dt = d;
+                dt = refuses_cp(x, "the physics cadences and bucket sizes of " + n + " with a config_dt other than 720") &&
+                     dt;
+              }
+              x.config_dt = 720.0;
+              if (base.config_physics_suite == "convection_permitting") continue;  // refused there as a whole
+              std::string e;
+              try {
+                phys::check_physics_on_mesh(x, true, 48000.0);
+              } catch (const Error& err) {
+                e = err.what();
+              }
+              dt = !n.empty() && accepts(x) &&
+                   e.find("the physics cadences and bucket sizes of " + n + " on a variable-resolution mesh") !=
+                       std::string::npos && dt;
+            }
+        phys::PhysicsConfig d = r;
+        d.config_dt = 600.0;  // the Registry defaults at any time step
+        expect(dt && accepts(d), "check_physics_supported refuses RGOV and its parts at another config_dt, "
+                                 "check_physics_on_mesh on a variable-resolution mesh");
       }
       {  // RGOS*: each of RGOFF's six switches alone is accepted; two of them together are refused
         phys::PhysicsConfig one[6] = {r, r, r, r, r, r};
@@ -1455,6 +1496,40 @@ int main(int argc, char** argv) {
                      refuses_n(b, "config_bucket_update = '00:50:00' (RGCDBK's part of RGOV's set)") &&
                      accepts_n(b, 1) && accepts_n(w, 4),
                  "check_physics_supported_on_ranks refuses RGCDCU's and RGCPCDBK's parts on several ranks, not RGOV's set");
+          // every part with either suite on 2 and 4 ranks (INT121 review: opm139rev M3), accepted on one; RGCPOV's
+          // whole set on 4 ranks (RGCPOVP4)
+          const char* parts[] = {"RGCDLW", "", "RGCDRAD", "RGCDCU", "RGCDPBL", "RGCDBK", "RGCDBS"};
+          bool all = true;
+          for (int k : {0, 2, 3, 4, 5, 6})
+            for (int cpk = 0; cpk < 2; ++cpk) {
+              phys::PhysicsConfig x = cpk ? rgcp : rg;
+              if (k == 0 || k == 2) x.config_radtlw_interval = "01:00:00";
+              if (k == 2) x.config_radtsw_interval = "00:20:00";
+              if (k == 3) x.config_conv_interval = "00:30:00";
+              if (k == 4) x.config_pbl_interval = "00:24:00";
+              if (k == 5 || k == 6) x.config_bucket_update = "00:50:00";
+              if (k == 6) x.config_bucket_radt = 5.0e6, x.config_bucket_rainc = x.config_bucket_rainnc = 2.0;
+              for (int n : {2, 4}) {
+                bool refused = false;
+                try {
+                  phys::check_physics_supported_on_ranks(x, n);
+                } catch (const Error& e) {
+                  refused = std::string(e.what()).find(std::string("(") + parts[k] + "'s part of RGOV's set) on " +
+                                                       (n == 2 ? "2" : "4") + " ranks has no verified port") !=
+                            std::string::npos;
+                }
+                if (!refused) std::printf("  not refused: %s%s on %d ranks\n", parts[k], cpk ? " (cp)" : "", n);
+                all = all && refused;
+              }
+              all = all && accepts_n(x, 1);
+            }
+          phys::PhysicsConfig wc = rgcp;
+          wc.config_radtlw_interval = "01:00:00", wc.config_radtsw_interval = "00:20:00";
+          wc.config_bucket_update = "00:50:00", wc.config_conv_interval = "00:30:00", wc.config_pbl_interval = "00:24:00";
+          wc.config_bucket_radt = 5.0e6, wc.config_bucket_rainc = wc.config_bucket_rainnc = 2.0;
+          expect(all && accepts_n(wc, 4),
+                 "check_physics_supported_on_ranks refuses every RGCD* and RGCPCD* part on 2 and 4 ranks, accepts each "
+                 "on one and RGCPOV's set on 4");
         }
         // config_urban_physics = true (RGURB: one rank only)
         q = rg;

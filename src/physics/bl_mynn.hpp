@@ -543,7 +543,11 @@ CPPMPAS_HD inline void mym_length(const Const& C, int kte, real xland, const rea
     real elb, elf, elb_mf;
     if (dtv[k] > real(0.0)) {  // BS:1122
       const real bv = fmx(msqrt(C.gtr * dtv[k]), real(0.001));
-      elb_mf = fmx(alp2 * qkw[k], alp6 * edmf_a1[k - 1] * edmf_w1[k - 1]) / bv *
+      // BS:1126: gfortran unswitches the level loop on rmo > 0 (BS:1175), and its two copies put the MAX's operands
+      // the other way round (dbl 11cd: maxsd alp2*qkw(k) as the source, the rmo > 0 copy; 1f12: the mass-flux term
+      // as the source; sgl 15ce / 23c2 the same): a NaN mass-flux term keeps alp2*qkw(k) when rmo > 0
+      const real mf_term = alp6 * edmf_a1[k - 1] * edmf_w1[k - 1];
+      elb_mf = (rmo > real(0.0) ? fmx(mf_term, alp2 * qkw[k]) : fmx(alp2 * qkw[k], mf_term)) / bv *
                (real(1.0) + alp3 * msqrt(vsc / (bv * elt)));
       elb = fmn(fmx(alp5 * qkw[k], alp6 * edmf_a1[k] * edmf_w1[k]) / bv, zwk);
       real tau_cloud = fmn(fmx(real(30.), ctau * wstar / C.grav), real(150.));  // BS:1133 maxsd x, 30. (x wins on a NaN)
@@ -2086,10 +2090,12 @@ CPPMPAS_HD inline void dmp_mf(const Const& C, int kte, const MfIn& I, const MfOu
   }
   real maxwidth = fmn(dx * dcut, lmax);  // BS:4963
   maxwidth = fmn(maxwidth, real(1.1) * pblh);
+  // BS:4968 / 4970: the object's minsd / minss takes cloud_base's product as the destination and maxwidth as the
+  // source in both precisions (dbl a686, 7e42; sgl abbe, 89c4): a NaN cloud_base keeps maxwidth
   if ((landsea - real(1.5)) < 0) {  // BS:4967
-    maxwidth = fmn(maxwidth, real(0.5) * cloud_base);
+    maxwidth = fmn(real(0.5) * cloud_base, maxwidth);
   } else {
-    maxwidth = fmn(maxwidth, real(0.9) * cloud_base);
+    maxwidth = fmn(real(0.9) * cloud_base, maxwidth);
   }
   const real wspd_pbl = msqrt(fmx(I.u[kts] * I.u[kts] + I.v[kts] * I.v[kts], real(0.01)));  // BS:4973
   (void)wspd_pbl;
@@ -2099,7 +2105,9 @@ CPPMPAS_HD inline void dmp_mf(const Const& C, int kte, const MfIn& I, const MfOu
   } else {
     width_flx = fmx(fmn(real(1000.) * (real(0.6) * libm::tanh((fltv - real(0.007)) / real(0.02)) + real(.5)), real(1000.)), real(0.));
   }
-  maxwidth = fmn(maxwidth, width_flx);  // BS:4981
+  // BS:4981: the double object's minsd takes width_flx as the destination and maxwidth (its stack slot) as the
+  // source (dbl 7ea7), the single one's minss the reverse (sgl 8a37)
+  maxwidth = kSingle ? fmn(maxwidth, width_flx) : fmn(width_flx, maxwidth);  // BS:4981
   real minwidth = lmin;
   if (maxwidth >= (lmax - real(1.0)) && fltv > real(0.2)) minwidth = lmin + dlmin * fmn((fltv - real(0.2)) / real(0.3), real(1.));
   if (maxwidth <= minwidth) {  // BS:4987

@@ -277,6 +277,74 @@ void check_mynntd() {
   }
 }
 
+// ---- YSU's top-down mixing (config_ysu_pblmix = true, RGOSYSU): the two reads MPAS's bl_ysu.F90 makes outside its
+// column (za(i,0) at :765 when the theta-li loop's only unstable level is its last, kte-1, from kpbl 1; level k+2 =
+// kte+1 at :851-852 when a cloud sits at kpbl-1 = kte-1) are refused, not clamped; without the top-down mixing the
+// same columns run
+std::string ysu_column(bool topdown, bool za0) {
+  namespace pc = physics_constants;
+  constexpr int nz = 8;
+  std::vector<FArray<real>> keep;
+  auto col = [&](int n, real v) -> real* {
+    keep.emplace_back(std::vector<int>{n}, v);
+    return keep.back().data();
+  };
+  keep.reserve(64);
+  real* u = col(nz, 5.0);
+  real* v = col(nz, 5.0);
+  real* t = col(nz, 300.0);
+  real* qv = col(nz, 0.0);
+  real* qc = col(nz, 0.0);
+  real* qi = col(nz, 0.0);
+  real* p = col(nz, 0.0);
+  real* pi = col(nz + 1, 0.0);
+  real* pii = col(nz, 1.0);
+  real* dz = col(nz, 100.0);
+  real* rth = col(nz, 0.0);
+  for (int k = 0; k < nz; ++k) p[k] = 1.0e5 - 1100.0 * (k + 0.5);
+  for (int k = 0; k <= nz; ++k) pi[k] = 1.0e5 - 1100.0 * k;
+  if (za0) {
+    // a stable surface (br > 0, a downward heat flux): kpbl 1, pblflg false; theta-li above the first level
+    // warmer but for level kte-1, the only unstable one of the theta-li loop
+    for (int k = 1; k < nz; ++k) t[k] = 310.0 + k;
+    t[nz - 2] = 290.0;
+  } else {
+    qc[nz - 2] = 1.0e-4;  // a cloud at kte-1; the column neutral to the top: kpbl = kte
+  }
+  auto s2 = [&](real x) { return phys::ysu::View2<const real>{col(1, x), 0}; };
+  auto w2 = [&]() { return phys::ysu::View2<real>{col(1, 0.0), 0}; };
+  auto c3 = [](const real* a) { return phys::ysu::View3<const real>{a, 0, 1}; };
+  auto w3 = [&]() { return phys::ysu::View3<real>{col(nz, 0.0), 0, 1}; };
+  phys::ysu::YSUKernel k{};
+  k.ux = c3(u), k.vx = c3(v), k.tx = c3(t), k.qvx = c3(qv), k.qcx = c3(qc), k.qix = c3(qi);
+  k.p2d = c3(p), k.p2di = c3(pi), k.pi2d = c3(pii), k.dz8w2d = c3(dz), k.rthraten = c3(rth);
+  k.psfcpa = s2(1.0e5), k.znt = s2(0.1), k.ust = s2(0.3), k.psim = s2(2.0), k.psih = s2(2.0), k.xland = s2(1.0);
+  k.hfx = s2(za0 ? -10.0 : 100.0), k.qfx = s2(0.0), k.wspd = s2(5.0), k.br = s2(za0 ? 0.5 : -0.5);
+  k.u10 = w2(), k.v10 = w2(), k.ctopo = s2(1.0), k.ctopo2 = s2(1.0);
+  k.utnp = w3(), k.vtnp = w3(), k.ttnp = w3(), k.qvtnp = w3(), k.qctnp = w3(), k.qitnp = w3();
+  k.exch_hx = w3(), k.exch_mx = w3();
+  k.hpbl = w2(), k.wstar = w2(), k.delta = w2();
+  FArray<int> kp({1}, 0);
+  k.kpbl1d = phys::ysu::View2<int>{kp.data(), 0};
+  k.dt = 720.0, k.nz = nz, k.f_qc = true, k.f_qi = true, k.ysu_topdown_pblmix = topdown, k.have_surface_diag = false;
+  k.cp = pc::cp, k.g = pc::gravity, k.rovcp = pc::rcp, k.rd = pc::R_d, k.rovg = pc::rdg, k.ep1 = pc::ep_1;
+  k.ep2 = pc::ep_2, k.karman = pc::karman, k.xlv = pc::xlv, k.rv = pc::R_v, k.ent_eff_mpas = true;
+  return error_of([&] { parallel_for(1, 1, [=] CPPMPAS_LAMBDA(int) { k(0, 0); }); });
+}
+void check_ysutop() {
+  for (bool za0 : {true, false}) {
+    const std::string what = za0 ? "the theta-li loop's last level alone unstable from kpbl 1 (za(i,0))"
+                                 : "a cloud at kpbl-1 = kte-1 (level kte+1)";
+    expect_error(ysu_column(true, za0),
+                 za0 ? "bl_ysu: the top-down mixing's PBL top below the first level (MPAS reads za(i,0)"
+                     : "bl_ysu: the top-down mixing's cloud at the level below the model top (MPAS reads level kte+1",
+                 "ysutop: " + what + " refused (" + kBuild + ")");
+    const std::string e = ysu_column(false, za0);
+    check(e.empty(), "ysutop: the same column without the top-down mixing runs (" + std::string(kBuild) + ")" +
+                         (e.empty() ? "" : ": " + e));
+  }
+}
+
 // ---- G2: New Tiedtke's clamps ----
 void check_ntclamp() {
   namespace nt = phys::cu_ntiedtke;
@@ -588,7 +656,7 @@ int main(int argc, char** argv) {
     return 2;
   }
   const char* all[] = {"views",    "sfclayrev", "sfmynn", "mynntd", "ntclamp", "raw",
-                       "thin",     "seaice",    "capacity", "radius", "prep"};
+                       "thin",     "seaice",    "capacity", "radius", "prep", "ysutop"};
   std::vector<std::string> run(argv + 1, argv + argc);
   if (run.size() == 1 && run[0] == "all") run.assign(std::begin(all), std::end(all));
   for (const std::string& r : run) {
@@ -603,6 +671,7 @@ int main(int argc, char** argv) {
     else if (r == "capacity") check_capacity();
     else if (r == "radius") check_radius();
     else if (r == "prep") check_prep();
+    else if (r == "ysutop") check_ysutop();
     else {
       std::fprintf(stderr, "unknown check %s\n", r.c_str());
       return 2;
