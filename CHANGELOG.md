@@ -4,6 +4,12 @@ The dates below are milestone commit dates.
 
 ## Unreleased (1.2)
 
+- **RGOFF's switches one at a time.** New references RGOS* / RGCPOS* (both suites, FP64 and FP32, Intel and AMD
+  identical) verify each of RGOFF's switches alone, the others at the suite's schemes and Registry defaults: the
+  convection off, the gravity-wave drag off, the cloud fraction off (`cld_incidence`), `config_sfc_albedo = false`,
+  `config_sfc_snowalbedo = false` and (with `mesoscale_reference`) `config_ysu_pblmix = true`, each with its restart
+  run, on one rank. These are accepted; two to five of the switches together and the single switches on several ranks
+  stay refused (no run verifies them).
 - **The physics across the year end.** The year-end references (RG's analysis staged at 2024-12-30, a leap year's
   day 365, into January 1 2025, each with a restart run across the year end; FP64 and FP32) verify five
   configurations across December 14 .. January 17: RGYE (`mesoscale_reference`), RGCPYE (`convection_permitting`),

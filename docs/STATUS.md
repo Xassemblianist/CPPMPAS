@@ -119,6 +119,14 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   and RGOFF's switches without `config_ysu_pblmix`, each with `config_physics_suite = 'convection_permitting'` on
   the same packages. The CPU build matches `mpas842-dbl-rgcpsst-001`, `rgcpov-001` and `rgcpoff-001` at steps 0
   through 10, in the forecast and in the restart run.
+- **RGOS*, RGCPOS* (RGOFF's switches one at a time).** RGOFF's package with one of its switches and the other
+  switches at the suite's schemes and Registry defaults: the convection off (RGOSCU), the GWDO off (RGOSGW),
+  `config_radt_cld_scheme = 'off'` / `cld_incidence` (RGOSCLD), `config_sfc_albedo = false` (RGOSALB),
+  `config_sfc_snowalbedo = false` (RGOSSNO), `config_ysu_pblmix = true` (RGOSYSU); RGCPOS* the first five with
+  `convection_permitting` on RGCPOFF's package. The CPU build matches `mpas842-dbl-rgos{a,b,c}-001` and
+  `rgcpos{a,b,c}-001` (FP64) and the FP32 build `mpas842-sgl-rgos{a,b,c}-001` and `rgcpos{a,b,c}-001` at steps 0
+  through 10, in the 24 h forecast and in the restart run from 12:00. Only one switch alone or RGOFF's whole set is
+  accepted; two to five switches together and a single switch on several ranks are refused.
 - **RGTHA (aerosol-aware Thompson).** RG's mesh with MPAS's generated default namelist and streams and
   `config_microp_scheme = 'mp_thompson_aerosols'`: MPAS's Thompson scheme with its aerosol-aware paths (droplet
   activation from `CCN_ACTIVATE_DATA`, DeMott and Koop ice nucleation, wet scavenging, `src/physics/mp_thompson.hpp`),
