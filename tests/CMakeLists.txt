@@ -2161,30 +2161,28 @@ cppmpas_rg_override(RGCPOFF mpas842-dbl-rgcpoff-001 2094 1140 SCALARS qv,qc,qr,q
   STEPVARS 187)
 # RGOV's cadences one part at a time (cppmpas-data ci/rgcd/README.md): RGCDLW (config_radtlw_interval '01:00:00'),
 # RGCDRAD (with config_radtsw_interval '00:20:00'), RGCDCU (config_conv_interval '00:30:00'), RGCDPBL
-# (config_pbl_interval '00:24:00'), RGCDBK (config_bucket_update '00:50:00' with the Registry bucket sizes) and RGCDBS
-# (with RGOV's sizes 2.0, 2.0, 5.0e6), every other option of RGOV's set at its Registry default
-# (phys::cadence_set), on RGOV's set-up; RGCPCD*: the same with convection_permitting. No RGCDSW (the SW interval
-# alone): MPAS stops at its first LW step without SW (phys::cadence_set). Releases: mpas842-dbl-rgcda-001 (LW), rgcdb-001 (RAD, CU), rgcdc-001 (PBL, BK), rgcdd-001 (BS), rgcpcda-001 ...
+# (config_pbl_interval '00:24:00') and RGCDBS (config_bucket_update '00:50:00' with RGOV's sizes 2.0, 2.0, 5.0e6),
+# every other option of RGOV's set at its Registry default (phys::cadence_set), on RGOV's set-up; RGCPCD*: the same
+# with convection_permitting. No RGCDSW (the SW interval alone): MPAS stops at its first LW step without SW. No RGCDBK
+# (the bucket alarm with the Registry sizes): no bucket fills in its runs, so they do not verify the alarm; refused
+# (err_rgcdbk, err_rgcpcdbk; INT121 review). Its references stay in rgcdc-001 / rgcpcdc-001. Releases: mpas842-dbl-rgcda-001 (LW), rgcdb-001 (RAD, CU), rgcdc-001 (PBL, BK), rgcdd-001 (BS), rgcpcda-001 ...
 # rgcpcdd-001 the same. RGOV's tests each: steps 0-10, the 24 h forecast and the restart run from 12:00, every file
-set(RGCD_PARTS LW RAD CU PBL BK BS)
+set(RGCD_PARTS LW RAD CU PBL BS)
 set(RGCD_REL_LW a)
 set(RGCD_REL_RAD b)
 set(RGCD_REL_CU b)
 set(RGCD_REL_PBL c)
-set(RGCD_REL_BK c)
 set(RGCD_REL_BS d)
 # the variables of the forecast's 16 and the restart run's 9 files (RGOV's and RGCPOV's: the same streams)
 set(RGCD_VARS_LW 2068 1128)
 set(RGCD_VARS_RAD 2068 1128)
 set(RGCD_VARS_CU 2068 1128)
 set(RGCD_VARS_PBL 2068 1128)
-set(RGCD_VARS_BK 2068 1128)
 set(RGCD_VARS_BS 2068 1128)
 set(RGCPCD_VARS_LW 2160 1177)
 set(RGCPCD_VARS_RAD 2160 1177)
 set(RGCPCD_VARS_CU 2160 1177)
 set(RGCPCD_VARS_PBL 2160 1177)
-set(RGCPCD_VARS_BK 2160 1177)
 set(RGCPCD_VARS_BS 2160 1177)
 foreach(_p IN LISTS RGCD_PARTS)
   cppmpas_rg_override(RGCD${_p} mpas842-dbl-rgcd${RGCD_REL_${_p}}-001 ${RGCD_VARS_${_p}})

@@ -541,7 +541,7 @@ endforeach()
 # options accepted on one rank that no N-rank run covers, refused on several ranks (phys::check_physics_supported_on_ranks)
 # with the namelists of their one-rank references (tests/namelists): the config_mynn_* options (RGMYL), the cloud overlap
 # (RGOVLX), config_microphysics_top (RGMPT), config_n_microp (RGNMIC), the greenness cadence (RGGRN), RGCPTHA and the
-# config_noahmp_iopt_* options (RGNMA), RGOV's parts (RGCDCU, RGCPCDBK: one-rank runs only) on 4
+# config_noahmp_iopt_* options (RGNMA), RGOV's parts (RGCDCU, RGCPCDPBL: one-rank runs only) on 4
 # ranks (RGP4's init and partition: the run is refused before the init file is read); an LES model (SCLES) and SC's
 # Kessler restart on 2 ranks (SCP2's)
 set(ref ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgp4-001/RGP4)
@@ -559,7 +559,7 @@ foreach(item
     "rgxlsm|RGXLSM|config_lsm_scheme = 'off'|qv,qc,qr,qi,qs,qg"
     "rgmy2|RGMY2|the MYNN option config_mynn_closure = 2.0|qv,qc,qr,qi,qs,qg,ni,nr"
     "rgcdcu|RGCDCU|the physics cadences and bucket sizes config_conv_interval = '00:30:00' (RGCDCU's part of RGOV's set)|qv,qc,qr,qi,qs,qg"
-    "rgcpcdbk|RGCPCDBK|the physics cadences and bucket sizes config_bucket_update = '00:50:00' (RGCDBK's part of RGOV's set)|qv,qc,qr,qi,qs,qg,ni,nr")
+    "rgcpcdpbl|RGCPCDPBL|the physics cadences and bucket sizes config_pbl_interval = '00:24:00' (RGCDPBL's part of RGOV's set)|qv,qc,qr,qi,qs,qg,ni,nr")
   string(REPLACE "|" ";" item "${item}")
   list(GET item 0 name)
   list(GET item 1 case)

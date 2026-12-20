@@ -36,6 +36,20 @@ cppmpas_refusal(varres_scaled_lbcs
 # limited-area run has it (tools/cppmpas.cpp check_lbc_options_supported)
 cppmpas_refusal(lbc_ysu_pblmix
   "${EDIT_NML_RS} '${REF_RGL}/steps/namelist.atmosphere' \"$d/nml\" physics config_ysu_pblmix true && grep -q 'config_ysu_pblmix = true' \"$d/nml\" && ${EXPECT_S} \"config_apply_lbcs = true with config_ysu_pblmix = true has no verified port\" '${EXE}' run '${REF_RGL}/init/rgl.init.nc' \"$d/out\" --namelist \"$d/nml\" --lbc-streams '${REF_RGL}/steps/streams.atmosphere' --lbc-dir '${REF_RGL}/lbc' ${RG_ARGS} --steps 1 --every 0 && entries=$(ls -A \"$d/out\") && test -z \"$entries\"")
+# RGCDBK's and RGCPCDBK's own steps runs (config_bucket_update '00:50:00' with the Registry bucket sizes): no bucket
+# fills in their references, so the bucket alarm is not verified with these sizes (phys::cadence_set; INT121 review)
+foreach(_c RGCDBK RGCPCDBK)
+  string(TOLOWER ${_c} _l)
+  if(_c STREQUAL "RGCDBK")
+    set(_args "${RG_ARGS}")
+  else()
+    set(_args "--scalars ${RGCP_SCALARS} --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' --thompson '${CPPMPAS_REFS_DIR}/mpas842-dbl-rgcpcdc-001/RGCPCDBK/tables'")
+  endif()
+  set(_r ${CPPMPAS_REFS_DIR}/mpas842-dbl-${_l}-001)
+  string(REPLACE "bk-001" "c-001" _r "${_r}")
+  cppmpas_refusal(${_l}
+    "${EXPECT_S} \"the physics cadences and bucket sizes config_bucket_update = '00:50:00' (verified: RGOV's whole set\" '${EXE}' run '${_r}/${_c}/init/x1.10242.init.nc' \"$d/out\" --namelist '${_r}/${_c}/steps/namelist.atmosphere' ${_args} --steps 1 --every 0")
+endforeach()
 # --write-at with --streams (MW's steps streams file)
 cppmpas_refusal(write_at_streams
   "${EXPECT_S} \"run: --write-at with --streams has no verified port\" '${EXE}' run '${INIT_MW}' \"$d/out\" --namelist '${REF_MW}/steps/namelist.atmosphere' --streams '${REF_MW}/steps/streams.atmosphere' --steps 1 --every 0 --write-at 1 --write-fields u")

@@ -875,18 +875,29 @@ int main(int argc, char** argv) {
           return x;
         };
         const char* names[] = {"RGCDLW", "", "RGCDRAD", "RGCDCU", "RGCDPBL", "RGCDBK", "RGCDBS"};
+        auto verified = [](int k) { return k != 1 && k != 5; };  // no RGCDSW (below), no RGCDBK (INT121 review)
         phys::PhysicsConfig cp24 = p;
         cp24.config_do_restart = false;
         bool every = phys::cadence_set(r).empty() && phys::cadence_set(ov) == "RGOV" && phys::cadence_set(cpov) == "RGOV";
         for (int k = 0; k < 7; ++k)
-          if (k != 1)  // (no RGCDSW: MPAS stops on an LW step without SW, cadence_set)
+          if (verified(k))  // (no RGCDSW: MPAS stops on an LW step without SW, cadence_set)
           for (const phys::PhysicsConfig& base : {r, cp24})
             for (bool restart : {false, true}) {
               phys::PhysicsConfig x = part(base, k);
               x.config_do_restart = restart;
               every = phys::cadence_set(x) == names[k] && accepts(x) && every;
             }
-        expect(every, "check_physics_supported accepts RGCDLW ... RGCDBS and RGCPCDLW ... RGCPCDBS, also restarted");
+        expect(every, "check_physics_supported accepts RGCDLW ... RGCDBS and RGCPCDLW ... RGCPCDBS but RGCDBK and "
+                      "RGCPCDBK, also restarted");
+        // RGCDBK / RGCPCDBK: the bucket alarm with the Registry bucket sizes, where no bucket fills in the reference
+        // runs (the run without the alarm writes the same files: not verified), refused with either suite
+        bool bk = true;
+        for (const phys::PhysicsConfig& base : {r, cp24}) {
+          phys::PhysicsConfig x = part(base, 5);
+          bk = phys::cadence_set(x) == "?" &&
+               refuses_cp(x, "the physics cadences and bucket sizes config_bucket_update = '00:50:00' (verified:") && bk;
+        }
+        expect(bk, "check_physics_supported refuses RGCDBK's and RGCPCDBK's bucket alarm with the Registry sizes");
         q = r;
         q.config_radtsw_interval = "00:20:00";  // RGCDSW: MPAS 8.4.2 stops at 00:36 (LW without SW)
         bool sw = refuses_cp(q, "the physics cadences and bucket sizes config_radtsw_interval = '00:20:00'");
@@ -914,7 +925,7 @@ int main(int argc, char** argv) {
         // at a time step other than the references' 720 s, and on a variable-resolution mesh
         bool dt = true;
         for (int k = 0; k < 8; ++k)
-          if (k != 1)
+          if (k == 7 || verified(k))
             for (const phys::PhysicsConfig& base : {r, cp24}) {
               phys::PhysicsConfig x = k == 7 ? (base.config_physics_suite == "convection_permitting" ? cpov : ov)
                                              : part(base, k);
@@ -1487,27 +1498,27 @@ int main(int argc, char** argv) {
         {
           phys::PhysicsConfig a = rg, b = rgcp;
           a.config_conv_interval = "00:30:00";
-          b.config_bucket_update = "00:50:00";
+          b.config_pbl_interval = "00:24:00";
           phys::PhysicsConfig w = rg;
           w.config_radtlw_interval = "01:00:00", w.config_radtsw_interval = "00:20:00";
           w.config_bucket_update = "00:50:00", w.config_conv_interval = "00:30:00", w.config_pbl_interval = "00:24:00";
           w.config_bucket_radt = 5.0e6, w.config_bucket_rainc = w.config_bucket_rainnc = 2.0;
           expect(refuses_n(a, "config_conv_interval = '00:30:00' (RGCDCU's part of RGOV's set)") && accepts_n(a, 1) &&
-                     refuses_n(b, "config_bucket_update = '00:50:00' (RGCDBK's part of RGOV's set)") &&
+                     refuses_n(b, "config_pbl_interval = '00:24:00' (RGCDPBL's part of RGOV's set)") &&
                      accepts_n(b, 1) && accepts_n(w, 4),
-                 "check_physics_supported_on_ranks refuses RGCDCU's and RGCPCDBK's parts on several ranks, not RGOV's set");
+                 "check_physics_supported_on_ranks refuses RGCDCU's and RGCPCDPBL's parts on several ranks, not RGOV's set");
           // every part with either suite on 2 and 4 ranks (INT121 review: opm139rev M3), accepted on one; RGCPOV's
           // whole set on 4 ranks (RGCPOVP4)
           const char* parts[] = {"RGCDLW", "", "RGCDRAD", "RGCDCU", "RGCDPBL", "RGCDBK", "RGCDBS"};
           bool all = true;
-          for (int k : {0, 2, 3, 4, 5, 6})
+          for (int k : {0, 2, 3, 4, 6})
             for (int cpk = 0; cpk < 2; ++cpk) {
               phys::PhysicsConfig x = cpk ? rgcp : rg;
               if (k == 0 || k == 2) x.config_radtlw_interval = "01:00:00";
               if (k == 2) x.config_radtsw_interval = "00:20:00";
               if (k == 3) x.config_conv_interval = "00:30:00";
               if (k == 4) x.config_pbl_interval = "00:24:00";
-              if (k == 5 || k == 6) x.config_bucket_update = "00:50:00";
+              if (k == 6) x.config_bucket_update = "00:50:00";
               if (k == 6) x.config_bucket_radt = 5.0e6, x.config_bucket_rainc = x.config_bucket_rainnc = 2.0;
               for (int n : {2, 4}) {
                 bool refused = false;

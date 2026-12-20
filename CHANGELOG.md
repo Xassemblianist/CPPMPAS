@@ -7,8 +7,8 @@ The dates below are release or milestone dates.
 - **RGOV's physics cadences one part at a time.** New references RGCD* / RGCPCD* (both suites, FP64 and FP32, Intel
   and AMD identical) verify each part of RGOV's set alone at RGOV's values: the LW interval `01:00:00`, both
   radiation intervals, `config_conv_interval = '00:30:00'`, `config_pbl_interval = '00:24:00'` and
-  `config_bucket_update = '00:50:00'` with the Registry or RGOV's bucket sizes, each with its restart run, on one
-  rank. These are accepted; RGOV's whole set is now accepted only at RGOV's own values (any value of the set was
+  `config_bucket_update = '00:50:00'` with RGOV's bucket sizes, each with its restart run, on one rank. These are
+  accepted (the bucket alarm with the Registry sizes, RGCDBK, is refused: no bucket fills in its runs); RGOV's whole set is now accepted only at RGOV's own values (any value of the set was
   accepted before). The SW interval alone stays refused: MPAS 8.4.2 stops at the first LW step without an SW step.
 - **RGOFF's switches one at a time.** New references RGOS* / RGCPOS* (both suites, FP64 and FP32, Intel and AMD
   identical) verify each of RGOFF's switches alone, the others at the suite's schemes and Registry defaults: the
@@ -16,7 +16,8 @@ The dates below are release or milestone dates.
   `config_sfc_snowalbedo = false` and (with `mesoscale_reference`) `config_ysu_pblmix = true`, each with its restart
   run, on one rank. These are accepted; two to five of the switches together and the single switches on several ranks
   stay refused (no run verifies them).
-- **Review fixes.** RGOV's cadences and their parts are refused at a `config_dt` other than 720 and on a
+- **Review fixes.** RGCDBK and RGCPCDBK are refused (their runs do not verify the bucket alarm). RGOV's cadences and
+  their parts are refused at a `config_dt` other than 720 and on a
   variable-resolution mesh (every reference runs x1.10242 at 720 s). `config_ysu_pblmix = true` with LBCs is refused.
   YSU's top-down mixing is refused where MPAS reads outside the column (it was clamped). An explicit
   `config_radt_cld_scheme = 'cld_incidence'` is kept as written. `NoahmpTable.TBL` follows gfortran's namelist read

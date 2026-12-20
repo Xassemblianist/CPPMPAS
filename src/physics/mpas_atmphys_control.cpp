@@ -944,8 +944,9 @@ void check_physics_supported(const PhysicsConfig& c) {
     const std::string cad = cadence_set(c);
     if (cad == "?")
       no("the physics cadences and bucket sizes " + cadence_changes(c) +
-         " (verified: RGOV's whole set and its parts RGCDLW, RGCDRAD, RGCDCU, RGCDPBL, RGCDBK and RGCDBS, each "
-         "at RGOV's values with every other option of the set at its Registry default)");
+         " (verified: RGOV's whole set and its parts RGCDLW, RGCDRAD, RGCDCU, RGCDPBL and RGCDBS, each at RGOV's "
+         "values with every other option of the set at its Registry default; the bucket alarm only with RGOV's bucket "
+         "sizes)");
     const bool ov = !cad.empty();
     // every one of these references (RGOV, RGCPOV, RGCD*, RGCPCD*) runs config_dt = 720 s: at another time step the
     // alarms ring at other steps against the intervals (an interval that is not a whole number of steps rings at the
@@ -1305,7 +1306,11 @@ void check_physics_on_mesh(const PhysicsConfig& c, bool variable_resolution, rea
 // 50505902633): rrtmg_lwrad gets xlat = xlat_p (mpas_atmphys_driver_radiation_lw.F:871), which for rrtmg only
 // allocate_radiation_sw allocates (mpas_atmphys_driver_radiation_sw.F:125, called only when l_radtsw,
 // mpas_atmphys_driver.F:226-235), and deallocate_radiation_sw frees after every step (:264). So every LW step must be
-// an SW step, as in RGOV (LW 1 h, SW 20 min) and RGCDLW (LW 1 h, SW 30 min)
+// an SW step, as in RGOV (LW 1 h, SW 20 min) and RGCDLW (LW 1 h, SW 30 min). Not RGCDBK / RGCPCDBK either
+// (config_bucket_update '00:50:00' with the Registry bucket sizes): no bucket reaches its size in their runs (rainc and
+// rainnc below 100 mm, the radiation sums below 1.0e9), so the same run without the bucket alarm writes the same files
+// (mutant 1505 of tests/mutation_check.py survived both suites' 24 h forecasts, runs 50691029696): the alarm is not
+// verified with these sizes. RGCDBS and RGOV verify it with RGOV's sizes
 std::string cadence_set(const PhysicsConfig& c) {
   static const struct {
     const char* name;
@@ -1318,7 +1323,6 @@ std::string cadence_set(const PhysicsConfig& c) {
       {"RGCDRAD", "01:00:00", "00:20:00", "none", "none", "none", 1.0e9, 100.0, 100.0},
       {"RGCDCU", "00:30:00", "00:30:00", "none", "00:30:00", "none", 1.0e9, 100.0, 100.0},
       {"RGCDPBL", "00:30:00", "00:30:00", "none", "none", "00:24:00", 1.0e9, 100.0, 100.0},
-      {"RGCDBK", "00:30:00", "00:30:00", "00:50:00", "none", "none", 1.0e9, 100.0, 100.0},
       {"RGCDBS", "00:30:00", "00:30:00", "00:50:00", "none", "none", 5.0e6, 2.0, 2.0},
   };
   for (const auto& s : sets)

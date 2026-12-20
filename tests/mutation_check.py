@@ -4794,7 +4794,7 @@ MUTATIONS += [
 ]
 
 
-# 1501-1542 (INT121 review): each part of RGOV's cadences and each of RGOFF's switches reaches the compared output
+# 1501-1543 (INT121 review): each part of RGOV's cadences and each of RGOFF's switches reaches the compared output
 # (the value swapped to its Registry default, or the code path that reads it broken), and each fix of the review
 _PD = "src/physics/mpas_atmphys_driver.cpp"
 _NM = "src/physics/mpas_atmphys_driver_lsm_noahmp.cpp"
@@ -4814,7 +4814,7 @@ MUTATIONS += [
     (_PD, "  alarm(c.config_pbl_interval, r.pbl_alarm, r.dt_pbl);\n",
      "  alarm(std::string(\"none\"), r.pbl_alarm, r.dt_pbl);\n", ["dycore_RGCDPBL_steps", "dycore_RGCPCDPBL_steps"]),
     (_PD, "  if (c.config_bucket_update != \"none\") {  // MG:593-613", "  if (false) {  // MG:593-613",
-     ["dycore_RGCDBK_streams_all", "dycore_RGCPCDBK_streams_all"]),
+     ["dycore_RGCDBS_streams_all", "dycore_RGCPCDBS_streams_all"]),
     (_PD, "  q.config_bucket_rainc = r.cfg.config_bucket_rainc;\n", "  q.config_bucket_rainc = 100.0;\n",
      ["dycore_RGCDBS_streams_all", "dycore_RGCPCDBS_streams_all"]),
     (_PD, "  q.config_bucket_rainnc = c.config_bucket_rainnc;\n", "  q.config_bucket_rainnc = 100.0;\n",
@@ -4844,7 +4844,7 @@ MUTATIONS += [
      "    if (const std::string cad = cadence_set(c); false)\n      no(\"the physics cadences and bucket sizes of \" + cad + w",
      ["unit_namelist"]),
     (_CT, "  if (const std::string cad = cadence_set(c); !cad.empty() && cad != \"RGOV\")\n",
-     "  if (const std::string cad = cadence_set(c); false)\n", ["mpi_err_rgcdcu", "mpi_err_rgcpcdbk"]),
+     "  if (const std::string cad = cadence_set(c); false)\n", ["mpi_err_rgcdcu", "mpi_err_rgcpcdpbl"]),
     ("tools/cppmpas.cpp", "                                   {\"config_ysu_pblmix = true\", pr.cfg.config_ysu_pblmix},\n", "",
      ["err_lbc_ysu_pblmix"]),
     # 1520-1521 YSU's top-down mixing where MPAS reads outside the column (opm141rev M2): refused, not clamped
@@ -4890,6 +4890,9 @@ MUTATIONS += [
      MC2),
     (BLM, "    while (k0 <= ktop && !(O.edmf_qc[k0] >= -kInf)) ++k0;\n", "", MC2),
     (BLM, "mul_dst(a[i], dp[i - 1])", "mul_dst(dp[i - 1], a[i])", MC2),
+    # 1543 RGCDBK / RGCPCDBK refused: the bucket alarm with the Registry sizes is not verified (mutant 1505 survived
+    # on them; 1445, RGCDBK's row, is stale since and stays listed)
+    (_CT, '    if (cad == "?")\n', '    if (false)\n', ["err_rgcdbk", "err_rgcpcdbk"]),
 ]
 
 

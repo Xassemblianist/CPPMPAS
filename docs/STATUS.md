@@ -102,14 +102,16 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
 - **RGCD*, RGCPCD* (RGOV's cadences one part at a time).** RGOV's package with one part of its set at RGOV's values
   and the set's other options at their Registry defaults: the LW interval 01:00:00 (RGCDLW), both radiation
   intervals (RGCDRAD), `config_conv_interval` 00:30:00 (RGCDCU), `config_pbl_interval` 00:24:00 (RGCDPBL),
-  `config_bucket_update` 00:50:00 with the Registry bucket sizes (RGCDBK) or with RGOV's (RGCDBS); RGCPCD* the same
+  `config_bucket_update` 00:50:00 with RGOV's bucket sizes (RGCDBS); RGCPCD* the same
   with `convection_permitting`. The CPU build matches `mpas842-dbl-rgcd{a,b,c,d}-001` and `rgcpcd{a,b,c,d}-001`
   (FP64) and the FP32 build `mpas842-sgl-rgcd{a,b,c,d}-001` and `rgcpcd{a,b,c,d}-001` at steps 0 through 10, in the
   24 h forecast and in the restart run from 12:00. Only these values on one rank are accepted (other values of the
   set, two parts together and the parts on several ranks are refused; RGOV's whole set only at RGOV's values). The
   SW interval alone (00:20:00 with LW 00:30:00) stays refused: MPAS 8.4.2 itself stops with a segmentation fault at
   the first step where LW radiation runs without SW (`rrtmg_lwrad` reads `xlat_p`, which only
-  `allocate_radiation_sw` allocates).
+  `allocate_radiation_sw` allocates). `config_bucket_update` 00:50:00 with the Registry bucket sizes (RGCDBK,
+  RGCPCDBK) is refused: no bucket fills in those runs, so they do not verify the bucket alarm (the same run without
+  it writes the same files).
 - **RGOS*, RGCPOS* (RGOFF's switches one at a time).** RGOFF's package with one of its switches and the other
   switches at the suite's schemes and Registry defaults: the convection off (RGOSCU), the GWDO off (RGOSGW),
   `config_radt_cld_scheme = 'off'` / `cld_incidence` (RGOSCLD), `config_sfc_albedo = false` (RGOSALB),
