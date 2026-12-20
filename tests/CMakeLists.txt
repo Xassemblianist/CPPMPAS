@@ -227,6 +227,10 @@ set(CPPMPAS_MESH_NAMELIST_CASES RG120/steps RG120/forecast RGV48/steps RGV48/for
   RGUGWP/steps RGUGWP/forecast RGUGWP/restart RGNGW/steps RGNGW/forecast RGNGW/restart
   RGXLW/steps RGXLW/forecast RGXMP/steps RGXMP/forecast RGXLSM/steps RGXLSM/forecast RGMY2/steps RGMY2/forecast
   RGCPXLW/steps RGCPXLW/forecast RGCPXMP/steps RGCPXMP/forecast RGCPXLSM/steps RGCPXLSM/forecast)
+foreach(_c RGCDLW RGCDRAD RGCDCU RGCDPBL RGCDBK RGCDBS RGCPCDLW RGCPCDRAD RGCPCDCU RGCPCDPBL RGCPCDBK
+           RGCPCDBS)  # RGOV's cadences one part at a time (below)
+  list(APPEND CPPMPAS_MESH_NAMELIST_CASES ${_c}/steps ${_c}/forecast ${_c}/restart)
+endforeach()
 set(CPPMPAS_MESH_NAMELISTS)
 foreach(c IN LISTS CPPMPAS_MESH_NAMELIST_CASES)
   list(APPEND CPPMPAS_MESH_NAMELISTS "'${CMAKE_SOURCE_DIR}/tests/namelists/${c}/namelist.atmosphere'")
@@ -2098,6 +2102,38 @@ cppmpas_rg_override(RGCPOV mpas842-dbl-rgcpov-001 2160 1177 SCALARS qv,qc,qr,qi,
   STEPVARS 187)
 cppmpas_rg_override(RGCPOFF mpas842-dbl-rgcpoff-001 2094 1140 SCALARS qv,qc,qr,qi,qs,qg,ni,nr THOMPSON
   STEPVARS 187)
+# RGOV's cadences one part at a time (cppmpas-data ci/rgcd/README.md): RGCDLW (config_radtlw_interval '01:00:00'),
+# RGCDRAD (with config_radtsw_interval '00:20:00'), RGCDCU (config_conv_interval '00:30:00'), RGCDPBL
+# (config_pbl_interval '00:24:00'), RGCDBK (config_bucket_update '00:50:00' with the Registry bucket sizes) and RGCDBS
+# (with RGOV's sizes 2.0, 2.0, 5.0e6), every other option of RGOV's set at its Registry default
+# (phys::cadence_set), on RGOV's set-up; RGCPCD*: the same with convection_permitting. No RGCDSW (the SW interval
+# alone): MPAS stops at its first LW step without SW (phys::cadence_set). Releases: mpas842-dbl-rgcda-001 (LW), rgcdb-001 (RAD, CU), rgcdc-001 (PBL, BK), rgcdd-001 (BS), rgcpcda-001 ...
+# rgcpcdd-001 the same. RGOV's tests each: steps 0-10, the 24 h forecast and the restart run from 12:00, every file
+set(RGCD_PARTS LW RAD CU PBL BK BS)
+set(RGCD_REL_LW a)
+set(RGCD_REL_RAD b)
+set(RGCD_REL_CU b)
+set(RGCD_REL_PBL c)
+set(RGCD_REL_BK c)
+set(RGCD_REL_BS d)
+# the variables of the forecast's 16 and the restart run's 9 files (RGOV's and RGCPOV's: the same streams)
+set(RGCD_VARS_LW 2068 1128)
+set(RGCD_VARS_RAD 2068 1128)
+set(RGCD_VARS_CU 2068 1128)
+set(RGCD_VARS_PBL 2068 1128)
+set(RGCD_VARS_BK 2068 1128)
+set(RGCD_VARS_BS 2068 1128)
+set(RGCPCD_VARS_LW 2160 1177)
+set(RGCPCD_VARS_RAD 2160 1177)
+set(RGCPCD_VARS_CU 2160 1177)
+set(RGCPCD_VARS_PBL 2160 1177)
+set(RGCPCD_VARS_BK 2160 1177)
+set(RGCPCD_VARS_BS 2160 1177)
+foreach(_p IN LISTS RGCD_PARTS)
+  cppmpas_rg_override(RGCD${_p} mpas842-dbl-rgcd${RGCD_REL_${_p}}-001 ${RGCD_VARS_${_p}})
+  cppmpas_rg_override(RGCPCD${_p} mpas842-dbl-rgcpcd${RGCD_REL_${_p}}-001 ${RGCPCD_VARS_${_p}}
+    SCALARS qv,qc,qr,qi,qs,qg,ni,nr THOMPSON STEPVARS 187)
+endforeach()
 # RGCPSST (mpas842-dbl-rgcpsst-001, cppmpas-data ci/rgcpsst): RGSST's surface updates with convection_permitting, on
 # RGSST's package and surface file (above): steps 0-10, the 48 h forecast and the restart run from 24:00 to 48:00,
 # every file of the reference's forecast/ and restart/ directories with restart_timestamp; the long runs have the
@@ -2972,6 +3008,17 @@ cppmpas_gpu_rg_case(RGCPOV ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgcpov-001/RGCPOV "" 
   2160 9 1177 SCALARS ${RGCP_SCALARS} THOMPSON STEPVARS 187)
 cppmpas_gpu_rg_case(RGCPOFF ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgcpoff-001/RGCPOFF "" "" restart.2026-10-12_12.00.00.nc 16
   2094 9 1140 SCALARS ${RGCP_SCALARS} THOMPSON STEPVARS 187)
+# RGOV's cadences one part at a time (RGCD*, RGCPCD*; above) on the GPU
+foreach(_p IN LISTS RGCD_PARTS)
+  list(GET RGCD_VARS_${_p} 0 _fv)
+  list(GET RGCD_VARS_${_p} 1 _rv)
+  cppmpas_gpu_rg_case(RGCD${_p} ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgcd${RGCD_REL_${_p}}-001/RGCD${_p} "" ""
+    restart.2026-10-12_12.00.00.nc 16 ${_fv} 9 ${_rv})
+  list(GET RGCPCD_VARS_${_p} 0 _fv)
+  list(GET RGCPCD_VARS_${_p} 1 _rv)
+  cppmpas_gpu_rg_case(RGCPCD${_p} ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgcpcd${RGCD_REL_${_p}}-001/RGCPCD${_p} "" ""
+    restart.2026-10-12_12.00.00.nc 16 ${_fv} 9 ${_rv} SCALARS ${RGCP_SCALARS} THOMPSON STEPVARS 187)
+endforeach()
 add_test(NAME gpu_dycore_run_long_RG24 COMMAND ${GPU} --clean ${W}/gpu_dycore_long_RG24 -- ${CMAKE_COMMAND} -E env sh -c
   "rm -rf '${W}/gpu_dycore_long_RG24' && mkdir -p '${W}/gpu_dycore_long_RG24' && '${GEXE}' run '${REF_RG24}/init/x1.10242.init.nc' '${W}/gpu_dycore_long_RG24' --namelist '${REF_RG24}/forecast/namelist.atmosphere' --streams '${REF_RG24}/forecast/streams.atmosphere' --scalars qv,qc,qr,qi,qs,qg --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
 cppmpas_gpu_props(gpu_dycore_run_long_RG24 FIXTURES_SETUP gpu_dycore_long_RG24 LABELS long)

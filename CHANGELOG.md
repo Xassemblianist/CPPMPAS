@@ -2,6 +2,15 @@
 
 The dates below are release or milestone dates.
 
+## Unreleased (1.2.1)
+
+- **RGOV's physics cadences one part at a time.** New references RGCD* / RGCPCD* (both suites, FP64 and FP32, Intel
+  and AMD identical) verify each part of RGOV's set alone at RGOV's values: the LW interval `01:00:00`, both
+  radiation intervals, `config_conv_interval = '00:30:00'`, `config_pbl_interval = '00:24:00'` and
+  `config_bucket_update = '00:50:00'` with the Registry or RGOV's bucket sizes, each with its restart run, on one
+  rank. These are accepted; RGOV's whole set is now accepted only at RGOV's own values (any value of the set was
+  accepted before). The SW interval alone stays refused: MPAS 8.4.2 stops at the first LW step without an SW step.
+
 ## 1.2.0 (2026-12-20)
 
 The v1.2.0 tag adds FP32 MPI and variable-resolution cases, year-end comparisons and selected startup checks.

@@ -255,16 +255,17 @@ int main(int argc, char** argv) {
         std::printf("  unexpected: %s\n", e.what());
       }
       expect(ok, "check_physics_supported accepts a convection_permitting restart with RGCP's options");
-      {  // a part of an override set stays refused in a restart run as well
+      {  // a cadence no reference runs stays refused in a restart run as well (RGCPCDCU's '00:30:00' is verified)
         phys::PhysicsConfig q = p;
-        q.config_conv_interval = "00:30:00";
+        q.config_conv_interval = "01:00:00";
         bool refused = false;
         try {
           phys::check_physics_supported(q);
         } catch (const Error& e) {
-          refused = std::string(e.what()).find("a part of RGOV's cadences") != std::string::npos;
+          refused = std::string(e.what()).find("the physics cadences and bucket sizes config_conv_interval = '01:00:00'") !=
+                    std::string::npos;
         }
-        expect(refused, "check_physics_supported refuses config_conv_interval alone in a convection_permitting restart");
+        expect(refused, "check_physics_supported refuses config_conv_interval = '01:00:00' in a convection_permitting restart");
       }
       p.config_do_restart = false;
       auto refuses_cp = [&](phys::PhysicsConfig q, const std::string& text) {
@@ -505,12 +506,13 @@ int main(int argc, char** argv) {
         }
       }
       phys::PhysicsConfig q = p;
-      q.config_bucket_update = "00:50:00";
-      expect(refuses_cp(q, "a part of RGOV's cadences"),
-             "check_physics_supported refuses config_bucket_update alone with convection_permitting");
+      q.config_bucket_update = "00:40:00";
+      expect(refuses_cp(q, "the physics cadences and bucket sizes config_bucket_update = '00:40:00'"),
+             "check_physics_supported refuses config_bucket_update = '00:40:00' with convection_permitting");
       q = cpov;
       q.config_radtsw_interval = "00:30:00";
-      expect(refuses_cp(q, "a part of RGOV's cadences"),
+      expect(refuses_cp(q, "the physics cadences and bucket sizes config_radtlw_interval = '01:00:00', "
+                           "config_bucket_update = '00:50:00'"),
              "check_physics_supported refuses RGCPOV without its SW interval");
       q = cpsst;
       q.config_sstdiurn_update = false;
@@ -835,7 +837,58 @@ int main(int argc, char** argv) {
       expect(refuses_cp(q, "a part of RGSST's surface updates"), "check_physics_supported refuses a part of RGSST");
       q = ov;
       q.config_pbl_interval = "none";
-      expect(refuses_cp(q, "a part of RGOV's cadences"), "check_physics_supported refuses a part of RGOV");
+      expect(refuses_cp(q, "the physics cadences and bucket sizes"),
+             "check_physics_supported refuses RGOV without its PBL interval (no RGCD* part)");
+      {  // RGOV's parts RGCD* / RGCPCD* (cadence_set): each accepted with either suite, cold or restarted, exactly at
+         // RGOV's values with the set's other options at their defaults; other values, other combinations and the
+         // bucket sizes without RGOV's bucket alarm refused
+        auto part = [](phys::PhysicsConfig x, int k) {
+          if (k == 0 || k == 2) x.config_radtlw_interval = "01:00:00";
+          if (k == 2) x.config_radtsw_interval = "00:20:00";
+          if (k == 3) x.config_conv_interval = "00:30:00";
+          if (k == 4) x.config_pbl_interval = "00:24:00";
+          if (k == 5 || k == 6) x.config_bucket_update = "00:50:00";
+          if (k == 6) x.config_bucket_radt = 5.0e6, x.config_bucket_rainc = x.config_bucket_rainnc = 2.0;
+          return x;
+        };
+        const char* names[] = {"RGCDLW", "", "RGCDRAD", "RGCDCU", "RGCDPBL", "RGCDBK", "RGCDBS"};
+        phys::PhysicsConfig cp24 = p;
+        cp24.config_do_restart = false;
+        bool every = phys::cadence_set(r).empty() && phys::cadence_set(ov) == "RGOV" && phys::cadence_set(cpov) == "RGOV";
+        for (int k = 0; k < 7; ++k)
+          if (k != 1)  // (no RGCDSW: MPAS stops on an LW step without SW, cadence_set)
+          for (const phys::PhysicsConfig& base : {r, cp24})
+            for (bool restart : {false, true}) {
+              phys::PhysicsConfig x = part(base, k);
+              x.config_do_restart = restart;
+              every = phys::cadence_set(x) == names[k] && accepts(x) && every;
+            }
+        expect(every, "check_physics_supported accepts RGCDLW ... RGCDBS and RGCPCDLW ... RGCPCDBS, also restarted");
+        q = r;
+        q.config_radtsw_interval = "00:20:00";  // RGCDSW: MPAS 8.4.2 stops at 00:36 (LW without SW)
+        bool sw = refuses_cp(q, "the physics cadences and bucket sizes config_radtsw_interval = '00:20:00'");
+        q = p;
+        q.config_do_restart = false;
+        q.config_radtsw_interval = "00:20:00";
+        sw = refuses_cp(q, "the physics cadences and bucket sizes config_radtsw_interval = '00:20:00'") && sw;
+        expect(sw, "check_physics_supported refuses RGOV's SW interval alone with either suite");
+        q = part(r, 0);
+        q.config_radtlw_interval = "02:00:00";
+        bool refused = refuses_cp(q, "the physics cadences and bucket sizes config_radtlw_interval = '02:00:00'");
+        q = ov;
+        q.config_radtlw_interval = "02:00:00";  // RGOV's set at another value
+        refused = refuses_cp(q, "the physics cadences and bucket sizes config_radtlw_interval = '02:00:00'") && refused;
+        q = part(r, 5);
+        q.config_bucket_rainc = 2.0;  // a part of RGCDBS's sizes
+        refused = refuses_cp(q, "config_bucket_update = '00:50:00', config_bucket_rainc = 2") && refused;
+        q = r;
+        q.config_bucket_radt = 5.0e6, q.config_bucket_rainc = q.config_bucket_rainnc = 2.0;  // sizes without the alarm
+        refused = refuses_cp(q, "the physics cadences and bucket sizes config_bucket_radt = 5e+06") && refused;
+        q = part(r, 3);
+        q.config_pbl_interval = "00:24:00";  // two parts together (RGCDCU's and RGCDPBL's)
+        refused = refuses_cp(q, "config_conv_interval = '00:30:00', config_pbl_interval = '00:24:00'") && refused;
+        expect(refused, "check_physics_supported refuses other cadence values, parts together and sizes alone");
+      }
       q = r;
       q.config_convection_scheme = "off";
       expect(refuses_cp(q, "a part of RGOFF's switches"), "check_physics_supported refuses only the convection off");
@@ -1335,6 +1388,20 @@ int main(int argc, char** argv) {
                "check_physics_supported_on_ranks refuses the greenness cadence (RGGRN) on several ranks");
         expect(refuses_n(cth, "config_microp_scheme = 'mp_thompson_aerosols'"),
                "check_physics_supported_on_ranks refuses RGCPTHA on several ranks");
+        // RGOV's parts (RGCD*, RGCPCD*: one rank only); RGOV's and RGCPOV's whole set on 4 ranks (RGOVP4, RGCPOVP4)
+        {
+          phys::PhysicsConfig a = rg, b = rgcp;
+          a.config_conv_interval = "00:30:00";
+          b.config_bucket_update = "00:50:00";
+          phys::PhysicsConfig w = rg;
+          w.config_radtlw_interval = "01:00:00", w.config_radtsw_interval = "00:20:00";
+          w.config_bucket_update = "00:50:00", w.config_conv_interval = "00:30:00", w.config_pbl_interval = "00:24:00";
+          w.config_bucket_radt = 5.0e6, w.config_bucket_rainc = w.config_bucket_rainnc = 2.0;
+          expect(refuses_n(a, "config_conv_interval = '00:30:00' (RGCDCU's part of RGOV's set)") && accepts_n(a, 1) &&
+                     refuses_n(b, "config_bucket_update = '00:50:00' (RGCDBK's part of RGOV's set)") &&
+                     accepts_n(b, 1) && accepts_n(w, 4),
+                 "check_physics_supported_on_ranks refuses RGCDCU's and RGCPCDBK's parts on several ranks, not RGOV's set");
+        }
         // config_urban_physics = true (RGURB: one rank only)
         q = rg;
         q.config_lsm_scheme = "sf_noahmp";
@@ -1688,19 +1755,19 @@ int main(int argc, char** argv) {
                "check_physics_supported refuses RGCPOFF's set with config_ysu_pblmix");
         q = rg;
         q.config_bucket_rainc = 2.0;
-        expect(refuses_cp(q, "a part of RGOV's cadences"), "check_physics_supported refuses config_bucket_rainc alone");
+        expect(refuses_cp(q, "the physics cadences and bucket sizes"), "check_physics_supported refuses config_bucket_rainc alone");
         q = p;
         q.config_do_restart = false;
         q.config_bucket_radt = 5.0e6;
         q.config_bucket_rainc = q.config_bucket_rainnc = 2.0;
-        expect(refuses_cp(q, "a part of RGOV's cadences"), "check_physics_supported refuses RGOV's bucket sizes alone");
+        expect(refuses_cp(q, "the physics cadences and bucket sizes"), "check_physics_supported refuses RGOV's bucket sizes alone");
         q = ov;
         q.config_bucket_radt = 1.0e9;
-        expect(refuses_cp(q, "a part of RGOV's cadences"),
+        expect(refuses_cp(q, "the physics cadences and bucket sizes"),
                "check_physics_supported refuses RGOV's cadences with the default radiation bucket");
         q = cpov;
         q.config_bucket_rainnc = 100.0;
-        expect(refuses_cp(q, "a part of RGOV's cadences"),
+        expect(refuses_cp(q, "the physics cadences and bucket sizes"),
                "check_physics_supported refuses RGCPOV's cadences with the default rainnc bucket");
         // config_physics_suite = 'none': MW's, JW's and SC's &physics values (the Registry defaults, but
         // config_o3climatology false)
