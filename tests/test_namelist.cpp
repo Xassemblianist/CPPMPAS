@@ -518,18 +518,29 @@ int main(int argc, char** argv) {
       q.config_sstdiurn_update = false;
       expect(refuses_cp(q, "a part of RGSST's surface updates"),
              "check_physics_supported refuses a part of RGCPSST");
-      q = p;
-      q.config_convection_scheme = "off";
-      expect(refuses_cp(q, "a part of RGCPOFF's switches"),
-             "check_physics_supported refuses only the convection off with convection_permitting");
+      {  // RGCPOS*: each of RGCPOFF's five switches alone is accepted; two of them together are refused
+        phys::PhysicsConfig one[5] = {p, p, p, p, p};
+        one[0].config_convection_scheme = "off";
+        one[1].config_gwdo_scheme = "off";
+        one[2].config_radt_cld_scheme = "cld_incidence";
+        one[3].config_sfc_albedo = false;
+        one[4].config_sfc_snowalbedo = false;
+        bool all = true;
+        for (const phys::PhysicsConfig& x : one) all = accepts_cp(x) && all;
+        expect(all, "check_physics_supported accepts each of RGCPOFF's switches alone (RGCPOS*)");
+        q = p;
+        q.config_convection_scheme = q.config_gwdo_scheme = "off";
+        expect(refuses_cp(q, "a part of RGCPOFF's switches"),
+               "check_physics_supported refuses the convection and the GWDO off with convection_permitting");
+        q = p;
+        q.config_sfc_albedo = q.config_sfc_snowalbedo = false;
+        expect(refuses_cp(q, "a part of RGCPOFF's switches"),
+               "check_physics_supported refuses both albedo switches alone with convection_permitting");
+      }
       q = cpoff;
       q.config_sfc_snowalbedo = true;
       expect(refuses_cp(q, "a part of RGCPOFF's switches"),
              "check_physics_supported refuses RGCPOFF without config_sfc_snowalbedo = false");
-      q = p;
-      q.config_sfc_albedo = false;
-      expect(refuses_cp(q, "a part of RGCPOFF's switches"),
-             "check_physics_supported refuses config_sfc_albedo = false alone with convection_permitting");
       q = cpoff;
       q.config_sst_update = q.config_sstdiurn_update = q.config_deepsoiltemp_update = true;
       expect(refuses_cp(q, "the overrides of RGSST, RGOV and RGOFF together"),
@@ -889,9 +900,27 @@ int main(int argc, char** argv) {
         refused = refuses_cp(q, "config_conv_interval = '00:30:00', config_pbl_interval = '00:24:00'") && refused;
         expect(refused, "check_physics_supported refuses other cadence values, parts together and sizes alone");
       }
-      q = r;
-      q.config_convection_scheme = "off";
-      expect(refuses_cp(q, "a part of RGOFF's switches"), "check_physics_supported refuses only the convection off");
+      {  // RGOS*: each of RGOFF's six switches alone is accepted; two of them together are refused
+        phys::PhysicsConfig one[6] = {r, r, r, r, r, r};
+        one[0].config_convection_scheme = "off";
+        one[1].config_gwdo_scheme = "off";
+        one[2].config_radt_cld_scheme = "cld_incidence";
+        one[3].config_sfc_albedo = false;
+        one[4].config_sfc_snowalbedo = false;
+        one[5].config_ysu_pblmix = true;
+        bool all = true;
+        for (const phys::PhysicsConfig& x : one) all = accepts(x) && all;
+        expect(all, "check_physics_supported accepts each of RGOFF's switches alone (RGOS*)");
+        q = r;
+        q.config_convection_scheme = q.config_gwdo_scheme = "off";
+        expect(refuses_cp(q, "a part of RGOFF's switches"),
+               "check_physics_supported refuses the convection and the GWDO off (no run verifies the pair)");
+        q = r;
+        q.config_sfc_albedo = false;
+        q.config_ysu_pblmix = true;
+        expect(refuses_cp(q, "a part of RGOFF's switches"),
+               "check_physics_supported refuses config_sfc_albedo = false with config_ysu_pblmix = true");
+      }
       q = off;
       q.config_ysu_pblmix = false;
       expect(refuses_cp(q, "a part of RGOFF's switches"), "check_physics_supported refuses a part of RGOFF");
@@ -1382,6 +1411,31 @@ int main(int argc, char** argv) {
         q = rg;
         q.config_n_microp = 3;
         expect(refuses_n(q, "config_n_microp = 3"), "check_physics_supported_on_ranks refuses config_n_microp (RGNMIC) on several ranks");
+        {  // RGOS*, RGCPOS*: one of RGOFF's switches alone on one rank only (RGOFFP4, RGCPOFFP4: the whole sets)
+          bool refused = true;
+          for (int s = 0; s < 11; ++s) {
+            q = s < 6 ? rg : rgcp;
+            const int k = s < 6 ? s : s - 6;
+            if (k == 0) q.config_convection_scheme = "off";
+            if (k == 1) q.config_gwdo_scheme = "off";
+            if (k == 2) q.config_radt_cld_scheme = "cld_incidence";
+            if (k == 3) q.config_sfc_albedo = false;
+            if (k == 4) q.config_sfc_snowalbedo = false;
+            if (k == 5) q.config_ysu_pblmix = true;
+            refused = refuses_n(q, "one of RGOFF's switches alone (the convection, the GWDO or the cloud fraction off, an albedo "
+                                    "switch false or config_ysu_pblmix true)") && accepts_n(q, 1) && refused;
+          }
+          expect(refused, "check_physics_supported_on_ranks refuses each of RGOFF's switches alone on several ranks");
+          phys::PhysicsConfig off4 = rg, cpoff4 = rgcp;
+          off4.config_convection_scheme = off4.config_gwdo_scheme = cpoff4.config_convection_scheme =
+              cpoff4.config_gwdo_scheme = "off";
+          off4.config_radt_cld_scheme = cpoff4.config_radt_cld_scheme = "cld_incidence";
+          off4.config_sfc_albedo = off4.config_sfc_snowalbedo = cpoff4.config_sfc_albedo =
+              cpoff4.config_sfc_snowalbedo = false;
+          off4.config_ysu_pblmix = true;
+          expect(accepts_n(off4, 4) && accepts_n(cpoff4, 4),
+                 "check_physics_supported_on_ranks accepts RGOFF's and RGCPOFF's whole sets on 4 ranks");
+        }
         q = rg;
         q.config_greeness_update = "05:00:00";
         expect(refuses_n(q, "config_greeness_update = '05:00:00'"),

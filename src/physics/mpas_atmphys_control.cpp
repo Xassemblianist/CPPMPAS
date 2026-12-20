@@ -591,8 +591,9 @@ void check_physics_supported(const PhysicsConfig& c) {
   // The FP32 build: the options the single-precision references run (RG, RGR, RG24 and the option sets: the SST /
   // skin / deep-soil updates RGSST, mpas842-sgl-rgsst-002; config_microp_re RGRE, rgre-002; the buckets and the
   // convection / PBL intervals RGOV, rgov-002; config_sfc_albedo, config_sfc_snowalbedo and config_ysu_pblmix RGOFF,
-  // rgoff-002). The soundings, the sea-ice fraction off, the ozone climatology off and the DA cycling run code no
-  // single-precision reference verifies.
+  // rgoff-002, and each of RGOFF's switches alone RGOS*, RGCPOS*, rgos{a,b,c}-001, rgcpos{a,b,c}-001). The
+  // soundings, the sea-ice fraction off, the ozone climatology off and the DA cycling run code no single-precision
+  // reference verifies.
   if (c.config_sounding_interval != "none" || !c.config_frac_seaice || !c.config_o3climatology || c.config_do_DAcycling)
     throw Error("physics: config_sounding_interval, config_frac_seaice, config_o3climatology or config_do_DAcycling "
                 "off RG's value has no verified port in the FP32 build");
@@ -923,8 +924,9 @@ void check_physics_supported(const PhysicsConfig& c) {
     overrides(" with config_microp_re = true");
   }
   // RGSST, RGOV and RGOFF each prove one set of overrides of mesoscale_reference, and RGCPSST, RGCPOV and RGCPOFF the
-  // same sets with convection_permitting, all of it at once: a part of a set (e.g. only the convection off) or two
-  // sets together have no run that verifies them, but for the seven parts of RGOV's set that RGCD* and RGCPCD* run. RGCPOFF has no config_ysu_pblmix, which MPAS reads only for YSU
+  // same sets with convection_permitting, all of it at once: a part of a set (e.g. the convection and the GWDO off) or two
+  // sets together have no run that verifies them, but for the parts of RGOV's set that RGCD* and RGCPCD* run and each
+  // of RGOFF's switches alone (RGOS*, RGCPOS*). RGCPOFF has no config_ysu_pblmix, which MPAS reads only for YSU
   // (mpas_atmphys_driver_pbl.F:382-393): with convection_permitting its set is the other five switches. (With YSU and
   // convection_permitting, RGCPYSU and RGCPYSO, config_ysu_pblmix and every override set are refused by the pairs'
   // own check above: no run verifies them)
@@ -949,11 +951,18 @@ void check_physics_supported(const PhysicsConfig& c) {
                f3 = c.config_radt_cld_scheme == "cld_incidence", f4 = !c.config_sfc_albedo,
                f5 = !c.config_sfc_snowalbedo, f6 = cp || c.config_ysu_pblmix;
     const bool off = f1 || f2 || f3 || f4 || f5 || (!cp && f6);
-    if (off && !(f1 && f2 && f3 && f4 && f5 && f6))
+    // and each switch alone, the others at the suite's schemes and the Registry defaults (RGOS*, RGCPOS*: cppmpas-data
+    // ci/rgos; mpas842-dbl/sgl-rgos{a,b,c}-001, rgcpos{a,b,c}-001, with steps 0-10, the 24 h forecast and the
+    // restart run from 12:00). Each switch is a gate of its own in MPAS: the convection (mpas_atmphys_driver.F:
+    // 343-370), the GWDO (:333-342), the cloud fraction (mpas_atmphys_driver_cloudiness.F:202-232), the albedos
+    // (mpas_atmphys_landuse.F:273-283, mpas_atmphys_lsm_noahinit.F:146) and YSU's top-down mixing
+    // (mpas_atmphys_driver_pbl.F:381-393). Two to five of them together have no run that verifies them
+    const int n_off = int(f1) + int(f2) + int(f3) + int(f4) + int(f5) + int(!cp && f6);
+    if (off && n_off != 1 && !(f1 && f2 && f3 && f4 && f5 && f6))
       no(cp ? "a part of RGCPOFF's switches (the convection, the GWDO and the cloud fraction off, config_sfc_albedo and "
-              "config_sfc_snowalbedo false are proven together with convection_permitting)"
+              "config_sfc_snowalbedo false are proven together with convection_permitting, or each one alone)"
             : "a part of RGOFF's switches (the convection, the GWDO and the cloud fraction off, config_sfc_albedo and "
-              "config_sfc_snowalbedo false, config_ysu_pblmix true are proven together)");
+              "config_sfc_snowalbedo false, config_ysu_pblmix true are proven together, or each one alone)");
     if (int(sst) + int(ov) + int(off) > 1) no("the overrides of RGSST, RGOV and RGOFF together");
   }
   // the incremental analysis update (core_atmosphere/atm_iau.hpp; RGIAU, mpas842-dbl-rgiau-001): proven on
@@ -1134,6 +1143,14 @@ void check_physics_supported_on_ranks(const PhysicsConfig& c, int nranks, bool l
   // greenness cadence (RGGRN). (mp_thompson_aerosols with convection_permitting, RGCPTHA, is refused by the scheme
   // values above)
   if (const std::vector<std::string> v = mynn_changes(c); !v.empty()) no("the MYNN option " + v[0]);
+  // RGOFF's switches one at a time (RGOS*, RGCPOS*): one-rank runs only (RGOFFP4 and RGCPOFFP4 run the whole set)
+  {
+    const int n_off = int(c.config_convection_scheme == "off") + int(c.config_gwdo_scheme == "off") +
+                      int(c.config_radt_cld_scheme == "cld_incidence") + int(!c.config_sfc_albedo) +
+                      int(!c.config_sfc_snowalbedo) + int(!cp && c.config_ysu_pblmix);
+    if (n_off == 1) no("one of RGOFF's switches alone (the convection, the GWDO or the cloud fraction off, an albedo "
+                       "switch false or config_ysu_pblmix true)");
+  }
   if (c.config_radt_cld_overlap != "maximum_random")
     no("config_radt_cld_overlap = '" + c.config_radt_cld_overlap + "'");
   if (c.config_radt_cld_dcorrlen != "constant") no("config_radt_cld_dcorrlen = '" + c.config_radt_cld_dcorrlen + "'");

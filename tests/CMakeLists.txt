@@ -231,6 +231,10 @@ foreach(_c RGCDLW RGCDRAD RGCDCU RGCDPBL RGCDBK RGCDBS RGCPCDLW RGCPCDRAD RGCPCD
            RGCPCDBS)  # RGOV's cadences one part at a time (below)
   list(APPEND CPPMPAS_MESH_NAMELIST_CASES ${_c}/steps ${_c}/forecast ${_c}/restart)
 endforeach()
+foreach(_c RGOSCU RGOSGW RGOSCLD RGOSALB RGOSSNO RGOSYSU RGCPOSCU RGCPOSGW RGCPOSCLD RGCPOSALB
+           RGCPOSSNO)  # RGOFF's switches one at a time (below)
+  list(APPEND CPPMPAS_MESH_NAMELIST_CASES ${_c}/steps ${_c}/forecast ${_c}/restart)
+endforeach()
 set(CPPMPAS_MESH_NAMELISTS)
 foreach(c IN LISTS CPPMPAS_MESH_NAMELIST_CASES)
   list(APPEND CPPMPAS_MESH_NAMELISTS "'${CMAKE_SOURCE_DIR}/tests/namelists/${c}/namelist.atmosphere'")
@@ -1506,6 +1510,39 @@ function(cppmpas_rg_override case tag fvars rvars)
 endfunction()
 cppmpas_rg_override(RGOV mpas842-dbl-rgov-001 2068 1128)
 cppmpas_rg_override(RGOFF mpas842-dbl-rgoff-001 2022 1101)
+# RGOFF's switches one at a time (cppmpas-data ci/rgos/README.md): RGOSCU (config_convection_scheme 'off'), RGOSGW
+# (config_gwdo_scheme 'off'), RGOSCLD (config_radt_cld_scheme 'off': cld_incidence), RGOSALB (config_sfc_albedo
+# false), RGOSSNO (config_sfc_snowalbedo false) and RGOSYSU (config_ysu_pblmix true), every other switch at the
+# suite's scheme or its Registry default, on RGOFF's set-up; RGCPOS*: the first five with convection_permitting on
+# RGCPOFF's. Releases: mpas842-dbl-rgosa-001 (CU, GW), rgosb-001 (CLD, ALB), rgosc-001 (SNO, YSU), rgcposa-001 ...
+# rgcposc-001 the same (no YSU). RGOFF's tests each: steps 0-10, the 24 h forecast and the restart run from 12:00,
+# every file. The variables of the forecast's 16 and the restart run's 9 files (counted from the releases): RGOV's
+# (2068 1128) and RGCPOV's (2160 1177) with the convection on, RGOFF's (2022 1101) and RGCPOFF's (2094 1140) with it off
+set(RGOS_PARTS CU GW CLD ALB SNO YSU)
+set(RGOS_REL_CU a)
+set(RGOS_REL_GW a)
+set(RGOS_REL_CLD b)
+set(RGOS_REL_ALB b)
+set(RGOS_REL_SNO c)
+set(RGOS_REL_YSU c)
+set(RGOS_VARS_CU 2022 1101)
+set(RGOS_VARS_GW 2068 1128)
+set(RGOS_VARS_CLD 2068 1128)
+set(RGOS_VARS_ALB 2068 1128)
+set(RGOS_VARS_SNO 2068 1128)
+set(RGOS_VARS_YSU 2068 1128)
+set(RGCPOS_VARS_CU 2094 1140)
+set(RGCPOS_VARS_GW 2160 1177)
+set(RGCPOS_VARS_CLD 2160 1177)
+set(RGCPOS_VARS_ALB 2160 1177)
+set(RGCPOS_VARS_SNO 2160 1177)
+foreach(_p IN LISTS RGOS_PARTS)
+  cppmpas_rg_override(RGOS${_p} mpas842-dbl-rgos${RGOS_REL_${_p}}-001 ${RGOS_VARS_${_p}})
+  if(NOT _p STREQUAL "YSU")
+    cppmpas_rg_override(RGCPOS${_p} mpas842-dbl-rgcpos${RGOS_REL_${_p}}-001 ${RGCPOS_VARS_${_p}}
+      SCALARS qv,qc,qr,qi,qs,qg,ni,nr THOMPSON STEPVARS 187)
+  endif()
+endforeach()
 # RGKF (mpas842-dbl-rgkf-001, cppmpas-data ci/rgkf): Kain-Fritsch convection (config_convection_scheme =
 # 'cu_kain_fritsch' with mesoscale_reference; physics/cu_kf.hpp) on x1.10242 with MPAS's generated default namelist
 # and streams for 24 h. The tests: steps 0-10, the 24 h forecast with the package's streams (history every 6 h, diag
@@ -2987,6 +3024,19 @@ cppmpas_gpu_rg_case(RGSST ${REF_RGSST}
   restart.2026-10-13_00.00.00.nc 28 3336 17 1960)
 cppmpas_gpu_rg_case(RGOV ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgov-001/RGOV "" "" restart.2026-10-12_12.00.00.nc 16 2068 9 1128)
 cppmpas_gpu_rg_case(RGOFF ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgoff-001/RGOFF "" "" restart.2026-10-12_12.00.00.nc 16 2022 9 1101)
+# RGOFF's switches one at a time (RGOS*, RGCPOS*; above) on the GPU
+foreach(_p IN LISTS RGOS_PARTS)
+  list(GET RGOS_VARS_${_p} 0 _fv)
+  list(GET RGOS_VARS_${_p} 1 _rv)
+  cppmpas_gpu_rg_case(RGOS${_p} ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgos${RGOS_REL_${_p}}-001/RGOS${_p} "" ""
+    restart.2026-10-12_12.00.00.nc 16 ${_fv} 9 ${_rv})
+  if(NOT _p STREQUAL "YSU")
+    list(GET RGCPOS_VARS_${_p} 0 _fv)
+    list(GET RGCPOS_VARS_${_p} 1 _rv)
+    cppmpas_gpu_rg_case(RGCPOS${_p} ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgcpos${RGOS_REL_${_p}}-001/RGCPOS${_p} "" ""
+      restart.2026-10-12_12.00.00.nc 16 ${_fv} 9 ${_rv} SCALARS qv,qc,qr,qi,qs,qg,ni,nr THOMPSON STEPVARS 187)
+  endif()
+endforeach()
 # RGURB on the GPU: the Noah-MP column and init kernels with sf_urban_physics = 1 (NoahmpPools::sf_urban_physics)
 cppmpas_gpu_rg_case(RGURB ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgurb-001/RGURB "" "" restart.2026-10-12_12.00.00.nc 16 2198 9 1193
   INIT x1.40962.init.nc)

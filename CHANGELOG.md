@@ -10,6 +10,12 @@ The dates below are release or milestone dates.
   `config_bucket_update = '00:50:00'` with the Registry or RGOV's bucket sizes, each with its restart run, on one
   rank. These are accepted; RGOV's whole set is now accepted only at RGOV's own values (any value of the set was
   accepted before). The SW interval alone stays refused: MPAS 8.4.2 stops at the first LW step without an SW step.
+- **RGOFF's switches one at a time.** New references RGOS* / RGCPOS* (both suites, FP64 and FP32, Intel and AMD
+  identical) verify each of RGOFF's switches alone, the others at the suite's schemes and Registry defaults: the
+  convection off, the gravity-wave drag off, the cloud fraction off (`cld_incidence`), `config_sfc_albedo = false`,
+  `config_sfc_snowalbedo = false` and (with `mesoscale_reference`) `config_ysu_pblmix = true`, each with its restart
+  run, on one rank. These are accepted; two to five of the switches together and the single switches on several ranks
+  stay refused (no run verifies them).
 
 ## 1.2.0 (2026-12-20)
 

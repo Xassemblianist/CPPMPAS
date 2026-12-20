@@ -4634,8 +4634,9 @@ MUTATIONS += [
     ("src/core_atmosphere/atm_init.cpp", "      if (cnt < 4 || cnt > 7)\n", "      if (cnt < 4)\n", ["err_fp32_nedges_8"]),
 ]
 
-# RGOV's cadences one part at a time (phys::cadence_set): each part's row of the table, against both suites' steps runs
-# (the run is refused), and the refusals of other values and of the parts on several ranks
+# 1441-1448 (1442-1449 on opm139/alarms): RGOV's cadences one part at a time (phys::cadence_set): each part's row
+# of the table, against both suites' steps runs (the run is refused), and the refusals of other values and of the
+# parts on several ranks
 MUTATIONS += [
     ("src/physics/mpas_atmphys_control.cpp", '{"RGCDLW", "01:00:00",', '{"RGCDLW", "01:00:01",',
      ["dycore_RGCDLW_steps", "dycore_RGCPCDLW_steps"]),
@@ -4652,6 +4653,22 @@ MUTATIONS += [
     ("src/physics/mpas_atmphys_control.cpp", '    if (cad == "?")\n', '    if (false)\n', ["unit_namelist"]),
     ("src/physics/mpas_atmphys_control.cpp", '  if (const std::string cad = cadence_set(c); !cad.empty() && cad != "RGOV")\n',
      '  if (const std::string cad = cadence_set(c); false)\n', ["unit_namelist"]),
+]
+
+# 1449-1455 (1490-1496 on opm141/offswitch): RGOFF's switches one at a time (RGOS*, RGCPOS*): each switch counted
+# twice (the switch alone refused as a part of the set), against both suites' steps runs (the refused run fails; its
+# compare then does not run), and the refusal of one switch alone on several ranks
+_OS = "src/physics/mpas_atmphys_control.cpp"
+_OSN = "    const int n_off = int(f1) + int(f2) + int(f3) + int(f4) + int(f5) + int(!cp && f6);\n"
+MUTATIONS += [
+    (_OS, _OSN, _OSN.replace("int(f1)", "2 * int(f1)"), ["dycore_run_RGOSCU", "dycore_run_RGCPOSCU"]),
+    (_OS, _OSN, _OSN.replace("int(f2)", "2 * int(f2)"), ["dycore_run_RGOSGW", "dycore_run_RGCPOSGW"]),
+    (_OS, _OSN, _OSN.replace("int(f3)", "2 * int(f3)"), ["dycore_run_RGOSCLD", "dycore_run_RGCPOSCLD"]),
+    (_OS, _OSN, _OSN.replace("int(f4)", "2 * int(f4)"), ["dycore_run_RGOSALB", "dycore_run_RGCPOSALB"]),
+    (_OS, _OSN, _OSN.replace("int(f5)", "2 * int(f5)"), ["dycore_run_RGOSSNO", "dycore_run_RGCPOSSNO"]),
+    (_OS, _OSN, _OSN.replace("int(!cp && f6)", "2 * int(!cp && f6)"), ["dycore_run_RGOSYSU"]),
+    (_OS, "    if (n_off == 1) no(\"one of RGOFF's switches alone", "    if (false) no(\"one of RGOFF's switches alone",
+     ["unit_namelist"]),
 ]
 
 if __name__ == "__main__":

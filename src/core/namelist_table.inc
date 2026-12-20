@@ -219,6 +219,39 @@
 //   namelists/RGCPCDBS/steps/namelist.atmosphere
 //   namelists/RGCPCDBS/forecast/namelist.atmosphere
 //   namelists/RGCPCDBS/restart/namelist.atmosphere
+//   namelists/RGOSCU/steps/namelist.atmosphere
+//   namelists/RGOSCU/forecast/namelist.atmosphere
+//   namelists/RGOSCU/restart/namelist.atmosphere
+//   namelists/RGOSGW/steps/namelist.atmosphere
+//   namelists/RGOSGW/forecast/namelist.atmosphere
+//   namelists/RGOSGW/restart/namelist.atmosphere
+//   namelists/RGOSCLD/steps/namelist.atmosphere
+//   namelists/RGOSCLD/forecast/namelist.atmosphere
+//   namelists/RGOSCLD/restart/namelist.atmosphere
+//   namelists/RGOSALB/steps/namelist.atmosphere
+//   namelists/RGOSALB/forecast/namelist.atmosphere
+//   namelists/RGOSALB/restart/namelist.atmosphere
+//   namelists/RGOSSNO/steps/namelist.atmosphere
+//   namelists/RGOSSNO/forecast/namelist.atmosphere
+//   namelists/RGOSSNO/restart/namelist.atmosphere
+//   namelists/RGOSYSU/steps/namelist.atmosphere
+//   namelists/RGOSYSU/forecast/namelist.atmosphere
+//   namelists/RGOSYSU/restart/namelist.atmosphere
+//   namelists/RGCPOSCU/steps/namelist.atmosphere
+//   namelists/RGCPOSCU/forecast/namelist.atmosphere
+//   namelists/RGCPOSCU/restart/namelist.atmosphere
+//   namelists/RGCPOSGW/steps/namelist.atmosphere
+//   namelists/RGCPOSGW/forecast/namelist.atmosphere
+//   namelists/RGCPOSGW/restart/namelist.atmosphere
+//   namelists/RGCPOSCLD/steps/namelist.atmosphere
+//   namelists/RGCPOSCLD/forecast/namelist.atmosphere
+//   namelists/RGCPOSCLD/restart/namelist.atmosphere
+//   namelists/RGCPOSALB/steps/namelist.atmosphere
+//   namelists/RGCPOSALB/forecast/namelist.atmosphere
+//   namelists/RGCPOSALB/restart/namelist.atmosphere
+//   namelists/RGCPOSSNO/steps/namelist.atmosphere
+//   namelists/RGCPOSSNO/forecast/namelist.atmosphere
+//   namelists/RGCPOSSNO/restart/namelist.atmosphere
 // Do not edit by hand. Columns: record, option, type, Registry default, accepted values (normalised, one
 // per line: reals as the shortest round-trip decimal, logicals true / false; "*": any value that
 // src/core/namelist.cpp free_option_error accepts).

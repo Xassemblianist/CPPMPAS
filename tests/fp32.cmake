@@ -543,6 +543,19 @@ add_test(NAME err_fp32_mesh_density_lbc COMMAND ${ERR32}
 cppmpas_fp32_rg_case(RGRE mpas842-sgl-rgre-002 ${_s} 165 16 2068 ${_r} 9 1128 7200)
 cppmpas_fp32_rg_case(RGOV mpas842-sgl-rgov-002 ${_s} 165 16 2068 ${_r} 9 1128 7200)
 cppmpas_fp32_rg_case(RGOFF mpas842-sgl-rgoff-002 ${_s} 165 16 2022 ${_r} 9 1101 7200)
+# RGOFF's switches one at a time (RGOS*, RGCPOS*: tests/CMakeLists.txt; mpas842-sgl-rgos{a,b,c}-001,
+# rgcpos{a,b,c}-001), the same files and variables as the FP64 references
+foreach(_p IN LISTS RGOS_PARTS)
+  list(GET RGOS_VARS_${_p} 0 _fv)
+  list(GET RGOS_VARS_${_p} 1 _rv)
+  cppmpas_fp32_rg_case(RGOS${_p} mpas842-sgl-rgos${RGOS_REL_${_p}}-001 ${_s} 165 16 ${_fv} ${_r} 9 ${_rv} 7200)
+  if(NOT _p STREQUAL "YSU")
+    list(GET RGCPOS_VARS_${_p} 0 _fv)
+    list(GET RGCPOS_VARS_${_p} 1 _rv)
+    cppmpas_fp32_rg_case(RGCPOS${_p} mpas842-sgl-rgcpos${RGOS_REL_${_p}}-001 qv,qc,qr,qi,qs,qg,ni,nr 187 16 ${_fv}
+      ${_r} 9 ${_rv} 7200 ARGS --thompson '@REF@/tables')
+  endif()
+endforeach()
 cppmpas_fp32_rg_case(RGSST mpas842-sgl-rgsst-002 ${_s} 165 28 3336 restart.2026-10-13_00.00.00.nc 17 1960 14400
   ARGS --sfc-dir '@REF@/sfc' STEPARGS --sfc-streams '@REF@/steps/streams.atmosphere')
 # RGDT (x1.40962, the default configuration with config_dt = 480 s and a 09 UTC start, 6 h: no restart run)
