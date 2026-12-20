@@ -4651,7 +4651,8 @@ MUTATIONS += [
      ["dycore_run_RGSUST", "dycore_run_RGCPSUST"]),
     (_SU, '{"RGSUDT", false, true, true}', '{"RGSUDT", true, true, true}',
      ["dycore_run_RGSUDT", "dycore_run_RGCPSUDT"]),
-    (_SU, '  if (const std::string su = surface_set(c); !su.empty() && su != "RGSST")\n', "  if (false)\n",
+    (_SU, '  if (const std::string su = surface_set(c); !su.empty() && su != "RGSST")\n',
+     '  if (const std::string su = surface_set(c); false)\n',
      ["unit_namelist"]),
 ]
 
