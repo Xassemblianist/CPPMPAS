@@ -580,12 +580,30 @@ FP32_MPI_GPU_MUTATIONS = [
 ]
 
 
+# 1.2.1: YSU's top-down mixing refuses on the device where MPAS reads outside its column (bl_ysu.hpp, kernel_fail in
+# YSUKernel: hpbl from za(i,0), bl_ysu.F90:765; entrainment from level kte+1, bl_ysu.F90:851-852; gpu_hardening_ysutop
+# records both on the device), each refusal dropped in the device code only; and the GPU build's restart with
+# mp_thompson_aerosols and convection_permitting from a checkpoint of a GOCART cold start (tools/cppmpas.cpp run,
+# aerosol_emission_profile_ratio; a branch only the GPU build takes in FP64: gpu_err_RGCPTHAG_restart). Appended last
+YSU = "src/physics/bl_ysu.hpp"
+PRO17_GPU_MUTATIONS = [
+    (YSU, "      if (kpbl <= 0)\n        kernel_fail(\"bl_ysu: the top-down mixing's PBL top below the first level",
+     dev("      if (kpbl <= 0)", "      if (false)") +
+     "\n        kernel_fail(\"bl_ysu: the top-down mixing's PBL top below the first level", ["gpu_hardening_ysutop"]),
+    (YSU, "          if (k + 2 >= nz)\n            kernel_fail(",
+     dev("          if (k + 2 >= nz)", "          if (false)") + "\n            kernel_fail(", ["gpu_hardening_ysutop"]),
+    ("tools/cppmpas.cpp", "(fp32_one_rank || (kGpuBuild && pr.cfg.config_physics_suite == \"convection_permitting\"))",
+     "(fp32_one_rank || (false && pr.cfg.config_physics_suite == \"convection_permitting\"))",
+     ["gpu_err_RGCPTHAG_restart"]),
+]
+
+
 def mutants():
     ms = ([m for m in GPU_MUTATIONS] + [cpu_mutant(p) + (t,) for p, t in CPU_MUTANTS] + PHYSICS_MUTATIONS +
           HARDENING_MUTATIONS + [cpu_mutant(p) + (t,) for p, t in RESTART_MUTANTS] + CP_GPU_MUTATIONS +
           PERF_GPU_MUTATIONS + ASYNC_GPU_MUTATIONS + ASYNC2_GPU_MUTATIONS + THA_GPU_MUTATIONS + CAM_GPU_MUTATIONS +
           MPI_GPU_MUTATIONS + BUDGET_GPU_MUTATIONS + FP32_GPU_MUTATIONS + CAM_VISIBLE_GPU_MUTATIONS +
-          REFUSAL_GPU_MUTATIONS + FP32_MPI_GPU_MUTATIONS)
+          REFUSAL_GPU_MUTATIONS + FP32_MPI_GPU_MUTATIONS + PRO17_GPU_MUTATIONS)
     for i, m in GPU_RETARGETED.items():
         ms[i] = m
     for i, ts in GPU_TARGETS.items():

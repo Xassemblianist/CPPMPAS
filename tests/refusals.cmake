@@ -184,6 +184,12 @@ add_test(NAME gpu_err_RGCPTHAG COMMAND ${PY} ${T}/gpu_test.py ${GEXE} -- ${PY} $
   --scalars qv,qc,qr,qi,qs,qg,ni,nr,nc,nifa,nwfa --tables ${CPPMPAS_MPAS_TABLES} --rrtmg ${CPPMPAS_CPPWRF_RRTMG}
   --thompson ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgcpthag-001/RGCPTHAG/tables)
 cppmpas_gpu_props(gpu_err_RGCPTHAG FIXTURES_REQUIRED inputs)
+# GPU build: a restart with convection_permitting from RGCPTHAG's 12:10 checkpoint of its GOCART cold start (made by
+# MPAS): its nwfa2d over the aerosol profile's is 0.12 .. 399, outside 1/2 .. 2, refused before anything is written
+# (tools/cppmpas.cpp run, phys::aerosol_emission_profile_ratio; the CPU FP64 build does not take this branch)
+add_test(NAME gpu_err_RGCPTHAG_restart COMMAND ${PY} ${T}/gpu_test.py ${GEXE} -- ${CMAKE_COMMAND} -E env sh -c
+  "d='${W}/gpu_err_RGCPTHAG_restart' && rm -rf \"$d\" && mkdir -p \"$d/out\" && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"a restart with mp_thompson_aerosols from a checkpoint whose nwfa2d is not that of MPAS's aerosol profiles\" '${GEXE}' run '${CPPMPAS_REFS_DIR}/mpas842-dbl-rgcpthag-001/RGCPTHAG/forecast/restart.2026-10-12_12.10.00.nc' \"$d/out\" --namelist '${CPPMPAS_REFS_DIR}/mpas842-dbl-rgcpthag-001/RGCPTHAG/restart/namelist.atmosphere' --steps 1 --every 0 --scalars qv,qc,qr,qi,qs,qg,ni,nr,nc,nifa,nwfa --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' --thompson '${CPPMPAS_REFS_DIR}/mpas842-dbl-rgcpthag-001/RGCPTHAG/tables' && entries=$(ls -A \"$d/out\") && test -z \"$entries\"")
+cppmpas_gpu_props(gpu_err_RGCPTHAG_restart FIXTURES_REQUIRED inputs)
 
 # The attributes of a field read from the input or restart file (io/mpas_writer.cpp field_atts): MPAS writes the
 # field's Registry attribute list, in Registry order, with the values the file has (mpas_io_streams.F:4315-4363); the
