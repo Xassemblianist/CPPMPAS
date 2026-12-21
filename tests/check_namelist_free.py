@@ -50,7 +50,7 @@ NOT_PORTED = "has no verified port"
 same = lambda text: text
 
 # (name, variant, expected): expected is a dict of run values ("att <option>": the attribute value), ("same as",
-# variant) or ("refused", message)
+# variant[, run values that differ from that variant's]) or ("refused", message)
 CASES = [
     # MPAS's defaults: dt 720 s, config_len_disp 0.0 (from the mesh at init), the start time and a 24 h run
     ("rgdef", same, {"config_dt": "720.0", "config_len_disp": "0.0", "config_start_time": "2026-10-12_00:00:00",
@@ -120,7 +120,7 @@ CASES = [
      {"config_convection_scheme": "off", "config_gwdo_scheme": "off", "config_radt_cld_scheme": "off",
       "config_microp_scheme": "suite"}),
     ("mr_cld_incidence", physics("mesoscale_reference", radt_cld="cld_incidence"),
-     ("same as", physics("mesoscale_reference", radt_cld="off"))),
+     ("same as", physics("mesoscale_reference", radt_cld="off"), {"config_radt_cld_scheme": "cld_incidence"})),
     ("mr_pbl_off", physics("mesoscale_reference", pbl="off"), ("refused", "config_pbl_scheme = off")),
     # convection_permitting with the same single schemes off (RGCPOFF)
     ("cp_cu_off", physics("convection_permitting", convection="off"),
@@ -129,7 +129,7 @@ CASES = [
      {"config_convection_scheme": "off", "config_gwdo_scheme": "off", "config_radt_cld_scheme": "off",
       "config_microp_scheme": "suite", "config_physics_suite": "convection_permitting"}),
     ("cp_cld_incidence", physics("convection_permitting", radt_cld="cld_incidence"),
-     ("same as", physics("convection_permitting", radt_cld="off"))),
+     ("same as", physics("convection_permitting", radt_cld="off"), {"config_radt_cld_scheme": "cld_incidence"})),
     ("mr_sfclayer_mynn", physics("mesoscale_reference", sfclayer="sf_mynn"), ("refused", "config_sfclayer_scheme = sf_mynn, config_lsm_scheme = sf_noah (sfclayer package on)")),
     ("mr_cld_off", physics("mesoscale_reference", radt_cld="off"), {"config_radt_cld_scheme": "off"}),
     # with bl_mynn MPAS runs sf_mynn whatever the selector says, but 'off' leaves the sfclayer package off
@@ -259,6 +259,7 @@ def main():
             code2, out2, err2 = values(name + ".base", want[1])
             runs = {k: v for k, v in out.items() if k[0] == "run"}
             runs2 = {k: v for k, v in out2.items() if k[0] == "run"}
+            runs2.update({("run", k): v for k, v in (want[2] if len(want) > 2 else {}).items()})
             ok = code == 0 and code2 == 0 and runs == runs2 and len(runs) > 100
             diff = sorted(k[1] for k in runs.keys() | runs2.keys() if runs.get(k) != runs2.get(k))
             msg = err or err2 or (f"{len(runs)} run values equal" if ok else f"differ in {diff}")
