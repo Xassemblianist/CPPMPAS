@@ -758,6 +758,21 @@ foreach(_p IN LISTS RGCD_PARTS)
 endforeach()
 cppmpas_fp32_rg_case(RGCPSST mpas842-sgl-rgcpsst-002 ${_cp} 187 28 3436 restart.2026-10-13_00.00.00.nc 17 2017 14400
   ARGS --sfc-dir '@REF@/sfc' --thompson '@REF@/tables' STEPARGS --sfc-streams '@REF@/steps/streams.atmosphere')
+# RGSST's surface updates one or two at a time (RGSU*, RGCPSU*: tests/CMakeLists.txt; mpas842-sgl-rgsu*-001,
+# rgcpsu*-001), the same files and variables as the FP64 references
+foreach(_p IN LISTS RGSU_PARTS)
+  string(TOLOWER ${_p} _l)
+  set(_a "")
+  set(_sa "")
+  if(_p MATCHES "S")
+    set(_a --sfc-dir '@REF@/sfc')
+    set(_sa STEPARGS --sfc-streams '@REF@/steps/streams.atmosphere')
+  endif()
+  cppmpas_fp32_rg_case(RGSU${_p} mpas842-sgl-rgsu${_l}-001 ${_s} 165 28 3336 restart.2026-10-13_00.00.00.nc 17 1960 14400
+    ARGS ${_a} ${_sa})
+  cppmpas_fp32_rg_case(RGCPSU${_p} mpas842-sgl-rgcpsu${_l}-001 ${_cp} 187 28 3436 restart.2026-10-13_00.00.00.nc 17 2017
+    14400 ARGS ${_a} --thompson '@REF@/tables' ${_sa})
+endforeach()
 cppmpas_fp32_rg_case(RGCPRE mpas842-sgl-rgcpre-002 ${_cp} 187 19 2227 "" 0 0 7200 ARGS --thompson '@REF@/tables')
 set(_ref ${CPPMPAS_REFS_DIR}/mpas842-sgl-rgcpre-002/RGCPRRE)
 fp32_add_test(NAME fp32_dycore_run_RGCPRRE_restart COMMAND ${CMAKE_COMMAND} -E env sh -c

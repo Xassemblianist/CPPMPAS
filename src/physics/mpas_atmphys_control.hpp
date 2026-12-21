@@ -118,6 +118,12 @@ void check_rrtmg_lw_layers(const PhysicsConfig& c, int max_lw_layers);
 // The CAM radiation's co2 table (1869 .. 2101, the year and the next): a run in another year is refused before it
 // starts. A later year of a run leaves 1869 .. 2100 only through 2100, refused by tools/cppmpas.cpp's century rule
 void check_cam_co2_year(const PhysicsConfig& c, int year);
+// RGSST's surface updates (config_sst_update, config_sstdiurn_update, config_deepsoiltemp_update): "" when all three
+// are false, "RGSST" for all three, the RGSU* case whose part of them is on (RGSUS, RGSUD, RGSUT, RGSUSD, RGSUST,
+// RGSUDT; RGCPSU* with convection_permitting), or "?" for a combination no reference runs
+std::string surface_set(const PhysicsConfig& c);
+// The surface updates that are on, as "config_sst_update = true, ..." for the refusals
+std::string surface_changes(const PhysicsConfig& c);
 // The config_noahmp_iopt_* values of a Noah-MP run that have no verified port (why), or ""
 std::string noahmp_options_refused(const NoahmpIopt& o);
 // With config_sounding_interval set (check_physics_supported calls it): refuses every configuration but those of the

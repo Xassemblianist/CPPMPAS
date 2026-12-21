@@ -577,6 +577,39 @@ void check_physics_options_without_suite(const PhysicsConfig& c) {
 }
 }  // namespace
 
+// config_sst_update, config_sstdiurn_update and config_deepsoiltemp_update (mpas_atmphys_manager.F:241-254; the
+// sfcbdy alarm of config_sst_update, :556-565): RGSST and RGCPSST (mpas842-dbl-rgsst-001, rgcpsst-001) run all three;
+// RGSU* and RGCPSU* (cppmpas-data ci/rgsu: mpas842-dbl-rgsu{s,d,t,sd,st,dt}-001, rgcpsu{s,d,t,sd,st,dt}-001; the
+// letters name the updates that are on: S config_sst_update, D config_sstdiurn_update, T config_deepsoiltemp_update)
+// run one or two of them with the others false, on RGSST's package: steps 0-10, the 48 h forecast and the restart run
+// from 24:00. Without config_sst_update their 'surface' stream has the generated input_interval 'none' (MPAS reads an
+// input stream at its own alarm whatever config_sst_update is, mpas_atm_core.F:785-812; io/mpas_streams.cpp
+// make_stream_manager refuses the stream's periodic read without config_sst_update)
+std::string surface_set(const PhysicsConfig& c) {
+  static const struct {
+    const char* name;
+    bool sst, diurn, deepsoil;
+  } sets[] = {
+      {"", false, false, false},     {"RGSST", true, true, true},   {"RGSUS", true, false, false},
+      {"RGSUD", false, true, false}, {"RGSUT", false, false, true}, {"RGSUSD", true, true, false},
+      {"RGSUST", true, false, true}, {"RGSUDT", false, true, true},
+  };
+  for (const auto& s : sets)
+    if (c.config_sst_update == s.sst && c.config_sstdiurn_update == s.diurn &&
+        c.config_deepsoiltemp_update == s.deepsoil)
+      return s.name;
+  return "?";
+}
+
+std::string surface_changes(const PhysicsConfig& c) {
+  std::string out;
+  for (const auto& [name, on] : {std::pair<const char*, bool>{"config_sst_update", c.config_sst_update},
+                                 {"config_sstdiurn_update", c.config_sstdiurn_update},
+                                 {"config_deepsoiltemp_update", c.config_deepsoiltemp_update}})
+    if (on) out += std::string(out.empty() ? "" : ", ") + name + " = true";
+  return out;
+}
+
 void check_physics_supported(const PhysicsConfig& c) {
   auto no = [](const std::string& what) { throw Error("physics: " + what + " has no verified port"); };
   if (c.config_physics_suite == "none") {
@@ -931,11 +964,10 @@ void check_physics_supported(const PhysicsConfig& c) {
   // convection_permitting, RGCPYSU and RGCPYSO, config_ysu_pblmix and every override set are refused by the pairs'
   // own check above: no run verifies them)
   {
-    const bool s1 = c.config_sst_update, s2 = c.config_sstdiurn_update, s3 = c.config_deepsoiltemp_update;
-    const bool sst = s1 || s2 || s3;
-    if (sst && !(s1 && s2 && s3))
-      no("a part of RGSST's surface updates (config_sst_update, config_sstdiurn_update and config_deepsoiltemp_update "
-         "are proven together)");
+    // RGSST's three surface updates: all three (RGSST, RGCPSST) or any one or two of them (RGSU*, RGCPSU*: surface_set)
+    const std::string su = surface_set(c);
+    if (su == "?") no("the surface updates " + surface_changes(c) + " (no reference runs them)");
+    const bool sst = !su.empty();
     // RGOV's cadences and bucket sizes: the Registry defaults, RGOV's whole set (RGOV, RGCPOV) or one of its parts at
     // RGOV's values (RGCD*, RGCPCD*), each exactly as its reference ran it (cadence_set); any other value or
     // combination has no run that verifies it. The bucket sizes count only with the bucket alarm (MPAS reads them only
@@ -1146,6 +1178,9 @@ void check_physics_supported_on_ranks(const PhysicsConfig& c, int nranks, bool l
     want(c.config_radt_lw_scheme, "config_radt_lw_scheme", {"rrtmg_lw"});
     want(c.config_radt_sw_scheme, "config_radt_sw_scheme", {"rrtmg_sw"});
   }
+  // the parts of RGSST's surface updates (RGSU*, RGCPSU*): one-rank runs only (RGSSTP4 and RGCPSSTP4 run all three)
+  if (const std::string su = surface_set(c); !su.empty() && su != "RGSST")
+    no("the surface updates " + surface_changes(c) + " (" + (cp ? "RGCP" + su.substr(2) : su) + "'s part of RGSST's)");
   // the options check_physics_supported accepts on one rank and no N-rank run covers: the config_mynn_* sets (RGMYL ..
   // RGMYT; MYNN's column loops run over its..ite, but with options no N-rank run has verified them), the cloud
   // overlap and decorrelation length (RGOVL*), config_microphysics_top (RGMPT), config_n_microp (RGNMIC) and the

@@ -4895,6 +4895,23 @@ MUTATIONS += [
     (_CT, '    if (cad == "?")\n', '    if (false)\n', ["err_rgcdbk", "err_rgcpcdbk"]),
 ]
 
+# 1544-1550 (1470-1476 on opm140/sstupdate, renumbered at the INT121 merge): RGSST's surface updates one or two at a time (phys::surface_set): each part's row of the table, against
+# both suites' 10-step runs (the run is refused before its first step), and the refusal of the parts on several ranks
+_SU = "src/physics/mpas_atmphys_control.cpp"
+MUTATIONS += [
+    (_SU, '{"RGSUS", true, false, false}', '{"RGSUS", true, false, true}', ["dycore_run_RGSUS", "dycore_run_RGCPSUS"]),
+    (_SU, '{"RGSUD", false, true, false}', '{"RGSUD", false, true, true}', ["dycore_run_RGSUD", "dycore_run_RGCPSUD"]),
+    (_SU, '{"RGSUT", false, false, true}', '{"RGSUT", true, false, true}', ["dycore_run_RGSUT", "dycore_run_RGCPSUT"]),
+    (_SU, '{"RGSUSD", true, true, false}', '{"RGSUSD", true, true, true}',
+     ["dycore_run_RGSUSD", "dycore_run_RGCPSUSD"]),
+    (_SU, '{"RGSUST", true, false, true}', '{"RGSUST", true, true, true}',
+     ["dycore_run_RGSUST", "dycore_run_RGCPSUST"]),
+    (_SU, '{"RGSUDT", false, true, true}', '{"RGSUDT", true, true, true}',
+     ["dycore_run_RGSUDT", "dycore_run_RGCPSUDT"]),
+    (_SU, '  if (const std::string su = surface_set(c); !su.empty() && su != "RGSST")\n',
+     '  if (const std::string su = surface_set(c); false)\n',
+     ["unit_namelist"]),
+]
 
 if __name__ == "__main__":
     raise SystemExit(main())

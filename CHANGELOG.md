@@ -16,6 +16,12 @@ The dates below are release or milestone dates.
   `config_sfc_snowalbedo = false` and (with `mesoscale_reference`) `config_ysu_pblmix = true`, each with its restart
   run, on one rank. These are accepted; two to five of the switches together and the single switches on several ranks
   stay refused (no run verifies them).
+- **RGSST's surface updates one or two at a time.** New references RGSU* / RGCPSU* (both suites, FP64 and FP32)
+  verify any one or two of `config_sst_update`, `config_sstdiurn_update` and `config_deepsoiltemp_update` with the
+  others false: RGSUS, RGSUD, RGSUT, RGSUSD, RGSUST, RGSUDT and their `convection_permitting` twins, each with the
+  48 h forecast and the restart run from 24:00, on one rank. These are accepted (only all three were before). On
+  several ranks only all three stay accepted (RGSSTP4, RGCPSSTP4); a part with another override set, or in the
+  December 14 .. January 17 window, stays refused.
 - **Review fixes.** RGCDBK and RGCPCDBK are refused (their runs do not verify the bucket alarm). RGOV's cadences and
   their parts are refused at a `config_dt` other than 720 and on a
   variable-resolution mesh (every reference runs x1.10242 at 720 s). `config_ysu_pblmix = true` with LBCs is refused.

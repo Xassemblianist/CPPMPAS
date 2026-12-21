@@ -235,6 +235,10 @@ foreach(_c RGOSCU RGOSGW RGOSCLD RGOSALB RGOSSNO RGOSYSU RGCPOSCU RGCPOSGW RGCPO
            RGCPOSSNO)  # RGOFF's switches one at a time (below)
   list(APPEND CPPMPAS_MESH_NAMELIST_CASES ${_c}/steps ${_c}/forecast ${_c}/restart)
 endforeach()
+foreach(_c RGSUS RGSUD RGSUT RGSUSD RGSUST RGSUDT RGCPSUS RGCPSUD RGCPSUT RGCPSUSD RGCPSUST
+           RGCPSUDT)  # RGSST's surface updates one or two at a time (below)
+  list(APPEND CPPMPAS_MESH_NAMELIST_CASES ${_c}/steps ${_c}/forecast ${_c}/restart)
+endforeach()
 set(CPPMPAS_MESH_NAMELISTS)
 foreach(c IN LISTS CPPMPAS_MESH_NAMELIST_CASES)
   list(APPEND CPPMPAS_MESH_NAMELISTS "'${CMAKE_SOURCE_DIR}/tests/namelists/${c}/namelist.atmosphere'")
@@ -2231,6 +2235,81 @@ foreach(phase streams restart)
   set_tests_properties(dycore_RGCPSST_${phase}_all PROPERTIES FIXTURES_REQUIRED dycore_RGCPSST_${phase} LABELS long)
 endforeach()
 
+# RGSST's surface updates one or two at a time (cppmpas-data ci/rgsu/README.md; phys::surface_set): RGSUS
+# (config_sst_update), RGSUD (config_sstdiurn_update), RGSUT (config_deepsoiltemp_update), RGSUSD, RGSUST and RGSUDT
+# (two of them), the others false, on RGSST's package; RGCPSU*: the same with convection_permitting. Without
+# config_sst_update the 'surface' stream has the generated input_interval 'none' and the reference no sfc/ directory.
+# Releases mpas842-dbl-rgsu{s,d,t,sd,st,dt}-001 and rgcpsu{...}-001, one case each (Intel; the AMD -002 identical,
+# refcompare). RGCPSST's tests each: steps 0-10, the 48 h forecast and the restart run from 24:00 to 48:00, every file
+# of the reference's forecast/ and restart/ directories (RGSST's files), the long runs with the label long
+set(RGSU_PARTS S D T SD ST DT)
+# the steps' variables and the variables of the forecast's 28 and the restart run's 17 files (RGSST's and RGCPSST's
+# streams)
+set(RGSU_VARS 165 3336 1960)
+set(RGCPSU_VARS 187 3436 2017)
+function(cppmpas_rg_surface case tag vars)
+  cmake_parse_arguments(O "THOMPSON;SFC" "SCALARS" "" ${ARGN})
+  if(NOT O_SCALARS)
+    set(O_SCALARS qv,qc,qr,qi,qs,qg)
+  endif()
+  list(GET vars 0 svars)
+  set(ref ${CPPMPAS_REFS_DIR}/${tag}/${case})
+  set(nml ${CMAKE_SOURCE_DIR}/tests/namelists/${case})
+  add_test(NAME namelist_copy_${case} COMMAND ${CMAKE_COMMAND} -E env sh -c
+    "cmp '${nml}/steps/namelist.atmosphere' '${ref}/steps/namelist.atmosphere' && cmp '${nml}/forecast/namelist.atmosphere' '${ref}/forecast/namelist.atmosphere' && cmp '${nml}/restart/namelist.atmosphere' '${ref}/restart/namelist.atmosphere'")
+  set(opts "--scalars ${O_SCALARS} --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")
+  if(O_THOMPSON)
+    string(APPEND opts " --thompson '${ref}/tables'")
+  endif()
+  set(steps_sfc "")
+  if(O_SFC)  # config_sst_update: the 'surface' stream of the reference's sfc/ directory
+    string(APPEND opts " --sfc-dir '${ref}/sfc'")
+    set(steps_sfc "--sfc-streams '${ref}/steps/streams.atmosphere'")
+  endif()
+  add_test(NAME dycore_run_${case} COMMAND ${CMAKE_COMMAND} -E env sh -c
+    "rm -rf '${W}/dycore_${case}' && mkdir -p '${W}/dycore_${case}' && '${EXE}' run '${ref}/init/x1.10242.init.nc' '${W}/dycore_${case}' --namelist '${ref}/steps/namelist.atmosphere' ${steps_sfc} --steps 10 ${opts}")
+  set_tests_properties(dycore_run_${case} PROPERTIES FIXTURES_SETUP dycore_${case} TIMEOUT 3600)
+  add_test(NAME dycore_${case}_steps COMMAND ${PY} ${T}/dycore_compare.py ${CPPMPAS_MPAS_COMPARE} ${ref}/steps
+    ${W}/dycore_${case} ${W}/dycore_${case}_compare.json ${svars})
+  set_tests_properties(dycore_${case}_steps PROPERTIES FIXTURES_REQUIRED dycore_${case})
+  foreach(phase streams restart)
+    if(phase STREQUAL "streams")
+      set(input ${ref}/init/x1.10242.init.nc)
+      set(dir forecast)
+      set(files ${RGSST_FILES})
+      list(GET vars 1 nvars)
+    else()
+      set(input ${ref}/forecast/restart.2026-10-13_00.00.00.nc)
+      set(dir restart)
+      set(files ${RGSST_RESTART_FILES})
+      list(GET vars 2 nvars)
+    endif()
+    add_test(NAME dycore_run_${case}_${phase} COMMAND ${CMAKE_COMMAND} -E env sh -c
+      "rm -rf '${W}/dycore_${case}_${phase}' && mkdir -p '${W}/dycore_${case}_${phase}' && '${EXE}' run '${input}' '${W}/dycore_${case}_${phase}' --namelist '${ref}/${dir}/namelist.atmosphere' --streams '${ref}/${dir}/streams.atmosphere' --every 0 ${opts}")
+    set_tests_properties(dycore_run_${case}_${phase} PROPERTIES FIXTURES_SETUP dycore_${case}_${phase} TIMEOUT 10800
+      LABELS long)
+    foreach(file IN LISTS files)
+      add_test(NAME dycore_${case}_${phase}_${file} COMMAND ${PY} ${CPPMPAS_MPAS_COMPARE}
+        ${ref}/${dir}/${file}.nc ${W}/dycore_${case}_${phase}/${file}.nc)
+      set_tests_properties(dycore_${case}_${phase}_${file} PROPERTIES FIXTURES_REQUIRED dycore_${case}_${phase}
+        LABELS long)
+    endforeach()
+    list(LENGTH files nfiles)
+    add_test(NAME dycore_${case}_${phase}_all COMMAND ${PY} ${T}/streams_compare.py ${CPPMPAS_MPAS_COMPARE}
+      ${ref}/${dir} ${W}/dycore_${case}_${phase} ${W}/dycore_${case}_${phase}.json ${nfiles} ${nvars})
+    set_tests_properties(dycore_${case}_${phase}_all PROPERTIES FIXTURES_REQUIRED dycore_${case}_${phase} LABELS long)
+  endforeach()
+endfunction()
+foreach(_p IN LISTS RGSU_PARTS)
+  string(TOLOWER ${_p} _l)
+  set(_sfc "")
+  if(_p MATCHES "S")
+    set(_sfc SFC)
+  endif()
+  cppmpas_rg_surface(RGSU${_p} mpas842-dbl-rgsu${_l}-001 "${RGSU_VARS}" ${_sfc})
+  cppmpas_rg_surface(RGCPSU${_p} mpas842-dbl-rgcpsu${_l}-001 "${RGCPSU_VARS}" ${_sfc} SCALARS ${RGCP_SCALARS} THOMPSON)
+endforeach()
+
 # cppmpas_mesh_long(case tag mesh restart files variables stamp...): the long forecast run (cppmpas run --streams)
 # and every file of the reference's forecast directory (history and diag at each stamp, the restart), label "long"
 function(cppmpas_mesh_long case tag mesh restart nfiles nvars)
@@ -3086,6 +3165,29 @@ foreach(_p IN LISTS RGCD_PARTS)
   list(GET RGCPCD_VARS_${_p} 1 _rv)
   cppmpas_gpu_rg_case(RGCPCD${_p} ${CPPMPAS_REFS_DIR}/mpas842-dbl-rgcpcd${RGCD_REL_${_p}}-001/RGCPCD${_p} "" ""
     restart.2026-10-12_12.00.00.nc 16 ${_fv} 9 ${_rv} SCALARS ${RGCP_SCALARS} THOMPSON STEPVARS 187)
+endforeach()
+# RGSST's surface updates one or two at a time (RGSU*, RGCPSU*; above) on the GPU
+foreach(_p IN LISTS RGSU_PARTS)
+  string(TOLOWER ${_p} _l)
+  foreach(_s RG RGCP)
+    string(TOLOWER ${_s} _sl)
+    set(_ref ${CPPMPAS_REFS_DIR}/mpas842-dbl-${_sl}su${_l}-001/${_s}SU${_p})
+    set(_se "")
+    set(_re "")
+    if(_p MATCHES "S")
+      set(_se "--sfc-streams '${_ref}/steps/streams.atmosphere' --sfc-dir '${_ref}/sfc'")
+      set(_re "--sfc-dir '${_ref}/sfc'")
+    endif()
+    list(GET ${_s}SU_VARS 0 _sv)
+    list(GET ${_s}SU_VARS 1 _fv)
+    list(GET ${_s}SU_VARS 2 _rv)
+    if(_s STREQUAL "RG")
+      cppmpas_gpu_rg_case(${_s}SU${_p} ${_ref} "${_se}" "${_re}" restart.2026-10-13_00.00.00.nc 28 ${_fv} 17 ${_rv})
+    else()
+      cppmpas_gpu_rg_case(${_s}SU${_p} ${_ref} "${_se}" "${_re}" restart.2026-10-13_00.00.00.nc 28 ${_fv} 17 ${_rv}
+        SCALARS ${RGCP_SCALARS} THOMPSON STEPVARS ${_sv})
+    endif()
+  endforeach()
 endforeach()
 add_test(NAME gpu_dycore_run_long_RG24 COMMAND ${GPU} --clean ${W}/gpu_dycore_long_RG24 -- ${CMAKE_COMMAND} -E env sh -c
   "rm -rf '${W}/gpu_dycore_long_RG24' && mkdir -p '${W}/gpu_dycore_long_RG24' && '${GEXE}' run '${REF_RG24}/init/x1.10242.init.nc' '${W}/gpu_dycore_long_RG24' --namelist '${REF_RG24}/forecast/namelist.atmosphere' --streams '${REF_RG24}/forecast/streams.atmosphere' --scalars qv,qc,qr,qi,qs,qg --every 0 --tables '${CPPMPAS_MPAS_TABLES}' --rrtmg '${CPPMPAS_CPPWRF_RRTMG}'")

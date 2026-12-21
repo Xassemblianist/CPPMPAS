@@ -86,6 +86,11 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   run from 24:00. The `surface` stream reads `sst` and `xice` from one file every 6 h in RGSST.
   The interval need not be a multiple of the time step. With RGSSTYE's 595 s step, the stream reads on
   the first step at or after each scheduled time.
+- **RGSU*, RGCPSU* (RGSST's surface updates one or two at a time).** Any one or two of the three updates, the others
+  false, with either suite (RGSUS, RGSUD, RGSUT, RGSUSD, RGSUST, RGSUDT; RGCPSU*), each on RGSST's package. The CPU
+  build matches `mpas842-dbl-rgsu{s,d,t,sd,st,dt}-001` and `rgcpsu*-001` at steps 0 through 10, in the 48 h forecast
+  and in the restart run from 24:00 (FP32 against the `sgl` twins). Without `config_sst_update` the `surface`
+  stream's `input_interval` is `none`. One rank only; the GPU twins are registered and not yet run.
 - **RGOV (physics intervals and buckets).** The LW radiation, SW radiation, convection and PBL intervals are
   01:00:00, 00:20:00, 00:30:00 and 00:24:00, respectively. Bucket rollover uses 00:50:00, 2 mm for each rain bucket
   and 5e6 for the radiation bucket. Both builds match `mpas842-dbl-rgov-001` at steps 0 through 10, in the 24 h
