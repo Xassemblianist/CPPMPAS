@@ -8,7 +8,9 @@ source tree builds `cppmpas` for the CPU with optional OpenMP, `cppmpas_mpi` for
 executables: `cppmpas_fp32` for the CPU, `cppmpas_fp32_gpu` for one GPU and, since 1.2, `cppmpas_fp32_mpi` and
 `cppmpas_fp32_mpi_gpu` for several ranks. The GPU backend is CUDA.
 
-This page describes the [1.2.0 release](CHANGELOG.md). It adds FP32 comparisons on two and four MPI ranks
+This page describes the [1.2.1 release](CHANGELOG.md). It adds to 1.2.0 the parts of three option sets, each
+compared alone on one rank (RGOV's physics intervals and buckets, RGOFF's scheme and surface switches, RGSST's
+surface updates), stricter input reading and review fixes. 1.2.0 added FP32 comparisons on two and four MPI ranks
 and on a variable-resolution mesh, year-end cases and additional input checks.
 
 `cppmpas run` reads MPAS initial-condition or restart NetCDF files, `namelist.atmosphere`, and `streams.atmosphere`.
@@ -42,6 +44,11 @@ built with `PRECISION=single`.
 
 ## Status
 
+- **1.2.1.** The full CPU workflow passed at `88a88d79` ([6,479 CPU tests](docs/VERIFICATION.md#cpu-for-the-121-release):
+  3,328 short and 3,151 long), before the RGSU* merge and the MPI error-line fix.
+  TODO(1.2.1): the full CPU workflow at the release commit. No GPU test has run on 1.2.1's code; the new cases' GPU
+  twins and the changed MYNN and YSU device code are owed ([CUDA for 1.2.1](docs/VERIFICATION.md#cuda-for-the-121-release)).
+  TODO(1.2.1): the GPU session. The items below are 1.2.0's.
 - **CPU.** At `0f8ff008`, all [5,661 CPU tests](docs/VERIFICATION.md#cpu-for-the-120-release) passed (3,203 short and 2,458 long).
   FP64 cases are listed [below](#what-is-ported). [FP32 comparisons](docs/VERIFICATION.md#fp32) include
   RGV48, RGV48L and five year-end cases (RGYE, RGCPYE, RGCPNMPYE, RGCAMYE and RGSSTYE).
@@ -60,6 +67,8 @@ built with `PRECISION=single`.
 - **GPUs.** One GPU. No run has used several GPUs. HIP is not supported.
 - **Combinations.** The [case catalog](docs/STATUS.md) describes individual changes and option sets.
   Startup checks allow some untested combinations. See [known gaps](docs/VERIFICATION.md#known-gaps).
+  The parts of RGOV's, RGOFF's and RGSST's sets (1.2.1) are accepted on one rank only; RGOV's set and its parts
+  only at `config_dt = 720` on a quasi-uniform mesh (their references run x1.10242).
 - **FP32.** [Mesh and scheme checks](docs/VERIFICATION.md#fp32) depend on rank count, owned cells,
   vertical levels and lateral boundaries.
 - **Year end.** [Calendar checks](docs/VERIFICATION.md#the-year-end) restrict physics configurations at
@@ -194,8 +203,9 @@ end. [CUDA test coverage](docs/STATUS.md)
 
 ## Citation
 
-Cite CPPMPAS using its [concept DOI](https://doi.org/10.5281/zenodo.24886515).
-See [CITATION.cff](CITATION.cff) for the citation metadata.
+Cite CPPMPAS using its [concept DOI](https://doi.org/10.5281/zenodo.24886515). Version 1.2.0 is archived as
+[10.5281/zenodo.25444421](https://doi.org/10.5281/zenodo.25444421). See [CITATION.cff](CITATION.cff) for the
+citation metadata.
 
 ## License
 

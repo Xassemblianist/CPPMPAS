@@ -110,8 +110,10 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   `config_bucket_update` 00:50:00 with RGOV's bucket sizes (RGCDBS); RGCPCD* the same
   with `convection_permitting`. The CPU build matches `mpas842-dbl-rgcd{a,b,c,d}-001` and `rgcpcd{a,b,c,d}-001`
   (FP64) and the FP32 build `mpas842-sgl-rgcd{a,b,c,d}-001` and `rgcpcd{a,b,c,d}-001` at steps 0 through 10, in the
-  24 h forecast and in the restart run from 12:00. Only these values on one rank are accepted (other values of the
-  set, two parts together and the parts on several ranks are refused; RGOV's whole set only at RGOV's values). The
+  24 h forecast and in the restart run from 12:00. Only these values on one rank, at `config_dt = 720` and on a
+  quasi-uniform mesh, are accepted (other values of the set, two parts together, the parts on several ranks and
+  RGOV's set or a part at another time step or on a variable-resolution mesh are refused; RGOV's whole set only at
+  RGOV's values). The GPU twins are registered and not yet run. The
   SW interval alone (00:20:00 with LW 00:30:00) stays refused: MPAS 8.4.2 itself stops with a segmentation fault at
   the first step where LW radiation runs without SW (`rrtmg_lwrad` reads `xlat_p`, which only
   `allocate_radiation_sw` allocates). `config_bucket_update` 00:50:00 with the Registry bucket sizes (RGCDBK,
@@ -124,7 +126,8 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   `convection_permitting` on RGCPOFF's package. The CPU build matches `mpas842-dbl-rgos{a,b,c}-001` and
   `rgcpos{a,b,c}-001` (FP64) and the FP32 build `mpas842-sgl-rgos{a,b,c}-001` and `rgcpos{a,b,c}-001` at steps 0
   through 10, in the 24 h forecast and in the restart run from 12:00. Only one switch alone or RGOFF's whole set is
-  accepted; two to five switches together and a single switch on several ranks are refused.
+  accepted; two to five switches together, a single switch on several ranks and `config_ysu_pblmix = true` with
+  lateral boundaries are refused. The GPU twins are registered and not yet run.
 - **RGTHA (aerosol-aware Thompson).** RG's mesh with MPAS's generated default namelist and streams and
   `config_microp_scheme = 'mp_thompson_aerosols'`: MPAS's Thompson scheme with its aerosol-aware paths (droplet
   activation from `CCN_ACTIVATE_DATA`, DeMott and Koop ice nucleation, wet scavenging, `src/physics/mp_thompson.hpp`),
@@ -440,8 +443,9 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   one-rank runs of RGCP, RGRE and RGL under the 4 MiB budget passed 604 of 604 comparisons. At `01e9511` and
   again at `058745a`: all 70 tests passed, and 42 of 42 with delayed launches. No run has used several GPUs, and no GPU run reaches the
   refusal of a stack reservation larger than a rank's share (`stack_fits`, unit-tested).
-- **Refused configurations.** The refusals added in 1.2 are listed in the
-  [verification results](VERIFICATION.md#refusals-added-in-12); the rest of this item is 1.1.0's. The clock refuses a `config_stop_time` that disagrees with `config_run_duration`, one
+- **Refused configurations.** The refusals added in 1.2 and in 1.2.1 are listed in the
+  [verification results](VERIFICATION.md#refusals-added-in-12) and
+  [1.2.1's](VERIFICATION.md#refusals-and-input-forms-added-in-121); the rest of this item is 1.1.0's. The clock refuses a `config_stop_time` that disagrees with `config_run_duration`, one
   that is not a positive whole number of steps after the start, a stop time in a run without `--streams`, and a
   `restart_timestamp` file in any form other than the one MPAS writes. The streams: a run that would write one file
   name twice (a template coarser than its stream's interval, or two streams naming one file: MPAS appends a record or
@@ -452,7 +456,8 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   `YYYY-MM-DD_hh:mm:ss` are refused. Undefined in MPAS and refused: Thompson's 1 km reflectivity with no level
   midpoint at or above 1 km (as WSM6's), and Noah's vegetated point without leaves (`TRANSP` would read the previous
   point's `PC`). With `mesoscale_reference`, the RGSST switches, RGOV intervals and RGOFF switches are each accepted
-  only as a complete set, one set at a time. RGKF, RGNMP, RGCFT, RGSFC, RGTDK and RGTHA each change one scheme
+  as a complete set or, since 1.2.1 and on one rank, as the parts their references run (RGSU*, RGCD*, RGOS*, above),
+  one set at a time. RGKF, RGNMP, RGCFT, RGSFC, RGTDK and RGTHA each change one scheme
   in that suite (RGTHA's change with `convection_permitting` too: RGCPTHA, not with an override set, a `config_mynn_*`
   option or the soundings), `config_microp_re = true` (RGRE; with `convection_permitting`, RGCPRE and its restart RGCPRRE), the
   CAM radiation (`cam_lw` with `cam_sw`, RGCAM), `config_oml1d = true` (RGOML,
@@ -468,12 +473,13 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   time, not with an override set, `config_microp_re`, the soundings or a `config_mynn_*` option, and Noah-MP only with
   the Registry defaults of `config_noahmp_iopt_*` and without urban physics. Still refused with
   `convection_permitting`: WSM6 or Kessler microphysics, the YSU PBL with any other change (RGCPYSU and RGCPYSO
-  alone), the PBL or a part of RGCPOFF's set off, a scheme `'off'` other than as RGCPXLW, RGCPXMP or RGCPXLSM alone,
+  alone), the PBL off, two to four of RGCPOFF's switches together (one alone is accepted since 1.2.1), a scheme `'off'` other than as RGCPXLW, RGCPXMP or RGCPXLSM alone,
   and one of `cam_lw` / `cam_sw` alone.
   Also refused (an audit of every accepted single change and pair, in a restart, on a limited-area mesh and on several
   ranks): an option MPAS reads only for a scheme the run does not use (`config_mynn_*` without MYNN,
   `config_noahmp_iopt_*` without Noah-MP, `config_ysu_pblmix` without YSU); RGOV's bucket sizes without the rest of
-  its set, and its intervals with the default bucket sizes; Noah-MP values of two RGNM* sets, a part of one or one
+  its set, and its intervals with the default bucket sizes (except the parts RGCDLW, RGCDRAD, RGCDCU and RGCDPBL,
+  since 1.2.1); Noah-MP values of two RGNM* sets, a part of one or one
   value alone (each set is accepted only whole, as are the MYNN sets); without a physics suite, any `&physics` option off MW's, JW's and
   SC's values; the dycore options (`config_split_dynamics_transport` ... `config_print_global_minmax_sca`) other than
   one reference's whole set (RG's with a physics suite, MW's or JW's without microphysics, SC's with Kessler), and
@@ -500,6 +506,10 @@ and used on another quasi-uniform mesh. See [additional gaps](VERIFICATION.md#kn
 
 With the Intel `libmvec` preload, `ctest -LE long` selects the short suite and `ctest -L long` the long suite.
 See [historical CPU runs](VERIFICATION.md#cpu) and [1.2 results](VERIFICATION.md#cpu-for-the-120-release).
+
+1.2.1: the full CPU workflow passed at `88a88d79` (6,479/6,479 CPU tests); the RGSU* merge and the MPI error-line fix
+came after it. TODO(1.2.1): the full CPU workflow at the release commit. No GPU test has run on 1.2.1's code
+(TODO(1.2.1): the GPU session). See [1.2.1 results](VERIFICATION.md#121-release).
 
 At `4bcb73ab` on a Colab A100 (`sm_80`), the [GPU suite](VERIFICATION.md#cuda-for-the-120-release)
 passed, including 86/86 year-end tests, 456/456 FP32 tests and 65/65 more in the FP32 MPI group.

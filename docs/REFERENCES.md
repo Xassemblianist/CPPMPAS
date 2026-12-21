@@ -11,6 +11,9 @@ The Intel `libmvec` preload provides the reference vector `log` and `log10` on e
 The size and SHA-256 are for the complete compressed archive. For a split archive, verify the joined archive
 against the checksum in the release's `.sha256` asset. Each archive records its runner and build in `provenance.json`.
 Run IDs in the tables are provenance records. Independent summaries are unavailable for some historical runs.
+1.2.1 adds 52 archives, 26 in each precision: RGCD* / RGCPCD* (RGOV's cadences one part at a time), RGOS* /
+RGCPOS* (RGOFF's switches one at a time) and RGSU* / RGCPSU* (RGSST's surface updates one or two at a time), each
+`-001` run on Intel with an AMD `-002` twin, compared by refcompare as its row says.
 
 | Tag | Case | Mesh | Test coverage or status | Runner CPU vendor | Preload | Archive bytes | Archive SHA-256 |
 | --- | --- | --- | --- | --- | --- | ---: | --- |
@@ -178,8 +181,8 @@ for the preload and runner metadata.
 ## Fetching public references
 
 Use `ci/data.sh fetch` and `ci/data.sh extract` to download and verify the common inputs and the tags for your
-cases. The reference archives of `ci/data.tsv` total about 475 GB compressed: 337 GB for the 125 double-precision
-archives and 138 GB for the 86 single-precision ones. Extract each tag under its own directory in
+cases. The reference archives of `ci/data.tsv` total about 646 GB compressed: 449 GB for the 151 double-precision
+archives and 197 GB for the 112 single-precision ones (1.2.0: 125 and 86). Extract each tag under its own directory in
 `CPPMPAS_REFS_DIR`. The quick start shows the complete download for RG. [Quick start](QUICKSTART.md) · [Data manifest](../ci/data.tsv)
 
 ### Optional maintainer mirror for GPU runs

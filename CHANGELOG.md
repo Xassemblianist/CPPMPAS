@@ -2,39 +2,93 @@
 
 The dates below are release or milestone dates.
 
-## Unreleased (1.2.1)
+## 1.2.1 (TODO(1.2.1): release date)
 
-- **RGOV's physics cadences one part at a time.** New references RGCD* / RGCPCD* (both suites, FP64 and FP32, Intel
-  and AMD identical) verify each part of RGOV's set alone at RGOV's values: the LW interval `01:00:00`, both
-  radiation intervals, `config_conv_interval = '00:30:00'`, `config_pbl_interval = '00:24:00'` and
-  `config_bucket_update = '00:50:00'` with RGOV's bucket sizes, each with its restart run, on one rank. These are
-  accepted (the bucket alarm with the Registry sizes, RGCDBK, is refused: no bucket fills in its runs); RGOV's whole set is now accepted only at RGOV's own values (any value of the set was
-  accepted before). The SW interval alone stays refused: MPAS 8.4.2 stops at the first LW step without an SW step.
-- **RGOFF's switches one at a time.** New references RGOS* / RGCPOS* (both suites, FP64 and FP32, Intel and AMD
-  identical) verify each of RGOFF's switches alone, the others at the suite's schemes and Registry defaults: the
-  convection off, the gravity-wave drag off, the cloud fraction off (`cld_incidence`), `config_sfc_albedo = false`,
-  `config_sfc_snowalbedo = false` and (with `mesoscale_reference`) `config_ysu_pblmix = true`, each with its restart
-  run, on one rank. These are accepted; two to five of the switches together and the single switches on several ranks
-  stay refused (no run verifies them).
+Release commit TODO(1.2.1): the release commit. 1.2.1 adds to 1.2.0 (`475d0ff9`, archived as
+[10.5281/zenodo.25444421](https://doi.org/10.5281/zenodo.25444421)) the parts of three option sets, each verified
+alone on one rank, stricter input reading and a few review fixes. [Verification of 1.2.1](docs/VERIFICATION.md#121-release)
+
+Limits, before the features: the new cases run on one rank and on x1.10242 only. Their GPU twins are registered and
+have not run on a GPU (TODO(1.2.1): the GPU session). The device code that changed since 1.2.0 is MYNN's
+(`src/physics/bl_mynn.hpp`) and YSU's (`src/physics/bl_ysu.hpp`); its GPU tests are owed to the same session.
+
+- **CPU.** The full CPU workflow passed at `88a88d79`: 6,479/6,479 CPU tests (3,328 short, 3,151 long; runs
+  50758574986, 50758594636, 50758615792). Two code commits followed: the RGSU* merge (`7522a85e`, its cases run
+  2,335/2,336, the failure fixed by the next commit) and the MPI error-line fix (`7b658117`, no CI run yet).
+  TODO(1.2.1): the full CPU workflow at the release commit.
+- **RGOV's physics cadences one part at a time.** New references RGCD* / RGCPCD* (both suites, FP64 and FP32; the
+  Intel and AMD runs of each of the 16 archives identical by refcompare) verify five parts of RGOV's set alone at
+  RGOV's values: the LW interval `01:00:00` (RGCDLW), both radiation intervals (RGCDRAD),
+  `config_conv_interval = '00:30:00'` (RGCDCU), `config_pbl_interval = '00:24:00'` (RGCDPBL) and
+  `config_bucket_update = '00:50:00'` with RGOV's bucket sizes (RGCDBS), each with its 24 h forecast and its restart
+  run from 12:00. These are accepted on one rank at `config_dt = 720` on a quasi-uniform mesh. RGOV's whole set is now
+  accepted only at RGOV's own values (in 1.2.0 any value of the five intervals was accepted when all five changed).
+  Still refused: the SW interval alone (MPAS 8.4.2 itself stops at the first LW step without an SW step), the bucket
+  alarm with the Registry bucket sizes (RGCDBK, RGCPCDBK: no bucket fills in their runs, so they do not verify the
+  alarm), two parts together, the parts on several ranks, and RGOV's set or a part at another `config_dt` or on a
+  variable-resolution mesh.
+- **RGOFF's switches one at a time.** New references RGOS* / RGCPOS* (both suites, FP64 and FP32; the 12 Intel / AMD
+  pairs identical by refcompare) verify each of RGOFF's switches alone, the others at the suite's schemes and
+  Registry defaults: the convection off, the gravity-wave drag off, the cloud fraction off (`cld_incidence`),
+  `config_sfc_albedo = false`, `config_sfc_snowalbedo = false` and (with `mesoscale_reference`)
+  `config_ysu_pblmix = true`: 11 configurations, each with its 24 h forecast and its restart run from 12:00. These are
+  accepted on one rank. Two to five of the switches together and a single switch on several ranks stay refused.
 - **RGSST's surface updates one or two at a time.** New references RGSU* / RGCPSU* (both suites, FP64 and FP32)
   verify any one or two of `config_sst_update`, `config_sstdiurn_update` and `config_deepsoiltemp_update` with the
-  others false: RGSUS, RGSUD, RGSUT, RGSUSD, RGSUST, RGSUDT and their `convection_permitting` twins, each with the
-  48 h forecast and the restart run from 24:00, on one rank. These are accepted (only all three were before). On
-  several ranks only all three stay accepted (RGSSTP4, RGCPSSTP4); a part with another override set, or in the
-  December 14 .. January 17 window, stays refused.
-- **Review fixes.** RGCDBK and RGCPCDBK are refused (their runs do not verify the bucket alarm). RGOV's cadences and
-  their parts are refused at a `config_dt` other than 720 and on a
-  variable-resolution mesh (every reference runs x1.10242 at 720 s). `config_ysu_pblmix = true` with LBCs is refused.
-  YSU's top-down mixing is refused where MPAS reads outside the column (it was clamped). An explicit
-  `config_radt_cld_scheme = 'cld_incidence'` is kept as written. `NoahmpTable.TBL` follows gfortran's namelist read
-  for names after values, names split from `=`, `r*` before a quoted value and `=` inside quotes. Doubled quotes,
-  quoted numbers, a second group and INTEGER overflow are refused. Stream package names drop trailing blanks, and
-  the physics intervals use the streams' interval reader. Out-of-range interval parts are refused. MYNN's `maxwidth`
-  clamps and `mym_length`'s mass-flux MAX now take MPAS's NaN operand order in each compiled loop copy.
+  others false: RGSUS, RGSUD, RGSUT, RGSUSD, RGSUST, RGSUDT and their `convection_permitting` twins, 12
+  configurations, each with the 48 h forecast and the restart run from 24:00. These are accepted on one rank (only
+  all three were before). Intel and AMD runs: the 12 FP32 pairs identical; of the 12 FP64 pairs, 10 identical and
+  2 (rgsut, rgcpsut) identical in their NetCDF files, with one recipe file present only in the AMD package. On several
+  ranks only all three stay accepted (RGSSTP4, RGCPSSTP4); a part with another override set, or in the December 14 ..
+  January 17 window, stays refused.
+- **Inputs read as MPAS reads them, or refused before the run.**
+  - Matched: list-directed reals in `OZONE_*.TBL` and `NoahmpTable.TBL` (exponent letters `e`, `d`, `q` and a bare
+    sign, `r*c` repeats, read in the C locale); `NoahmpTable.TBL` read as gfortran reads a namelist group (null
+    values, a later assignment overriding an earlier one, several assignments on a record, a name after values or
+    split from its `=`, `r*` before a quoted value, `=` inside quotes; `NROOT` truncated as MPAS does); trailing
+    blanks of character namelist values; MPAS's filename templates (`mpas_expand_string`), absolute input file
+    names and XML entities in stream attributes; blanks and `+` in time-interval parts; trailing blanks of stream
+    package names. The physics intervals use the streams' interval reader.
+  - Refused: a scheduled output stream whose fields all belong to inactive packages, or one listing a field the
+    diagnostics query; inputs that differ between ranks (namelist, partition, streams, sounding locations, table
+    directories), with the namelist compared before any file is read; CAM ozone pressures out of order; a
+    fractional second in an `lbc_in` `xtime`; an interval such as `'10:00:'`, more than one `_`, a `-` in the day
+    part or a part above 9 digits; in `NoahmpTable.TBL` NaN, infinite or overflowing values, `\v` / `\f`, doubled
+    quotes, a quoted value for a REAL key, a second group and INTEGER overflow; an FP32 build given the FP64 RRTMG
+    LW or SW table images.
+  - Column heights where MPAS reads outside its arrays: New Tiedtke with a lowest layer of 300 m or more,
+    Kain-Fritsch with one of 250 m or more, YSU with interface `nVertLevels-2` at most 500 m above the ground.
+  - The fine-grid margins of New Tiedtke (15 km), the surface layers (5 km) and MYNN (12 km) are `1e-6` (they were
+    `1e-9`, below one float step at 15 km).
+  - FP32: a spherical cell with 4 edges is refused (5, 6 and 7 are accepted: the references run cells of those
+    degrees).
+  - A restart with `mp_thompson_aerosols` from a checkpoint of a GOCART cold start is refused where the cold start
+    is (FP32 on one rank; the GPU build with `convection_permitting`): the restart compares the checkpoint's
+    `nwfa2d` with MPAS's aerosol profile (bounds 1/2 .. 2).
+  - The FP32 radiation dump (`CPPMPAS_RADIATION_DUMP`) writes its pressure, temperature and moisture arrays widened
+    to 8-byte doubles like its other real records (before, the FP32 file did not parse to its end).
+- **Review fixes.** RGCDBK and RGCPCDBK are refused (above). `config_ysu_pblmix = true` with lateral boundaries is
+  refused. YSU's top-down mixing stops with an error where MPAS reads below or above its column (`bl_ysu.F90:765`,
+  `:851-852`; it was clamped). An explicit `config_radt_cld_scheme = 'cld_incidence'` is kept as written, as MPAS
+  keeps it.
+- **MYNN with NaN.** More of MYNN's operations take the operand order of MPAS's compiled code (read from the
+  reference objects): the packed and the scalar copies of the diffusion bounds, the interior `a(k)` terms as `Q - P`,
+  `MIN(sqw2, qsat)`, the cloud PDF's `sgm` clamps, `DMP_mf`'s `maxwidth` clamps, `mym_length`'s mass-flux `MAX`, the
+  NaN-skipping `MAXVAL`, and the product and sum chains of `tridiag2` and `thl`'s `d(1)`. Finite results are
+  unchanged. `nanpoints_mynn` compares MPAS's own routines (from the reference objects) with the port on NaN and
+  signed-zero inputs, 3,477 output lines in each of FP64 and FP32 (`mynn_column`, `fp32_mynn_column`).
+- **MPI.** The MPI executables write a rank's `ERROR` line in one write, so another rank's log lines can no longer
+  split it (seen in `mpi_err_streams_dycore`).
+- **Tests.** The Thompson column harness forces 0.005 kg/kg of cloud water (0.08 put the drop diameter outside
+  MPAS's collection-efficiency tables, where MPAS's own result is undefined). New GPU test
+  `gpu_err_RGCPTHAG_restart` and GPU mutants 113-115.
+- **Mutation tests.** CPU mutants 1441-1550 are new; 109 of the 110 are killed on GitHub at the commits listed in
+  [the verification](docs/VERIFICATION.md#mutation-tests-for-the-121-release), and 1445 is stale.
+- **References.** The [reference index](docs/REFERENCES.md) adds 52 archives (26 FP64, 26 FP32).
 
 ## 1.2.0 (2026-12-20)
 
-The v1.2.0 tag adds FP32 MPI and variable-resolution cases, year-end comparisons and selected startup checks.
+Archived as [10.5281/zenodo.25444421](https://doi.org/10.5281/zenodo.25444421). The v1.2.0 tag adds FP32 MPI and variable-resolution cases, year-end comparisons and selected startup checks.
 
 - **CPU.** At `0f8ff008`, all [5,661 CPU tests](docs/VERIFICATION.md#cpu-for-the-120-release) passed
   (3,203 short and 2,458 long).
