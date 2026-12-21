@@ -66,7 +66,8 @@ have not run on a GPU (TODO(1.2.1): the GPU session). The device code that chang
     is (FP32 on one rank; the GPU build with `convection_permitting`): the restart compares the checkpoint's
     `nwfa2d` with MPAS's aerosol profile (bounds 1/2 .. 2).
   - The FP32 radiation dump (`CPPMPAS_RADIATION_DUMP`) writes its pressure, temperature and moisture arrays widened
-    to 8-byte doubles like its other real records (before, the FP32 file did not parse to its end).
+    to 8-byte doubles like its other real records. Before, FP32 wrote 8 bytes for each 4-byte value and so read
+    past the end of these arrays.
 - **Review fixes.** RGCDBK and RGCPCDBK are refused (above). `config_ysu_pblmix = true` with lateral boundaries is
   refused. YSU's top-down mixing stops with an error where MPAS reads below or above its column (`bl_ysu.F90:765`,
   `:851-852`; it was clamped). An explicit `config_radt_cld_scheme = 'cld_incidence'` is kept as written, as MPAS
