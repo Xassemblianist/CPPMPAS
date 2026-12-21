@@ -1366,8 +1366,12 @@ int main(int argc, char** argv) {
     par::finalize_mpi();
     return rc;
   } catch (const std::exception& e) {
-    std::cerr << "ERROR: " << (par::size() > 1 ? "rank " + std::to_string(par::rank()) + ": " : std::string()) << e.what()
-              << "\n";
+    // one write of the whole line: std::cerr is unbuffered, and with a write per piece another rank's output (rank
+    // 0's log lines) can land between "ERROR: rank N: " and the message
+    const std::string line =
+        "ERROR: " + (par::size() > 1 ? "rank " + std::to_string(par::rank()) + ": " : std::string()) + e.what() + "\n";
+    std::cerr.write(line.data(), std::streamsize(line.size()));
+    std::cerr.flush();
     if (par::size() > 1) par::abort_mpi(1);
     par::finalize_mpi();
     return 1;
