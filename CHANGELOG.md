@@ -12,10 +12,9 @@ Limits, before the features: the new cases run on one rank and on x1.10242 only.
 have not run on a GPU (TODO(1.2.1): the GPU session). The device code that changed since 1.2.0 is MYNN's
 (`src/physics/bl_mynn.hpp`) and YSU's (`src/physics/bl_ysu.hpp`); its GPU tests are owed to the same session.
 
-- **CPU.** The full CPU workflow passed at `88a88d79`: 6,479/6,479 CPU tests (3,328 short, 3,151 long; runs
-  50758574986, 50758594636, 50758615792). Two code commits followed: the RGSU* merge (`7522a85e`, its cases run
-  2,335/2,336, the failure fixed by the next commit) and the MPI error-line fix (`7b658117`, no CI run yet).
-  TODO(1.2.1): the full CPU workflow at the release commit.
+- **CPU.** The full CPU workflow passed at `7b658117`, the last code commit: 7,175/7,175 CPU tests (3,388 short,
+  3,787 long; runs 50884599422, 50884626168, 50884652136). The commits after it change only tests and documents; the
+  release commit's own full CPU workflow is linked in the release notes.
 - **RGOV's physics cadences one part at a time.** New references RGCD* / RGCPCD* (both suites, FP64 and FP32; the
   Intel and AMD runs of each of the 16 archives identical by refcompare) verify five parts of RGOV's set alone at
   RGOV's values: the LW interval `01:00:00` (RGCDLW), both radiation intervals (RGCDRAD),

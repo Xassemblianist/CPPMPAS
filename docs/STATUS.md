@@ -507,8 +507,7 @@ and used on another quasi-uniform mesh. See [additional gaps](VERIFICATION.md#kn
 With the Intel `libmvec` preload, `ctest -LE long` selects the short suite and `ctest -L long` the long suite.
 See [historical CPU runs](VERIFICATION.md#cpu) and [1.2 results](VERIFICATION.md#cpu-for-the-120-release).
 
-1.2.1: the full CPU workflow passed at `88a88d79` (6,479/6,479 CPU tests); the RGSU* merge and the MPI error-line fix
-came after it. TODO(1.2.1): the full CPU workflow at the release commit. No GPU test has run on 1.2.1's code
+1.2.1: the full CPU workflow passed at `7b658117`, the last code commit (7,175/7,175 CPU tests). No GPU test has run on 1.2.1's code
 (TODO(1.2.1): the GPU session). See [1.2.1 results](VERIFICATION.md#121-release).
 
 At `4bcb73ab` on a Colab A100 (`sm_80`), the [GPU suite](VERIFICATION.md#cuda-for-the-120-release)

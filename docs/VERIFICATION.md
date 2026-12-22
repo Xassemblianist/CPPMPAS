@@ -33,8 +33,9 @@ own bits. CPPMPAS builds the two precisions as separate executables: `cppmpas`, 
 
 The release commit is TODO(1.2.1): the release commit. See the [changelog](../CHANGELOG.md). 1.2.1 is 1.2.0
 (`475d0ff9`) with five branches merged on the integration branch, a review round and an MPI error-line fix. Its last
-code commit is `7b658117`; the commit after it adds only GPU tests and GPU mutants (`tests/refusals.cmake`,
-`tests/gpu_mutation_check.py`).
+code commit is `7b658117`; the commits after it change no source file: GPU tests and GPU mutants
+(`tests/refusals.cmake`, `tests/gpu_mutation_check.py`), one test checker that now reads an `ERROR` line right after a
+NUL byte from Open MPI (`tests/expect_error.py`), the version number and the documents.
 
 ### CPU for the 1.2.1 release
 
@@ -42,7 +43,7 @@ code commit is `7b658117`; the commit after it adds only GPU tests and GPU mutan
 | --- | --- | --- |
 | `88a88d79` (the four first merges, the MYNN merge and the review round) | Full CPU workflow, runs [50758574986](https://github.com/Xassemblianist/CPPMPAS/actions/runs/50758574986), [50758594636](https://github.com/Xassemblianist/CPPMPAS/actions/runs/50758594636), [50758615792](https://github.com/Xassemblianist/CPPMPAS/actions/runs/50758615792) | **6,479/6,479** CPU tests (3,328 short, 3,151 long), FP64 and FP32, MPI included |
 | `7522a85e` (RGSU* / RGCPSU* merged) | Selected cases (the `88a88d79` selection plus `RG(CP)?SU`), runs 50835875516, 50835907745 | 2,335/2,336 (1,730/1,730 long, 605/606 short); `mpi_err_streams_dycore` failed: another rank's log line split the right refusal's `ERROR` line |
-| `7b658117` (that line written in one piece) | Not run | TODO(1.2.1): the full CPU workflow at the release commit |
+| `7b658117` (that line written in one piece; the last code commit) | Full CPU workflow, runs [50884599422](https://github.com/Xassemblianist/CPPMPAS/actions/runs/50884599422), [50884626168](https://github.com/Xassemblianist/CPPMPAS/actions/runs/50884626168), [50884652136](https://github.com/Xassemblianist/CPPMPAS/actions/runs/50884652136) | **7,175/7,175** CPU tests (3,388 short, 3,787 long), FP64 and FP32, MPI included |
 | `7a69117b` (the RGSU* branch before its merge) | Full CPU workflow, runs 50616226977 and 50616238683 | Passed; 50616238683 on its second attempt (the first lost the job of three MPI SCP4 long tests, which wrote no result) |
 
 The suite reads 263 reference archives (151 FP64, 112 single precision), each checked against its SHA-256 before
@@ -90,7 +91,7 @@ of its target tests (`tools/ci/ci_submit.sh --cases`), at the commit the table n
 | 1438 (FP32 lane spacing) | 1 | Retargeted, killed again on the input-forms branch |
 | GPU 113-115 | 3 | Not run. TODO(1.2.1): the GPU session |
 
-No mutant ran at `7b658117`, which changes only how the MPI build writes its error line. The `namelist_free` mutants
+No CPU mutant ran at `7b658117`, which changes only how the MPI build writes its error line. The `namelist_free` mutants
 (892-900, 960, 963, 984, 1007, 1019, 1022, 1159, 1202) were not rerun on the review round's commits; only the two
 `cld_incidence` cases of that test changed. Stale since 1.2.0: 11 more CPU fragments (184, 939, 940, 941, 1186,
 1239, 1327, 1329, 1439, 1440, 1445), so 39 in all at `7b658117` (15 in the `STALE` table, 24 not marked). They stay
@@ -623,6 +624,7 @@ was taken at `058745a`, and the FP32 build has no timing.
 | Mesh sizes | Meshes in the suite include x1.10242 (10,242 cells, 240 km), x1.40962 (40,962 cells, 120 km), x5.30210 (30,210 cells, 240-48 km), a 3,621-cell regional mesh, and the idealized mountain-wave and supercell meshes. No larger mesh is in the suite. |
 | Variable resolution | FP64 comparisons cover x5.30210 with `mesoscale_reference` on one rank. See [FP32 additions](#fp32). There is no restart reference. MPAS restarts its physics alarms at the checkpoint, so the continuous forecast cannot stand in for a restart comparison. |
 | Forecast length | See [year-end durations](#the-year-end). The 48 h group includes RGSST, RGCPSST, their four-rank runs and RG120L. |
+| `rublten_Edge`, `rucuten_Edge` on limited-area meshes | These wind tendencies on edges (PBL and convection) are accepted in a custom output stream or `--write-fields` on a limited-area mesh, but no reference writes them there. The outermost edges average with a neighbour cell outside the mesh, and the boundary code replaces the tendencies they enter, so the other comparisons cannot show an error in these two outputs. The forecast itself is compared. |
 | Order of variables in restart files | A restart file written by a physics run holds the same variables, dimensions, types, attributes and values as MPAS's, but the variables and dimensions are not in MPAS's order. Found after 1.2.0; the comparator pairs variables by name and did not check the order. Reading by name is not affected. |
 | GPU coverage gaps | No GPU test has run on 1.2.1's code: the RGCD*, RGOS* and RGSU* GPU twins, MYNN's and YSU's changed device code and GPU mutants 113-115 are owed ([CUDA for 1.2.1](#cuda-for-the-121-release)). RGXT lacks a GPU test. See the [RGCPTHAG cold-start check](#refusals-added-in-12). MPI GPU comparisons exclude RGTHAGP4 and RGCP24P4. The free clock allows RGCP24P4. The [GPU suite](#cuda-for-the-120-release) predates the FP32 host checks at `0f8ff008`. |
 | Combinations | Cases compare individual changes or specified groups. Acceptance does not establish agreement for other combinations, free clocks or different meshes. |
