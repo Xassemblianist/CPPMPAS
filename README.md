@@ -44,7 +44,7 @@ built with `PRECISION=single`.
 
 ## Status
 
-- **1.2.1.** The full CPU workflow passed at `7b658117`, the last code commit
+- **1.2.1.** The full CPU workflow passed at `7b658117`
   ([7,175 CPU tests](docs/VERIFICATION.md#cpu-for-the-121-release): 3,388 short and 3,787 long).
   On an A100, the GPU tests of the new cases and of the changed MYNN and YSU device code passed (1,640 FP64, 429 FP32);
   the full GPU suite was not repeated ([CUDA for 1.2.1](docs/VERIFICATION.md#cuda-for-the-121-release)).

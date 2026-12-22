@@ -603,9 +603,11 @@ std::string surface_set(const PhysicsConfig& c) {
 
 std::string surface_changes(const PhysicsConfig& c) {
   std::string out;
-  for (const auto& [name, on] : {std::pair<const char*, bool>{"config_sst_update", c.config_sst_update},
-                                 {"config_sstdiurn_update", c.config_sstdiurn_update},
-                                 {"config_deepsoiltemp_update", c.config_deepsoiltemp_update}})
+  // (a named array: nvcc 12 deduces no type for a braced list of pairs in the loop)
+  const std::pair<const char*, bool> updates[] = {{"config_sst_update", c.config_sst_update},
+                                                  {"config_sstdiurn_update", c.config_sstdiurn_update},
+                                                  {"config_deepsoiltemp_update", c.config_deepsoiltemp_update}};
+  for (const auto& [name, on] : updates)
     if (on) out += std::string(out.empty() ? "" : ", ") + name + " = true";
   return out;
 }

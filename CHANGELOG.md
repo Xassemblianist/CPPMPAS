@@ -11,8 +11,9 @@ alone on one rank, stricter input reading and a few review fixes. [Verification 
 Limits, before the features: the new cases run on one rank and on x1.10242 only. The full GPU suite was not repeated for
 1.2.1: one A100 session ran the new cases and the tests of the device code that changed.
 
-- **CPU.** The full CPU workflow passed at `7b658117`, the last code commit: 7,175/7,175 CPU tests (3,388 short,
-  3,787 long; runs 50884599422, 50884626168, 50884652136). The commits after it change only tests and documents; the
+- **CPU.** The full CPU workflow passed at `7b658117`: 7,175/7,175 CPU tests (3,388 short,
+  3,787 long; runs 50884599422, 50884626168, 50884652136). After it, two host loops were rewritten
+  for CUDA 12's nvcc (no change in behaviour); the other commits change only tests and documents. The
   release commit's own full CPU workflow is linked in the release notes.
 - **CUDA.** On a Colab A100 (`sm_80`) at `7b658117`, 1,640 FP64 and 429 FP32 GPU tests passed, none failed: the new cases
   and every test of MYNN's (`src/physics/bl_mynn.hpp`) and YSU's (`src/physics/bl_ysu.hpp`) changed device code but one, which

@@ -430,8 +430,9 @@ int run(int argc, char** argv) {
             (sl == std::string::npos ? std::string(".") : a.namelist.substr(0, sl)) + "/sounding_locations.txt";
         par::check_same_on_ranks(sf, "the sounding file " + sf);
       }
-      for (const auto& [opt, dir] : {std::pair<const char*, const std::string*>{"--tables", &a.tables},
-                                     {"--rrtmg", &a.rrtmg}, {"--thompson", &a.thompson}})
+      const std::pair<const char*, const std::string*> dirs[] = {{"--tables", &a.tables},
+                                                                 {"--rrtmg", &a.rrtmg}, {"--thompson", &a.thompson}};
+      for (const auto& [opt, dir] : dirs)
         if (!dir->empty()) par::check_same_on_ranks(*dir, std::string("the table directory ") + opt + " " + *dir);
       std::vector<std::string> unused_log;
       const phys::PhysicsConfig pcfg = phys::read_physics_config(a.namelist, cfg, unused_log);

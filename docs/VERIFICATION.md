@@ -33,7 +33,9 @@ own bits. CPPMPAS builds the two precisions as separate executables: `cppmpas`, 
 
 The release commit is the one tagged `v1.2.1`. See the [changelog](../CHANGELOG.md). 1.2.1 is 1.2.0
 (`475d0ff9`) with five branches merged on the integration branch, a review round and an MPI error-line fix. Its last
-code commit is `7b658117`; the commits after it change no source file: GPU tests and GPU mutants
+verified code commit is `7b658117`. One later commit rewrites two host loops (a list of option names and one of table
+directories, `src/physics/mpas_atmphys_control.cpp` and `tools/cppmpas.cpp`) in a form CUDA 12's nvcc accepts, with no
+change in what they do; the others change no source file: GPU tests and GPU mutants
 (`tests/refusals.cmake`, `tests/gpu_mutation_check.py`), one test checker that now reads an `ERROR` line right after a
 NUL byte from Open MPI (`tests/expect_error.py`), the version number and the documents.
 
@@ -43,7 +45,7 @@ NUL byte from Open MPI (`tests/expect_error.py`), the version number and the doc
 | --- | --- | --- |
 | `88a88d79` (the four first merges, the MYNN merge and the review round) | Full CPU workflow, runs [50758574986](https://github.com/Xassemblianist/CPPMPAS/actions/runs/50758574986), [50758594636](https://github.com/Xassemblianist/CPPMPAS/actions/runs/50758594636), [50758615792](https://github.com/Xassemblianist/CPPMPAS/actions/runs/50758615792) | **6,479/6,479** CPU tests (3,328 short, 3,151 long), FP64 and FP32, MPI included |
 | `7522a85e` (RGSU* / RGCPSU* merged) | Selected cases (the `88a88d79` selection plus `RG(CP)?SU`), runs 50835875516, 50835907745 | 2,335/2,336 (1,730/1,730 long, 605/606 short); `mpi_err_streams_dycore` failed: another rank's log line split the right refusal's `ERROR` line |
-| `7b658117` (that line written in one piece; the last code commit) | Full CPU workflow, runs [50884599422](https://github.com/Xassemblianist/CPPMPAS/actions/runs/50884599422), [50884626168](https://github.com/Xassemblianist/CPPMPAS/actions/runs/50884626168), [50884652136](https://github.com/Xassemblianist/CPPMPAS/actions/runs/50884652136) | **7,175/7,175** CPU tests (3,388 short, 3,787 long), FP64 and FP32, MPI included |
+| `7b658117` (that line written in one piece; the commit of the GPU session) | Full CPU workflow, runs [50884599422](https://github.com/Xassemblianist/CPPMPAS/actions/runs/50884599422), [50884626168](https://github.com/Xassemblianist/CPPMPAS/actions/runs/50884626168), [50884652136](https://github.com/Xassemblianist/CPPMPAS/actions/runs/50884652136) | **7,175/7,175** CPU tests (3,388 short, 3,787 long), FP64 and FP32, MPI included |
 | `7a69117b` (the RGSU* branch before its merge) | Full CPU workflow, runs 50616226977 and 50616238683 | Passed; 50616238683 on its second attempt (the first lost the job of three MPI SCP4 long tests, which wrote no result) |
 
 The suite reads 263 reference archives (151 FP64, 112 single precision), each checked against its SHA-256 before
@@ -81,6 +83,7 @@ the test files. No test failed and no bit differed.
   `convection_permitting` checks a restart's `nwfa2d` (a host check). Everything else that changed is host code.
 - **The missing RG test** is `gpu_radiation_dump_RG_async_delay`: the batches' name filter left it out. It ran as the target of
   GPU mutant 78, whose harness requires it to pass on the unmutated source before and after the mutants; it did.
+- **After the session** two host loops were rewritten so that CUDA 12 compiles them (above); no GPU test ran after that.
 - **Not repeated at `7b658117`:** the rest of the full GPU suite (the idealized cases, the other schemes, the delayed-launch
   sweep, the column-budget runs and the large meshes), and any run on `sm_120`. Their last results are
   [1.2.0's](#cuda-for-the-120-release), at `4bcb73ab` and, on `sm_120`, `eeab4b21`.
