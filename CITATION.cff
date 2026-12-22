@@ -6,7 +6,7 @@ authors:
   - family-names: "Yılmaz"
     given-names: "Ömer Kaan"
 version: "1.2.1"
-date-released: "YYYY-MM-DD"  # TODO(1.2.1): the 1.2.1 release date
+date-released: "2026-12-23"
 doi: 10.5281/zenodo.24886515
 license: GPL-3.0-or-later
 repository-code: "https://github.com/Xassemblianist/CPPMPAS"

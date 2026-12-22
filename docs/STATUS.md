@@ -90,7 +90,7 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   false, with either suite (RGSUS, RGSUD, RGSUT, RGSUSD, RGSUST, RGSUDT; RGCPSU*), each on RGSST's package. The CPU
   build matches `mpas842-dbl-rgsu{s,d,t,sd,st,dt}-001` and `rgcpsu*-001` at steps 0 through 10, in the 48 h forecast
   and in the restart run from 24:00 (FP32 against the `sgl` twins). Without `config_sst_update` the `surface`
-  stream's `input_interval` is `none`. One rank only; the GPU twins are registered and not yet run.
+  stream's `input_interval` is `none`. One rank only; the GPU twins passed on an A100.
 - **RGOV (physics intervals and buckets).** The LW radiation, SW radiation, convection and PBL intervals are
   01:00:00, 00:20:00, 00:30:00 and 00:24:00, respectively. Bucket rollover uses 00:50:00, 2 mm for each rain bucket
   and 5e6 for the radiation bucket. Both builds match `mpas842-dbl-rgov-001` at steps 0 through 10, in the 24 h
@@ -113,7 +113,7 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   24 h forecast and in the restart run from 12:00. Only these values on one rank, at `config_dt = 720` and on a
   quasi-uniform mesh, are accepted (other values of the set, two parts together, the parts on several ranks and
   RGOV's set or a part at another time step or on a variable-resolution mesh are refused; RGOV's whole set only at
-  RGOV's values). The GPU twins are registered and not yet run. The
+  RGOV's values). The GPU twins passed on an A100. The
   SW interval alone (00:20:00 with LW 00:30:00) stays refused: MPAS 8.4.2 itself stops with a segmentation fault at
   the first step where LW radiation runs without SW (`rrtmg_lwrad` reads `xlat_p`, which only
   `allocate_radiation_sw` allocates). `config_bucket_update` 00:50:00 with the Registry bucket sizes (RGCDBK,
@@ -127,7 +127,7 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   `rgcpos{a,b,c}-001` (FP64) and the FP32 build `mpas842-sgl-rgos{a,b,c}-001` and `rgcpos{a,b,c}-001` at steps 0
   through 10, in the 24 h forecast and in the restart run from 12:00. Only one switch alone or RGOFF's whole set is
   accepted; two to five switches together, a single switch on several ranks and `config_ysu_pblmix = true` with
-  lateral boundaries are refused. The GPU twins are registered and not yet run.
+  lateral boundaries are refused. The GPU twins passed on an A100.
 - **RGTHA (aerosol-aware Thompson).** RG's mesh with MPAS's generated default namelist and streams and
   `config_microp_scheme = 'mp_thompson_aerosols'`: MPAS's Thompson scheme with its aerosol-aware paths (droplet
   activation from `CCN_ACTIVATE_DATA`, DeMott and Koop ice nucleation, wet scavenging, `src/physics/mp_thompson.hpp`),
@@ -507,8 +507,8 @@ and used on another quasi-uniform mesh. See [additional gaps](VERIFICATION.md#kn
 With the Intel `libmvec` preload, `ctest -LE long` selects the short suite and `ctest -L long` the long suite.
 See [historical CPU runs](VERIFICATION.md#cpu) and [1.2 results](VERIFICATION.md#cpu-for-the-120-release).
 
-1.2.1: the full CPU workflow passed at `7b658117`, the last code commit (7,175/7,175 CPU tests). No GPU test has run on 1.2.1's code
-(TODO(1.2.1): the GPU session). See [1.2.1 results](VERIFICATION.md#121-release).
+1.2.1: the full CPU workflow passed at `7b658117`, the last code commit (7,175/7,175 CPU tests). On an A100, its selected
+GPU tests passed at the same commit (1,640 FP64, 429 FP32); the full GPU suite was not repeated. See [1.2.1 results](VERIFICATION.md#121-release).
 
 At `4bcb73ab` on a Colab A100 (`sm_80`), the [GPU suite](VERIFICATION.md#cuda-for-the-120-release)
 passed, including 86/86 year-end tests, 456/456 FP32 tests and 65/65 more in the FP32 MPI group.

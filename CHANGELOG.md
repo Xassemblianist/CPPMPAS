@@ -2,19 +2,21 @@
 
 The dates below are release or milestone dates.
 
-## 1.2.1 (TODO(1.2.1): release date)
+## 1.2.1 (2026-12-23)
 
-Release commit TODO(1.2.1): the release commit. 1.2.1 adds to 1.2.0 (`475d0ff9`, archived as
+Release commit: the one tagged `v1.2.1`. 1.2.1 adds to 1.2.0 (`475d0ff9`, archived as
 [10.5281/zenodo.25444421](https://doi.org/10.5281/zenodo.25444421)) the parts of three option sets, each verified
 alone on one rank, stricter input reading and a few review fixes. [Verification of 1.2.1](docs/VERIFICATION.md#121-release)
 
-Limits, before the features: the new cases run on one rank and on x1.10242 only. Their GPU twins are registered and
-have not run on a GPU (TODO(1.2.1): the GPU session). The device code that changed since 1.2.0 is MYNN's
-(`src/physics/bl_mynn.hpp`) and YSU's (`src/physics/bl_ysu.hpp`); its GPU tests are owed to the same session.
+Limits, before the features: the new cases run on one rank and on x1.10242 only. The full GPU suite was not repeated for
+1.2.1: one A100 session ran the new cases and the tests of the device code that changed.
 
 - **CPU.** The full CPU workflow passed at `7b658117`, the last code commit: 7,175/7,175 CPU tests (3,388 short,
   3,787 long; runs 50884599422, 50884626168, 50884652136). The commits after it change only tests and documents; the
   release commit's own full CPU workflow is linked in the release notes.
+- **CUDA.** On a Colab A100 (`sm_80`) at `7b658117`, 1,640 FP64 and 429 FP32 GPU tests passed, none failed: the new cases
+  and every test of MYNN's (`src/physics/bl_mynn.hpp`) and YSU's (`src/physics/bl_ysu.hpp`) changed device code but one, which
+  passed separately. 22 GPU mutants were killed. [CUDA for 1.2.1](docs/VERIFICATION.md#cuda-for-the-121-release)
 - **RGOV's physics cadences one part at a time.** New references RGCD* / RGCPCD* (both suites, FP64 and FP32; the
   Intel and AMD runs of each of the 16 archives identical by refcompare) verify five parts of RGOV's set alone at
   RGOV's values: the LW interval `01:00:00` (RGCDLW), both radiation intervals (RGCDRAD),

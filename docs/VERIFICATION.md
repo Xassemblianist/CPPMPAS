@@ -31,7 +31,7 @@ own bits. CPPMPAS builds the two precisions as separate executables: `cppmpas`, 
 
 ## 1.2.1 release
 
-The release commit is TODO(1.2.1): the release commit. See the [changelog](../CHANGELOG.md). 1.2.1 is 1.2.0
+The release commit is the one tagged `v1.2.1`. See the [changelog](../CHANGELOG.md). 1.2.1 is 1.2.0
 (`475d0ff9`) with five branches merged on the integration branch, a review round and an MPI error-line fix. Its last
 code commit is `7b658117`; the commits after it change no source file: GPU tests and GPU mutants
 (`tests/refusals.cmake`, `tests/gpu_mutation_check.py`), one test checker that now reads an `ERROR` line right after a
@@ -51,26 +51,39 @@ use. [Data manifest](../ci/data.tsv)
 
 ### CUDA for the 1.2.1 release
 
-No GPU test has run on 1.2.1 code. The GPU results of the [1.2.0 release](#cuda-for-the-120-release) are for
-`4bcb73ab`.
+**Selected tests at `7b658117` on a Colab A100 (`sm_80`), December 22, 2026.** One NVIDIA A100-SXM4-40GB, driver
+580.82.07, CUDA 13.0.88, both precisions in one session. The source on the machine matched the commit archive; the GPU
+tests and mutants added after `7b658117` (`tests/refusals.cmake`, `tests/gpu_mutation_check.py`) were laid over copies of
+the test files. No test failed and no bit differed.
+
+| Group | Passed |
+| --- | ---: |
+| FP64: refusals, the new cases, MYNN, YSU and MPI (`mpi_gpu`) with RGCP (8 batches) | 1,640/1,640 |
+| FP32: the same areas (4 batches) | 429/429 |
+| FP64 device, `libm` and min/max checks | 6/6 |
+| FP32 device, `libm` and min/max checks | 6/6 |
+| CUDA CMake flag checks | 21/21 |
+| FP32 refusal tests (`err_fp32_*`) repeated with `cppmpas_fp32_gpu` | 26/26 |
+
+| Selection across the batches | FP64 | FP32 |
+| --- | ---: | ---: |
+| RGCD* / RGCPCD* | 70/70 | 70/70 |
+| RGOS* / RGCPOS* | 77/77 | 77/77 |
+| RGSU* / RGCPSU* | 84/84 | 84/84 |
+| MYNN's device code: RGMY* / RGCP* | 957/957 | 282/282 |
+| YSU's device code: RG | 525/526 | 9/9 |
+| RGCPTHA (FP64: its restart tests) | 9/9 | 7/7 |
+| RGSST streams | 16/16 | 14/14 |
 
 - **Device code changed since 1.2.0:** MYNN (`src/physics/bl_mynn.hpp`: the NaN operand orders and the product and
   sum chains of [the changelog](../CHANGELOG.md)) and YSU (`src/physics/bl_ysu.hpp`: two clamps of the top-down
   mixing are now `kernel_fail` errors; the finite path is unchanged). In `tools/cppmpas.cpp` the GPU build with
   `convection_permitting` checks a restart's `nwfa2d` (a host check). Everything else that changed is host code.
-- **Owed to the GPU session** (TODO(1.2.1): the GPU session, its GPU, commit and counts):
-  - RGCD* / RGCPCD*, FP64 and FP32: `ctest -R '^gpu_(fp32_)?dycore_.*RG(CP)?CD(LW|RAD|CU|PBL|BS)($|_)'`;
-  - RGOS* / RGCPOS*: `gpu_dycore_run_RG{,CP}OS*`, `gpu_dycore_RG{,CP}OS*_{steps,vs_cpu,streams_all,restart_all}`,
-    `gpu_fp32_dycore_*RG{,CP}OS*`;
-  - RGSU* / RGCPSU*: `gpu_dycore_*_RGSU*`, `gpu_dycore_*_RGCPSU*` and their FP32 twins;
-  - MYNN: `gpu_dycore_RGMY*`, `gpu_dycore_run_RGMY*`, `gpu_dycore_RGCP*` and the RGCP run tests, their FP32 twins,
-    the long RGMY* runs, `gpu_fp32_initdump_RGCP_vs_cpu` and `gpu_hardening_mynntd`;
-  - YSU: the RG GPU tests and `gpu_hardening_ysutop`;
-  - the RGCPTHA restart tests, the `gpu_*RGSST*` streams tests, and `gpu_err_RGCPTHAG_restart`;
-  - GPU mutants 113 and 114 (YSU's two refusals dropped on the device, target `gpu_hardening_ysutop`) and 115 (the
-    GPU build's restart check dropped, target `gpu_err_RGCPTHAG_restart`).
-- The GPU builds accept the RGCD*, RGOS* and RGSU* configurations on one rank, as the CPU builds do, although no GPU
-  run has compared them yet.
+- **The missing RG test** is `gpu_radiation_dump_RG_async_delay`: the batches' name filter left it out. It ran as the target of
+  GPU mutant 78, whose harness requires it to pass on the unmutated source before and after the mutants; it did.
+- **Not repeated at `7b658117`:** the rest of the full GPU suite (the idealized cases, the other schemes, the delayed-launch
+  sweep, the column-budget runs and the large meshes), and any run on `sm_120`. Their last results are
+  [1.2.0's](#cuda-for-the-120-release), at `4bcb73ab` and, on `sm_120`, `eeab4b21`.
 
 ### Mutation tests for the 1.2.1 release
 
@@ -89,7 +102,8 @@ of its target tests (`tools/ci/ci_submit.sh --cases`), at the commit the table n
 | 1543 (RGCDBK / RGCPCDBK refused) | 1 | Killed at `b7dea635` |
 | 1544-1550 (RGSU* rows and the N-rank refusal) | 7 | Killed at `7522a85e` |
 | 1438 (FP32 lane spacing) | 1 | Retargeted, killed again on the input-forms branch |
-| GPU 113-115 | 3 | Not run. TODO(1.2.1): the GPU session |
+| GPU 113-115 (YSU's two refusals; the GPU build's restart check) | 3 | Killed at `7b658117` on the A100, by `gpu_hardening_ysutop` and `gpu_err_RGCPTHAG_restart` |
+| GPU, selected from the catalog | 19 | FP64 4, 21-23, 32, 47, 53-56, 61, 64, 65, 78, 105-107; FP32 100, 102: killed in the same session; every restored executable was identical to the unmutated one |
 
 No CPU mutant ran at `7b658117`, which changes only how the MPI build writes its error line. The `namelist_free` mutants
 (892-900, 960, 963, 984, 1007, 1019, 1022, 1159, 1202) were not rerun on the review round's commits; only the two
@@ -107,7 +121,7 @@ Both precisions unless a row says otherwise.
 | A part of RGOV's set (RGCD*), RGOFF's set (RGOS*) or RGSST's set (RGSU*) on several ranks; two parts of RGOV's set, or two to five of RGOFF's switches, together; a part with another override set | No reference runs them | `unit_namelist`, `mpi_err_rgcdcu`, `mpi_err_rgcpcdpbl` |
 | RGCDBK, RGCPCDBK (the bucket alarm with the Registry sizes) | No bucket fills in their runs, so the alarm is not verified | `err_rgcdbk`, `err_rgcpcdbk` |
 | `config_ysu_pblmix = true` with lateral boundaries | No limited-area reference runs it | `err_lbc_ysu_pblmix` |
-| YSU's top-down mixing with the PBL top below the first level or a cloud at the level below the model top (a run-time error) | MPAS reads `za(i,0)` (`bl_ysu.F90:765`) or level kte+1 (`:851-852`) | `hardening_ysutop` (GPU: `gpu_hardening_ysutop`, owed) |
+| YSU's top-down mixing with the PBL top below the first level or a cloud at the level below the model top (a run-time error) | MPAS reads `za(i,0)` (`bl_ysu.F90:765`) or level kte+1 (`:851-852`) | `hardening_ysutop` (GPU: `gpu_hardening_ysutop`) |
 | New Tiedtke with a lowest layer of 300 m or more; Kain-Fritsch with 250 m or more; YSU with interface `nVertLevels-2` at most 500 m above the ground | MPAS leaves `itopde` undefined, reads `Z0(0)`, or searches past the column | `unit_physics_levels`, `err_ntiedtke_bottom_layer`, `err_ysu_low_top` |
 | A scheduled output stream whose fields all belong to inactive packages, or which lists a field the diagnostics query | MPAS keeps such a stream's alarm and its diagnostics answer to it; no port | `unit_inputs` |
 | A namelist, partition, streams file, `sounding_locations.txt` or table directory that differs between ranks | MPAS reads on rank 0 and broadcasts | `unit_inputs`, `mpi_err_namelist_rank_local` |
@@ -117,7 +131,7 @@ Both precisions unless a row says otherwise.
 | `NoahmpTable.TBL` and `OZONE_*.TBL` values that are NaN, infinite, overflow, or contain `\v` / `\f`; in `NoahmpTable.TBL` doubled quotes, a quoted value of a REAL key, a second group, an INTEGER overflow, a null element no assignment sets | gfortran stops or reads them otherwise | `unit_inputs`, `unit_fp32_inputs` |
 | FP32: the FP64 RRTMG LW or SW table image | MPAS single builds its tables in single precision | `err_fp32_rrtmg_r8_as_r4`, `err_fp32_rrtmg_sw_r8_as_r4` |
 | FP32: a spherical cell with 4 edges (5 to 7 accepted) | No reference has one | `err_fp32_nedges_4` |
-| FP32 on one rank, and the GPU build with `convection_permitting`: a restart with `mp_thompson_aerosols` whose checkpoint `nwfa2d` over MPAS's aerosol profile lies outside 1/2 .. 2 (a GOCART cold start's checkpoint) | The cold start is refused there, and MPAS skips the aerosol init on a restart (`mpas_atmphys_init_microphysics.F:140-142`) | `err_fp32_gocart_restart`, `unit_inputs`; GPU: `gpu_err_RGCPTHAG_restart` (owed) |
+| FP32 on one rank, and the GPU build with `convection_permitting`: a restart with `mp_thompson_aerosols` whose checkpoint `nwfa2d` over MPAS's aerosol profile lies outside 1/2 .. 2 (a GOCART cold start's checkpoint) | The cold start is refused there, and MPAS skips the aerosol init on a restart (`mpas_atmphys_init_microphysics.F:140-142`) | `err_fp32_gocart_restart`, `unit_inputs`; GPU: `gpu_err_RGCPTHAG_restart` |
 
 Matched rather than refused (unit tests in `unit_inputs` and `unit_fp32_inputs`; end to end in
 `dycore_RGNMP_table_forms` and `dycore_RGSST_interval_forms`): list-directed reals with `d` / `q` exponents, a bare
@@ -626,7 +640,7 @@ was taken at `058745a`, and the FP32 build has no timing.
 | Forecast length | See [year-end durations](#the-year-end). The 48 h group includes RGSST, RGCPSST, their four-rank runs and RG120L. |
 | `rublten_Edge`, `rucuten_Edge` on limited-area meshes | These wind tendencies on edges (PBL and convection) are accepted in a custom output stream or `--write-fields` on a limited-area mesh, but no reference writes them there. The outermost edges average with a neighbour cell outside the mesh, and the boundary code replaces the tendencies they enter, so the other comparisons cannot show an error in these two outputs. The forecast itself is compared. |
 | Order of variables in restart files | A restart file written by a physics run holds the same variables, dimensions, types, attributes and values as MPAS's, but the variables and dimensions are not in MPAS's order. Found after 1.2.0; the comparator pairs variables by name and did not check the order. Reading by name is not affected. |
-| GPU coverage gaps | No GPU test has run on 1.2.1's code: the RGCD*, RGOS* and RGSU* GPU twins, MYNN's and YSU's changed device code and GPU mutants 113-115 are owed ([CUDA for 1.2.1](#cuda-for-the-121-release)). RGXT lacks a GPU test. See the [RGCPTHAG cold-start check](#refusals-added-in-12). MPI GPU comparisons exclude RGTHAGP4 and RGCP24P4. The free clock allows RGCP24P4. The [GPU suite](#cuda-for-the-120-release) predates the FP32 host checks at `0f8ff008`. |
+| GPU coverage gaps | 1.2.1's GPU session ran the new cases and the tests of the changed device code, not the full GPU suite, and only on `sm_80` ([CUDA for 1.2.1](#cuda-for-the-121-release)). RGXT lacks a GPU test. See the [RGCPTHAG cold-start check](#refusals-added-in-12). MPI GPU comparisons exclude RGTHAGP4 and RGCP24P4. The free clock allows RGCP24P4. The FP32 host checks of `0f8ff008`, never run on a GPU in 1.2.0, passed with the GPU executable in 1.2.1's session. |
 | Combinations | Cases compare individual changes or specified groups. Acceptance does not establish agreement for other combinations, free clocks or different meshes. |
 | Debug outputs | `cppmpas`'s `state.*.nc` dumps (the tests' field files) carry no `config_*` attributes. `CPPMPAS_RADIATION_DUMP` (the radiation-replay test's dump) names its file by the time only, so on several ranks the ranks write the same file. Neither changes a result. |
 
