@@ -19,7 +19,8 @@ def main():
         print("expect_error.py: the expected text is empty")
         return 2
     r = subprocess.run(cmd, capture_output=True, text=True)
-    msg = r.stderr.strip()
+    # Open MPI's abort message can end with a NUL right before the other rank's 'ERROR:': a NUL ends a line here
+    msg = r.stderr.replace("\0", "\n").strip()
     print(msg)
     if warning:
         if r.returncode != 0 or not any(l.startswith("MPAS warning:") and expected in l for l in msg.splitlines()):
