@@ -510,6 +510,20 @@ void check_mesh_density_supported(const DycoreConfig& c, const Mesh& m) {
     no("config_apply_lbcs = true with config_h_ScaleWithMesh = false on a variable-resolution mesh (meshDensity other than 1)");
 }
 
+// Run once before a run (tools/cppmpas.cpp), as check_mesh_density_supported: a loop over the cells. The top sets the
+// number of layers RRTMG's longwave adds above the model (2 or 3 at 30 km) and the pressures the schemes see there
+void check_model_top_supported(const DycoreConfig& c, const Mesh& m) {
+  if (c.config_physics_suite != "mesoscale_reference" && c.config_physics_suite != "convection_permitting") return;
+  if (m.zgrid.rank() != 2 || m.zgrid.extent(0) < m.nVertLevels + 1 || m.zgrid.extent(1) < m.nCells)
+    throw Error("check_model_top_supported: zgrid was not read");
+  for (int iCell = 1; iCell <= m.nCells; ++iCell) {
+    const real top = m.zgrid(m.nVertLevels + 1, iCell);
+    if (!(std::abs(top - real(30000.0)) <= real(1.0)))  // a NaN too
+      throw Error("dycore: config_physics_suite = '" + c.config_physics_suite + "' with the model top at " +
+                  std::to_string(top) + " m (every reference with a physics suite has it at 30000 m) has no verified port");
+  }
+}
+
 void check_mesh_density_on_ranks(const Mesh& m) {
   if (m.nCellsOwned < 0) return;  // one rank
   if (!m.meshDensity.allocated() || m.meshDensity.extent(0) < m.nCells)

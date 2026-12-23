@@ -4913,9 +4913,10 @@ MUTATIONS += [
      ["unit_namelist"]),
 ]
 
-# 1551-1557: the refusals of 1.2.2 (Kain-Fritsch below 240 km, the edge tendencies on a limited-area mesh, lateral boundaries
+# 1551-1558: the refusals of 1.2.2 (Kain-Fritsch below 240 km, the edge tendencies on a limited-area mesh, lateral boundaries
 # on a variable-resolution mesh without the mesh scaling, output fields no reference on several ranks writes, a physics suite
-# with other than 55 levels, Kessler with other than 40)
+# with other than 55 levels, Kessler with other than 40, a physics suite with a model top other
+# than 30 km)
 MUTATIONS += [
     (_CT, '  if (c.config_convection_scheme == "cu_kain_fritsch" && min_dx < 240000.0 * (1.0 - 1.e-6))\n', "  if (false)\n",
      ["unit_namelist", "err_fine_dx_RGCPKF_120000"]),
@@ -4931,6 +4932,8 @@ MUTATIONS += [
      ["unit_dycore", "err_suite_levels", "err_suite_levels_cp", "err_fp32_mesh_levels"]),
     ("src/core_atmosphere/atm_dycore.cpp", "  if (kessler && m.nVertLevels != 40)\n", "  if (false)\n",
      ["unit_dycore", "err_kessler_levels"]),
+    ("src/core_atmosphere/atm_dycore.cpp", "    if (!(std::abs(top - real(30000.0)) <= real(1.0)))", "    if (false)",
+     ["unit_dycore", "err_suite_top", "err_suite_top_cp"]),
 ]
 RETIRED[1344] = ("unreachable: check_mesh_density_supported refuses lateral boundaries on a variable-resolution mesh in both "
                  "builds before the FP32 check, since 1.2.2 also without the mesh scaling (mutant 1554)")

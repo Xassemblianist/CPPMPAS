@@ -291,6 +291,13 @@ cppmpas_refusal(suite_levels_cp
   "${EDIT_INIT_S} '${REF_RGCP}/init/x1.10242.init.nc' \"$d/init.nc\" levels 54 && ${EXPECT_S} \"config_physics_suite = 'convection_permitting' with nVertLevels = 54 (every reference with a physics suite has 55 levels) has no verified port\" '${EXE}' run \"$d/init.nc\" \"$d/out\" --namelist '${REF_RGCP}/steps/namelist.atmosphere' ${RGCP_ARGS} --steps 1 --every 1 && entries=$(ls -A \"$d/out\") && test -z \"$entries\"")
 cppmpas_refusal(kessler_levels
   "${EDIT_INIT_S} '${INIT_SC}' \"$d/init.nc\" levels 39 && ${EXPECT_S} \"config_microp_scheme = 'mp_kessler' with nVertLevels = 39 (every reference with Kessler has 40 levels) has no verified port\" '${EXE}' run \"$d/init.nc\" \"$d/out\" --namelist '${REF_SC}/steps/namelist.atmosphere' --scalars qv,qc,qr --steps 1 --every 1 && entries=$(ls -A \"$d/out\") && test -z \"$entries\"")
+# a physics suite with a model top other than the 30 km of every reference with one (RG's init with zgrid times 0.9: 27 km;
+# RGCP's times 1.001: 30030 m), accepted in both precisions without a comparison up to 1.2.1 (core_atmosphere/atm_dycore.cpp
+# check_model_top_supported)
+cppmpas_refusal(suite_top
+  "${EDIT_INIT_S} '${REF_RG}/init/x1.10242.init.nc' \"$d/init.nc\" scale zgrid 0.9 && ${EXPECT_S} \"config_physics_suite = 'mesoscale_reference' with the model top at 27000.000000 m (every reference with a physics suite has it at 30000 m) has no verified port\" '${EXE}' run \"$d/init.nc\" \"$d/out\" --namelist '${REF_RG}/steps/namelist.atmosphere' ${RG_ARGS} --steps 1 --every 1 && entries=$(ls -A \"$d/out\") && test -z \"$entries\"")
+cppmpas_refusal(suite_top_cp
+  "${EDIT_INIT_S} '${REF_RGCP}/init/x1.10242.init.nc' \"$d/init.nc\" scale zgrid 1.001 && ${EXPECT_S} \"config_physics_suite = 'convection_permitting' with the model top at 300\" '${EXE}' run \"$d/init.nc\" \"$d/out\" --namelist '${REF_RGCP}/steps/namelist.atmosphere' ${RGCP_ARGS} --steps 1 --every 1 && entries=$(ls -A \"$d/out\") && test -z \"$entries\"")
 # cold-start init file lacking ivgtyp (sf_noah with default config_sfc_snowalbedo = true): refused before step 0
 cppmpas_refusal(input_ivgtyp_absent
   "${DROP_S} drop '${REF_RG}/init/x1.10242.init.nc' \"$d/init.nc\" ivgtyp && ${EXPECT_S} \"IVGTYP below 1 on a land cell\" '${EXE}' run \"$d/init.nc\" \"$d/out\" --namelist '${REF_RG}/steps/namelist.atmosphere' ${RG_ARGS} --steps 1 --every 1 && entries=$(ls -A \"$d/out\") && test -z \"$entries\"")
@@ -304,14 +311,14 @@ cppmpas_refusal(surface_file_missing
 # nMonths != 12 in the init file (RG's init with nMonths cut to 6): refused before step 0 is written
 cppmpas_refusal(nmonths_not_12
   "'${Python3_EXECUTABLE}' -I -c 'import sys, netCDF4 as nc; a = nc.Dataset(sys.argv[1]); b = nc.Dataset(sys.argv[2], \"w\", format=a.data_model); a.set_auto_maskandscale(False); a.set_auto_chartostring(False); b.setncatts({k: a.getncattr(k) for k in a.ncattrs()}); [b.createDimension(n, None if d.isunlimited() else (6 if n == \"nMonths\" else len(d))) for n, d in a.dimensions.items()]; [(o := b.createVariable(n, v.dtype, v.dimensions), o.setncatts({k: v.getncattr(k) for k in v.ncattrs()}), o.set_auto_maskandscale(False), o.set_auto_chartostring(False), o.__setitem__(Ellipsis, v[tuple(slice(0, 6 if d == \"nMonths\" else len(a.dimensions[d])) for d in v.dimensions)] if v.dimensions else v[...])) for n, v in a.variables.items()]; a.close(); b.close()' '${REF_RG}/init/x1.10242.init.nc' \"$d/init.nc\" && ${EXPECT_S} \"physics_core_init: nMonths = 6 != 12\" '${EXE}' run \"$d/init.nc\" \"$d/out\" --namelist '${REF_RG}/steps/namelist.atmosphere' ${RG_ARGS} --steps 1 --every 1 && entries=$(ls -A \"$d/out\") && test -z \"$entries\"")
-# RG's init with zgrid times 20 (a lowest layer far above 300 m: New Tiedtke's undefined itopde, cu_ntiedtke.F90:
-# 2616-2648) and times 0.01 (interface nVertLevels-2 below 500 m: YSU get_pblh past its exit safeguard,
+# RG's init with the first cell's lowest interface at -1000 m (a lowest layer far above 300 m: New Tiedtke's undefined
+# itopde, cu_ntiedtke.F90:2616-2648) and at 29900 m (interface nVertLevels-2 less than 500 m above it: YSU get_pblh past its exit safeguard,
 # bl_ysu.F90:1625-1686): physics/mpas_atmphys_levels.cpp check_physics_column_heights, before anything is written
 # (--every 1: a refusal after step 0 would leave step_0000.nc in out/)
 cppmpas_refusal(ntiedtke_bottom_layer
-  "${EDIT_INIT_S} '${REF_RG}/init/x1.10242.init.nc' \"$d/init.nc\" scale zgrid 20 && ${EXPECT_S} \"config_convection_scheme = 'cu_ntiedtke' with a lowest layer 300 m or thicker\" '${EXE}' run \"$d/init.nc\" \"$d/out\" --namelist '${REF_RG}/steps/namelist.atmosphere' ${RG_ARGS} --steps 1 --every 1 && entries=$(ls -A \"$d/out\") && test -z \"$entries\"")
+  "${EDIT_INIT_S} '${REF_RG}/init/x1.10242.init.nc' \"$d/init.nc\" set zgrid -1000 && ${EXPECT_S} \"config_convection_scheme = 'cu_ntiedtke' with a lowest layer 300 m or thicker\" '${EXE}' run \"$d/init.nc\" \"$d/out\" --namelist '${REF_RG}/steps/namelist.atmosphere' ${RG_ARGS} --steps 1 --every 1 && entries=$(ls -A \"$d/out\") && test -z \"$entries\"")
 cppmpas_refusal(ysu_low_top
-  "${EDIT_INIT_S} '${REF_RG}/init/x1.10242.init.nc' \"$d/init.nc\" scale zgrid 0.01 && ${EXPECT_S} \"config_pbl_scheme = 'bl_ysu' with interface nVertLevels-2 at most 500 m above the ground\" '${EXE}' run \"$d/init.nc\" \"$d/out\" --namelist '${REF_RG}/steps/namelist.atmosphere' ${RG_ARGS} --steps 1 --every 1 && entries=$(ls -A \"$d/out\") && test -z \"$entries\"")
+  "${EDIT_INIT_S} '${REF_RG}/init/x1.10242.init.nc' \"$d/init.nc\" set zgrid 29900 && ${EXPECT_S} \"config_pbl_scheme = 'bl_ysu' with interface nVertLevels-2 at most 500 m above the ground\" '${EXE}' run \"$d/init.nc\" \"$d/out\" --namelist '${REF_RG}/steps/namelist.atmosphere' ${RG_ARGS} --steps 1 --every 1 && entries=$(ls -A \"$d/out\") && test -z \"$entries\"")
 # RGNMP's steps 0-2 with its NoahmpTable.TBL written in other forms that gfortran's namelist read gives the same
 # values (CSOIL_DATA 2.00D+6, SLOPE_DATA's last two values as 2*0.0, a second SLOPE_DATA assignment with a null first
 # value and the stock second, NROOT's first MODIS value, the group RGNMP's MODIFIED_IGBP_MODIS_NOAH land use reads, as

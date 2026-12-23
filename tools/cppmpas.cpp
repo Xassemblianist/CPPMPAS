@@ -666,6 +666,7 @@ int run(int argc, char** argv) {
     // atm_core_init leaves it (the check reads it only for being finite)
     check_mesh_density_supported(read_dycore_config(a.namelist, cfg), in.mesh);
     check_dycore_supported(read_dycore_config(a.namelist, cfg), in.mesh, in.state);
+    check_model_top_supported(read_dycore_config(a.namelist, cfg), in.mesh);
     atm_core_init(in.mesh, in.state, in.diag, cfg, log);
     if (cfg.config_apply_lbcs)
       log.push_back(" - Input interval for 'lbc_in' stream = '" + std::to_string(lbc.interval) + " s'");

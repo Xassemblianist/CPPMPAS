@@ -523,7 +523,29 @@ int main(int argc, char** argv) {
                                  std::to_string(n) + " (every"),
                  "refuses " + y.config_physics_suite + " with " + std::to_string(n) + " levels");
         }
+        // the model top: within 1 m of 30 km in every cell
+        g.nVertLevels = 55;
+        g.zgrid.allocate({56, g.nCells + 1}, 30000.0);
+        for (double top : {30000.0, 29999.5, 30000.5}) {
+          g.zgrid(56, g.nCells) = top;
+          try {
+            check_model_top_supported(y, g);
+          } catch (const Error& e) {
+            expect(false, y.config_physics_suite + " with a top within 1 m of 30 km refused: " + e.what());
+          }
+        }
+        for (double top : {20000.0, 29998.0, 30002.0, 45000.0, std::nan("")}) {
+          g.zgrid(56, g.nCells) = top;  // the last cell alone
+          expect(throws_with([&] { check_model_top_supported(y, g); },
+                             "config_physics_suite = '" + y.config_physics_suite + "' with the model top at"),
+                 "refuses " + y.config_physics_suite + " with a model top of " + std::to_string(top) + " m");
+        }
       }
+    }
+    try {
+      check_model_top_supported(mw, in.mesh);  // no physics suite: MW's 21 km
+    } catch (const Error& e) {
+      expect(false, std::string("MW's model top refused: ") + e.what());
     }
     DycoreConfig p = mw;  // mixing of the perturbation from the initial state (SC) is ported
     p.config_mix_full = false;
