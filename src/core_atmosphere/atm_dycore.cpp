@@ -376,6 +376,15 @@ void check_dycore_supported(const DycoreConfig& c, const Mesh& m, const State& s
   // an odd nVertLevels (RG: 55) takes the scalar pow@plt of the last level of the rk_step-3 Exner pow (TI:4439):
   // verified by RG only
   if (m.nVertLevels < 4) no("nVertLevels = " + std::to_string(m.nVertLevels) + " (< 4)");
+  // a physics suite and Kessler run only with the level counts of their references: every reference with a suite has 55
+  // levels, SC and its set (Kessler, no suite) 40. No scheme's arrays or loops have been compared at another count. The
+  // dycore without physics stays free: MW has 70 levels, JW 26
+  if (suite && m.nVertLevels != 55)
+    no("config_physics_suite = '" + c.config_physics_suite + "' with nVertLevels = " + std::to_string(m.nVertLevels) +
+       " (every reference with a physics suite has 55 levels)");
+  if (kessler && m.nVertLevels != 40)
+    no("config_microp_scheme = 'mp_kessler' with nVertLevels = " + std::to_string(m.nVertLevels) +
+       " (every reference with Kessler has 40 levels)");
   // the reference_u term (TI:6546-6550) calls sincos / libmvec lanes (coriolis_reference below) whose values enter
   // only through u_init, v_init and fEdge: with fEdge = 0 (MW) or u_init = v_init = 0 (JW) the term is +-0 whatever
   // the lanes give; a non-zero term is not verified
@@ -434,11 +443,11 @@ void check_dycore_supported(const DycoreConfig& c, const Mesh& m, const State& s
     // 905, 905) run the tails 1 on 2 ranks, 1 and 0 on 4 ranks (ranks 2 and 3 of four: every cell in a vector lane),
     // 2 and 1 on 4 ranks with the lateral boundaries. Each rank's tail is accepted only with the rank count and the
     // lateral boundaries of a reference that runs it (fp32_suite_owned_cells_verified); a tail of 3 cells no reference
-    // runs. Over the levels the thresholds differ (e.g. atm_init_coupled_diagnostics' nVertLevels >= 33) and every
-    // physics reference has 55 levels
+    // runs. Over the levels the thresholds differ (e.g. atm_init_coupled_diagnostics' nVertLevels >= 33); the counts
+    // other than the references' are refused above, in both builds
     const int n_solve = m.nCellsSolve();
     const int nranks = par::size();
-    if (suite && (!fp32_suite_owned_cells_verified(nranks, c.config_apply_lbcs, n_solve) || m.nVertLevels != 55))
+    if (suite && !fp32_suite_owned_cells_verified(nranks, c.config_apply_lbcs, n_solve))
       no32m("a physics suite on a mesh without a single reference's owned cells % 4, nVertLevels (nCellsSolve " +
             std::to_string(n_solve) + ", nVertLevels " + std::to_string(m.nVertLevels) + ", " +
             std::to_string(nranks) + (nranks == 1 ? " rank" : " ranks") +

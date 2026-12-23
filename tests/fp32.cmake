@@ -498,7 +498,7 @@ add_test(NAME err_fp32_physics_suite COMMAND ${ERR32}
 # meshes: RGCP's init with one cell of meshDensity 0.5 (a variable-resolution mesh with convection_permitting); with 54
 # levels; MW's mesh (1600 cells, nCells % 4 = 0) cut to 55 levels with RGCP's namelist
 foreach(spec "mesh_density|density|${REF32_RGCP}/init/x1.10242.init.nc|a variable-resolution mesh (meshDensity other than 1) without config_physics_suite = 'mesoscale_reference' has no verified port in the FP32 build"
-             "mesh_levels|levels 54|${REF32_RGCP}/init/x1.10242.init.nc|a physics suite on a mesh without a single reference's owned cells % 4, nVertLevels (nCellsSolve 10242, nVertLevels 54"
+             "mesh_levels|levels 54|${REF32_RGCP}/init/x1.10242.init.nc|config_physics_suite = 'convection_permitting' with nVertLevels = 54 (every reference with a physics suite has 55 levels) has no verified port"
              "mesh_cells|levels 55 sphere|${INIT32_MW}|a physics suite on a mesh without a single reference's owned cells % 4, nVertLevels (nCellsSolve 1600, nVertLevels 55")
   string(REPLACE "|" ";" f "${spec}")
   list(GET f 0 name)
@@ -509,9 +509,10 @@ foreach(spec "mesh_density|density|${REF32_RGCP}/init/x1.10242.init.nc|a variabl
     "mkdir -p '${W}' && rm -f '${W}/err_fp32_${name}.nc' && '${Python3_EXECUTABLE}' -I '${T}/fp32_edit_init.py' '${init}' '${W}/err_fp32_${name}.nc' ${mode} && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"${msg}\" '${EXE32}' run '${W}/err_fp32_${name}.nc' '${W}/err_fp32_${name}' --namelist '${REF32_RGCP}/steps/namelist.atmosphere' ${RGCP32_ARGS} --steps 1")
 endforeach()
 # Kessler on SC's mesh cut to 39 levels (SC's single references run 40: the sedimentation loop's 4-lane powf over the
-# levels then ends in a scalar tail of 3, core_atmosphere/atm_dycore.cpp fp32_kessler_mesh_verified)
+# levels then ends in a scalar tail of 3); refused by the rule of both builds (core_atmosphere/atm_dycore.cpp
+# check_dycore_supported), before the FP32 build's rule on the owned cells
 add_test(NAME err_fp32_kessler_levels COMMAND ${ERR32}
-  "mkdir -p '${W}' && rm -f '${W}/err_fp32_kessler_levels.nc' && '${Python3_EXECUTABLE}' -I '${T}/fp32_edit_init.py' '${INIT32_SC}' '${W}/err_fp32_kessler_levels.nc' levels 39 && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"Kessler (config_microp_scheme = 'mp_kessler') on a mesh without SC's owned cells % 4, nVertLevels (nCellsSolve 28080, nVertLevels 39, 1 rank\" '${EXE32}' run '${W}/err_fp32_kessler_levels.nc' '${W}/err_fp32_kessler_levels' --namelist '${REF32_SC}/steps/namelist.atmosphere' --scalars qv,qc,qr --steps 1")
+  "mkdir -p '${W}' && rm -f '${W}/err_fp32_kessler_levels.nc' && '${Python3_EXECUTABLE}' -I '${T}/fp32_edit_init.py' '${INIT32_SC}' '${W}/err_fp32_kessler_levels.nc' levels 39 && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"config_microp_scheme = 'mp_kessler' with nVertLevels = 39 (every reference with Kessler has 40 levels) has no verified port\" '${EXE32}' run '${W}/err_fp32_kessler_levels.nc' '${W}/err_fp32_kessler_levels' --namelist '${REF32_SC}/steps/namelist.atmosphere' --scalars qv,qc,qr --steps 1")
 # New Tiedtke's 15 km with the drivers' float dx_p (tools/cppmpas.cpp run, phys::check_physics_on_mesh, whose margin
 # refuses dx < 15000 * (1 + 1e-6) = 15000.015): RG's init with meshDensity 65576.9609 in its first cell (a vector lane
 # of driver_convection) and config_len_disp = 240037.734, where the 4-lane powf gives dx 15000.0137 (inside the

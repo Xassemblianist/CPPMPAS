@@ -278,13 +278,19 @@ cppmpas_refusal(cam_year
 # OZONE_PLEV.TBL's first two pressures swapped (the reference tables otherwise): RRTMG LW's o3vmr diagnostic
 cppmpas_refusal(ozone_plev_unordered
   "mkdir -p \"$d/tables\" && ln -s '${CPPMPAS_MPAS_TABLES}'/* \"$d/tables/\" && rm \"$d/tables/OZONE_PLEV.TBL\" && '${Python3_EXECUTABLE}' -I -c 'import sys; t = open(sys.argv[1]).read().split(); t[0], t[1] = t[1], t[0]; open(sys.argv[2], \"w\").write(chr(10).join(t) + chr(10))' '${CPPMPAS_MPAS_TABLES}/OZONE_PLEV.TBL' \"$d/tables/OZONE_PLEV.TBL\" && ${EXPECT_S} \"OZONE_PLEV.TBL's pressures not ordered\" '${EXE}' run '${REF_RG}/init/x1.10242.init.nc' \"$d/out\" --namelist '${REF_RG}/steps/namelist.atmosphere' --scalars qv,qc,qr,qi,qs,qg --tables \"$d/tables\" --rrtmg '${CPPMPAS_CPPWRF_RRTMG}' --steps 1 --every 1 && entries=$(ls -A \"$d/out\") && test -z \"$entries\"")
-# RRTMG LW's 128-layer cap with a low model top (RG's init cut to 6 levels: top pressure > 800 hPa, > 200 LW layers):
+# RRTMG LW's 128-layer cap with a high pressure at the model top (RG's init with rho times 20: 184 LW layers):
 # refused before step 0 is written (physics/mpas_atmphys_levels.cpp check_rrtmg_lw_layers)
 cppmpas_refusal(rrtmg_lw_layers
-  "${EDIT_INIT_S} '${REF_RG}/init/x1.10242.init.nc' \"$d/init.nc\" levels 6 && ${EXPECT_S} \"config_radt_lw_scheme = 'rrtmg_lw' with \" '${EXE}' run \"$d/init.nc\" \"$d/out\" --namelist '${REF_RG}/steps/namelist.atmosphere' ${RG_ARGS} --steps 1 --every 1 && entries=$(ls -A \"$d/out\") && test -z \"$entries\"")
-# cu_tiedtke with fewer than 12 levels (RG's init cut to 8 levels, RGTDK's steps namelist): refused before step 0
-cppmpas_refusal(tiedtke_levels
-  "${EDIT_INIT_S} '${REF_RG}/init/x1.10242.init.nc' \"$d/init.nc\" levels 8 && ${EXPECT_S} \"config_convection_scheme = 'cu_tiedtke' with nVertLevels = 8 (outside 12 .. 100)\" '${EXE}' run \"$d/init.nc\" \"$d/out\" --namelist '${CMAKE_SOURCE_DIR}/tests/namelists/RGTDK/steps/namelist.atmosphere' ${RG_ARGS} --steps 1 --every 1 && entries=$(ls -A \"$d/out\") && test -z \"$entries\"")
+  "${EDIT_INIT_S} '${REF_RG}/init/x1.10242.init.nc' \"$d/init.nc\" scale rho 20 && ${EXPECT_S} \"config_radt_lw_scheme = 'rrtmg_lw' with \" '${EXE}' run \"$d/init.nc\" \"$d/out\" --namelist '${REF_RG}/steps/namelist.atmosphere' ${RG_ARGS} --steps 1 --every 1 && entries=$(ls -A \"$d/out\") && test -z \"$entries\"")
+# a physics suite with a level count other than the 55 of every reference with one (RG's and RGCP's inits cut to 54
+# levels), and Kessler with one other than SC's 40 (cut to 39), accepted in FP64 without a comparison up to 1.2.1
+# (core_atmosphere/atm_dycore.cpp check_dycore_supported)
+cppmpas_refusal(suite_levels
+  "${EDIT_INIT_S} '${REF_RG}/init/x1.10242.init.nc' \"$d/init.nc\" levels 54 && ${EXPECT_S} \"config_physics_suite = 'mesoscale_reference' with nVertLevels = 54 (every reference with a physics suite has 55 levels) has no verified port\" '${EXE}' run \"$d/init.nc\" \"$d/out\" --namelist '${REF_RG}/steps/namelist.atmosphere' ${RG_ARGS} --steps 1 --every 1 && entries=$(ls -A \"$d/out\") && test -z \"$entries\"")
+cppmpas_refusal(suite_levels_cp
+  "${EDIT_INIT_S} '${REF_RGCP}/init/x1.10242.init.nc' \"$d/init.nc\" levels 54 && ${EXPECT_S} \"config_physics_suite = 'convection_permitting' with nVertLevels = 54 (every reference with a physics suite has 55 levels) has no verified port\" '${EXE}' run \"$d/init.nc\" \"$d/out\" --namelist '${REF_RGCP}/steps/namelist.atmosphere' ${RGCP_ARGS} --steps 1 --every 1 && entries=$(ls -A \"$d/out\") && test -z \"$entries\"")
+cppmpas_refusal(kessler_levels
+  "${EDIT_INIT_S} '${INIT_SC}' \"$d/init.nc\" levels 39 && ${EXPECT_S} \"config_microp_scheme = 'mp_kessler' with nVertLevels = 39 (every reference with Kessler has 40 levels) has no verified port\" '${EXE}' run \"$d/init.nc\" \"$d/out\" --namelist '${REF_SC}/steps/namelist.atmosphere' --scalars qv,qc,qr --steps 1 --every 1 && entries=$(ls -A \"$d/out\") && test -z \"$entries\"")
 # cold-start init file lacking ivgtyp (sf_noah with default config_sfc_snowalbedo = true): refused before step 0
 cppmpas_refusal(input_ivgtyp_absent
   "${DROP_S} drop '${REF_RG}/init/x1.10242.init.nc' \"$d/init.nc\" ivgtyp && ${EXPECT_S} \"IVGTYP below 1 on a land cell\" '${EXE}' run \"$d/init.nc\" \"$d/out\" --namelist '${REF_RG}/steps/namelist.atmosphere' ${RG_ARGS} --steps 1 --every 1 && entries=$(ls -A \"$d/out\") && test -z \"$entries\"")

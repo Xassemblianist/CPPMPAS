@@ -4409,7 +4409,7 @@ MUTATIONS += [
      ["unit_fp32_owned_cells"]),
     # Kessler's mesh not checked
     (DY, "    if (kessler && !fp32_kessler_mesh_verified(nranks, n_solve, m.nVertLevels))", "    if (false)",
-     ["err_fp32_kessler_levels", "fp32_mpi_err_kessler_tail"]),
+     ["fp32_mpi_err_kessler_tail"]),
     # the received halo values in reverse peer order (the halos of a rank with several peers swapped)
     ("src/core/halo.cpp",
      "  for (int p = 0; p < plan.nprocs; ++p) flat.insert(flat.end(), recv[p].begin(), recv[p].end());",
@@ -4589,7 +4589,7 @@ MUTATIONS += [
      '  if (c.config_radt_lw_scheme == "rrtmg_lw" && max_lw_layers > kRrtmgLwSweepMax)\n', "  if (false)\n",
      ["err_rrtmg_lw_layers", "unit_physics_levels"]),
     ("src/physics/mpas_atmphys_levels.cpp", '  cap(c.config_convection_scheme == "cu_tiedtke", 12, ',
-     '  cap(c.config_convection_scheme == "cu_tiedtke", 1, ', ["err_tiedtke_levels", "unit_physics_levels"]),
+     '  cap(c.config_convection_scheme == "cu_tiedtke", 1, ', ["unit_physics_levels"]),
     ("src/core_atmosphere/atm_microphysics.cpp",
      '  if (mp == "mp_kessler" && m.nVertLevels > phys::kessler::kMaxLevels)\n', "  if (false)\n",
      ["unit_microphysics"]),
@@ -4913,8 +4913,9 @@ MUTATIONS += [
      ["unit_namelist"]),
 ]
 
-# 1551-1555: the refusals of 1.2.2 (Kain-Fritsch below 240 km, the edge tendencies on a limited-area mesh, lateral boundaries
-# on a variable-resolution mesh without the mesh scaling, output fields no reference on several ranks writes)
+# 1551-1557: the refusals of 1.2.2 (Kain-Fritsch below 240 km, the edge tendencies on a limited-area mesh, lateral boundaries
+# on a variable-resolution mesh without the mesh scaling, output fields no reference on several ranks writes, a physics suite
+# with other than 55 levels, Kessler with other than 40)
 MUTATIONS += [
     (_CT, '  if (c.config_convection_scheme == "cu_kain_fritsch" && min_dx < 240000.0 * (1.0 - 1.e-6))\n', "  if (false)\n",
      ["unit_namelist", "err_fine_dx_RGCPKF_120000"]),
@@ -4926,6 +4927,10 @@ MUTATIONS += [
      ["unit_dycore", "err_varres_unscaled_lbcs", "err_fp32_mesh_density_lbc"]),
     ("src/io/mpas_reader.cpp", "  if (in.pools.one_rank_output.count(name))\n", "  if (false)\n",
      ["mpi_err_write_fields_one_rank"]),
+    ("src/core_atmosphere/atm_dycore.cpp", "  if (suite && m.nVertLevels != 55)\n", "  if (false)\n",
+     ["unit_dycore", "err_suite_levels", "err_suite_levels_cp", "err_fp32_mesh_levels"]),
+    ("src/core_atmosphere/atm_dycore.cpp", "  if (kessler && m.nVertLevels != 40)\n", "  if (false)\n",
+     ["unit_dycore", "err_kessler_levels"]),
 ]
 RETIRED[1344] = ("unreachable: check_mesh_density_supported refuses lateral boundaries on a variable-resolution mesh in both "
                  "builds before the FP32 check, since 1.2.2 also without the mesh scaling (mutant 1554)")

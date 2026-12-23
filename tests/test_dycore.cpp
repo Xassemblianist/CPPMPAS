@@ -450,14 +450,22 @@ int main(int argc, char** argv) {
     expect(throws_with([&] { check_dycore_supported(k, in.mesh, s); }, "moist scalars without scalar advection"),
            "refuses moist scalars without transport");
     k.config_scalar_advection = true;
-    expect(throws_with([&] { check_dycore_supported(k, in.mesh, s); }, "MW's set) with config_physics_suite = 'none' "
+    Mesh mk = in.mesh;  // SC's level count: Kessler runs with no other
+    mk.nVertLevels = 40;
+    expect(throws_with([&] { check_dycore_supported(k, mk, s); }, "MW's set) with config_physics_suite = 'none' "
                                                                        "and Kessler"),
            "refuses Kessler with MW's dycore options (SC's only)");
     k.dycore_option_set = "SC";  // the changed fields above stand for SC's options
     try {
-      check_dycore_supported(k, in.mesh, s);
+      check_dycore_supported(k, mk, s);
     } catch (const Error& e) {
       expect(false, std::string("Kessler with qv, qc, qr and transport refused: ") + e.what());
+    }
+    for (int n : {4, 26, 39, 41, 55, 70}) {  // MW's own 70 levels among them
+      mk.nVertLevels = n;
+      expect(throws_with([&] { check_dycore_supported(k, mk, s); },
+                         "config_microp_scheme = 'mp_kessler' with nVertLevels = " + std::to_string(n) + " (every"),
+             "refuses Kessler with " + std::to_string(n) + " levels");
     }
     {  // the microphysics off (RGXMP, RGCPXMP): on the references' mesh only, x1.10242 with 55 levels (MPAS reads
        // scalars(-1,1,1) from its allocation's header, which no run shows on another mesh)
@@ -494,6 +502,28 @@ int main(int argc, char** argv) {
       g.nVertLevels = 41;
       expect(throws_with([&] { check_dycore_supported(x, g, sg); }, text),
              "refuses the microphysics off on x1.10242 with 41 levels");
+      // a physics suite: 55 levels only (RG, RGCP and every other reference with one)
+      for (bool cp : {false, true}) {
+        DycoreConfig y = x;
+        y.config_microp_scheme = "suite";
+        y.config_physics_suite = cp ? "convection_permitting" : "mesoscale_reference";
+        State sy = sg;
+        sy.scalar_names = {"qv", "qc", "qr", "qi", "qs", "qg"};
+        if (cp) sy.scalar_names.insert(sy.scalar_names.end(), {"ni", "nr"});
+        g.nVertLevels = 55;
+        try {
+          check_dycore_supported(y, g, sy);
+        } catch (const Error& e) {
+          expect(false, y.config_physics_suite + " with 55 levels refused: " + e.what());
+        }
+        for (int n : {4, 26, 41, 54}) {
+          g.nVertLevels = n;
+          expect(throws_with([&] { check_dycore_supported(y, g, sy); },
+                             "config_physics_suite = '" + y.config_physics_suite + "' with nVertLevels = " +
+                                 std::to_string(n) + " (every"),
+                 "refuses " + y.config_physics_suite + " with " + std::to_string(n) + " levels");
+        }
+      }
     }
     DycoreConfig p = mw;  // mixing of the perturbation from the initial state (SC) is ported
     p.config_mix_full = false;
