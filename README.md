@@ -9,11 +9,11 @@ executables: `cppmpas_fp32` for the CPU, `cppmpas_fp32_gpu` for one GPU and, sin
 `cppmpas_fp32_mpi_gpu` for several ranks. The GPU backend is CUDA.
 
 This page describes the [1.2.2 release](CHANGELOG.md). It refuses a few settings that 1.2.1 accepted although no MPAS
-run covers them, above all physics with a number of vertical levels other than 55 (Kessler: 40) or with a
-model top other than 30 km, and changes no numerical code. 1.2.1 added to 1.2.0 the parts of three option sets, each compared alone on one rank (RGOV's physics
-intervals and buckets, RGOFF's scheme and surface switches, RGSST's surface updates), stricter input reading and
-review fixes. 1.2.0 added FP32 comparisons on two and four MPI ranks and on a variable-resolution mesh, year-end cases
-and additional input checks.
+run covers them, above all physics with a number of vertical levels other than 55 (Kessler: 40) or with a model top
+other than 30 km (Kessler: 20 km), and changes no numerical code. 1.2.1 added to 1.2.0 the parts of three option sets,
+each compared alone on one rank (RGOV's physics intervals and buckets, RGOFF's scheme and surface switches, RGSST's
+surface updates), stricter input reading and review fixes. 1.2.0 added FP32 comparisons on two and four MPI ranks and
+on a variable-resolution mesh, year-end cases and additional input checks.
 
 `cppmpas run` reads MPAS initial-condition or restart NetCDF files, `namelist.atmosphere`, and `streams.atmosphere`.
 It also reads lateral-boundary and surface-update files for the configurations that use them. It accepts CDF-1,
@@ -67,8 +67,8 @@ built with `PRECISION=single`.
 ## Limits
 
 - **Mesh size.** See [mesh sizes in the suite](docs/VERIFICATION.md#known-gaps).
-- **Vertical levels and model top.** 55 levels and a top at 30 km with a physics suite, 40 levels with Kessler, as in the
-  references; others are refused ([since 1.2.2](docs/VERIFICATION.md#refusals-added-in-122)). The dynamics without physics is free
+- **Vertical levels and model top.** 55 levels and a top at 30 km with a physics suite, 40 levels and a top at 20 km with
+  Kessler, as in the references; others are refused ([since 1.2.2](docs/VERIFICATION.md#refusals-added-in-122)). The dynamics without physics is free
   (compared at 26 and 70 levels).
 - **Ranks.** Use one rank without `--partition`, or two or four with a partition. Variable resolution requires one rank.
 - **GPUs.** One GPU. No run has used several GPUs. HIP is not supported.

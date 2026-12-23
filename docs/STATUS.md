@@ -492,9 +492,9 @@ Examples of accepted configurations without exact comparisons include changes te
 and used on another quasi-uniform mesh. See [additional gaps](VERIFICATION.md#known-gaps).
 
 - **Vertical levels.** A physics suite requires 55 levels and Kessler 40, the counts of their references
-  ([since 1.2.2](VERIFICATION.md#refusals-added-in-122); the FP32 build before). The dynamics without physics takes any count from 4;
+  ([since 1.2.2](VERIFICATION.md#refusals-added-in-122); the FP32 build since 1.2.0). The dynamics without physics takes any count from 4;
   its references have 26 (JW) and 70 (MW).
-- **Model top.** A physics suite requires the top at 30 km within 1 m, as in every reference with one
+- **Model top.** A physics suite requires the top at 30 km within 1 m, Kessler at 20 km, as in every reference with one
   ([since 1.2.2](VERIFICATION.md#refusals-added-in-122)).
 - **Mesh restrictions.** Microphysics off requires 10,242 cells and 55 levels. The references use x1.10242.
   On variable-resolution
