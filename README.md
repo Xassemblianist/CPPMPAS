@@ -45,8 +45,8 @@ built with `PRECISION=single`.
 
 ## Status
 
-- **1.2.2.** 1.2.1 with more settings refused ([which](CHANGELOG.md)). TODO(1.2.2): the full CPU workflow. No GPU test was repeated:
-  the device code is 1.2.1's.
+- **1.2.2.** 1.2.1 with more settings refused ([which](CHANGELOG.md)). The release commit's own full CPU workflow is
+  linked in the release notes. No GPU test was repeated: the device code is 1.2.1's.
 - **1.2.1.** The full CPU workflow passed at `7b658117`
   ([7,175 CPU tests](docs/VERIFICATION.md#cpu-for-the-121-release): 3,388 short and 3,787 long).
   On an A100, the GPU tests of the new cases, of MYNN's cases and, for YSU, of RG and the new cases passed (1,640 FP64, 429 FP32);

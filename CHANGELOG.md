@@ -4,33 +4,36 @@ The dates below are release or milestone dates.
 
 ## 1.2.2 (2026-12-24)
 
-1.2.2 only refuses. 1.2.1 and earlier versions accepted the settings below although no MPAS run covers them: their results
-were never compared with MPAS, and we do not know whether they are right. 1.2.2 stops with an error message that names the
-setting. Every configuration a reference runs is accepted as before, and no numerical code changed.
+Release commit: the one tagged `v1.2.2`. 1.2.2 refuses three settings that 1.2.0 and 1.2.1 accepted although no MPAS run covers
+them: their results were never compared with MPAS, and we do not know whether they are right. 1.2.2 stops with an error message
+that names the setting. No reference case uses one of them, and no numerical code changed.
 
-If you ran one of these settings with an earlier version, treat the result (for the output fields, only those fields) as
+If you ran one of these settings with 1.2.1 or an earlier version, treat the result (for the output fields, only those fields) as
 unverified.
 
 - **Kain-Fritsch on cells below 240 km** (`config_convection_scheme = 'cu_kain_fritsch'`; the cell size is
-  `config_len_disp / meshDensity**0.25`). It was accepted above 5 km, x1.40962 (120 km) included. All its references have
-  cells of 240 km. The scheme's closure time, the cell size divided by the wind, is cut to 1800-3600 s: at 240 km it is
-  3600 s in ordinary winds, on finer meshes it takes values, and a branch of the feedback, that no reference has compared.
+  `config_len_disp / meshDensity**0.25`). 1.2.0 and 1.2.1 accepted it above 5 km, x1.40962 (120 km) included, and
+  earlier versions at any cell size. Its references (RGKF, RGKFP4, RGKFSND and RGCPKF) have cells of 240 km. The scheme's
+  closure time, the cell size divided by the wind, is cut to 1800-3600 s: at 240 km it is 3600 s in ordinary winds, on finer
+  meshes it takes values, and a branch of the feedback, that no reference has compared.
 - **`rublten_Edge` and `rucuten_Edge` written on a limited-area mesh.** These are the wind tendencies on edges from the
   boundary layer and from the convection, in a custom output stream or `--write-fields`. No limited-area reference writes
   them; at the outer edges they average with a cell outside the mesh. The forecast itself is not affected.
   1.2.1 named this gap; 1.2.2 refuses the output.
-- **FP64: lateral boundaries on a mesh with a `meshDensity` other than 1 and `config_h_ScaleWithMesh = false`.** With `true`,
-  and in FP32 with either value, 1.2.1 refused it already.
 - **Several ranks: output fields that no reference on several ranks writes.** `exch_h` with the MYNN boundary layer,
   `taod5502d` and `taod5503d` with `mp_thompson_aerosols`, `rre_cloud`, `rre_ice` and `rre_snow` with `config_microp_re`,
   `m_hybi` and `m_ps` with the CAM radiation. The forecast itself is not affected.
 
-- **Verified on the CPU.** TODO(1.2.2): the full CPU workflow at the release commit, its runs and its count.
+- **One refusal says what it means.** Lateral boundaries on a mesh with a `meshDensity` other than 1 and
+  `config_h_ScaleWithMesh = false` were refused before too, in FP64 by the check of the dynamics options as a whole set; the
+  message now names the setting.
+- **Verified on the CPU.** The release commit's own full CPU workflow is linked in the release notes.
   [Verification of 1.2.2](docs/VERIFICATION.md#122-release)
 - **CUDA.** The device code is 1.2.1's: compiled with nvcc 12.4 for `sm_75`, the one-rank FP64 and FP32 GPU programs of
   1.2.1 and 1.2.2 hold the same machine instructions. No GPU test was repeated;
   [1.2.1's GPU results](docs/VERIFICATION.md#cuda-for-the-121-release) stand for the device code.
-- **Mutation tests.** CPU mutants 1551-1555, one or two for each refusal: TODO(1.2.2): results.
+- **Mutation tests.** CPU mutants 1551-1555, one or two for each changed check: the listed tests
+  failed for each. [What each run showed](docs/VERIFICATION.md#122-release)
 - **Known gap named.** Thompson's collection-efficiency tables can be read out of bounds, as in MPAS
   ([known gaps](docs/VERIFICATION.md#known-gaps)).
 - **1.2.1's entry corrected.** The entry below, the verification page, the status page and the README said some things about

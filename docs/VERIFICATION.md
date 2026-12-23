@@ -32,14 +32,13 @@ own bits. CPPMPAS builds the two precisions as separate executables: `cppmpas`, 
 ## 1.2.2 release
 
 The release commit is the one tagged `v1.2.2`. 1.2.2 is 1.2.1 (`2d22bc21`) with the refusals below, their tests, the check that a
-push to `main` starts, and the documents. 1.2.1 accepted these settings without a comparison with MPAS. The changed functions
+push to `main` starts, and the documents. 1.2.1 accepted three of them without a comparison with MPAS and refused the fourth
+(lateral boundaries, below) with other messages. The changed functions
 are host code: `check_physics_on_mesh`, `check_mesh_density_supported`, `check_field_writable` and
 `physics_register_pool_fields` (it notes which fields the third refuses).
 
-| Commit | What ran | Result |
-| --- | --- | --- |
-| TODO(1.2.2) | Selected cases: the unit, namelist, refusal and initial-state tests, and the runs with Kain-Fritsch, lateral boundaries or several ranks closest to the refusals | TODO(1.2.2) |
-| TODO(1.2.2) | Full CPU workflow | TODO(1.2.2) |
+**CPU.** The release commit's own full CPU workflow is linked in the release notes. The CUDA comparison and the mutants below ran at
+`c2fae907`; the commits after it change only documents and a comment in `tests/refusals.cmake`.
 
 **CUDA.** `cppmpas_gpu` and `cppmpas_fp32_gpu` of 1.2.1 and of `c2fae907` were compiled with nvcc 12.4.131 (g++ 13.3, `sm_75`)
 and their machine code compared with `cuobjdump -sass`: 579 (FP64) and 589 (FP32) device functions, every line the same except
@@ -48,10 +47,10 @@ on 1.2.2; [1.2.1's results](#cuda-for-the-121-release) stand for the device code
 
 | CPU mutants | Result |
 | --- | --- |
-| 1551 (Kain-Fritsch below 240 km) | TODO(1.2.2) |
-| 1552, 1553 (the edge tendencies on a limited-area mesh) | TODO(1.2.2) |
-| 1554 (boundaries, `meshDensity` other than 1, no mesh scaling) | TODO(1.2.2) |
-| 1555 (output fields on several ranks) | TODO(1.2.2) |
+| 1551 (Kain-Fritsch below 240 km) | Killed (run 51286686103): `unit_namelist` misses the refusal, and `err_fine_dx_RGCPKF_120000` runs to its end |
+| 1552, 1553 (the edge tendencies on a limited-area mesh) | Killed (runs 51286722187, 51286757806): the program runs to its end and writes the field (1552: both tests; 1553: `rucuten_Edge`'s) |
+| 1554 (boundaries, `meshDensity` other than 1, no mesh scaling) | Killed (run 51286795326): `unit_dycore` misses the refusal. The two program tests fail by the message only: other checks still refuse the run, in FP64 the one of the dynamics options as a whole set, in FP32 the build's own |
+| 1555 (output fields on several ranks) | Killed (run 51286832363): the 4-rank program runs to its end and writes `m_ps` |
 | 1344 (the FP32 build's own refusal of 1554's setting) | Retired: the refusal of both builds now comes first, so it is never reached |
 
 ### Refusals added in 1.2.2
@@ -62,7 +61,7 @@ Both precisions unless a row says otherwise.
 | --- | --- | --- |
 | `cu_kain_fritsch` with a cell whose `config_len_disp / meshDensity**0.25` is below 240 km (margin `1e-6`) | Its references run 240 km. The closure time `dx / wind` is cut to 1800-3600 s (`module_cu_kfeta.F:1319-1322`): there it leaves 3600 s only in winds above 66.7 m/s, at 120 km already above 33 m/s; where `dx / wind` is shorter than the time used, the feedback ends early (`:2247`) | `unit_namelist`, `err_fine_dx_RGCPKF_120000` |
 | `rublten_Edge`, `rucuten_Edge` on a limited-area mesh | No limited-area reference writes them. An outer edge averages a cell with a missing one (`mpas_atmphys_todynamics.F:534-550`), and the boundary code replaces the tendencies they enter, so the other comparisons cannot show an error in them | `err_write_fields_lbc_pbl_edge`, `err_write_fields_lbc_cu_edge` |
-| `config_apply_lbcs = true` with a `meshDensity` other than 1 and `config_h_ScaleWithMesh = false` (FP32 refused it before, with another message) | The limited-area references are cut from a quasi-uniform mesh, `meshDensity` 1 | `unit_dycore`, `err_varres_unscaled_lbcs`, `err_fp32_mesh_density_lbc` |
+| `config_apply_lbcs = true` with a `meshDensity` other than 1 and `config_h_ScaleWithMesh = false` (1.2.1 refused it too, with other messages: a physics suite is accepted only with RG's dynamics options, which have `true`, and boundaries only with a physics suite) | The limited-area references are cut from a quasi-uniform mesh, `meshDensity` 1 | `unit_dycore`, `err_varres_unscaled_lbcs`, `err_fp32_mesh_density_lbc` |
 | On several ranks: `exch_h` with MYNN, `taod5502d` / `taod5503d` with `mp_thompson_aerosols`, `rre_*` with `config_microp_re`, `m_hybi` and `m_ps` with the CAM radiation | No reference on several ranks writes them, and these schemes give them other values than their default | `mpi_err_write_fields_one_rank` |
 
 ## 1.2.1 release

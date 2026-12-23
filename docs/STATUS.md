@@ -509,8 +509,8 @@ and used on another quasi-uniform mesh. See [additional gaps](VERIFICATION.md#kn
 With the Intel `libmvec` preload, `ctest -LE long` selects the short suite and `ctest -L long` the long suite.
 See [historical CPU runs](VERIFICATION.md#cpu) and [1.2 results](VERIFICATION.md#cpu-for-the-120-release).
 
-1.2.2: TODO(1.2.2): the full CPU workflow at the release commit. It adds refusals to 1.2.1 and changes no device code; no GPU test
-was repeated. See [1.2.2 results](VERIFICATION.md#122-release).
+1.2.2: it adds refusals to 1.2.1 and changes no device code; no GPU test was repeated. The release commit's own
+full CPU workflow is linked in the release notes. See [1.2.2 results](VERIFICATION.md#122-release).
 
 1.2.1: the full CPU workflow passed at `7b658117` (7,175/7,175 CPU tests). On an A100, its selected
 GPU tests passed at the same commit (1,640 FP64, 429 FP32); the full GPU suite was not repeated. See [1.2.1 results](VERIFICATION.md#121-release).
