@@ -126,7 +126,7 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   `convection_permitting` on RGCPOFF's package. The CPU build matches `mpas842-dbl-rgos{a,b,c}-001` and
   `rgcpos{a,b,c}-001` (FP64) and the FP32 build `mpas842-sgl-rgos{a,b,c}-001` and `rgcpos{a,b,c}-001` at steps 0
   through 10, in the 24 h forecast and in the restart run from 12:00. Only one switch alone or RGOFF's whole set is
-  accepted; two to five switches together, a single switch on several ranks and `config_ysu_pblmix = true` with
+  accepted; two to five of RGOFF's six switches together (two to four of RGCPOFF's five), a single switch on several ranks and `config_ysu_pblmix = true` with
   lateral boundaries are refused. The GPU twins passed on an A100.
 - **RGTHA (aerosol-aware Thompson).** RG's mesh with MPAS's generated default namelist and streams and
   `config_microp_scheme = 'mp_thompson_aerosols'`: MPAS's Thompson scheme with its aerosol-aware paths (droplet

@@ -49,8 +49,8 @@ built with `PRECISION=single`.
   the device code is 1.2.1's.
 - **1.2.1.** The full CPU workflow passed at `7b658117`
   ([7,175 CPU tests](docs/VERIFICATION.md#cpu-for-the-121-release): 3,388 short and 3,787 long).
-  On an A100, the GPU tests of the new cases and of the changed MYNN and YSU device code passed (1,640 FP64, 429 FP32);
-  the full GPU suite was not repeated ([CUDA for 1.2.1](docs/VERIFICATION.md#cuda-for-the-121-release)).
+  On an A100, the GPU tests of the new cases, of MYNN's cases and, for YSU, of RG and the new cases passed (1,640 FP64, 429 FP32);
+  YSU's other cases and the rest of the GPU suite were not repeated ([CUDA for 1.2.1](docs/VERIFICATION.md#cuda-for-the-121-release)).
   The items below are 1.2.0's.
 - **CPU.** At `0f8ff008`, all [5,661 CPU tests](docs/VERIFICATION.md#cpu-for-the-120-release) passed (3,203 short and 2,458 long).
   FP64 cases are listed [below](#what-is-ported). [FP32 comparisons](docs/VERIFICATION.md#fp32) include

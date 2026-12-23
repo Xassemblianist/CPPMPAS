@@ -41,7 +41,10 @@ are host code: `check_physics_on_mesh`, `check_mesh_density_supported`, `check_f
 | TODO(1.2.2) | Selected cases: the unit, namelist, refusal and initial-state tests, and the runs with Kain-Fritsch, lateral boundaries or several ranks closest to the refusals | TODO(1.2.2) |
 | TODO(1.2.2) | Full CPU workflow | TODO(1.2.2) |
 
-**CUDA.** TODO(1.2.2): the nvcc 12.4 build and the comparison of its device code with 1.2.1's. No GPU test ran on 1.2.2; [1.2.1's results](#cuda-for-the-121-release) stand for the device code.
+**CUDA.** `cppmpas_gpu` and `cppmpas_fp32_gpu` of 1.2.1 and of `c2fae907` were compiled with nvcc 12.4.131 (g++ 13.3, `sm_75`)
+and their machine code compared with `cuobjdump -sass`: 579 (FP64) and 589 (FP32) device functions, every line the same except
+the numbers nvcc puts into internal function names at each compilation. The MPI GPU programs were not compiled. No GPU test ran
+on 1.2.2; [1.2.1's results](#cuda-for-the-121-release) stand for the device code.
 
 | CPU mutants | Result |
 | --- | --- |
@@ -118,7 +121,9 @@ the test files. No test failed and no bit differed.
   GPU mutant 78, whose harness requires it to pass on the unmutated source before and after the mutants; it did.
 - **After the session** two host loops were rewritten so that CUDA 12 compiles them (above); no GPU test ran after that.
 - **Not repeated at `7b658117`:** the rest of the full GPU suite (the idealized cases, the other schemes, the delayed-launch
-  sweep, the column-budget runs and the large meshes), and any run on `sm_120`. Their last results are
+  sweep, the column-budget runs and the large meshes), and any run on `sm_120`. Of YSU's cases,
+  whose device code changed, RGOFF, RG24, RGR, RG120, RGV48, RGL, RGP2, RGP4 and the single changes of `mesoscale_reference`
+  were not repeated; RG and the new cases were, among them RGOSYSU, which runs the changed top-down mixing. The last results are
   [1.2.0's](#cuda-for-the-120-release), at `4bcb73ab` and, on `sm_120`, `eeab4b21`.
 
 ### Mutation tests for the 1.2.1 release
@@ -154,17 +159,18 @@ Both precisions unless a row says otherwise.
 | Refused | Why | Tests |
 | --- | --- | --- |
 | RGOV's set or a part at a `config_dt` other than 720, or on a variable-resolution mesh | The 42 RGOV, RGCPOV, RGCD* and RGCPCD* namelists run x1.10242 at 720 s; the alarms ring at other steps at another time step | `unit_namelist` |
-| A part of RGOV's set (RGCD*), RGOFF's set (RGOS*) or RGSST's set (RGSU*) on several ranks; two parts of RGOV's set, or two to five of RGOFF's switches, together; a part with another override set | No reference runs them | `unit_namelist`, `mpi_err_rgcdcu`, `mpi_err_rgcpcdpbl` |
+| A part of RGOV's set (RGCD*), RGOFF's set (RGOS*) or RGSST's set (RGSU*) on several ranks; two parts of RGOV's set, two to five of RGOFF's six switches or two to four of RGCPOFF's five, together; a part with another override set | No reference runs them | `unit_namelist`, `mpi_err_rgcdcu`, `mpi_err_rgcpcdpbl` |
 | RGCDBK, RGCPCDBK (the bucket alarm with the Registry sizes) | No bucket fills in their runs, so the alarm is not verified | `err_rgcdbk`, `err_rgcpcdbk` |
 | `config_ysu_pblmix = true` with lateral boundaries | No limited-area reference runs it | `err_lbc_ysu_pblmix` |
 | YSU's top-down mixing with the PBL top below the first level or a cloud at the level below the model top (a run-time error) | MPAS reads `za(i,0)` (`bl_ysu.F90:765`) or level kte+1 (`:851-852`) | `hardening_ysutop` (GPU: `gpu_hardening_ysutop`) |
 | New Tiedtke with a lowest layer of 300 m or more; Kain-Fritsch with 250 m or more; YSU with interface `nVertLevels-2` at most 500 m above the ground | MPAS leaves `itopde` undefined, reads `Z0(0)`, or searches past the column | `unit_physics_levels`, `err_ntiedtke_bottom_layer`, `err_ysu_low_top` |
-| A scheduled output stream whose fields all belong to inactive packages, or which lists a field the diagnostics query | MPAS keeps such a stream's alarm and its diagnostics answer to it; no port | `unit_inputs` |
+| A scheduled output stream whose own `packages` are all inactive, if it is `diagnostics` or `restart` or lists an active field that MPAS's diagnostics query | MPAS keeps such a stream's alarm and its diagnostics answer to it; no port | `unit_inputs` |
 | A namelist, partition, streams file, `sounding_locations.txt` or table directory that differs between ranks | MPAS reads on rank 0 and broadcasts | `unit_inputs`, `mpi_err_namelist_rank_local` |
 | CAM ozone pressures out of order | MPAS's multi-column search differs from the per-column port there | `unit_physics_levels` |
 | A fractional second in an `lbc_in` `xtime` | MPAS uses the fraction; the port does not | `unit_inputs` |
 | Interval forms MPAS stops on or reads otherwise: an empty part (`'10:00:'`), more than one `_`, a `-` in the day part, a part above 9 digits | MPAS aborts or reads them as months or years | `unit_inputs` |
-| `NoahmpTable.TBL` and `OZONE_*.TBL` values that are NaN, infinite, overflow, or contain `\v` / `\f`; in `NoahmpTable.TBL` doubled quotes, a quoted value of a REAL key, a second group, an INTEGER overflow, a null element no assignment sets | gfortran stops or reads them otherwise | `unit_inputs`, `unit_fp32_inputs` |
+| An output `filename_template` that is absolute or names no file; a `$` token where one file is read; XML character references above 2^31 - 1 | The files are written in the output directory; the others have no port | `unit_inputs` |
+| `NoahmpTable.TBL` and `OZONE_*.TBL` values that are NaN, infinite, overflow, or contain `\v` / `\f`; in `NoahmpTable.TBL` doubled quotes, a quoted value of a REAL or INTEGER key, a real value of an INTEGER key, a subscripted name, a second group of the same name, an INTEGER overflow, a null element no assignment sets | gfortran stops or reads them otherwise | `unit_inputs`, `unit_fp32_inputs` |
 | FP32: the FP64 RRTMG LW or SW table image | MPAS single builds its tables in single precision | `err_fp32_rrtmg_r8_as_r4`, `err_fp32_rrtmg_sw_r8_as_r4` |
 | FP32: a spherical cell with 4 edges (5 to 7 accepted) | No reference has one | `err_fp32_nedges_4` |
 | FP32 on one rank, and the GPU build with `convection_permitting`: a restart with `mp_thompson_aerosols` whose checkpoint `nwfa2d` over MPAS's aerosol profile lies outside 1/2 .. 2 (a GOCART cold start's checkpoint) | The cold start is refused there, and MPAS skips the aerosol init on a restart (`mpas_atmphys_init_microphysics.F:140-142`) | `err_fp32_gocart_restart`, `unit_inputs`; GPU: `gpu_err_RGCPTHAG_restart` |

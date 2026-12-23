@@ -27,11 +27,18 @@ unverified.
 
 - **Verified on the CPU.** TODO(1.2.2): the full CPU workflow at the release commit, its runs and its count.
   [Verification of 1.2.2](docs/VERIFICATION.md#122-release)
-- **CUDA.** TODO(1.2.2): the nvcc 12.4 build and the comparison of its device code with 1.2.1's. No GPU test was repeated; [1.2.1's GPU results](docs/VERIFICATION.md#cuda-for-the-121-release) stand for
-  the device code.
+- **CUDA.** The device code is 1.2.1's: compiled with nvcc 12.4 for `sm_75`, the one-rank FP64 and FP32 GPU programs of
+  1.2.1 and 1.2.2 hold the same machine instructions. No GPU test was repeated;
+  [1.2.1's GPU results](docs/VERIFICATION.md#cuda-for-the-121-release) stand for the device code.
 - **Mutation tests.** CPU mutants 1551-1555, one or two for each refusal: TODO(1.2.2): results.
 - **Known gap named.** Thompson's collection-efficiency tables can be read out of bounds, as in MPAS
   ([known gaps](docs/VERIFICATION.md#known-gaps)).
+- **1.2.1's entry corrected.** The entry below, the verification page, the status page and the README said some things about
+  1.2.1 wrongly or too broadly; 1.2.1's code is as it was. Corrected: which GPU tests were repeated after YSU's
+  change (not all of YSU's cases), which output streams and table values 1.2.1 refuses, RGCPOFF's five switches (all five
+  together are accepted), RGOV's whole set at another `config_dt` or on a variable-resolution mesh (newly refused in 1.2.1, not
+  still), the inputs of `nanpoints_mynn` (finite values and NaN, no signed zeros), and that the new cases are verified on
+  x1.10242 only but accepted on other quasi-uniform meshes too.
 - **A push to `main`** now starts a check of selected tests, named so. The full suite has more jobs than GitHub takes in one
   run, so the run a push started before could not begin its tests and showed as failed. The full suite of a release runs in
   parts ([CONTRIBUTING.md](CONTRIBUTING.md#maintainer-ci)).
@@ -43,16 +50,21 @@ Release commit: the one tagged `v1.2.1`. 1.2.1 adds to 1.2.0 (`475d0ff9`, archiv
 [10.5281/zenodo.25444421](https://doi.org/10.5281/zenodo.25444421)) the parts of three option sets, each verified
 alone on one rank, stricter input reading and a few review fixes. [Verification of 1.2.1](docs/VERIFICATION.md#121-release)
 
-Limits, before the features: the new cases run on one rank and on x1.10242 only. The full GPU suite was not repeated for
+Limits, before the features: the new cases are verified on one rank and on x1.10242 only, and accepted on one rank
+only. The full GPU suite was not repeated for
 1.2.1: one A100 session ran the new cases and the tests of the device code that changed.
 
 - **CPU.** The full CPU workflow passed at `7b658117`: 7,175/7,175 CPU tests (3,388 short,
   3,787 long; runs 50884599422, 50884626168, 50884652136). After it, two host loops were rewritten
-  for CUDA 12's nvcc (no change in behaviour); the other commits change only tests and documents. The
-  release commit's own full CPU workflow is linked in the release notes.
-- **CUDA.** On a Colab A100 (`sm_80`) at `7b658117`, 1,640 FP64 and 429 FP32 GPU tests passed, none failed: the new cases
-  and every test of MYNN's (`src/physics/bl_mynn.hpp`) and YSU's (`src/physics/bl_ysu.hpp`) changed device code but one, which
-  passed separately. 22 GPU mutants were killed. [CUDA for 1.2.1](docs/VERIFICATION.md#cuda-for-the-121-release)
+  for CUDA 12's nvcc (no change in behaviour); the other commits change only tests, version metadata and
+  documents. The release commit's own full CPU workflow is linked in the release notes.
+- **CUDA.** On a Colab A100 (`sm_80`) at `7b658117`, 1,640 FP64 and 429 FP32 GPU tests passed, none failed: the new cases,
+  the refusals, RGSST's streams, the MYNN sets (RGMY*) and `convection_permitting` cases (RGCP*) for MYNN's changed device
+  code (`src/physics/bl_mynn.hpp`), and for YSU's (`src/physics/bl_ysu.hpp`) RG and the new cases, among them RGOSYSU, which
+  runs the changed top-down mixing. One RG test was left out of the batches and passed separately. **Not repeated on a GPU
+  after YSU's change:** its other cases (RGOFF, RG24, RGR, RG120, RGV48, RGL, RGP2, RGP4 and the single changes of
+  `mesoscale_reference`), the delayed-launch and column-budget runs, and `sm_120`. The change replaces two clamps by error
+  stops; the finite path is the same code. 22 GPU mutants were killed. [CUDA for 1.2.1](docs/VERIFICATION.md#cuda-for-the-121-release)
 - **RGOV's physics cadences one part at a time.** New references RGCD* / RGCPCD* (both suites, FP64 and FP32; the
   Intel and AMD runs of each of the 16 archives identical by refcompare) verify five parts of RGOV's set alone at
   RGOV's values: the LW interval `01:00:00` (RGCDLW), both radiation intervals (RGCDRAD),
@@ -62,14 +74,16 @@ Limits, before the features: the new cases run on one rank and on x1.10242 only.
   accepted only at RGOV's own values (in 1.2.0 any value of the five intervals was accepted when all five changed).
   Still refused: the SW interval alone (MPAS 8.4.2 itself stops at the first LW step without an SW step), the bucket
   alarm with the Registry bucket sizes (RGCDBK, RGCPCDBK: no bucket fills in their runs, so they do not verify the
-  alarm), two parts together, the parts on several ranks, and RGOV's set or a part at another `config_dt` or on a
-  variable-resolution mesh.
+  alarm), two parts together, the parts on several ranks, and a part at another `config_dt` or on a
+  variable-resolution mesh. Newly refused: RGOV's whole set at another `config_dt` or on a variable-resolution mesh (1.2.0
+  accepted both).
 - **RGOFF's switches one at a time.** New references RGOS* / RGCPOS* (both suites, FP64 and FP32; the 12 Intel / AMD
   pairs identical by refcompare) verify each of RGOFF's switches alone, the others at the suite's schemes and
   Registry defaults: the convection off, the gravity-wave drag off, the cloud fraction off (`cld_incidence`),
   `config_sfc_albedo = false`, `config_sfc_snowalbedo = false` and (with `mesoscale_reference`)
   `config_ysu_pblmix = true`: 11 configurations, each with its 24 h forecast and its restart run from 12:00. These are
-  accepted on one rank. Two to five of the switches together and a single switch on several ranks stay refused.
+  accepted on one rank. Two to five of RGOFF's six switches together (with `convection_permitting`, two to four of RGCPOFF's
+  five) and a single switch on several ranks stay refused.
 - **RGSST's surface updates one or two at a time.** New references RGSU* / RGCPSU* (both suites, FP64 and FP32)
   verify any one or two of `config_sst_update`, `config_sstdiurn_update` and `config_deepsoiltemp_update` with the
   others false: RGSUS, RGSUD, RGSUT, RGSUSD, RGSUST, RGSUDT and their `convection_permitting` twins, 12
@@ -86,12 +100,14 @@ Limits, before the features: the new cases run on one rank and on x1.10242 only.
     blanks of character namelist values; MPAS's filename templates (`mpas_expand_string`), absolute input file
     names and XML entities in stream attributes; blanks and `+` in time-interval parts; trailing blanks of stream
     package names. The physics intervals use the streams' interval reader.
-  - Refused: a scheduled output stream whose fields all belong to inactive packages, or one listing a field the
-    diagnostics query; inputs that differ between ranks (namelist, partition, streams, sounding locations, table
+  - Refused: a scheduled output stream whose own `packages` are all inactive, if it is `diagnostics` or `restart` or lists
+    an active field that MPAS's diagnostics query; an output `filename_template` that is absolute or names no file, and a
+    `$` token where one file is read; XML character references above 2^31 - 1; inputs that differ between ranks (namelist, partition, streams, sounding locations, table
     directories), with the namelist compared before any file is read; CAM ozone pressures out of order; a
     fractional second in an `lbc_in` `xtime`; an interval such as `'10:00:'`, more than one `_`, a `-` in the day
-    part or a part above 9 digits; in `NoahmpTable.TBL` NaN, infinite or overflowing values, `\v` / `\f`, doubled
-    quotes, a quoted value for a REAL key, a second group and INTEGER overflow; an FP32 build given the FP64 RRTMG
+    part or a part above 9 digits; in `OZONE_*.TBL` and `NoahmpTable.TBL` NaN, infinite or overflowing values and `\v` /
+    `\f`; in `NoahmpTable.TBL` also doubled quotes, a quoted value for a REAL or INTEGER key, a real value for an INTEGER key,
+    INTEGER overflow, subscripted names and a second group of the same name; an FP32 build given the FP64 RRTMG
     LW or SW table images.
   - Column heights where MPAS reads outside its arrays: New Tiedtke with a lowest layer of 300 m or more,
     Kain-Fritsch with one of 250 m or more, YSU with interface `nVertLevels-2` at most 500 m above the ground.
@@ -113,8 +129,8 @@ Limits, before the features: the new cases run on one rank and on x1.10242 only.
   reference objects): the packed and the scalar copies of the diffusion bounds, the interior `a(k)` terms as `Q - P`,
   `MIN(sqw2, qsat)`, the cloud PDF's `sgm` clamps, `DMP_mf`'s `maxwidth` clamps, `mym_length`'s mass-flux `MAX`, the
   NaN-skipping `MAXVAL`, and the product and sum chains of `tridiag2` and `thl`'s `d(1)`. Finite results are
-  unchanged. `nanpoints_mynn` compares MPAS's own routines (from the reference objects) with the port on NaN and
-  signed-zero inputs, 3,477 output lines in each of FP64 and FP32 (`mynn_column`, `fp32_mynn_column`).
+  unchanged. `nanpoints_mynn` compares MPAS's own routines (from the reference objects) with the port on finite and signed NaN
+  inputs, 3,477 output lines in each of FP64 and FP32 (`mynn_column`, `fp32_mynn_column`).
 - **MPI.** The MPI executables write a rank's `ERROR` line in one write, so another rank's log lines can no longer
   split it (seen in `mpi_err_streams_dycore`).
 - **Tests.** The Thompson column harness forces 0.005 kg/kg of cloud water (0.08 put the drop diameter outside
