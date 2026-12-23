@@ -491,6 +491,9 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
 Examples of accepted configurations without exact comparisons include changes tested on one mesh
 and used on another quasi-uniform mesh. See [additional gaps](VERIFICATION.md#known-gaps).
 
+- **Vertical levels.** A physics suite requires 55 levels and Kessler 40, the counts of their references
+  ([since 1.2.2](VERIFICATION.md#refusals-added-in-122); the FP32 build before). The dynamics without physics takes any count from 4;
+  its references have 26 (JW) and 70 (MW).
 - **Mesh restrictions.** Microphysics off requires 10,242 cells and 55 levels. The references use x1.10242.
   On variable-resolution
   meshes (`meshDensity` other than 1), `check_physics_on_mesh` excludes `convection_permitting`,
@@ -499,7 +502,7 @@ and used on another quasi-uniform mesh. See [additional gaps](VERIFICATION.md#kn
   New Tiedtke and the other schemes. Kain–Fritsch needs cells of 240 km or more on every mesh
   ([since 1.2.2](VERIFICATION.md#refusals-added-in-122)). The vertical mesh check excludes a level at
   or above 50 km, the top of MPAS's `epssm` transition (mpas_atm_core.F:1352-1381; JW's 45 km top runs the transition
-  itself, every other reference's top is at 30 km; atm_compute_damping_coefs). Several ranks and limited-area meshes keep their own restrictions.
+  itself, every physics reference's top is at 30 km; atm_compute_damping_coefs). Several ranks and limited-area meshes keep their own restrictions.
 - **Clock options.** Start and stop times, `config_run_duration`, `config_dt` and `config_len_disp`
   can vary beyond the tested settings, subject to [calendar checks](VERIFICATION.md#the-year-end)
   and mesh limits.

@@ -8,11 +8,12 @@ source tree builds `cppmpas` for the CPU with optional OpenMP, `cppmpas_mpi` for
 executables: `cppmpas_fp32` for the CPU, `cppmpas_fp32_gpu` for one GPU and, since 1.2, `cppmpas_fp32_mpi` and
 `cppmpas_fp32_mpi_gpu` for several ranks. The GPU backend is CUDA.
 
-This page describes the [1.2.2 release](CHANGELOG.md). It refuses a few settings that 1.2.1 accepted although no MPAS run
-covers them, and changes no numerical code. 1.2.1 added to 1.2.0 the parts of three option sets, each
-compared alone on one rank (RGOV's physics intervals and buckets, RGOFF's scheme and surface switches, RGSST's
-surface updates), stricter input reading and review fixes. 1.2.0 added FP32 comparisons on two and four MPI ranks
-and on a variable-resolution mesh, year-end cases and additional input checks.
+This page describes the [1.2.2 release](CHANGELOG.md). It refuses a few settings that 1.2.1 accepted although no MPAS
+run covers them, above all physics with a number of vertical levels other than 55 (Kessler: 40), and changes no
+numerical code. 1.2.1 added to 1.2.0 the parts of three option sets, each compared alone on one rank (RGOV's physics
+intervals and buckets, RGOFF's scheme and surface switches, RGSST's surface updates), stricter input reading and
+review fixes. 1.2.0 added FP32 comparisons on two and four MPI ranks and on a variable-resolution mesh, year-end cases
+and additional input checks.
 
 `cppmpas run` reads MPAS initial-condition or restart NetCDF files, `namelist.atmosphere`, and `streams.atmosphere`.
 It also reads lateral-boundary and surface-update files for the configurations that use them. It accepts CDF-1,
@@ -66,6 +67,9 @@ built with `PRECISION=single`.
 ## Limits
 
 - **Mesh size.** See [mesh sizes in the suite](docs/VERIFICATION.md#known-gaps).
+- **Vertical levels.** 55 with a physics suite and 40 with Kessler, the counts of the references; others are refused
+  ([since 1.2.2](docs/VERIFICATION.md#refusals-added-in-122)). The dynamics without physics is free (compared at 26 and 70). The height of
+  the model top is refused only from 50 km; every physics reference has it at 30 km.
 - **Ranks.** Use one rank without `--partition`, or two or four with a partition. Variable resolution requires one rank.
 - **GPUs.** One GPU. No run has used several GPUs. HIP is not supported.
 - **Combinations.** The [case catalog](docs/STATUS.md) describes individual changes and option sets.
