@@ -1325,6 +1325,15 @@ void check_physics_on_mesh(const PhysicsConfig& c, bool variable_resolution, rea
   if (c.config_pbl_scheme == "bl_mynn" && min_dx < 12000.0 * (1.0 + 1.e-6))
     no("config_pbl_scheme = 'bl_mynn' with a cell whose dx (config_len_disp / meshDensity**0.25) is below 12 km (the "
        "scale-aware mass flux's dxsa, BS:5130)");
+  // Kain-Fritsch's dx enters its trigger's vertical velocity and its mass (module_cu_kfeta.F:753, 834, 1660) without a
+  // threshold, but not its closure time: TIMEC = DX / VCONV is cut to 1800 .. 3600 s (KF:1319-1322; VCONV the mean wind of
+  // the LCL and of the level near half the surface pressure), and where DX / VCONV is shorter than TIMEC the feedback lasts
+  // only that long (KF:2247). Its references (RGKF, RGCPKF and the others: 240 km) leave the 3600 s only above 66.7 m/s;
+  // at 120 km 33 m/s are enough, at 48 km 13 m/s: values of TIMEC and a branch no run took. So nothing finer than 240 km
+  // (a dx within rounding of it is 240 km)
+  if (c.config_convection_scheme == "cu_kain_fritsch" && min_dx < 240000.0 * (1.0 - 1.e-6))
+    no("config_convection_scheme = 'cu_kain_fritsch' with a cell whose dx (config_len_disp / meshDensity**0.25) is "
+       "below 240 km (the closure time dx / wind, module_cu_kfeta.F:1319-1322)");
 }
 
 // The configurations the year-end references run (cppmpas-data ci/rgye, ci/rgsstye: RG's package from 2024-12-30

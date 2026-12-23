@@ -11,6 +11,9 @@
 #   failure: nothing in a run depends on a cache entry (the repository's cache is 10 GB, the releases more).
 # - summary: every selected test must pass; the GPU tests must be skipped (this is a CPU build) and are counted
 #   as skipped, never as passed (ci/summary.py).
+# A push to main starts the "main check" instead: the build and the unit, namelist and refusal tests (CASES below). It is
+# not the full suite and its run, jobs and summary say so. The full suite is larger than the 256 jobs GitHub takes in one
+# matrix: tools/ci/ci_submit.sh runs it in parts, before a release is pushed.
 # Start: gh workflow run cpu_suite.yml --ref <branch holding this file> -f ref=<branch or commit> -f labels=all
 # A commit that is not on GitHub: tools/ci/ci_submit.sh (inputs bundle, bundle_sha256, tag; ci/fetch_bundle.sh). The
 # bundle is needed only by the build job, which hands the source tree to the other jobs as the artifact "src".
@@ -27,7 +30,7 @@
 # cache_salt (tools/ci/ci_submit.sh --cache-salt): appended to every cache key, so that nothing restores (the proof
 # that a run does not need the cache); its entries are deleted afterwards (gh cache delete).
 name: cpu_suite
-run-name: ${{ inputs.tag || format('cpu_suite {0} {1}', inputs.labels || 'all', inputs.ref || github.sha) }}
+run-name: ${{ github.event_name == 'push' && format('main check (selected tests, not the full suite) {0}', github.sha) || inputs.tag || format('cpu_suite {0} {1}', inputs.labels || 'all', inputs.ref || github.sha) }}
 on:
   workflow_dispatch:
     inputs:
@@ -56,7 +59,8 @@ concurrency:
 env:
   REF: ${{ inputs.ref || github.sha }}
   LABELS: ${{ inputs.labels || 'all' }}
-  CASES: ${{ inputs.cases || '' }}
+  # a push: the main check's tests, never all of them
+  CASES: ${{ github.event_name == 'push' && '^unit_|^namelist_|^err_' || inputs.cases || '' }}
   # Xassemblianist/cppmpas-data at the commit whose ci/mvec_intel built the references' preload
   MVEC_REPO: Xassemblianist/cppmpas-data
   MVEC_COMMIT: 6065fe34c6cc846f2153a314dc28ffcb425192d8
@@ -64,7 +68,8 @@ env:
   SALT: ${{ inputs.cache_salt && format('-{0}', inputs.cache_salt) || '' }}
 jobs:
   build:
-    # a push runs the suite only on main
+    # a push runs only on main. A dispatched run's job must be named "build" (tools/ci/ci_submit.sh reads it)
+    name: "${{ github.event_name == 'push' && 'main check: build' || 'build' }}"
     if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 75
@@ -170,7 +175,7 @@ jobs:
       # (fewer when other jobs of the project run: input max_parallel)
       max-parallel: ${{ fromJSON(inputs.max_parallel || '20') > 20 && 20 || fromJSON(inputs.max_parallel || '20') }}
       matrix: ${{ fromJSON(needs.build.outputs.matrix) }}
-    name: test ${{ matrix.name }}
+    name: "${{ github.event_name == 'push' && 'main check:' || 'test' }} ${{ matrix.name }}"
     steps:
       - name: disk
         run: |
@@ -306,6 +311,7 @@ jobs:
         with: {name: "logs-${{ matrix.name }}", path: "${{ env.BASE }}/out/", retention-days: 30}
 
   summary:
+    name: "${{ github.event_name == 'push' && 'main check: summary (selected tests, not the full suite)' || 'summary' }}"
     needs: [build, test]
     if: always() && needs.build.result != 'skipped'
     runs-on: ubuntu-24.04
@@ -321,6 +327,9 @@ jobs:
         env: {RB: "${{ needs.build.result }}", RT: "${{ needs.test.result }}",
               COMMIT: "${{ needs.build.outputs.commit }}"}
         run: |
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            printf '%s\n\n' "**Main check: only the tests matching \`$CASES\`, not the full suite.** The full suite of a release runs through tools/ci/ci_submit.sh; its runs are linked in the release notes." >> "$GITHUB_STEP_SUMMARY"
+          fi
           mkdir -p src && zstd -dc src.tar.zst | tar -xf - -C src ./ci
           for d in results/logs-*; do [ -d "$d" ] && mv "$d" "results/${d#results/logs-}"; done
           set +e

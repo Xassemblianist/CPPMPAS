@@ -598,6 +598,12 @@ add_test(NAME mpi_err_year_end_p4 COMMAND ${CMAKE_COMMAND} -E env ${MPI_ENV} ${P
   "rm -rf '${W}/mpi_err_year_end_p4' && mkdir -p '${W}/mpi_err_year_end_p4/out' && ${Python3_EXECUTABLE} -I '${T}/fp32_edit_init.py' '${MPI_REF_RGP4}/init/x1.10242.init.nc' '${W}/mpi_err_year_end_p4/init.nc' text xtime 2026-12-30_00:00:00 && sed 's/2026-10-12_00:00:00/2026-12-30_00:00:00/' '${CMAKE_SOURCE_DIR}/tests/namelists/RGCAM/steps/namelist.atmosphere' > '${W}/mpi_err_year_end_p4/namelist.atmosphere' && grep -q 2026-12-30 '${W}/mpi_err_year_end_p4/namelist.atmosphere' && ${MPIRUN} 4 '${MPI_EXE}' run '${W}/mpi_err_year_end_p4/init.nc' '${W}/mpi_err_year_end_p4/out' --namelist '${W}/mpi_err_year_end_p4/namelist.atmosphere' ${MPI_RG_ARGS} --steps 1 --every 0 --partition '${MPI_REF_RGP4}/package/x1.10242.graph.info.part.4' || exit 1")
 set_tests_properties(mpi_err_year_end_p4 PROPERTIES LABELS mpi PROCESSORS 4 FIXTURES_REQUIRED work_dir)
 
+# an output field that no reference on several ranks writes with the run's schemes: CAM's m_ps with RGCAMP4's set-up
+add_test(NAME mpi_err_write_fields_one_rank COMMAND ${CMAKE_COMMAND} -E env ${MPI_ENV} ${PY} ${T}/expect_error.py
+  "variable 'm_ps' on 4 ranks: no reference on several ranks writes it with this run's schemes" sh -c
+  "rm -rf '${W}/mpi_err_one_rank' && mkdir -p '${W}/mpi_err_one_rank' && ${MPIRUN} 4 '${MPI_EXE}' run '${MPI_REF_RGP4}/init/x1.10242.init.nc' '${W}/mpi_err_one_rank' --namelist '${CMAKE_SOURCE_DIR}/tests/namelists/RGCAM/steps/namelist.atmosphere' ${MPI_RG_ARGS} --steps 0 --every 0 --write-at 0 --write-fields u,m_ps --partition '${MPI_REF_RGP4}/package/x1.10242.graph.info.part.4' || exit 1")
+set_tests_properties(mpi_err_write_fields_one_rank PROPERTIES LABELS mpi PROCESSORS 4 FIXTURES_REQUIRED work_dir)
+
 # a config_block_decomp_file_prefix with a directory and a run on a rank count other than 2 and 4: refused at the
 # start (no reference uses either)
 add_test(NAME mpi_err_partition_dir COMMAND ${CMAKE_COMMAND} -E env ${MPI_ENV} ${PY} ${T}/expect_error.py

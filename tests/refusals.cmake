@@ -32,6 +32,9 @@ cppmpas_refusal(varres_scaled_no_physics
   "${EDIT_INIT_S} '${INIT_MW}' \"$d/init.nc\" density && ${EDIT_NML_RS} '${REF_MW}/steps/namelist.atmosphere' \"$d/nml\" nhyd_model config_h_ScaleWithMesh true && ${EXPECT_S} \"config_h_ScaleWithMesh = true on a variable-resolution mesh (meshDensity other than 1) without a physics suite has no verified port\" '${EXE}' run \"$d/init.nc\" \"$d/out\" --namelist \"$d/nml\" --steps 1 --every 0")
 cppmpas_refusal(varres_scaled_lbcs
   "${EDIT_INIT_S} '${REF_RGL}/init/rgl.init.nc' \"$d/init.nc\" density && ${EXPECT_S} \"config_apply_lbcs = true with config_h_ScaleWithMesh on a variable-resolution mesh (meshDensity other than 1) has no verified port\" '${EXE}' run \"$d/init.nc\" \"$d/out\" --namelist '${REF_RGL}/steps/namelist.atmosphere' --lbc-streams '${REF_RGL}/steps/streams.atmosphere' --lbc-dir '${REF_RGL}/lbc' ${RG_ARGS} --steps 1")
+# the same limited-area run with config_h_ScaleWithMesh = false, accepted in FP64 without a comparison up to 1.2.1
+cppmpas_refusal(varres_unscaled_lbcs
+  "${EDIT_INIT_S} '${REF_RGL}/init/rgl.init.nc' \"$d/init.nc\" density && ${EDIT_NML_RS} '${REF_RGL}/steps/namelist.atmosphere' \"$d/nml\" nhyd_model config_h_ScaleWithMesh false && ${EXPECT_S} \"config_apply_lbcs = true with config_h_ScaleWithMesh = false on a variable-resolution mesh (meshDensity other than 1) has no verified port\" '${EXE}' run \"$d/init.nc\" \"$d/out\" --namelist \"$d/nml\" --lbc-streams '${REF_RGL}/steps/streams.atmosphere' --lbc-dir '${REF_RGL}/lbc' ${RG_ARGS} --steps 1")
 # RGL's steps with config_ysu_pblmix = true (YSU's top-down mixing, RGOSYSU: on one rank without boundaries only): no
 # limited-area run has it (tools/cppmpas.cpp check_lbc_options_supported)
 cppmpas_refusal(lbc_ysu_pblmix
@@ -81,6 +84,11 @@ cppmpas_refusal(write_fields_pv_budget
   "${EXPECT_S} \"variable 'dtheta_dt_mp': writing it makes MPAS run pv_diagnostics_compute's\" '${EXE}' run '${REF_RG}/init/x1.10242.init.nc' \"$d/out\" --namelist '${REF_RG}/steps/namelist.atmosphere' ${RG_ARGS} --steps 0 --every 0 --write-at 0 --write-fields u,dtheta_dt_mp")
 cppmpas_refusal(write_fields_tend_u_phys
   "${EXPECT_S} \"variable 'tend_u_phys': no reference writes it\" '${EXE}' run '${REF_RG}/init/x1.10242.init.nc' \"$d/out\" --namelist '${REF_RG}/steps/namelist.atmosphere' ${RG_ARGS} --steps 1 --every 1 --write-at 1 --write-fields u,tend_u_phys && entries=$(ls -A \"$d/out\") && test -z \"$entries\"")
+# the edge tendencies of the PBL and the convection on a limited-area mesh (RGL), accepted without a comparison up to 1.2.1
+cppmpas_refusal(write_fields_lbc_pbl_edge
+  "${EXPECT_S} \"variable 'rublten_Edge' on a limited-area mesh (no limited-area reference writes it)\" '${EXE}' run '${REF_RGL}/init/rgl.init.nc' \"$d/out\" --namelist '${REF_RGL}/steps/namelist.atmosphere' --lbc-streams '${REF_RGL}/steps/streams.atmosphere' --lbc-dir '${REF_RGL}/lbc' ${RG_ARGS} --steps 1 --every 1 --write-at 1 --write-fields u,rublten_Edge && entries=$(ls -A \"$d/out\") && test -z \"$entries\"")
+cppmpas_refusal(write_fields_lbc_cu_edge
+  "${EXPECT_S} \"variable 'rucuten_Edge' on a limited-area mesh (no limited-area reference writes it)\" '${EXE}' run '${REF_RGL}/init/rgl.init.nc' \"$d/out\" --namelist '${REF_RGL}/steps/namelist.atmosphere' --lbc-streams '${REF_RGL}/steps/streams.atmosphere' --lbc-dir '${REF_RGL}/lbc' ${RG_ARGS} --steps 1 --every 1 --write-at 1 --write-fields u,rucuten_Edge && entries=$(ls -A \"$d/out\") && test -z \"$entries\"")
 # a pool field with a dimension no written file has (RGNGW's LATS: ngw_input's lat, read from ugwp_limb_tau.nc by
 # ugwp_physics_init): refused before the run, not when its file is written (io/mpas_reader.hpp check_field_writable)
 cppmpas_refusal(write_fields_ngw_dims
@@ -167,6 +175,9 @@ foreach(spec "5000|config_sfclayer_scheme = 'sf_mynn' with a cell whose dx" "600
   cppmpas_refusal(fine_dx_${len}
     "${EDIT_NML_RS} '${REF_RGCP}/steps/namelist.atmosphere' \"$d/nml\" nhyd_model config_len_disp ${len}.0 && ${EXPECT_S} \"${msg}\" '${EXE}' run '${REF_RGCP}/init/x1.10242.init.nc' \"$d/out\" --namelist \"$d/nml\" ${RGCP_ARGS} --steps 1 --every 0")
 endforeach()
+# Kain-Fritsch (RGCPKF's namelist) at 120 km: its references have cells of 240 km (its closure time)
+cppmpas_refusal(fine_dx_RGCPKF_120000
+  "${EDIT_NML_RS} '${CMAKE_SOURCE_DIR}/tests/namelists/RGCPKF/steps/namelist.atmosphere' \"$d/nml\" nhyd_model config_len_disp 120000.0 && ${EXPECT_S} \"config_convection_scheme = 'cu_kain_fritsch' with a cell whose dx (config_len_disp / meshDensity**0.25) is below 240 km\" '${EXE}' run '${REF_RGCP}/init/x1.10242.init.nc' \"$d/out\" --namelist \"$d/nml\" ${RGCP_ARGS} --steps 1 --every 0")
 # Thompson's microphysics top below the model top: RGCP's init with its layers 1.6 times as thick (rdzw / 1.6, dzu
 # * 1.6: the 30 km top at 48 km for physics_init's mp_top_level, below the 50 km atm_compute_damping_coefs refuses)
 cppmpas_refusal(thompson_mp_top

@@ -642,6 +642,20 @@ void check_field_writable(MpasInput& in, const std::string& name) {
       if (!writer_handles_dim(in.mesh, d))
         throw Error("variable '" + name + "' has the dimension '" + d +
                     "', which CPPMPAS writes in no file: writing it has no verified port");
+  // the edge tendencies of the PBL and the convection on a limited-area mesh: tend_toEdges (TD:534-550) averages the two
+  // cells of an edge, at the outer edges the missing one (cell nCells + 1) included, and
+  // atm_bdy_adjust_dynamics_speczone_tend (TI:7902-7966) replaces the tendencies they go into, so the state of the
+  // limited-area runs does not show their values in the specified zone
+  if (name == "rublten_Edge" || name == "rucuten_Edge") {
+    const FArray<int>& mask = in.mesh.bdyMaskCell;
+    for (int i = 1; i <= in.mesh.nCells; ++i)
+      if (mask(i) != 0)
+        throw Error("variable '" + name + "' on a limited-area mesh (no limited-area reference writes it): writing it has "
+                    "no verified port");
+  }
+  if (in.pools.one_rank_output.count(name))
+    throw Error("variable '" + name + "' on " + std::to_string(par::size()) +
+                " ranks: no reference on several ranks writes it with this run's schemes: writing it has no verified port");
   // a field the pools hold (a port allocated it before the run, physics_register_pool_fields) outside MPAS's default
   // streams, which the stream runs compare variable by variable: written only when it is one of
   // kPoolFieldsOutsideDefaultStreams. The others (Noah-MP's output_noahmp, CAM's aerosols, the NGW indices, east /

@@ -567,6 +567,22 @@ int main(int argc, char** argv) {
     } catch (const Error& e) {
       expect(false, std::string("config_h_ScaleWithMesh with meshDensity = 1 refused: ") + e.what());
     }
+    // with lateral boundaries: refused with the mesh scaling and without it, with meshDensity = 1 neither
+    c.config_physics_suite = "mesoscale_reference";
+    c.config_apply_lbcs = true;
+    for (bool scale : {true, false}) {
+      c.config_h_ScaleWithMesh = scale;
+      expect(throws_with([&] { check_mesh_density_supported(c, m); },
+                         scale ? "config_apply_lbcs = true with config_h_ScaleWithMesh on a variable-resolution mesh"
+                               : "config_apply_lbcs = true with config_h_ScaleWithMesh = false on a variable-resolution mesh"),
+             std::string("refuses mesoscale_reference with boundaries on a variable-resolution mesh, config_h_ScaleWithMesh = ") +
+                 (scale ? "true" : "false"));
+      try {
+        check_mesh_density_supported(c, in.mesh);
+      } catch (const Error& e) {
+        expect(false, std::string("mesoscale_reference with boundaries and meshDensity = 1 refused: ") + e.what());
+      }
+    }
     State s0 = in.state;
     s0.u_init = FArray<real>();
     expect(throws_with([&] { check_dycore_supported(mw, in.mesh, s0); }, "without u_init"), "refuses a state without u_init");

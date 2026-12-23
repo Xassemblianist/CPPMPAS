@@ -30,6 +30,9 @@ struct ActivePackages {
 
 struct RegistryPools {
   ActivePackages packages;
+  // on several ranks: the fields outside MPAS's default streams that this run's schemes give other values than the default
+  // and that no reference on several ranks writes (physics_register_pool_fields, io/mpas_reader.cpp check_field_writable)
+  std::set<std::string> one_rank_output;
   // dimension lengths: the mesh's (set_mesh_dims), those read from the input file (nSoilLevels, nMonths) and those
   // defined from the namelist (nLags, nOznLevels, nAerLevels, cam_dim1; Registry.xml:37-47)
   std::map<std::string, int> dims;

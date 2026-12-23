@@ -5,9 +5,16 @@ type: software
 authors:
   - family-names: "Yılmaz"
     given-names: "Ömer Kaan"
-version: "1.2.1"
-date-released: "2026-12-23"
+version: "1.2.2"
+date-released: "2026-12-24"
 doi: 10.5281/zenodo.24886515
+identifiers:
+  - type: doi
+    value: 10.5281/zenodo.24886515
+    description: "All versions (concept DOI)"
+  - type: doi
+    value: 10.5281/zenodo.25554967
+    description: "Version 1.2.1"
 license: GPL-3.0-or-later
 repository-code: "https://github.com/Xassemblianist/CPPMPAS"
 keywords:

@@ -1,7 +1,7 @@
 # Run and verify the RG forecast
 
 RG is a two-hour real-data forecast on the global 240 km `x1.10242` mesh with the `mesoscale_reference` physics
-suite. This guide uses CPPMPAS 1.2.1, the CPU FP64 build and the published MPAS-Atmosphere v8.4.2 inputs and
+suite. This guide uses CPPMPAS 1.2.2, the CPU FP64 build and the published MPAS-Atmosphere v8.4.2 inputs and
 outputs. Sections at the end cover the GPU, several MPI ranks and the FP32 build.
 [RG reference release](https://github.com/Xassemblianist/cppmpas-data/releases/tag/mpas842-dbl-rg-004)
 

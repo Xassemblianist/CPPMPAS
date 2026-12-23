@@ -495,6 +495,10 @@ void check_mesh_density_supported(const DycoreConfig& c, const Mesh& m) {
     no("config_h_ScaleWithMesh = true on a variable-resolution mesh (meshDensity other than 1) without a physics suite");
   if (varres && c.config_h_ScaleWithMesh && c.config_apply_lbcs)
     no("config_apply_lbcs = true with config_h_ScaleWithMesh on a variable-resolution mesh (meshDensity other than 1)");
+  // nor has a limited-area run with a dx of its own in every cell and the scaling off (the limited-area references, RGL and
+  // its set, are cut from the quasi-uniform x1.40962)
+  if (varres && c.config_apply_lbcs && !c.config_h_ScaleWithMesh)
+    no("config_apply_lbcs = true with config_h_ScaleWithMesh = false on a variable-resolution mesh (meshDensity other than 1)");
 }
 
 void check_mesh_density_on_ranks(const Mesh& m) {

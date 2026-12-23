@@ -563,12 +563,11 @@ set_tests_properties(err_fp32_len_disp err_fp32_gocart err_fp32_restart_fp64 err
   err_fp32_rrtmg_r8_as_r4 err_fp32_rrtmg_sw_r8_as_r4 fp32_radiation_dump_RG PROPERTIES FIXTURES_REQUIRED inputs)
 # a variable-resolution limited-area run: RGL's init with one cell of meshDensity 0.5 and RGL's steps namelist
 # (mesoscale_reference, config_apply_lbcs = true): the relaxation zones with meshScalingRegional* other than 1. With
-# config_h_ScaleWithMesh = false: with it true (MPAS's default, RGL's namelist) the refusal of both builds,
-# check_mesh_density_supported, comes first (err_varres_scaled_lbcs); FP32 refuses the lateral boundaries on such a
-# mesh in any case
+# config_h_ScaleWithMesh = false; check_mesh_density_supported refuses it in both builds (err_varres_unscaled_lbcs), and
+# with it true as well (err_varres_scaled_lbcs), before the FP32 build's own refusal of such a mesh with boundaries
 set(REF32_RGL ${CPPMPAS_REFS_DIR}/mpas842-sgl-rgl-002/RGL)
 add_test(NAME err_fp32_mesh_density_lbc COMMAND ${ERR32}
-  "mkdir -p '${W}' && rm -f '${W}/err_fp32_mesh_density_lbc.nc' && '${Python3_EXECUTABLE}' -I '${T}/fp32_edit_init.py' '${REF32_RGL}/init/rgl.init.nc' '${W}/err_fp32_mesh_density_lbc.nc' density && ${EDIT_NML_S} '${REF32_RGL}/steps/namelist.atmosphere' '${W}/err_fp32_mesh_density_lbc.nml' nhyd_model config_h_ScaleWithMesh false && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"config_apply_lbcs = true on a variable-resolution mesh (meshDensity other than 1) has no verified port in the FP32 build\" '${EXE32}' run '${W}/err_fp32_mesh_density_lbc.nc' '${W}/err_fp32_mesh_density_lbc' --namelist '${W}/err_fp32_mesh_density_lbc.nml' ${RG32_ARGS} --lbc-dir '${REF32_RGL}/lbc' --lbc-streams '${REF32_RGL}/steps/streams.atmosphere'")
+  "mkdir -p '${W}' && rm -f '${W}/err_fp32_mesh_density_lbc.nc' && '${Python3_EXECUTABLE}' -I '${T}/fp32_edit_init.py' '${REF32_RGL}/init/rgl.init.nc' '${W}/err_fp32_mesh_density_lbc.nc' density && ${EDIT_NML_S} '${REF32_RGL}/steps/namelist.atmosphere' '${W}/err_fp32_mesh_density_lbc.nml' nhyd_model config_h_ScaleWithMesh false && '${Python3_EXECUTABLE}' -I '${T}/expect_error.py' \"config_apply_lbcs = true with config_h_ScaleWithMesh = false on a variable-resolution mesh (meshDensity other than 1) has no verified port\" '${EXE32}' run '${W}/err_fp32_mesh_density_lbc.nc' '${W}/err_fp32_mesh_density_lbc' --namelist '${W}/err_fp32_mesh_density_lbc.nml' ${RG32_ARGS} --lbc-dir '${REF32_RGL}/lbc' --lbc-streams '${REF32_RGL}/steps/streams.atmosphere'")
 # The option sets on the same package: config_microp_re (RGRE), the buckets and the convection / PBL / radiation
 # intervals (RGOV), the convection, GWDO and cloud fraction 'off' with the albedo options off and config_ysu_pblmix
 # (RGOFF), and the SST / skin / deep-soil updates (RGSST: 48 h with the surface stream of the reference's sfc/

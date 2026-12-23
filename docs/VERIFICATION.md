@@ -1,12 +1,12 @@
 # Verification
 
-This page records the verification of the [1.2.1 release](#121-release), of the [1.2.0 release](#120-release)
+This page records the verification of the [1.2.2 release](#122-release), of the [1.2.1 release](#121-release), of the [1.2.0 release](#120-release)
 and of 1.1.0. The sections from
 [CPU](#cpu) to [Speed](#speed) are 1.1.0's: its verified code is `058745a`, and 1.1.0 (`0616516`)
 differs from `058745a` in the documents, `CONSTITUTION.md`, the version number, `tests/` and `ci/`; `src/` is the
 same. Their results are for `058745a`, in FP64 and in FP32, unless a row names another commit; the [FP32](#fp32)
 section marks what 1.2 adds. The results of the FP64 1.0 release (`01e9511`) are under
-[Earlier GPU runs](#earlier-gpu-runs). The [known gaps](#known-gaps) describe the 1.2.1 release.
+[Earlier GPU runs](#earlier-gpu-runs). The [known gaps](#known-gaps) describe the 1.2.2 release.
 
 ## The claim
 
@@ -28,6 +28,39 @@ The claim covers these two executables, not every build of the source. Another c
 own bits. CPPMPAS builds the two precisions as separate executables: `cppmpas`, `cppmpas_mpi`, `cppmpas_fp32` and
 (since 1.2) `cppmpas_fp32_mpi` on the CPU, `cppmpas_gpu`, `cppmpas_mpi_gpu`, `cppmpas_fp32_gpu` and (since 1.2)
 `cppmpas_fp32_mpi_gpu` on CUDA. See [FP32](#fp32).
+
+## 1.2.2 release
+
+The release commit is the one tagged `v1.2.2`. 1.2.2 is 1.2.1 (`2d22bc21`) with the refusals below, their tests, the check that a
+push to `main` starts, and the documents. 1.2.1 accepted these settings without a comparison with MPAS. The changed functions
+are host code: `check_physics_on_mesh`, `check_mesh_density_supported`, `check_field_writable` and
+`physics_register_pool_fields` (it notes which fields the third refuses).
+
+| Commit | What ran | Result |
+| --- | --- | --- |
+| TODO(1.2.2) | Selected cases: the unit, namelist, refusal and initial-state tests, and the runs with Kain-Fritsch, lateral boundaries or several ranks closest to the refusals | TODO(1.2.2) |
+| TODO(1.2.2) | Full CPU workflow | TODO(1.2.2) |
+
+**CUDA.** TODO(1.2.2): the nvcc 12.4 build and the comparison of its device code with 1.2.1's. No GPU test ran on 1.2.2; [1.2.1's results](#cuda-for-the-121-release) stand for the device code.
+
+| CPU mutants | Result |
+| --- | --- |
+| 1551 (Kain-Fritsch below 240 km) | TODO(1.2.2) |
+| 1552, 1553 (the edge tendencies on a limited-area mesh) | TODO(1.2.2) |
+| 1554 (boundaries, `meshDensity` other than 1, no mesh scaling) | TODO(1.2.2) |
+| 1555 (output fields on several ranks) | TODO(1.2.2) |
+| 1344 (the FP32 build's own refusal of 1554's setting) | Retired: the refusal of both builds now comes first, so it is never reached |
+
+### Refusals added in 1.2.2
+
+Both precisions unless a row says otherwise.
+
+| Refused | Why | Tests |
+| --- | --- | --- |
+| `cu_kain_fritsch` with a cell whose `config_len_disp / meshDensity**0.25` is below 240 km (margin `1e-6`) | Its references run 240 km. The closure time `dx / wind` is cut to 1800-3600 s (`module_cu_kfeta.F:1319-1322`): there it leaves 3600 s only in winds above 66.7 m/s, at 120 km already above 33 m/s; where `dx / wind` is shorter than the time used, the feedback ends early (`:2247`) | `unit_namelist`, `err_fine_dx_RGCPKF_120000` |
+| `rublten_Edge`, `rucuten_Edge` on a limited-area mesh | No limited-area reference writes them. An outer edge averages a cell with a missing one (`mpas_atmphys_todynamics.F:534-550`), and the boundary code replaces the tendencies they enter, so the other comparisons cannot show an error in them | `err_write_fields_lbc_pbl_edge`, `err_write_fields_lbc_cu_edge` |
+| `config_apply_lbcs = true` with a `meshDensity` other than 1 and `config_h_ScaleWithMesh = false` (FP32 refused it before, with another message) | The limited-area references are cut from a quasi-uniform mesh, `meshDensity` 1 | `unit_dycore`, `err_varres_unscaled_lbcs`, `err_fp32_mesh_density_lbc` |
+| On several ranks: `exch_h` with MYNN, `taod5502d` / `taod5503d` with `mp_thompson_aerosols`, `rre_*` with `config_microp_re`, `m_hybi` and `m_ps` with the CAM radiation | No reference on several ranks writes them, and these schemes give them other values than their default | `mpi_err_write_fields_one_rank` |
 
 ## 1.2.1 release
 
@@ -290,7 +323,7 @@ the run. The two MYNN checks and the `o3vmr` stop for pressure increasing upward
 | Scheme limits in `src/physics/mpas_atmphys_levels.cpp` include RRTMG above 127 levels or 128 longwave layers from the initial model-top pressure and `cu_tiedtke` below 12 levels. RRTMG ozone climatology rejects more than 64 levels and, with longwave RRTMG, decreases in supplied `OZONE_PLEV.TBL` pressures (equality passes). CAM requires CO2 entries for the year and the next, giving a start-year range of 1869–2100, subject to the separate century check | Driver and table limits at physics startup | `err_rrtmg_lw_layers`, `err_tiedtke_levels`, `unit_physics_levels`, `err_ozone_plev_unordered`, `err_cam_year` |
 | A physics suite on a planar mesh | Every physics reference runs on a sphere | `err_planar_physics` |
 | `meshDensity` that is not positive and finite; the mesh scaling of a variable-resolution mesh without a physics suite or with the lateral boundaries | No reference runs them | `err_mesh_density_zero`, `err_varres_scaled_no_physics`, `err_varres_scaled_lbcs` |
-| Minimum spacing in metres with `m = 1 + 1e-9` (`1 + 1e-6` since 1.2.1) and the corresponding scheme active, `dx < 13000` (UGWP), `dx < 6100` (Grell–Freitas), `dx < 15000 × m` (New Tiedtke), `dx < 12000 × m` (MYNN) or `dx ≤ 5000 × m` (surface layer). Exact FP32 values of 15, 12 and 5 km fail their respective checks | The fine-grid branches have no reference | `err_fine_dx_5000`, `err_fine_dx_6000`, `err_fine_dx_10000`, `err_ugwp_fine_dx` |
+| Minimum spacing in metres with `m = 1 + 1e-9` (`1 + 1e-6` since 1.2.1) and the corresponding scheme active, `dx < 13000` (UGWP), `dx < 6100` (Grell–Freitas), `dx < 15000 × m` (New Tiedtke), `dx < 12000 × m` (MYNN) or `dx ≤ 5000 × m` (surface layer). Kain–Fritsch: [240 km since 1.2.2](#refusals-added-in-122). Exact FP32 values of 15, 12 and 5 km fail their respective checks | The fine-grid branches have no reference | `err_fine_dx_5000`, `err_fine_dx_6000`, `err_fine_dx_10000`, `err_ugwp_fine_dx` |
 | Thompson with the microphysics top below the model top | No Thompson reference runs it | `err_thompson_mp_top` |
 | `bdyMaskCell` outside 0 .. 7 (when the file is read) | Out of the mask's range | `err_bdymask_range` |
 | A land-use dataset other than `MODIFIED_IGBP_MODIS_NOAH` (a blank `mminlu`, which means USGS, included) | No reference runs another table | `err_mminlu_usgs` |
@@ -623,7 +656,7 @@ was taken at `058745a`, and the FP32 build has no timing.
 | GPU mutant 112 | At `eeab4b21` on `sm_120` with CUDA 13.0.88, replacing FP32 `fmax0_src` with a conditional passed `gpu_no_fp_minmax_fp32`. The catalog classifies it as equivalent for this toolchain. The scan checks instructions, leaving numerical equivalence unproven. The `sm_80` sweep omitted 112. |
 | GPU architectures of 1.2 | At `eeab4b21` the `sm_120` FP64 case results cover the [name filter](#cuda-for-the-120-release), excluding `mpi_gpu_*`. See that section for separate FP32 results and `sm_80` coverage. |
 | GPU mutant 10 | It sets `CMAKE_CUDA_FLAGS_RELEASE` in `CMakeLists.txt`, which a CUDA configure refuses since 1.2, so `tests/gpu_mutation_check.py` reports it as not building rather than as killed; the harness has no marker for an expected configure failure. CPU mutant 1356, the same edit, is killed by `unit_cmake_flag_vars`. |
-| CPU mutation sweep | No full CPU sweep of mutants 0-1311 has run since 1.1.0. 28 fragments were stale for the 1.2.0 release ([mutation tests](#mutation-tests-for-the-120-release)) and 39 are for 1.2.1 ([1.2.1 mutants](#mutation-tests-for-the-121-release)). |
+| CPU mutation sweep | No full CPU sweep of mutants 0-1311 has run since 1.1.0. 28 fragments were stale for the 1.2.0 release ([mutation tests](#mutation-tests-for-the-120-release)) and 39 are for 1.2.1 and 1.2.2 ([1.2.1 mutants](#mutation-tests-for-the-121-release)). |
 | MYNN with NaN or signed zeros | Since 1.2 MYNN's `min` / `max` and negations take MPAS's operand order also where a NaN or a signed zero decides the result (read from the reference objects; finite results unchanged). Still different from MPAS for a NaN's sign or for which of two NaNs survives: `theta_m` and `qfx` at some levels, the FP32 `u` / `v` edge tendencies, closure 3.0 with the TKE budget, and set B. The variable-against-variable `min` / `max` sites (about 230 per precision) and the order of commutative additions and products are not audited for NaN. |
 | Internal fields in custom output | For [requested writes](#refusals-added-in-12) outside the default streams, `kPoolFieldsOutsideDefaultStreams` allows 65 pool fields when allocated. Of these, MYNN's budget fields `dqke`, `qbuoy`, `qdiss`, `qshear` and `qwt` are compared with MPAS (the RGMY* history streams, `write_fields_port_pool`), and the UGWP orographic statistics are the values read from the input; the others (radiation fluxes, `cldfrac`, `kzh` / `kzm` / `kzq`, `refl10cm`, `rre_*`, `taod*`, ...) are written by no reference stream. See [attribute handling](#field-attributes). |
 | Field-attribute refusals | The refusals of a NUL, of text longer than 512 bytes and of a `_FillValue` of the wrong type or length have no test; the refusal of a number for a text attribute has (`err_field_atts_numeric`, `err_field_atts_numeric_later`). |
@@ -641,7 +674,7 @@ was taken at `058745a`, and the FP32 build has no timing.
 | Mesh sizes | Meshes in the suite include x1.10242 (10,242 cells, 240 km), x1.40962 (40,962 cells, 120 km), x5.30210 (30,210 cells, 240-48 km), a 3,621-cell regional mesh, and the idealized mountain-wave and supercell meshes. No larger mesh is in the suite. |
 | Variable resolution | FP64 comparisons cover x5.30210 with `mesoscale_reference` on one rank. See [FP32 additions](#fp32). There is no restart reference. MPAS restarts its physics alarms at the checkpoint, so the continuous forecast cannot stand in for a restart comparison. |
 | Forecast length | See [year-end durations](#the-year-end). The 48 h group includes RGSST, RGCPSST, their four-rank runs and RG120L. |
-| `rublten_Edge`, `rucuten_Edge` on limited-area meshes | These wind tendencies on edges (PBL and convection) are accepted in a custom output stream or `--write-fields` on a limited-area mesh, but no reference writes them there. The outermost edges average with a neighbour cell outside the mesh, and the boundary code replaces the tendencies they enter, so the other comparisons cannot show an error in these two outputs. The forecast itself is compared. |
+| Thompson's cloud drop bins | Where rain or snow collects cloud water whose median volume drop diameter is 101 µm or more, MPAS reads its collection-efficiency tables `t_Efrw` / `t_Efsw` (100 bins of 1 µm) out of bounds (`module_mp_thompson.F:1994`, `:2183`) and its result is undefined. CPPMPAS reads out of bounds there too, without a message. A stop at that condition needs a change of device code and is planned for 1.3.0. |
 | Order of variables in restart files | A restart file written by a physics run holds the same variables, dimensions, types, attributes and values as MPAS's, but the variables and dimensions are not in MPAS's order. Found after 1.2.0; the comparator pairs variables by name and did not check the order. Reading by name is not affected. |
 | GPU coverage gaps | 1.2.1's GPU session ran the new cases and the tests of the changed device code, not the full GPU suite, and only on `sm_80` ([CUDA for 1.2.1](#cuda-for-the-121-release)). RGXT lacks a GPU test. See the [RGCPTHAG cold-start check](#refusals-added-in-12). MPI GPU comparisons exclude RGTHAGP4 and RGCP24P4. The free clock allows RGCP24P4. The FP32 host checks of `0f8ff008`, never run on a GPU in 1.2.0, passed with the GPU executable in 1.2.1's session. |
 | Combinations | Cases compare individual changes or specified groups. Acceptance does not establish agreement for other combinations, free clocks or different meshes. |

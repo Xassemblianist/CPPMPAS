@@ -4913,5 +4913,22 @@ MUTATIONS += [
      ["unit_namelist"]),
 ]
 
+# 1551-1555: the refusals of 1.2.2 (Kain-Fritsch below 240 km, the edge tendencies on a limited-area mesh, lateral boundaries
+# on a variable-resolution mesh without the mesh scaling, output fields no reference on several ranks writes)
+MUTATIONS += [
+    (_CT, '  if (c.config_convection_scheme == "cu_kain_fritsch" && min_dx < 240000.0 * (1.0 - 1.e-6))\n', "  if (false)\n",
+     ["unit_namelist", "err_fine_dx_RGCPKF_120000"]),
+    ("src/io/mpas_reader.cpp", "      if (mask(i) != 0)\n", "      if (false)\n",
+     ["err_write_fields_lbc_pbl_edge", "err_write_fields_lbc_cu_edge"]),
+    ("src/io/mpas_reader.cpp", 'if (name == "rublten_Edge" || name == "rucuten_Edge") {', 'if (name == "rublten_Edge") {',
+     ["err_write_fields_lbc_cu_edge"]),
+    ("src/core_atmosphere/atm_dycore.cpp", "  if (varres && c.config_apply_lbcs && !c.config_h_ScaleWithMesh)\n", "  if (false)\n",
+     ["unit_dycore", "err_varres_unscaled_lbcs", "err_fp32_mesh_density_lbc"]),
+    ("src/io/mpas_reader.cpp", "  if (in.pools.one_rank_output.count(name))\n", "  if (false)\n",
+     ["mpi_err_write_fields_one_rank"]),
+]
+RETIRED[1344] = ("unreachable: check_mesh_density_supported refuses lateral boundaries on a variable-resolution mesh in both "
+                 "builds before the FP32 check, since 1.2.2 also without the mesh scaling (mutant 1554)")
+
 if __name__ == "__main__":
     raise SystemExit(main())

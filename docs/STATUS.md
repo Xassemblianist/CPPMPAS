@@ -443,9 +443,10 @@ in the RG reference cross-check. See [docs/REFERENCES.md](REFERENCES.md).
   one-rank runs of RGCP, RGRE and RGL under the 4 MiB budget passed 604 of 604 comparisons. At `01e9511` and
   again at `058745a`: all 70 tests passed, and 42 of 42 with delayed launches. No run has used several GPUs, and no GPU run reaches the
   refusal of a stack reservation larger than a rank's share (`stack_fits`, unit-tested).
-- **Refused configurations.** The refusals added in 1.2 and in 1.2.1 are listed in the
+- **Refused configurations.** The refusals added in 1.2, 1.2.1 and 1.2.2 are listed in the
   [verification results](VERIFICATION.md#refusals-added-in-12) and
-  [1.2.1's](VERIFICATION.md#refusals-and-input-forms-added-in-121); the rest of this item is 1.1.0's. The clock refuses a `config_stop_time` that disagrees with `config_run_duration`, one
+  [1.2.1's](VERIFICATION.md#refusals-and-input-forms-added-in-121) and
+  [1.2.2's](VERIFICATION.md#refusals-added-in-122); the rest of this item is 1.1.0's. The clock refuses a `config_stop_time` that disagrees with `config_run_duration`, one
   that is not a positive whole number of steps after the start, a stop time in a run without `--streams`, and a
   `restart_timestamp` file in any form other than the one MPAS writes. The streams: a run that would write one file
   name twice (a template coarser than its stream's interval, or two streams naming one file: MPAS appends a record or
@@ -495,7 +496,8 @@ and used on another quasi-uniform mesh. See [additional gaps](VERIFICATION.md#kn
   meshes (`meshDensity` other than 1), `check_physics_on_mesh` excludes `convection_permitting`,
   Grell–Freitas, Kain–Fritsch, MYNN, the original MM5 and MYNN surface layers, Thompson cloud fraction
   and UGWP. See [spacing thresholds and rounding margins](VERIFICATION.md#refusals-added-in-12) for
-  New Tiedtke and the other schemes. The vertical mesh check excludes a level at
+  New Tiedtke and the other schemes. Kain–Fritsch needs cells of 240 km or more on every mesh
+  ([since 1.2.2](VERIFICATION.md#refusals-added-in-122)). The vertical mesh check excludes a level at
   or above 50 km, the top of MPAS's `epssm` transition (mpas_atm_core.F:1352-1381; JW's 45 km top runs the transition
   itself, every other reference's top is at 30 km; atm_compute_damping_coefs). Several ranks and limited-area meshes keep their own restrictions.
 - **Clock options.** Start and stop times, `config_run_duration`, `config_dt` and `config_len_disp`
@@ -506,6 +508,9 @@ and used on another quasi-uniform mesh. See [additional gaps](VERIFICATION.md#kn
 
 With the Intel `libmvec` preload, `ctest -LE long` selects the short suite and `ctest -L long` the long suite.
 See [historical CPU runs](VERIFICATION.md#cpu) and [1.2 results](VERIFICATION.md#cpu-for-the-120-release).
+
+1.2.2: TODO(1.2.2): the full CPU workflow at the release commit. It adds refusals to 1.2.1 and changes no device code; no GPU test
+was repeated. See [1.2.2 results](VERIFICATION.md#122-release).
 
 1.2.1: the full CPU workflow passed at `7b658117` (7,175/7,175 CPU tests). On an A100, its selected
 GPU tests passed at the same commit (1,640 FP64, 429 FP32); the full GPU suite was not repeated. See [1.2.1 results](VERIFICATION.md#121-release).

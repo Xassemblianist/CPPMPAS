@@ -8,7 +8,8 @@ source tree builds `cppmpas` for the CPU with optional OpenMP, `cppmpas_mpi` for
 executables: `cppmpas_fp32` for the CPU, `cppmpas_fp32_gpu` for one GPU and, since 1.2, `cppmpas_fp32_mpi` and
 `cppmpas_fp32_mpi_gpu` for several ranks. The GPU backend is CUDA.
 
-This page describes the [1.2.1 release](CHANGELOG.md). It adds to 1.2.0 the parts of three option sets, each
+This page describes the [1.2.2 release](CHANGELOG.md). It refuses a few settings that 1.2.1 accepted although no MPAS run
+covers them, and changes no numerical code. 1.2.1 added to 1.2.0 the parts of three option sets, each
 compared alone on one rank (RGOV's physics intervals and buckets, RGOFF's scheme and surface switches, RGSST's
 surface updates), stricter input reading and review fixes. 1.2.0 added FP32 comparisons on two and four MPI ranks
 and on a variable-resolution mesh, year-end cases and additional input checks.
@@ -44,6 +45,8 @@ built with `PRECISION=single`.
 
 ## Status
 
+- **1.2.2.** 1.2.1 with more settings refused ([which](CHANGELOG.md)). TODO(1.2.2): the full CPU workflow. No GPU test was repeated:
+  the device code is 1.2.1's.
 - **1.2.1.** The full CPU workflow passed at `7b658117`
   ([7,175 CPU tests](docs/VERIFICATION.md#cpu-for-the-121-release): 3,388 short and 3,787 long).
   On an A100, the GPU tests of the new cases and of the changed MYNN and YSU device code passed (1,640 FP64, 429 FP32);
@@ -124,7 +127,7 @@ and the [RGCPTHAG cold-start check](docs/VERIFICATION.md#refusals-added-in-12).
 | Kessler microphysics | `mp_kessler` | SC (`mpas842-dbl-sc-001`) |
 | New Tiedtke convection | `cu_ntiedtke` | RG24 (`mpas842-dbl-rg24-001`) |
 | Grell–Freitas convection | `cu_grell_freitas` | RGCP24 (`mpas842-dbl-rgcp24-001`) |
-| Kain–Fritsch convection | `cu_kain_fritsch` | RGKF (`mpas842-dbl-rgkf-001`) |
+| Kain–Fritsch convection | `cu_kain_fritsch`, cells of 240 km or more | RGKF (`mpas842-dbl-rgkf-001`) |
 | Original Tiedtke convection | `cu_tiedtke` | RGTDK (`mpas842-dbl-rgtdk-001`) |
 | YSU planetary boundary layer | `bl_ysu` | RG24 (`mpas842-dbl-rg24-001`) |
 | MYNN planetary boundary layer | `bl_mynn` | RGCP24 (`mpas842-dbl-rgcp24-001`) |
@@ -203,7 +206,8 @@ end. [CUDA test coverage](docs/STATUS.md)
 
 ## Citation
 
-Cite CPPMPAS using its [concept DOI](https://doi.org/10.5281/zenodo.24886515). Version 1.2.0 is archived as
+Cite CPPMPAS using its [concept DOI](https://doi.org/10.5281/zenodo.24886515). Version 1.2.1 is archived as
+[10.5281/zenodo.25554967](https://doi.org/10.5281/zenodo.25554967), version 1.2.0 as
 [10.5281/zenodo.25444421](https://doi.org/10.5281/zenodo.25444421). See [CITATION.cff](CITATION.cff) for the
 citation metadata.
 

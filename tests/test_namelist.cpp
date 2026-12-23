@@ -1877,9 +1877,14 @@ int main(int argc, char** argv) {
                "check_physics_on_mesh refuses New Tiedtke with a cell of dx below 15 km (and within rounding of it)");
         q = v;
         q.config_convection_scheme = "cu_kain_fritsch";
+        expect(mesh_err(q, false, 240000.0).empty() && mesh_err(q, false, 480000.0).empty() &&
+                   mesh_err(q, false, 239999.0).find("is below 240 km (the closure time") != std::string::npos &&
+                   mesh_err(q, false, 120000.0).find("is below 240 km (the closure time") != std::string::npos,
+               "check_physics_on_mesh refuses KF below RGKF's 240 km");
+        q.config_convection_scheme = "cu_tiedtke";
         // (5 km and below: the surface layer's subgrid wind, refused for every surface layer)
         expect(mesh_err(q, false, 6000.0).empty() && mesh_err(q, false, 5000.0).find("5 km or below") != std::string::npos,
-               "check_physics_on_mesh lets KF have dx below 15 km on x1 meshes (above the surface layers' 5 km)");
+               "check_physics_on_mesh lets Tiedtke have dx below 15 km on x1 meshes (above the surface layers' 5 km)");
       }
       {  // config_o3climatology = false with a physics suite (no physics reference has it)
         q = m;
