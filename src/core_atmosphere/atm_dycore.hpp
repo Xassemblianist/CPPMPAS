@@ -158,8 +158,8 @@ bool fp32_kessler_mesh_verified(int nranks, int n_solve, int nVertLevels);
 // meshDensity: positive and finite; with config_h_ScaleWithMesh and meshDensity other than 1 (a variable-resolution
 // mesh) only a physics suite without lateral boundaries (RGV48). Once before a run, before check_dycore_supported
 void check_mesh_density_supported(const DycoreConfig& cfg, const Mesh& mesh);
-// A physics suite: the model top (zgrid at nVertLevels + 1) within 1 m of the 30 km of every reference with one. Once
-// before a run, after check_dycore_supported (the level count)
+// The model top (zgrid at nVertLevels + 1) within 1 m of the references': 30 km with a physics suite, 20 km with Kessler
+// (SC and its set). Once before a run, after check_dycore_supported (the level count)
 void check_model_top_supported(const DycoreConfig& cfg, const Mesh& mesh);
 // A block of a multi-rank run (nCellsOwned >= 0) on a variable-resolution mesh (a meshDensity other than 1 among its
 // cells): refused. Every N-rank reference (MW, JW, SC, RG, RGL) has meshDensity = 1 everywhere; on several ranks the

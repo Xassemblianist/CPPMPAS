@@ -513,14 +513,18 @@ void check_mesh_density_supported(const DycoreConfig& c, const Mesh& m) {
 // Run once before a run (tools/cppmpas.cpp), as check_mesh_density_supported: a loop over the cells. The top sets the
 // number of layers RRTMG's longwave adds above the model (2 or 3 at 30 km) and the pressures the schemes see there
 void check_model_top_supported(const DycoreConfig& c, const Mesh& m) {
-  if (c.config_physics_suite != "mesoscale_reference" && c.config_physics_suite != "convection_permitting") return;
+  const bool suite = c.config_physics_suite == "mesoscale_reference" || c.config_physics_suite == "convection_permitting";
+  if (!suite && c.config_microp_scheme != "mp_kessler") return;
+  const real want = suite ? real(30000.0) : real(20000.0);
   if (m.zgrid.rank() != 2 || m.zgrid.extent(0) < m.nVertLevels + 1 || m.zgrid.extent(1) < m.nCells)
     throw Error("check_model_top_supported: zgrid was not read");
   for (int iCell = 1; iCell <= m.nCells; ++iCell) {
     const real top = m.zgrid(m.nVertLevels + 1, iCell);
-    if (!(std::abs(top - real(30000.0)) <= real(1.0)))  // a NaN too
-      throw Error("dycore: config_physics_suite = '" + c.config_physics_suite + "' with the model top at " +
-                  std::to_string(top) + " m (every reference with a physics suite has it at 30000 m) has no verified port");
+    if (!(std::abs(top - want) <= real(1.0)))  // a NaN too
+      throw Error("dycore: " + (suite ? "config_physics_suite = '" + c.config_physics_suite + "'"
+                                      : std::string("config_microp_scheme = 'mp_kessler'")) +
+                  " with the model top at " + std::to_string(top) + " m (every reference with " +
+                  (suite ? "a physics suite has it at 30000 m" : "Kessler has it at 20000 m") + ") has no verified port");
   }
 }
 

@@ -298,6 +298,9 @@ cppmpas_refusal(suite_top
   "${EDIT_INIT_S} '${REF_RG}/init/x1.10242.init.nc' \"$d/init.nc\" scale zgrid 0.9 && ${EXPECT_S} \"config_physics_suite = 'mesoscale_reference' with the model top at 27000.000000 m (every reference with a physics suite has it at 30000 m) has no verified port\" '${EXE}' run \"$d/init.nc\" \"$d/out\" --namelist '${REF_RG}/steps/namelist.atmosphere' ${RG_ARGS} --steps 1 --every 1 && entries=$(ls -A \"$d/out\") && test -z \"$entries\"")
 cppmpas_refusal(suite_top_cp
   "${EDIT_INIT_S} '${REF_RGCP}/init/x1.10242.init.nc' \"$d/init.nc\" scale zgrid 1.001 && ${EXPECT_S} \"config_physics_suite = 'convection_permitting' with the model top at 300\" '${EXE}' run \"$d/init.nc\" \"$d/out\" --namelist '${REF_RGCP}/steps/namelist.atmosphere' ${RGCP_ARGS} --steps 1 --every 1 && entries=$(ls -A \"$d/out\") && test -z \"$entries\"")
+# Kessler with a model top other than SC's 20 km (zgrid times 1.1: 22 km)
+cppmpas_refusal(kessler_top
+  "${EDIT_INIT_S} '${INIT_SC}' \"$d/init.nc\" scale zgrid 1.1 && ${EXPECT_S} \"config_microp_scheme = 'mp_kessler' with the model top at 22000\" '${EXE}' run \"$d/init.nc\" \"$d/out\" --namelist '${REF_SC}/steps/namelist.atmosphere' --scalars qv,qc,qr --steps 1 --every 1 && entries=$(ls -A \"$d/out\") && test -z \"$entries\"")
 # cold-start init file lacking ivgtyp (sf_noah with default config_sfc_snowalbedo = true): refused before step 0
 cppmpas_refusal(input_ivgtyp_absent
   "${DROP_S} drop '${REF_RG}/init/x1.10242.init.nc' \"$d/init.nc\" ivgtyp && ${EXPECT_S} \"IVGTYP below 1 on a land cell\" '${EXE}' run \"$d/init.nc\" \"$d/out\" --namelist '${REF_RG}/steps/namelist.atmosphere' ${RG_ARGS} --steps 1 --every 1 && entries=$(ls -A \"$d/out\") && test -z \"$entries\"")

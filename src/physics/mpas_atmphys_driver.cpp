@@ -516,7 +516,7 @@ void physics_register_pool_fields(PhysicsRun& r, const Mesh& m, State& s, Diag& 
   if (par::size() > 1) {
     if (c.config_radt_lw_scheme == "cam_lw" || c.config_radt_sw_scheme == "cam_sw") p.one_rank_output.insert({"m_hybi", "m_ps"});
     if (c.config_microp_scheme == "mp_thompson_aerosols") p.one_rank_output.insert({"taod5502d", "taod5503d"});
-    if (c.config_pbl_scheme == "bl_mynn") p.one_rank_output.insert("exch_h");
+    if (c.config_pbl_scheme == "bl_mynn") p.one_rank_output.insert({"kzh", "kzm", "kzq"});
     if (c.config_microp_re) p.one_rank_output.insert({"rre_cloud", "rre_ice", "rre_snow"});
   }
   const bool driver = !(c.config_convection_scheme == "off" && c.config_lsm_scheme == "off" &&

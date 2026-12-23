@@ -542,8 +542,27 @@ int main(int argc, char** argv) {
         }
       }
     }
+    {  // Kessler: within 1 m of SC's 20 km
+      Mesh g;
+      g.nCells = 5;
+      g.nVertLevels = 40;
+      g.zgrid.allocate({41, g.nCells + 1}, 20000.0);
+      for (double top : {20000.0, 19999.5, 20000.5}) {
+        g.zgrid(41, g.nCells) = top;
+        try {
+          check_model_top_supported(k, g);
+        } catch (const Error& e) {
+          expect(false, std::string("Kessler with a top within 1 m of 20 km refused: ") + e.what());
+        }
+      }
+      for (double top : {19998.0, 20002.0, 30000.0, std::nan("")}) {
+        g.zgrid(41, g.nCells) = top;  // the last cell alone
+        expect(throws_with([&] { check_model_top_supported(k, g); }, "config_microp_scheme = 'mp_kessler' with the model top at"),
+               "refuses Kessler with a model top of " + std::to_string(top) + " m");
+      }
+    }
     try {
-      check_model_top_supported(mw, in.mesh);  // no physics suite: MW's 21 km
+      check_model_top_supported(mw, in.mesh);  // neither: MW's 21 km
     } catch (const Error& e) {
       expect(false, std::string("MW's model top refused: ") + e.what());
     }
