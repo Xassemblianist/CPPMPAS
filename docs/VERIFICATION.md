@@ -32,20 +32,23 @@ own bits. CPPMPAS builds the two precisions as separate executables: `cppmpas`, 
 ## 1.2.2 release
 
 The release commit is the one tagged `v1.2.2`. 1.2.2 is 1.2.1 (`2d22bc21`) with the refusals below, their tests, the check that a
-push to `main` starts, and the documents. 1.2.1 accepted four of them without a comparison with MPAS and refused the other
+push to `main` starts, and the documents. 1.2.1 accepted five of them without a comparison with MPAS and refused the other
 (lateral boundaries, below) with other messages. The changed functions
-are host code: `check_dycore_supported` (the level counts), `check_physics_on_mesh`, `check_mesh_density_supported`,
+are host code: `check_dycore_supported` (the level counts), `check_model_top_supported` (new), `check_physics_on_mesh`, `check_mesh_density_supported`,
 `check_field_writable` and `physics_register_pool_fields` (it notes which fields the one before it refuses on several ranks).
 
 **Level counts of the references.** The archives of the references the suite uses hold 55 levels in every case with a physics suite, 40 in
 every case with Kessler (SC, SCLES, SCTKE and SC on 2 and 4 ranks), 26 in JW's and 70 in MW's (without physics), read from the
-NetCDF headers in the archives, in those with several cases from the first one. So the new check refuses no reference case.
+NetCDF headers in the archives, in those with several cases from the first one. The model top is `config_ztop = 30000` in every
+`init_atmosphere` namelist of the references with a physics suite, and `zgrid` ends at 30,000 m in the eight init files read for
+it (RGSST, RGUGWP, RGYE and RGSSTYE on x1.10242, RGDEF and RGDT on x1.40962, RGV48 on x5.30210, RGL limited-area); MW's is
+21 km, JW's 45 km, SC's 20 km. So the new checks refuse no reference case.
 
 **CPU.** The release commit's own full CPU workflow is linked in the release notes. Mutants 1551-1555 ran at
-`c2fae907`. The level counts came after them, at `185b5fb4`: one function, which none of those five concerns. The CUDA comparison and
-mutants 1556 and 1557 ran there; the commits after it change only documents.
+`c2fae907`. The level counts came after them, at `185b5fb4`, where 1556 and 1557 ran, and the model top at `5d42dfe0`, where 1558 and
+the CUDA comparison ran. Each adds a check that none of the earlier mutants concerns; the commits after `5d42dfe0` change only documents.
 
-**CUDA.** `cppmpas_gpu` and `cppmpas_fp32_gpu` of 1.2.1 and of `185b5fb4` were compiled with nvcc 12.4.131 (g++ 13.3, `sm_75`)
+**CUDA.** `cppmpas_gpu` and `cppmpas_fp32_gpu` of 1.2.1 and of `5d42dfe0` were compiled with nvcc 12.4.131 (g++ 13.3, `sm_75`)
 and their machine code compared with `cuobjdump -sass`: 579 (FP64) and 589 (FP32) device functions, every line the same except
 the numbers nvcc puts into internal function names at each compilation. The MPI GPU programs were not compiled. No GPU test ran
 on 1.2.2; [1.2.1's results](#cuda-for-the-121-release) stand for the device code.
@@ -58,6 +61,7 @@ on 1.2.2; [1.2.1's results](#cuda-for-the-121-release) stand for the device code
 | 1555 (output fields on several ranks) | Killed (run 51286832363): the 4-rank program runs to its end and writes `m_ps` |
 | 1556 (a physics suite with other than 55 levels) | Killed (run 51323537862): `unit_dycore` misses the refusals, `err_suite_levels` and `err_suite_levels_cp` run to their end with 54 levels, and `err_fp32_mesh_levels` runs up to its first output file |
 | 1557 (Kessler with other than 40 levels) | Killed (run 51323550812): `unit_dycore` misses the refusals, and `err_kessler_levels` runs to its end with 39 levels |
+| 1558 (a physics suite with a top other than 30 km) | Killed (run 51327898827): `unit_dycore` misses the refusals, and `err_suite_top` (27 km) and `err_suite_top_cp` (30,030 m) run to their end |
 | 1344 (the FP32 build's own refusal of 1554's setting) | Retired: the refusal of both builds now comes first, so it is never reached |
 
 ### Refusals added in 1.2.2
@@ -67,6 +71,7 @@ Both precisions unless a row says otherwise.
 | Refused | Why | Tests |
 | --- | --- | --- |
 | A physics suite with `nVertLevels` other than 55; Kessler with one other than 40. Before, FP64 accepted 4 to 100 levels with the suites' own schemes and up to 128 with some others and with Kessler; FP32 already refused them | Every reference with a suite has 55 levels, every one with Kessler 40. Loops over the levels take other branches (vector lanes and scalar tails) at other counts, and no run of MPAS compares them. The dynamics without physics stays free (references at 26 and 70 levels) | `unit_dycore`, `err_suite_levels`, `err_suite_levels_cp`, `err_kessler_levels`, `err_fp32_mesh_levels`, `err_fp32_kessler_levels` |
+| A physics suite with the model top (`zgrid` at `nVertLevels + 1`) more than 1 m from 30,000 m in any cell; both precisions accepted any top below 50 km before | Every reference with a suite has it at 30 km. It sets the number of layers RRTMG's longwave adds above the model, `max(nint(p_top / 4 hPa), 1)`: 2 or 3 at 30 km, about 14 at 20 km | `unit_dycore`, `err_suite_top`, `err_suite_top_cp` |
 | `cu_kain_fritsch` with a cell whose `config_len_disp / meshDensity**0.25` is below 240 km (margin `1e-6`) | Its references run 240 km. The closure time `dx / wind` is cut to 1800-3600 s (`module_cu_kfeta.F:1319-1322`): there it leaves 3600 s only in winds above 66.7 m/s, at 120 km already above 33 m/s; where `dx / wind` is shorter than the time used, the feedback ends early (`:2247`) | `unit_namelist`, `err_fine_dx_RGCPKF_120000` |
 | `rublten_Edge`, `rucuten_Edge` on a limited-area mesh | No limited-area reference writes them. An outer edge averages a cell with a missing one (`mpas_atmphys_todynamics.F:534-550`), and the boundary code replaces the tendencies they enter, so the other comparisons cannot show an error in them | `err_write_fields_lbc_pbl_edge`, `err_write_fields_lbc_cu_edge` |
 | `config_apply_lbcs = true` with a `meshDensity` other than 1 and `config_h_ScaleWithMesh = false` (1.2.1 refused it too, with other messages: a physics suite is accepted only with RG's dynamics options, which have `true`, and boundaries only with a physics suite) | The limited-area references are cut from a quasi-uniform mesh, `meshDensity` 1 | `unit_dycore`, `err_varres_unscaled_lbcs`, `err_fp32_mesh_density_lbc` |
@@ -673,7 +678,6 @@ was taken at `058745a`, and the FP32 build has no timing.
 | MYNN with NaN or signed zeros | Since 1.2 MYNN's `min` / `max` and negations take MPAS's operand order also where a NaN or a signed zero decides the result (read from the reference objects; finite results unchanged). Still different from MPAS for a NaN's sign or for which of two NaNs survives: `theta_m` and `qfx` at some levels, the FP32 `u` / `v` edge tendencies, closure 3.0 with the TKE budget, and set B. The variable-against-variable `min` / `max` sites (about 230 per precision) and the order of commutative additions and products are not audited for NaN. |
 | Internal fields in custom output | For [requested writes](#refusals-added-in-12) outside the default streams, `kPoolFieldsOutsideDefaultStreams` allows 65 pool fields when allocated. Of these, MYNN's budget fields `dqke`, `qbuoy`, `qdiss`, `qshear` and `qwt` are compared with MPAS (the RGMY* history streams, `write_fields_port_pool`), and the UGWP orographic statistics are the values read from the input; the others (radiation fluxes, `cldfrac`, `kzh` / `kzm` / `kzq`, `refl10cm`, `rre_*`, `taod*`, ...) are written by no reference stream. See [attribute handling](#field-attributes). |
 | Field-attribute refusals | The refusals of a NUL, of text longer than 512 bytes and of a `_FillValue` of the wrong type or length have no test; the refusal of a number for a text attribute has (`err_field_atts_numeric`, `err_field_atts_numeric_later`). |
-| Height of the model top | Only a level at or above 50 km is refused ([mesh limits](STATUS.md#mesh-and-clock-limits)), and every physics reference has the top at 30 km. With 55 levels and another top below 50 km the run is accepted and has no comparison. The top changes the number of layers RRTMG's longwave adds above the model, `max(nint(p_top / 4 hPa), 1)`: 2 or 3 at 30 km, about 14 at 20 km. |
 | Constitution rule 4 (from 1.2) | The [active-effect requirement](#the-claim) applies from 1.2. Version 1.1.0 is not yet audited value by value against this rule. Unproven under it: a tested change on another quasi-uniform mesh size, the free clock and time-step options, the accepted inputs below, the [stale mutants](#mutation-tests-for-the-120-release), and any accepted option value whose case has no mutant that fails on it. No test distinguishes CAM's FP32 four-lane rule for `lnpint` / `lnpmid` from the two-lane rule or distinguishes Thompson's FP32 reflectivity log grouping ([FP32 plan](FP32_PLAN.md)). |
 | Accepted inputs without exact comparisons | Examples in both precisions include a step longer than an alarm interval, variable-resolution restarts or additional allowed options, Noah with 5–8 soil levels, and Noah-MP `soil = 3` with `nSoilComps` present but `soilcomp` absent. The [year-end checks](#the-year-end) leave some other years and meshes open. |
 | IAU | With the 21,600 s window, `nsteps_iau = lround(21600 / dt)` is zero for `dt > 43200` s. At 43,200 s it rounds to one. The zero-step case remains open. |

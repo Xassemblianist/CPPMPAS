@@ -4,9 +4,9 @@ The dates below are release or milestone dates.
 
 ## 1.2.2 (2026-12-24)
 
-Release commit: the one tagged `v1.2.2`. 1.2.2 refuses four settings that 1.2.0 and 1.2.1 accepted although no MPAS run covers
-them. The first concerns the most users: **physics with a number of vertical levels other than 55 (Kessler: 40).** The results of
-these settings were never compared with MPAS. We do not know of any wrong result, but nothing shows that they are right. 1.2.2
+Release commit: the one tagged `v1.2.2`. 1.2.2 refuses five settings that 1.2.0 and 1.2.1 accepted although no MPAS run covers
+them. The first two concern the most users: **physics with a number of vertical levels other than 55 (Kessler: 40), and physics
+with a model top other than 30 km.** The results of these settings were never compared with MPAS. We do not know of any wrong result, but nothing shows that they are right. 1.2.2
 stops with an error message that names the setting. No reference case uses one of them, and no numerical code changed.
 
 If you ran one of these settings with 1.2.1 or an earlier version, treat the result (for the output fields, only those fields) as
@@ -18,6 +18,10 @@ unverified.
   levels with both suites as they come (up to 128 with some other schemes and with Kessler) in 1.2.1, earlier versions accepted other
   counts too, and no document said so; the FP32 build already refused them. The dynamics without physics stays free: its references have 26
   levels (JW) and 70 (MW). Comparisons with MPAS at other level counts are being made for a later version.
+- **A physics suite with a model top (`zgrid` at the highest interface) other than 30 km**, by more than 1 m. 30 km is MPAS's default
+  (`config_ztop = 30000`) and the top of every reference with a physics suite; both builds accepted other tops, and no document
+  said so. The top changes the number of layers RRTMG's longwave radiation adds above the model (2 or 3 at 30 km). The dynamics
+  without physics and Kessler are not concerned.
 - **Kain-Fritsch on cells below 240 km** (`config_convection_scheme = 'cu_kain_fritsch'`; the cell size is
   `config_len_disp / meshDensity**0.25`). 1.2.0 and 1.2.1 accepted it above 5 km, x1.40962 (120 km) included, and
   earlier versions at any cell size. Its references (RGKF, RGKFP4, RGKFSND and RGCPKF) have cells of 240 km. The scheme's
@@ -39,10 +43,10 @@ unverified.
 - **CUDA.** The device code is 1.2.1's: compiled with nvcc 12.4 for `sm_75`, the one-rank FP64 and FP32 GPU programs of
   1.2.1 and 1.2.2 hold the same machine instructions. No GPU test was repeated;
   [1.2.1's GPU results](docs/VERIFICATION.md#cuda-for-the-121-release) stand for the device code.
-- **Mutation tests.** CPU mutants 1551-1557, one or two for each changed check: the listed tests
+- **Mutation tests.** CPU mutants 1551-1558, one or two for each changed check: the listed tests
   failed for each. [What each run showed](docs/VERIFICATION.md#122-release)
-- **Known gaps named.** The height of the model top is refused only from 50 km, but every physics reference has it at
-  30 km. Thompson's collection-efficiency tables can be read out of bounds, as in MPAS ([known gaps](docs/VERIFICATION.md#known-gaps)).
+- **Known gap named.** Thompson's collection-efficiency tables can be read out of bounds, as in MPAS
+  ([known gaps](docs/VERIFICATION.md#known-gaps)).
 - **1.2.1's entry corrected.** The entry below, the verification page, the status page and the README said some things about
   1.2.1 wrongly or too broadly; 1.2.1's code is as it was. Corrected: which GPU tests were repeated after YSU's
   change (not all of YSU's cases), which output streams and table values 1.2.1 refuses, RGCPOFF's five switches (all five

@@ -494,6 +494,8 @@ and used on another quasi-uniform mesh. See [additional gaps](VERIFICATION.md#kn
 - **Vertical levels.** A physics suite requires 55 levels and Kessler 40, the counts of their references
   ([since 1.2.2](VERIFICATION.md#refusals-added-in-122); the FP32 build before). The dynamics without physics takes any count from 4;
   its references have 26 (JW) and 70 (MW).
+- **Model top.** A physics suite requires the top at 30 km within 1 m, as in every reference with one
+  ([since 1.2.2](VERIFICATION.md#refusals-added-in-122)).
 - **Mesh restrictions.** Microphysics off requires 10,242 cells and 55 levels. The references use x1.10242.
   On variable-resolution
   meshes (`meshDensity` other than 1), `check_physics_on_mesh` excludes `convection_permitting`,
